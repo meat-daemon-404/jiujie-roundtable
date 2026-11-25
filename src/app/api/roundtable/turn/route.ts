@@ -1,4 +1,5 @@
 import { connection, NextResponse } from "next/server";
+import { checkRequestRateLimit } from "@/lib/cache/rate-limit";
 import { generateRoundtableTurns, streamRoundtableTurns } from "@/lib/roundtable/pipeline";
 import type {
   DilemmaBreakdown,
@@ -9,6 +10,13 @@ import type {
 
 export async function POST(request: Request) {
   await connection();
+  const rl = checkRequestRateLimit(request, "turn", 40, 10 * 60 * 1000);
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: `发言请求过于频繁，请 ${rl.retryAfterSec} 秒后再试。` },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+    );
+  }
   try {
     const body = (await request.json()) as {
       breakdown?: DilemmaBreakdown;

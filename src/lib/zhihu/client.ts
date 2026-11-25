@@ -93,6 +93,7 @@ export class ZhihuClient {
     const resp = await this.fetchImpl(url.toString(), {
       method: "GET",
       headers: this.buildHeaders(),
+      signal: AbortSignal.timeout(10_000),
       cache: "no-store",
     });
 
@@ -192,6 +193,7 @@ export class ZhihuClient {
       method: "POST",
       headers: this.buildHeaders(),
       body: JSON.stringify({ model, messages, stream: false }),
+      signal: AbortSignal.timeout(15_000),
       cache: "no-store",
     });
 

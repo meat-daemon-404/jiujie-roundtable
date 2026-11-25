@@ -50,6 +50,11 @@ export class LlmClient {
     return tier === "fast" ? this.fastModel : this.mainModel;
   }
 
+  private buildSignal(userSignal: AbortSignal | undefined, timeoutMs: number): AbortSignal {
+    const timeoutSignal = AbortSignal.timeout(timeoutMs);
+    return userSignal ? AbortSignal.any([userSignal, timeoutSignal]) : timeoutSignal;
+  }
+
   async complete(messages: LlmMessage[], options: LlmCompletionOptions = {}): Promise<string> {
     if (!this.isConfigured) {
       throw new LlmClientError("LLM_API_KEY is not configured", 503);
@@ -74,7 +79,7 @@ export class LlmClient {
         "Content-Type": "application/json",
       },
       body: JSON.stringify(body),
-      signal: options.signal,
+      signal: this.buildSignal(options.signal, 20_000),
       cache: "no-store",
     });
 
@@ -114,7 +119,7 @@ export class LlmClient {
         max_tokens: options.maxTokens ?? 1000,
         stream: true,
       }),
-      signal: options.signal,
+      signal: this.buildSignal(options.signal, 35_000),
       cache: "no-store",
     });
 

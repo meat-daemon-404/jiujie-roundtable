@@ -1,9 +1,17 @@
 import { connection, NextResponse } from "next/server";
+import { checkRequestRateLimit } from "@/lib/cache/rate-limit";
 import { analyzeDilemma } from "@/lib/roundtable/pipeline";
 import { checkDilemmaSafety } from "@/lib/roundtable/safety";
 
 export async function POST(request: Request) {
   await connection();
+  const rl = checkRequestRateLimit(request, "analyze", 30, 10 * 60 * 1000);
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: `请求过于频繁，请 ${rl.retryAfterSec} 秒后再试。` },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+    );
+  }
   try {
     const body = (await request.json()) as { rawInput?: string };
     const rawInput = body.rawInput?.trim() ?? "";

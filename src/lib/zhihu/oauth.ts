@@ -162,16 +162,33 @@ export async function fetchZhihuUserProfile(
   return profile;
 }
 
+const MAX_SESSIONS = 2000;
+
+function pruneSessions(now: number = Date.now()): void {
+  for (const [id, sess] of sessionStore.entries()) {
+    if (sess.expiresAt <= now) {
+      sessionStore.delete(id);
+    }
+  }
+  while (sessionStore.size >= MAX_SESSIONS) {
+    const oldest = sessionStore.keys().next().value;
+    if (oldest === undefined) break;
+    sessionStore.delete(oldest);
+  }
+}
+
 export function createSession(
   accessToken: string,
   expiresInSec: number,
   user: ZhihuUserProfile
 ): AuthSession {
+  const now = Date.now();
+  pruneSessions(now);
   const sessionId = generateRandomToken();
   const session: AuthSession = {
     sessionId,
     accessToken,
-    expiresAt: Date.now() + expiresInSec * 1000,
+    expiresAt: now + expiresInSec * 1000,
     user,
   };
   sessionStore.set(sessionId, session);

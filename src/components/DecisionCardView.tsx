@@ -39,9 +39,60 @@ function drawRoundedRect(
 function downloadDecisionCardPng(card: DecisionCard) {
   const scale = 2;
   const width = 900;
-  const height = 1360;
   const padding = 54;
   const contentWidth = width - padding * 2;
+  const fontFamily = "'PingFang SC', 'Microsoft YaHei', sans-serif";
+
+  // Pass 1: Measure exact wrapped lines & dynamic height so text NEVER collides with the footer
+  const measureCanvas = document.createElement("canvas");
+  const mctx = measureCanvas.getContext("2d");
+  if (!mctx) return;
+
+  mctx.font = `700 32px ${fontFamily}`;
+  const titleLines = wrapCanvasText(mctx, card.dilemmaTitle, contentWidth);
+
+  mctx.font = `600 18px ${fontFamily}`;
+  const leaningLines = card.leaningShiftSummary
+    ? wrapCanvasText(mctx, `🧭 ${card.leaningShiftSummary}`, contentWidth - 32)
+    : [];
+
+  mctx.font = `500 20px ${fontFamily}`;
+  const factorLines = wrapCanvasText(
+    mctx,
+    card.topFactors.map((f, i) => `#${i + 1} ${f}`).join("    "),
+    contentWidth
+  );
+
+  mctx.font = `400 18px ${fontFamily}`;
+  const fitBlocks = card.optionFits.map((fit) => {
+    const descLines = wrapCanvasText(mctx, fit.bestFor, contentWidth - 40);
+    return {
+      option: fit.option,
+      descLines,
+      boxH: 46 + descLines.length * 28 + 14,
+    };
+  });
+
+  mctx.font = `400 19px ${fontFamily}`;
+  const pitfallBlocks = card.commonPitfalls.map((pit, idx) =>
+    wrapCanvasText(mctx, `${idx + 1}. ${pit}`, contentWidth)
+  );
+
+  mctx.font = `600 21px ${fontFamily}`;
+  const hostNoteLines = wrapCanvasText(mctx, card.hostNote, contentWidth - 48);
+  const noteBoxH = 58 + hostNoteLines.length * 32 + 24;
+
+  let calcY = 132 + titleLines.length * 44;
+  if (leaningLines.length > 0) calcY += 8 + (24 + leaningLines.length * 28) + 22;
+  calcY += 14 + 38 + factorLines.length * 32;
+  calcY += 22 + 34 + fitBlocks.reduce((acc, b) => acc + b.boxH + 12, 0);
+  calcY += 14 + 36 + pitfallBlocks.reduce((acc, lines) => acc + lines.length * 30 + 6, 0);
+
+  const noteY = Math.max(calcY + 24, 960);
+  const footerY = noteY + noteBoxH + 46;
+  const height = footerY + 52;
+
+  // Pass 2: Render crisp 2x Retina canvas at exact computed height
   const canvas = document.createElement("canvas");
   canvas.width = width * scale;
   canvas.height = height * scale;
@@ -50,7 +101,6 @@ function downloadDecisionCardPng(card: DecisionCard) {
 
   ctx.scale(scale, scale);
 
-  // Warm ivory salon paper background
   const grad = ctx.createLinearGradient(0, 0, width, height);
   grad.addColorStop(0, "#fbf8f2");
   grad.addColorStop(0.55, "#ffffff");
@@ -58,116 +108,109 @@ function downloadDecisionCardPng(card: DecisionCard) {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, width, height);
 
-  // Outer brass salon frame
   ctx.strokeStyle = "#d6be9c";
   ctx.lineWidth = 3;
   drawRoundedRect(ctx, 22, 22, width - 44, height - 44, 28);
   ctx.stroke();
 
-  // Brand tag
   ctx.fillStyle = "#1763e8";
-  ctx.font = "700 20px 'PingFang SC', 'Microsoft YaHei', sans-serif";
+  ctx.font = `700 20px ${fontFamily}`;
   ctx.fillText("◯ 纠结圆桌 · 我的个人决策卡（2026 知乎黑客松 S3）", padding, 76);
 
-  // Title
   ctx.fillStyle = "#1c1917";
-  ctx.font = "700 32px 'PingFang SC', 'Microsoft YaHei', sans-serif";
+  ctx.font = `700 32px ${fontFamily}`;
   let y = 132;
-  for (const l of wrapCanvasText(ctx, card.dilemmaTitle, contentWidth)) {
+  for (const l of titleLines) {
     ctx.fillText(l, padding, y);
     y += 44;
   }
 
-  // Leaning trajectory pill
-  if (card.leaningShiftSummary) {
+  if (leaningLines.length > 0) {
     y += 8;
+    const leaningH = 24 + leaningLines.length * 28;
     ctx.fillStyle = "#eff6ff";
-    drawRoundedRect(ctx, padding, y - 24, contentWidth, 42, 12);
+    drawRoundedRect(ctx, padding, y - 20, contentWidth, leaningH, 12);
     ctx.fill();
     ctx.fillStyle = "#1e40af";
-    ctx.font = "600 18px 'PingFang SC', 'Microsoft YaHei', sans-serif";
-    ctx.fillText(`🧭 ${card.leaningShiftSummary}`, padding + 16, y + 4);
-    y += 46;
+    ctx.font = `600 18px ${fontFamily}`;
+    let ly = y + 8;
+    for (const l of leaningLines) {
+      ctx.fillText(l, padding + 16, ly);
+      ly += 28;
+    }
+    y += leaningH + 14;
   }
 
   y += 14;
   ctx.fillStyle = "#1763e8";
-  ctx.font = "700 22px 'PingFang SC', 'Microsoft YaHei', sans-serif";
+  ctx.font = `700 22px ${fontFamily}`;
   ctx.fillText("一、本场最关键的考量维度", padding, y);
   y += 38;
   ctx.fillStyle = "#44403c";
-  ctx.font = "500 20px 'PingFang SC', 'Microsoft YaHei', sans-serif";
-  for (const l of wrapCanvasText(
-    ctx,
-    card.topFactors.map((f, i) => `#${i + 1} ${f}`).join("    "),
-    contentWidth
-  )) {
+  ctx.font = `500 20px ${fontFamily}`;
+  for (const l of factorLines) {
     ctx.fillText(l, padding, y);
     y += 32;
   }
 
   y += 22;
   ctx.fillStyle = "#1763e8";
-  ctx.font = "700 22px 'PingFang SC', 'Microsoft YaHei', sans-serif";
+  ctx.font = `700 22px ${fontFamily}`;
   ctx.fillText("二、每条路分别适合什么样的人", padding, y);
   y += 34;
-  for (const fit of card.optionFits) {
-    const descLines = wrapCanvasText(ctx, fit.bestFor, contentWidth - 36);
-    const boxH = 44 + descLines.length * 28 + 14;
+  for (const block of fitBlocks) {
     ctx.fillStyle = "#faf7f2";
-    drawRoundedRect(ctx, padding, y, contentWidth, boxH, 16);
+    drawRoundedRect(ctx, padding, y, contentWidth, block.boxH, 16);
     ctx.fill();
     ctx.fillStyle = "#1c1917";
-    ctx.font = "700 20px 'PingFang SC', 'Microsoft YaHei', sans-serif";
-    ctx.fillText(`• ${fit.option}`, padding + 18, y + 32);
+    ctx.font = `700 20px ${fontFamily}`;
+    ctx.fillText(`• ${block.option}`, padding + 18, y + 32);
     ctx.fillStyle = "#57534e";
-    ctx.font = "400 18px 'PingFang SC', 'Microsoft YaHei', sans-serif";
+    ctx.font = `400 18px ${fontFamily}`;
     let ly = y + 60;
-    for (const dl of descLines) {
+    for (const dl of block.descLines) {
       ctx.fillText(dl, padding + 24, ly);
       ly += 28;
     }
-    y += boxH + 12;
+    y += block.boxH + 12;
   }
 
   y += 14;
   ctx.fillStyle = "#b45309";
-  ctx.font = "700 22px 'PingFang SC', 'Microsoft YaHei', sans-serif";
+  ctx.font = `700 22px ${fontFamily}`;
   ctx.fillText("三、知乎过来人最常提到的 3 个坑", padding, y);
   y += 36;
   ctx.fillStyle = "#44403c";
-  ctx.font = "400 19px 'PingFang SC', 'Microsoft YaHei', sans-serif";
-  for (const [idx, pit] of card.commonPitfalls.entries()) {
-    for (const l of wrapCanvasText(ctx, `${idx + 1}. ${pit}`, contentWidth)) {
+  ctx.font = `400 19px ${fontFamily}`;
+  for (const lines of pitfallBlocks) {
+    for (const l of lines) {
       ctx.fillText(l, padding, y);
       y += 30;
     }
     y += 6;
   }
 
-  // Host Note Banner
-  const noteY = Math.max(y + 18, 1080);
+  // Host Note Banner (guaranteed below content, above footer)
   ctx.fillStyle = "#1c1917";
-  drawRoundedRect(ctx, padding, noteY, contentWidth, 134, 20);
+  drawRoundedRect(ctx, padding, noteY, contentWidth, noteBoxH, 20);
   ctx.fill();
   ctx.fillStyle = "#fbbf24";
-  ctx.font = "600 17px 'PingFang SC', 'Microsoft YaHei', sans-serif";
+  ctx.font = `600 17px ${fontFamily}`;
   ctx.fillText("刘看山对你说", padding + 24, noteY + 36);
   ctx.fillStyle = "#fafaf9";
-  ctx.font = "600 21px 'PingFang SC', 'Microsoft YaHei', sans-serif";
+  ctx.font = `600 21px ${fontFamily}`;
   let ny = noteY + 72;
-  for (const l of wrapCanvasText(ctx, card.hostNote, contentWidth - 48)) {
+  for (const l of hostNoteLines) {
     ctx.fillText(l, padding + 24, ny);
     ny += 32;
   }
 
-  // Footer
   ctx.fillStyle = "#78716c";
-  ctx.font = "400 16px 'PingFang SC', 'Microsoft YaHei', sans-serif";
+  ctx.font = `400 16px ${fontFamily}`;
   ctx.fillText(
     `共溯源 ${card.sources.length} 篇知乎真实回答/文章 · 内容基于知乎开放能力整理，仅供参考`,
     padding,
-    1308
+    footerY
   );
 
   const link = document.createElement("a");
