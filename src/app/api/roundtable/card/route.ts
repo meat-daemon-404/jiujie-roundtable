@@ -3,6 +3,7 @@ import { checkRequestRateLimit } from "@/lib/cache/rate-limit";
 import { generateDecisionCard } from "@/lib/roundtable/pipeline";
 import type {
   DilemmaBreakdown,
+  ResonatedPoint,
   RoundtableSeat,
   RoundtableTurn,
   UserLeaningSnapshot,
@@ -24,6 +25,7 @@ export async function POST(request: Request) {
       history?: RoundtableTurn[];
       includeZhida?: boolean;
       leaning?: UserLeaningSnapshot;
+      resonatedPoints?: ResonatedPoint[];
     };
 
     if (!body.breakdown || !Array.isArray(body.seats) || body.seats.length === 0) {
@@ -36,6 +38,7 @@ export async function POST(request: Request) {
       history: body.history ?? [],
       includeZhida: Boolean(body.includeZhida),
       leaning: body.leaning,
+      resonatedPoints: Array.isArray(body.resonatedPoints) ? body.resonatedPoints.slice(0, 6) : [],
     });
 
     return NextResponse.json(result);

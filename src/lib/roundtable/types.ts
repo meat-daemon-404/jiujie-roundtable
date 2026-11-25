@@ -68,6 +68,12 @@ export interface RelatedZhihuQuestion {
   url: string;
 }
 
+export interface ResonatedPoint {
+  turnId: string;
+  speakerName: string;
+  excerpt: string;
+}
+
 export interface DecisionCard {
   dilemmaTitle: string;
   topFactors: string[];
@@ -80,6 +86,7 @@ export interface DecisionCard {
   zhidaPerspective?: string;
   leaningShiftSummary?: string;
   leaning?: UserLeaningSnapshot;
+  resonatedPoints?: ResonatedPoint[];
   relatedQuestions?: RelatedZhihuQuestion[];
   sources: SourceReference[];
   generatedAt: string;

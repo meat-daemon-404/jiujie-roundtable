@@ -7,6 +7,7 @@ import type {
   DecisionCard,
   DilemmaBreakdown,
   ExperienceRecord,
+  ResonatedPoint,
   RoundtableSeat,
   RoundtableTurn,
   SourceReference,
@@ -428,19 +429,43 @@ export async function* streamRoundtableTurns(params: {
   userMessage?: string;
   targetSeatId?: string;
   roundIndex: number;
+  mode?: "normal" | "clash";
   leaning?: UserLeaningSnapshot;
   signal?: AbortSignal;
 }): AsyncGenerator<RoundtableStreamEvent, void, unknown> {
-  const { breakdown, seats, history, userMessage, targetSeatId, roundIndex, leaning, signal } = params;
+  const {
+    breakdown,
+    seats,
+    history,
+    userMessage,
+    targetSeatId,
+    roundIndex,
+    mode = "normal",
+    leaning,
+    signal,
+  } = params;
   const llm = createLlmClient();
 
-  const targetSeats = targetSeatId
-    ? seats.filter((s) => s.seatId === targetSeatId)
-    : roundIndex === 0
-      ? seats.slice(0, 4)
-      : seats.slice(roundIndex % 2 === 1 ? 0 : 2, roundIndex % 2 === 1 ? 2 : 4).length > 0
-        ? seats.slice(roundIndex % 2 === 1 ? 0 : 2, roundIndex % 2 === 1 ? 2 : 4)
-        : seats.slice(0, 2);
+  const pickClashPair = (): RoundtableSeat[] => {
+    if (seats.length <= 2) return seats;
+    const pos = seats.find((s) => s.experiences[0]?.outcomeSentiment === "positive");
+    const reg = seats.find(
+      (s) => s.seatId !== pos?.seatId && s.experiences[0]?.outcomeSentiment === "regret"
+    );
+    if (pos && reg) return [pos, reg];
+    return [seats[0], seats[1]];
+  };
+
+  const targetSeats =
+    mode === "clash"
+      ? pickClashPair()
+      : targetSeatId
+        ? seats.filter((s) => s.seatId === targetSeatId)
+        : roundIndex === 0
+          ? seats.slice(0, 4)
+          : seats.slice(roundIndex % 2 === 1 ? 0 : 2, roundIndex % 2 === 1 ? 2 : 4).length > 0
+            ? seats.slice(roundIndex % 2 === 1 ? 0 : 2, roundIndex % 2 === 1 ? 2 : 4)
+            : seats.slice(0, 2);
 
   const leaningHint = leaning
     ? `用户当前内心倾向：在「${leaning.leftOption}」(0%) 与「${leaning.rightOption}」(100%) 之间偏向 ${leaning.currentValue}%（刚开桌时为 ${leaning.initialValue}%）。`
@@ -499,11 +524,14 @@ export async function* streamRoundtableTurns(params: {
 
   // 1. Host turn (streamed)
   const hostId = `host_${Date.now()}`;
-  const hostPrompt = userMessage
-    ? `用户刚才插话/追问：“${userMessage}”。${leaningHint}作为温暖理性的知乎主持人刘看山，用 1-2 句（≤65字）回应用户情绪，并引出接下来的过来人分享。不要替用户做决定。`
-    : roundIndex === 0
-      ? `用户纠结：“${breakdown.summary}”。${leaningHint}作为知乎主持人刘看山，用 2 句（≤80字）温柔开场，点出这个选择最核心的分歧，请已入座的 ${seats.length} 位过来人开聊。`
-      : `围绕用户纠结“${breakdown.summary}”，${leaningHint}请作为刘看山点出上一轮最尖锐的 1 个观点交锋点（≤65字），并点名下一组过来人回应或反驳。`;
+  const hostPrompt =
+    mode === "clash" && targetSeats.length >= 2
+      ? `现在进入圆桌「1v1 观点交锋」环节！请作为主持人刘看山，用 1-2 句（≤70字）直接挑起「${targetSeats[0].label}」（${targetSeats[0].stanceTag}/${targetSeats[0].outcomeTag}）与「${targetSeats[1].label}」（${targetSeats[1].stanceTag}/${targetSeats[1].outcomeTag}）之间最核心的现实矛盾，请两位针锋相对地各亮底牌。${leaningHint}`
+      : userMessage
+        ? `用户刚才插话/追问：“${userMessage}”。${leaningHint}作为温暖理性的知乎主持人刘看山，用 1-2 句（≤65字）回应用户情绪，并引出接下来的过来人分享。不要替用户做决定。`
+        : roundIndex === 0
+          ? `用户纠结：“${breakdown.summary}”。${leaningHint}作为知乎主持人刘看山，用 2 句（≤80字）温柔开场，点出这个选择最核心的分歧，请已入座的 ${seats.length} 位过来人开聊。`
+          : `围绕用户纠结“${breakdown.summary}”，${leaningHint}请作为刘看山点出上一轮最尖锐的 1 个观点交锋点（≤65字），并点名下一组过来人回应或反驳。`;
 
   yield {
     type: "turn_start",
@@ -565,9 +593,14 @@ export async function* streamRoundtableTurns(params: {
       speakerName: seat.label,
     };
 
-    const debateInstruction = priorSeatTurn
-      ? `请先自然呼应或温和反驳刚才「${priorSeatTurn.speakerName}」的一个具体观点，再切入你自己的亲历视角，让圆桌有真实的面对面交锋感。`
-      : "你是本轮首位发言的过来人，请直接抛出你最真实、最有冲击力的亲历感受。";
+    const debateInstruction =
+      mode === "clash"
+        ? idx === 0
+          ? `这是 1v1 锋芒交锋！请直接向对面席位「${targetSeats[1]?.label ?? "对手"}」抛出一个最现实、最扎心的质疑，并用你亲历的事实支撑。`
+          : `这是 1v1 锋芒交锋！请直接点名反驳刚才「${targetSeats[0]?.label ?? "前一位"}」的说法，指出对方没看到的另一面现实代价，并用你的亲历举证。`
+        : priorSeatTurn
+          ? `请先自然呼应或温和反驳刚才「${priorSeatTurn.speakerName}」的一个具体观点，再切入你自己的亲历视角，让圆桌有真实的面对面交锋感。`
+          : "你是本轮首位发言的过来人，请直接抛出你最真实、最有冲击力的亲历感受。";
 
     const seatMessages = [
       {
@@ -664,6 +697,8 @@ export async function generateRoundtableTurns(params: {
   userMessage?: string;
   targetSeatId?: string;
   roundIndex: number;
+  mode?: "normal" | "clash";
+  leaning?: UserLeaningSnapshot;
 }): Promise<{ turns: RoundtableTurn[]; mode: "llm" | "heuristic" }> {
   const turns: RoundtableTurn[] = [];
   let mode: "llm" | "heuristic" = "heuristic";
@@ -680,8 +715,9 @@ export async function generateDecisionCard(params: {
   history: RoundtableTurn[];
   includeZhida?: boolean;
   leaning?: UserLeaningSnapshot;
+  resonatedPoints?: ResonatedPoint[];
 }): Promise<{ card: DecisionCard; mode: "llm" | "heuristic" }> {
-  const { breakdown, seats, history, includeZhida, leaning } = params;
+  const { breakdown, seats, history, includeZhida, leaning, resonatedPoints = [] } = params;
   const sources = Array.from(
     new Map(seats.flatMap((s) => s.experiences.map((e) => [e.sourceId, e.source]))).values()
   );
@@ -752,6 +788,7 @@ export async function generateDecisionCard(params: {
         zhidaPerspective,
         leaningShiftSummary,
         leaning,
+        resonatedPoints,
         relatedQuestions,
         sources,
         generatedAt: new Date().toISOString(),
@@ -780,6 +817,7 @@ export async function generateDecisionCard(params: {
               options: breakdown.options,
               factors: breakdown.keyFactors,
               leaningShiftSummary,
+              resonatedPoints: resonatedPoints.map((r) => `${r.speakerName}: ${r.excerpt}`),
               transcript: history.slice(-10).map((t) => `${t.speakerName}: ${t.content}`),
             }),
           },
@@ -805,6 +843,7 @@ export async function generateDecisionCard(params: {
         zhidaPerspective,
         leaningShiftSummary,
         leaning,
+        resonatedPoints,
         relatedQuestions,
         sources,
         generatedAt: new Date().toISOString(),
@@ -829,6 +868,7 @@ export async function generateDecisionCard(params: {
         zhidaPerspective,
         leaningShiftSummary,
         leaning,
+        resonatedPoints,
         relatedQuestions,
         sources,
         generatedAt: new Date().toISOString(),

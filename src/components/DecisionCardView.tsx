@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { MESSAGES, type Locale } from "@/lib/i18n/messages";
 import type { DecisionCard, RoundtableTurn } from "@/lib/roundtable/types";
 
 function wrapCanvasText(
@@ -78,6 +79,15 @@ function downloadDecisionCardPng(card: DecisionCard) {
     wrapCanvasText(mctx, `${idx + 1}. ${pit}`, contentWidth)
   );
 
+  mctx.font = `400 18px ${fontFamily}`;
+  const resonatedBlocks = (card.resonatedPoints ?? []).slice(0, 3).map((pt) =>
+    wrapCanvasText(mctx, `• ${pt.speakerName}：${pt.excerpt}`, contentWidth - 36)
+  );
+  const resonatedBoxH =
+    resonatedBlocks.length > 0
+      ? 48 + resonatedBlocks.reduce((acc, lines) => acc + lines.length * 26 + 8, 0) + 12
+      : 0;
+
   mctx.font = `600 21px ${fontFamily}`;
   const hostNoteLines = wrapCanvasText(mctx, card.hostNote, contentWidth - 48);
   const noteBoxH = 58 + hostNoteLines.length * 32 + 24;
@@ -86,6 +96,7 @@ function downloadDecisionCardPng(card: DecisionCard) {
   if (leaningLines.length > 0) calcY += 8 + (24 + leaningLines.length * 28) + 22;
   calcY += 14 + 38 + factorLines.length * 32;
   calcY += 22 + 34 + fitBlocks.reduce((acc, b) => acc + b.boxH + 12, 0);
+  if (resonatedBoxH > 0) calcY += 14 + resonatedBoxH + 10;
   calcY += 14 + 36 + pitfallBlocks.reduce((acc, lines) => acc + lines.length * 30 + 6, 0);
 
   const noteY = Math.max(calcY + 24, 960);
@@ -175,6 +186,27 @@ function downloadDecisionCardPng(card: DecisionCard) {
     y += block.boxH + 12;
   }
 
+  if (resonatedBlocks.length > 0) {
+    y += 14;
+    ctx.fillStyle = "#ecfdf5";
+    drawRoundedRect(ctx, padding, y, contentWidth, resonatedBoxH, 16);
+    ctx.fill();
+    ctx.fillStyle = "#065f46";
+    ctx.font = `700 20px ${fontFamily}`;
+    ctx.fillText("💡 本场最戳中你的过来人原话", padding + 18, y + 32);
+    ctx.fillStyle = "#064e3b";
+    ctx.font = `400 18px ${fontFamily}`;
+    let ry = y + 60;
+    for (const lines of resonatedBlocks) {
+      for (const l of lines) {
+        ctx.fillText(l, padding + 18, ry);
+        ry += 26;
+      }
+      ry += 8;
+    }
+    y += resonatedBoxH + 10;
+  }
+
   y += 14;
   ctx.fillStyle = "#b45309";
   ctx.font = `700 22px ${fontFamily}`;
@@ -251,6 +283,15 @@ function downloadMinutesMarkdown(card: DecisionCard, turns: RoundtableTurn[] = [
     lines.push(`## 知乎直答 · 理性补充视角`, ``, card.zhidaPerspective, ``);
   }
 
+  if (card.resonatedPoints?.length) {
+    lines.push(
+      `## 最戳中你的过来人原话`,
+      ``,
+      ...card.resonatedPoints.map((r) => `- **${r.speakerName}**：${r.excerpt}`),
+      ``
+    );
+  }
+
   lines.push(`## 刘看山对你说`, ``, `> ${card.hostNote}`, ``);
 
   if (turns.length > 0) {
@@ -292,15 +333,18 @@ function downloadMinutesMarkdown(card: DecisionCard, turns: RoundtableTurn[] = [
 export function DecisionCardView({
   card,
   turns = [],
+  locale = "zh",
   onRestart,
   onBackToRoundtable,
 }: {
   card: DecisionCard;
   turns?: RoundtableTurn[];
+  locale?: Locale;
   onRestart: () => void;
   onBackToRoundtable?: () => void;
 }) {
   const [copied, setCopied] = useState(false);
+  const t = MESSAGES[locale];
 
   const handleCopyShare = async () => {
     const text = [
@@ -323,7 +367,7 @@ export function DecisionCardView({
     <section className="rounded-[28px] border-2 border-[#d6be9c]/80 bg-gradient-to-br from-[#fbf8f2] via-white to-[#f6efe2] p-6 shadow-md sm:p-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-600 px-3 py-1 text-xs font-semibold text-white">
-          ◯ 我的个人决策卡
+          {t.cardBadge}
         </span>
         <div className="flex flex-wrap gap-2">
           <button
@@ -331,21 +375,21 @@ export function DecisionCardView({
             onClick={() => downloadDecisionCardPng(card)}
             className="rounded-xl bg-stone-900 px-4 py-2 text-xs font-semibold text-white hover:bg-stone-800"
           >
-            保存高清决策卡
+            {t.savePng}
           </button>
           <button
             type="button"
             onClick={() => downloadMinutesMarkdown(card, turns)}
             className="rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50"
           >
-            导出文字纪要
+            {t.exportMd}
           </button>
           <button
             type="button"
             onClick={handleCopyShare}
             className="rounded-xl border border-stone-300 bg-white px-4 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50"
           >
-            {copied ? "已复制知乎想法文案 ✓" : "复制知乎想法文案"}
+            {copied ? t.copiedIdea : t.copyIdea}
           </button>
           {onBackToRoundtable && (
             <button
@@ -353,7 +397,7 @@ export function DecisionCardView({
               onClick={onBackToRoundtable}
               className="rounded-xl border border-stone-300 bg-white px-4 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50"
             >
-              ← 回到圆桌继续聊
+              {t.backToTable}
             </button>
           )}
           <button
@@ -361,7 +405,7 @@ export function DecisionCardView({
             onClick={onRestart}
             className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100"
           >
-            开一桌新纠结
+            {t.newDilemma}
           </button>
         </div>
       </div>
@@ -371,9 +415,11 @@ export function DecisionCardView({
       {card.leaning && (
         <div className="mt-4 rounded-2xl border border-blue-100 bg-blue-50/70 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="font-semibold text-blue-900">🧭 本场内心倾向轨迹</span>
+            <span className="font-semibold text-blue-900">{t.leaningTrajectory}</span>
             <span className="text-blue-700">
-              开桌 {card.leaning.initialValue}% → 散会 {card.leaning.currentValue}%
+              {locale === "en"
+                ? `Start ${card.leaning.initialValue}% → End ${card.leaning.currentValue}%`
+                : `开桌 ${card.leaning.initialValue}% → 散会 ${card.leaning.currentValue}%`}
             </span>
           </div>
           <div className="mt-2.5 flex items-center gap-3 text-[11px] font-medium text-stone-600">
@@ -412,8 +458,22 @@ export function DecisionCardView({
         ))}
       </div>
 
+      {card.resonatedPoints && card.resonatedPoints.length > 0 && (
+        <div className="mt-6 rounded-2xl border border-emerald-200/80 bg-emerald-50/50 p-4">
+          <h3 className="text-sm font-bold text-emerald-900">{t.resonatedSectionTitle}</h3>
+          <ul className="mt-2 space-y-2 text-sm text-emerald-950/90">
+            {card.resonatedPoints.map((pt) => (
+              <li key={pt.turnId} className="rounded-xl bg-white/80 px-3 py-2 text-xs leading-relaxed">
+                <span className="font-bold text-stone-900">{pt.speakerName}：</span>
+                {pt.excerpt}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       <div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50/70 p-4">
-        <h3 className="text-sm font-bold text-amber-900">知乎过来人最常提到的 3 个坑</h3>
+        <h3 className="text-sm font-bold text-amber-900">{t.pitfallsTitle}</h3>
         <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-sm text-amber-950/90">
           {card.commonPitfalls.map((pit) => (
             <li key={pit}>{pit}</li>
@@ -424,7 +484,7 @@ export function DecisionCardView({
       {card.zhidaPerspective && (
         <div className="mt-4 rounded-2xl border border-indigo-100 bg-indigo-50/60 p-4">
           <h3 className="text-xs font-semibold uppercase tracking-wide text-indigo-700">
-            知乎直答 · 理性补充视角
+            {t.zhidaTitle}
           </h3>
           <p className="mt-1.5 text-sm leading-relaxed text-stone-700">
             {card.zhidaPerspective}
@@ -433,13 +493,13 @@ export function DecisionCardView({
       )}
 
       <div className="mt-6 rounded-2xl bg-stone-900 px-5 py-4 text-stone-50">
-        <p className="text-xs font-semibold text-amber-300">刘看山对你说</p>
+        <p className="text-xs font-semibold text-amber-300">{t.hostNoteTitle}</p>
         <p className="mt-1 text-base font-medium leading-relaxed">{card.hostNote}</p>
       </div>
 
       <div className="mt-6 border-t border-stone-200 pt-4">
         <p className="text-xs font-semibold text-stone-500">
-          本场圆桌溯源的知乎原帖（共 {card.sources.length} 篇）
+          {t.sourcesTitle(card.sources.length)}
         </p>
         <ul className="mt-2 space-y-1.5">
           {card.sources.map((src) => (
@@ -458,9 +518,7 @@ export function DecisionCardView({
 
         {card.relatedQuestions && card.relatedQuestions.length > 0 && (
           <div className="mt-5 rounded-2xl border border-stone-200/80 bg-white/80 p-4">
-            <p className="text-xs font-semibold text-stone-700">
-              延伸讨论 · 知乎上大家还在纠结的相关问题
-            </p>
+            <p className="text-xs font-semibold text-stone-700">{t.relatedTitle}</p>
             <ul className="mt-2 space-y-1.5">
               {card.relatedQuestions.map((q) => (
                 <li key={q.url} className="text-xs">
@@ -478,9 +536,7 @@ export function DecisionCardView({
           </div>
         )}
 
-        <p className="mt-4 text-[11px] text-stone-400">
-          提示：内容基于知乎开放能力检索结果整理生成，仅供参考，不替代专业决策建议。
-        </p>
+        <p className="mt-4 text-[11px] text-stone-400">{t.disclaimer}</p>
       </div>
     </section>
   );

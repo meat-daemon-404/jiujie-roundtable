@@ -1,5 +1,6 @@
 "use client";
 
+import { MESSAGES, type Locale } from "@/lib/i18n/messages";
 import type {
   RoundtableSeat,
   SourceReference,
@@ -80,6 +81,7 @@ function VoiceBars({ colorClass }: { colorClass: string }) {
 
 interface RoundtableStageProps {
   mode: "preview" | "live";
+  locale?: Locale;
   topicSummary?: string;
   seats?: RoundtableSeat[];
   spokenSeatIds?: ReadonlySet<string>;
@@ -202,6 +204,7 @@ function SeatChairCard({
 
 export function RoundtableStage({
   mode,
+  locale = "zh",
   topicSummary,
   seats = [],
   spokenSeatIds,
@@ -217,6 +220,7 @@ export function RoundtableStage({
   onSelectSeat,
   onOpenSources,
 }: RoundtableStageProps) {
+  const t = MESSAGES[locale];
   const activeSeatIdx = seats.findIndex((s) => s.seatId === speakingSeatId);
   const targetSeatIdx = seats.findIndex((s) => s.seatId === targetSeatId);
   const spotlightAngle =
@@ -247,10 +251,10 @@ export function RoundtableStage({
       <div className="preview-arena-wrap rounded-[28px] border border-stone-200/90 bg-[#fbf8f2] p-4 shadow-sm sm:p-5">
         <div className="mb-4 flex items-center justify-between gap-2">
           <span className="text-[11px] font-semibold tracking-wider text-stone-500">
-            圆桌席位示意图
+            {t.previewTitle}
           </span>
           <span className="shrink-0 whitespace-nowrap rounded-full bg-amber-100/80 px-2.5 py-0.5 text-[11px] font-medium text-amber-900">
-            4 席待入座
+            {t.previewBadge}
           </span>
         </div>
 
@@ -346,7 +350,7 @@ export function RoundtableStage({
 
         <div className="mt-4 flex justify-center">
           <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-blue-200 bg-blue-50 px-3.5 py-1 text-[11px] font-semibold text-blue-800">
-            🪑 你的席位 · 随时插话 / 点名追问
+            {t.yourSeatBadge}
           </span>
         </div>
       </div>
@@ -363,18 +367,18 @@ export function RoundtableStage({
         <div className="flex items-center gap-2">
           <span className="inline-flex h-2 w-2 rounded-full bg-emerald-500" />
           <span className="text-xs font-semibold text-stone-700">
-            圆桌现场 · {seats.length} 位知乎过来人已入座
+            {t.seatStageTitle(seats.length)}
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
           <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-medium text-emerald-800">
-            正向 {sentimentCounts.positive}
+            {t.positiveTag} {sentimentCounts.positive}
           </span>
           <span className="rounded-full bg-stone-100 px-2 py-0.5 font-medium text-stone-700">
-            折中 {sentimentCounts.mixed}
+            {t.mixedTag} {sentimentCounts.mixed}
           </span>
           <span className="rounded-full bg-amber-50 px-2 py-0.5 font-medium text-amber-800">
-            避坑 {sentimentCounts.regret}
+            {t.regretTag} {sentimentCounts.regret}
           </span>
           {modeLabel && (
             <span className="whitespace-nowrap rounded-full border border-stone-200 bg-white px-2.5 py-0.5 font-medium text-stone-600">
@@ -421,18 +425,38 @@ export function RoundtableStage({
             </div>
           </div>
 
-          {/* 3-Column Spatial Ring */}
+          {/* 3-Column Spatial Ring with active speaking / targeting sight-lines */}
           <div className="relative grid w-full grid-cols-[minmax(0,1fr)_196px_minmax(0,1fr)] items-center gap-2.5">
             <svg
               aria-hidden="true"
               viewBox="0 0 600 300"
               preserveAspectRatio="none"
-              className="pointer-events-none absolute inset-0 h-full w-full opacity-55"
+              className="pointer-events-none absolute inset-0 h-full w-full"
             >
-              <line x1="170" y1="80" x2="300" y2="150" stroke="#c89d66" strokeWidth="1.2" strokeDasharray="4 4" />
-              <line x1="430" y1="80" x2="300" y2="150" stroke="#c89d66" strokeWidth="1.2" strokeDasharray="4 4" />
-              <line x1="170" y1="220" x2="300" y2="150" stroke="#c89d66" strokeWidth="1.2" strokeDasharray="4 4" />
-              <line x1="430" y1="220" x2="300" y2="150" stroke="#c89d66" strokeWidth="1.2" strokeDasharray="4 4" />
+              {[
+                { idx: 0, x1: 170, y1: 80 },
+                { idx: 1, x1: 430, y1: 80 },
+                { idx: 2, x1: 170, y1: 220 },
+                { idx: 3, x1: 430, y1: 220 },
+              ].map((ray) => {
+                const seat = seats[ray.idx];
+                const isActiveRay =
+                  Boolean(seat) &&
+                  (speakingSeatId === seat.seatId || targetSeatId === seat.seatId);
+                return (
+                  <line
+                    key={ray.idx}
+                    x1={ray.x1}
+                    y1={ray.y1}
+                    x2={300}
+                    y2={150}
+                    stroke={isActiveRay ? "#1763e8" : "#c89d66"}
+                    strokeWidth={isActiveRay ? 2.4 : 1.2}
+                    strokeDasharray={isActiveRay ? undefined : "4 4"}
+                    opacity={isActiveRay ? 0.85 : 0.45}
+                  />
+                );
+              })}
             </svg>
 
             <div className="relative z-10 flex flex-col gap-3">
@@ -574,14 +598,14 @@ export function RoundtableStage({
         <div className="mt-4 rounded-2xl border border-stone-200/80 bg-white/90 px-4 py-3">
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
             <label htmlFor="leaning-meter" className="font-semibold text-stone-800">
-              🧭 我此刻的内心倾向（拖动会同步影响圆桌回应与决策卡）
+              {t.leaningLabel}
             </label>
             <span className="font-medium text-blue-700">
               {leaning.currentValue < 40
-                ? `偏向「${leaning.leftOption}」`
+                ? t.leaningToward(leaning.leftOption)
                 : leaning.currentValue > 60
-                  ? `偏向「${leaning.rightOption}」`
-                  : "仍在中间权衡"}
+                  ? t.leaningToward(leaning.rightOption)
+                  : t.leaningNeutral}
               {" · "}
               {leaning.currentValue}%
             </span>

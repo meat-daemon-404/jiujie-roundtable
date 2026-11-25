@@ -25,6 +25,7 @@ export async function POST(request: Request) {
       userMessage?: string;
       targetSeatId?: string;
       roundIndex?: number;
+      mode?: "normal" | "clash";
       leaning?: UserLeaningSnapshot;
       stream?: boolean;
     };
@@ -44,6 +45,7 @@ export async function POST(request: Request) {
       userMessage: body.userMessage?.trim() || undefined,
       targetSeatId: body.targetSeatId || undefined,
       roundIndex: body.roundIndex ?? 0,
+      mode: body.mode === "clash" ? ("clash" as const) : ("normal" as const),
       leaning: body.leaning,
     };
 

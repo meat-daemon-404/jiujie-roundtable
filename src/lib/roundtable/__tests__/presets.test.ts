@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { findMatchingPreset, getPresetById, STARTER_DILEMMAS } from "../presets";
 
 describe("real Zhihu starter presets", () => {
-  it("loads all 5 starter dilemma packs with genuine Zhihu sources", () => {
-    expect(STARTER_DILEMMAS).toHaveLength(5);
+  it("loads all 8 starter dilemma packs with genuine Zhihu sources", () => {
+    expect(STARTER_DILEMMAS).toHaveLength(8);
     for (const starter of STARTER_DILEMMAS) {
       const pack = getPresetById(starter.id);
       expect(pack).not.toBeNull();

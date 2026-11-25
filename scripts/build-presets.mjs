@@ -79,6 +79,39 @@ const STARTERS = [
       "在职做独立开发 副业 体验 感受",
     ],
   },
+  {
+    id: "phd-vs-job",
+    tag: "读博深造",
+    title: "研二拿到实习转正，导师劝我直博该去吗？",
+    rawInput: "研二拿到一个中厂算法岗实习转正，导师劝我留下来直博，纠结读博还是硕士毕业直接工作。",
+    queries: [
+      "硕士毕业 直接工作还是读博 后悔吗",
+      "读博中途退学 感受 后来怎么样",
+      "放弃读博直接工作 三年后 感受",
+    ],
+  },
+  {
+    id: "gap-quit",
+    tag: "裸辞休整",
+    title: "工作内耗严重失眠：攒了半年存款要裸辞吗？",
+    rawInput: "现在的工作内耗很严重、经常失眠，手头有 6 个月存款，纠结先裸辞休息半年还是骑驴找马。",
+    queries: [
+      "裸辞休息半年 后来怎么样 后悔吗",
+      "裸辞之后 找工作 真实感受",
+      "工作太内耗 辞职休息 值得吗",
+    ],
+  },
+  {
+    id: "love-vs-city",
+    tag: "异地与城市",
+    title: "恋爱四年毕业异地：该为对方放弃理想城市吗？",
+    rawInput: "和对象恋爱四年，毕业面临异地，两个人的职业机会在不同城市，纠结该不该为了对方妥协换城市。",
+    queries: [
+      "为了对象 放弃理想城市 工作 后悔吗",
+      "为爱去另一个城市 几年后 怎么样",
+      "毕业异地恋 妥协 还是分手 过来人",
+    ],
+  },
 ];
 
 const MARKETING_NOISE = /(培训机构|保过班|私信领取|加微信|点击咨询|陪跑复盘|报班指南|留服代办)/;
@@ -268,7 +301,7 @@ async function main() {
 
   fs.mkdirSync(path.dirname(OUT_PATH), { recursive: true });
   fs.writeFileSync(OUT_PATH, JSON.stringify(packs, null, 2), "utf8");
-  console.log(`\n🎉 5 份真实知乎预置包已写入：${path.relative(ROOT, OUT_PATH)}`);
+  console.log(`\n🎉 ${packs.length} 份真实知乎预置包已写入：${path.relative(ROOT, OUT_PATH)}`);
 }
 
 main().catch((err) => {

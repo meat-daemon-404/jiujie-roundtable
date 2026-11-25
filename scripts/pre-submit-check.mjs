@@ -25,7 +25,7 @@ if (!fs.existsSync(presetsPath)) {
   const packs = JSON.parse(fs.readFileSync(presetsPath, "utf8"));
   const valid =
     Array.isArray(packs) &&
-    packs.length === 5 &&
+    packs.length >= 5 &&
     packs.every(
       (p) =>
         p.isRealZhihuPack &&
@@ -35,7 +35,7 @@ if (!fs.existsSync(presetsPath)) {
           (s.experiences || []).every((e) => /^https:\/\/(www|zhuanlan)\.zhihu\.com\//.test(e.source?.url || ""))
         )
     );
-  if (valid) pass("5 份真实知乎预置包完整，全部原帖 URL 均为合法知乎域名");
+  if (valid) pass(`${packs.length} 份真实知乎预置包完整，全部原帖 URL 均为合法知乎域名`);
   else fail("data/presets/starters.json 存在不完整或非知乎原帖链接的项");
 }
 
