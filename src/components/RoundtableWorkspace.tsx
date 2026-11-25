@@ -80,32 +80,30 @@ export function RoundtableWorkspace() {
   const [hotDilemmas, setHotDilemmas] = useState<HotDilemma[]>([]);
   const [loadingText, setLoadingText] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [authNotice, setAuthNotice] = useState<{ ok: boolean; text: string } | null>(() => {
-    if (typeof window === "undefined") return null;
-    const params = new URLSearchParams(window.location.search);
-    const auth = params.get("auth");
-    const err = params.get("auth_error");
-    if (auth === "ok") return { ok: true, text: "知乎账号登录成功，欢迎入座纠结圆桌！" };
-    if (err) {
-      const map: Record<string, string> = {
-        unconfigured: "知乎 OAuth 凭证尚未配置，你可以继续免登录完整体验。",
-        invalid_state: "登录校验已过期，请重新点击知乎账号登录。",
-        missing_code: "未收到知乎授权码，已取消登录，你可以继续免登录体验。",
-        exchange_failed: "知乎登录凭证交换失败，请稍后重试或继续免登录体验。",
-      };
-      return { ok: false, text: map[err] || "知乎登录未完成，你可以继续免登录体验。" };
-    }
-    return null;
-  });
+  const [authNotice, setAuthNotice] = useState<{ ok: boolean; text: string } | null>(null);
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
     const url = new URL(window.location.href);
-    if (url.searchParams.has("auth") || url.searchParams.has("auth_error")) {
-      url.searchParams.delete("auth");
-      url.searchParams.delete("auth_error");
-      window.history.replaceState({}, "", url.pathname + url.search);
-    }
+    const auth = url.searchParams.get("auth");
+    const err = url.searchParams.get("auth_error");
+    if (!auth && !err) return;
+
+    url.searchParams.delete("auth");
+    url.searchParams.delete("auth_error");
+    window.history.replaceState({}, "", url.pathname + url.search);
+
+    const map: Record<string, string> = {
+      unconfigured: "知乎 OAuth 凭证尚未配置，你可以继续免登录完整体验。",
+      invalid_state: "登录校验已过期，请重新点击知乎账号登录。",
+      missing_code: "未收到知乎授权码，已取消登录，你可以继续免登录体验。",
+      exchange_failed: "知乎登录凭证交换失败，请稍后重试或继续免登录体验。",
+    };
+    const nextNotice =
+      auth === "ok"
+        ? { ok: true, text: "知乎账号登录成功，欢迎入座纠结圆桌！" }
+        : { ok: false, text: map[err ?? ""] || "知乎登录未完成，你可以继续免登录体验。" };
+
+    queueMicrotask(() => setAuthNotice(nextNotice));
   }, []);
 
   const transcriptEndRef = useRef<HTMLDivElement>(null);
