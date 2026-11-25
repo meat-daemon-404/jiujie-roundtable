@@ -592,14 +592,24 @@ ${sourceContext}`,
     ];
 
     let seatAcc = "";
-    for await (const delta of llm.streamComplete(seatMessages, {
-      tier: "main",
-      temperature: 0.6,
-      maxTokens: 360,
-      signal,
-    })) {
-      seatAcc += delta;
-      yield { type: "turn_delta", turnId: tid, delta };
+    try {
+      for await (const delta of llm.streamComplete(seatMessages, {
+        tier: "main",
+        temperature: 0.6,
+        maxTokens: 360,
+        signal,
+      })) {
+        seatAcc += delta;
+        yield { type: "turn_delta", turnId: tid, delta };
+      }
+    } catch (err) {
+      if (signal?.aborted) throw err;
+      // Graceful per-seat fallback so one transient model hiccup never aborts the table
+      const fallbackExp = seat.experiences[0];
+      if (fallbackExp) {
+        seatAcc = `（网络稍有波动，先为你摘录本席核心原帖观点）知乎答主「${fallbackExp.source.authorName}」提到：“${fallbackExp.quote.slice(0, 120)}……” [来源:${fallbackExp.sourceId}]`;
+        yield { type: "turn_delta", turnId: tid, delta: seatAcc };
+      }
     }
 
     let finalSeatContent = seatAcc.trim();
@@ -682,40 +692,46 @@ export async function generateDecisionCard(params: {
       : `你的内心指针从 ${leaning.initialValue}% 移动到了 ${leaning.currentValue}%（更靠近「${leaning.currentValue < 45 ? leaning.leftOption : leaning.currentValue > 55 ? leaning.rightOption : "折中观察"}」）`
     : undefined;
 
-  let zhidaPerspective: string | undefined;
-  let relatedQuestions: Array<{ title: string; url: string }> = [];
-
   const zhihu = createZhihuClient();
-  if (zhihu.isConfigured) {
-    // Optionally pull 3 related Zhihu community questions to drive traffic back to Zhihu (cached 30m)
-    try {
-      const recQuery = breakdown.options.slice(0, 2).join(" ") || breakdown.summary.slice(0, 16);
-      const rec = await zhihu.recommendQuestions(recQuery, 3);
-      relatedQuestions = (rec.Items || [])
-        .filter((it) => it.Title && it.Url)
-        .slice(0, 3)
-        .map((it) => ({ title: it.Title, url: it.Url }));
-    } catch {
-      relatedQuestions = [];
-    }
-
-    if (includeZhida) {
-      try {
-        const resp = await zhihu.askZhida("zhida-fast-1p5", [
-          {
-            role: "user",
-            content: `请用 100 字以内客观概括这个纠结最关键的权衡点：${breakdown.summary}`,
-          },
-        ]);
-        zhidaPerspective = resp.choices?.[0]?.message?.content?.trim();
-      } catch {
-        zhidaPerspective = undefined;
-      }
-    }
-  }
-
   const llm = createLlmClient();
+
+  const relatedPromise: Promise<Array<{ title: string; url: string }>> = zhihu.isConfigured
+    ? (async () => {
+        try {
+          const recQuery = breakdown.options.slice(0, 2).join(" ") || breakdown.summary.slice(0, 16);
+          const rec = await zhihu.recommendQuestions(recQuery, 3);
+          return (rec.Items || [])
+            .filter((it) => it.Title && it.Url)
+            .slice(0, 3)
+            .map((it) => ({ title: it.Title, url: it.Url }));
+        } catch {
+          return [];
+        }
+      })()
+    : Promise.resolve([]);
+
+  const zhidaPromise: Promise<string | undefined> =
+    includeZhida && zhihu.isConfigured
+      ? (async () => {
+          try {
+            const resp = await zhihu.askZhida("zhida-fast-1p5", [
+              {
+                role: "user",
+                content: `请用 100 字以内客观概括这个纠结最关键的权衡点：${breakdown.summary}`,
+              },
+            ]);
+            return resp.choices?.[0]?.message?.content?.trim();
+          } catch {
+            return undefined;
+          }
+        })()
+      : Promise.resolve(undefined);
+
   if (!llm.isConfigured) {
+    const [relatedQuestions, zhidaPerspective] = await Promise.all([
+      relatedPromise,
+      zhidaPromise,
+    ]);
     return {
       mode: "heuristic",
       card: {
@@ -744,31 +760,35 @@ export async function generateDecisionCard(params: {
   }
 
   try {
-    const parsed = await llm.completeJson<Partial<DecisionCard>>(
-      [
-        {
-          role: "system",
-          content: `你是刘看山，请根据刚刚的圆桌讨论和用户内心倾向变化，为用户生成一张清晰、克制、有温度的「个人决策卡」JSON。
+    const [parsed, relatedQuestions, zhidaPerspective] = await Promise.all([
+      llm.completeJson<Partial<DecisionCard>>(
+        [
+          {
+            role: "system",
+            content: `你是刘看山，请根据刚刚的圆桌讨论和用户内心倾向变化，为用户生成一张清晰、克制、有温度的「个人决策卡」JSON。
 字段：
 - dilemmaTitle: string（≤24字标题）
 - topFactors: string[]（3-4个最关键考量因素，按重要性排序）
 - optionFits: Array<{ option: string, bestFor: string }>（每条备选路分别适合什么样的人，bestFor ≤32字）
 - commonPitfalls: string[]（过来人最常提到的3个坑，每条≤32字）
 - hostNote: string（刘看山写给用户的一句暖心收尾，结合用户此刻的内心倾向，≤50字）`,
-        },
-        {
-          role: "user",
-          content: JSON.stringify({
-            dilemma: breakdown.summary,
-            options: breakdown.options,
-            factors: breakdown.keyFactors,
-            leaningShiftSummary,
-            transcript: history.slice(-10).map((t) => `${t.speakerName}: ${t.content}`),
-          }),
-        },
-      ],
-      { tier: "main", temperature: 0.5, maxTokens: 800 }
-    );
+          },
+          {
+            role: "user",
+            content: JSON.stringify({
+              dilemma: breakdown.summary,
+              options: breakdown.options,
+              factors: breakdown.keyFactors,
+              leaningShiftSummary,
+              transcript: history.slice(-10).map((t) => `${t.speakerName}: ${t.content}`),
+            }),
+          },
+        ],
+        { tier: "main", temperature: 0.5, maxTokens: 800 }
+      ),
+      relatedPromise,
+      zhidaPromise,
+    ]);
 
     return {
       mode: "llm",
@@ -791,6 +811,10 @@ export async function generateDecisionCard(params: {
       },
     };
   } catch {
+    const [relatedQuestions, zhidaPerspective] = await Promise.all([
+      relatedPromise,
+      zhidaPromise,
+    ]);
     return {
       mode: "heuristic",
       card: {

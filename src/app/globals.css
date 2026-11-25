@@ -80,16 +80,19 @@ body {
   }
 }
 
-/* Container-query driven Roundtable Arena */
-.roundtable-arena-wrap {
+/* Container-query driven Roundtable Arena & Landing Preview */
+.roundtable-arena-wrap,
+.preview-arena-wrap {
   container-type: inline-size;
 }
 
-.roundtable-spatial {
+.roundtable-spatial,
+.preview-spatial {
   display: none;
 }
 
-.roundtable-compact {
+.roundtable-compact,
+.preview-compact {
   display: block;
 }
 
@@ -99,6 +102,16 @@ body {
   }
 
   .roundtable-compact {
+    display: none;
+  }
+}
+
+@container (min-width: 340px) {
+  .preview-spatial {
+    display: block;
+  }
+
+  .preview-compact {
     display: none;
   }
 }

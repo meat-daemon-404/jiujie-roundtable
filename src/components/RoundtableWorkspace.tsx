@@ -80,6 +80,33 @@ export function RoundtableWorkspace() {
   const [hotDilemmas, setHotDilemmas] = useState<HotDilemma[]>([]);
   const [loadingText, setLoadingText] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [authNotice, setAuthNotice] = useState<{ ok: boolean; text: string } | null>(() => {
+    if (typeof window === "undefined") return null;
+    const params = new URLSearchParams(window.location.search);
+    const auth = params.get("auth");
+    const err = params.get("auth_error");
+    if (auth === "ok") return { ok: true, text: "知乎账号登录成功，欢迎入座纠结圆桌！" };
+    if (err) {
+      const map: Record<string, string> = {
+        unconfigured: "知乎 OAuth 凭证尚未配置，你可以继续免登录完整体验。",
+        invalid_state: "登录校验已过期，请重新点击知乎账号登录。",
+        missing_code: "未收到知乎授权码，已取消登录，你可以继续免登录体验。",
+        exchange_failed: "知乎登录凭证交换失败，请稍后重试或继续免登录体验。",
+      };
+      return { ok: false, text: map[err] || "知乎登录未完成，你可以继续免登录体验。" };
+    }
+    return null;
+  });
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("auth") || url.searchParams.has("auth_error")) {
+      url.searchParams.delete("auth");
+      url.searchParams.delete("auth_error");
+      window.history.replaceState({}, "", url.pathname + url.search);
+    }
+  }, []);
 
   const transcriptEndRef = useRef<HTMLDivElement>(null);
   const followUpInputRef = useRef<HTMLInputElement>(null);
@@ -607,7 +634,27 @@ export function RoundtableWorkspace() {
         </nav>
       </header>
 
-      {/* Error / Safety Banner */}
+      {/* OAuth / Error / Safety Banner */}
+      {authNotice && (
+        <div
+          role="status"
+          className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-2.5 text-xs font-medium ${
+            authNotice.ok
+              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+              : "border-amber-200 bg-amber-50 text-amber-900"
+          }`}
+        >
+          <span>{authNotice.text}</span>
+          <button
+            type="button"
+            onClick={() => setAuthNotice(null)}
+            className="shrink-0 opacity-70 hover:opacity-100"
+          >
+            关闭
+          </button>
+        </div>
+      )}
+
       {errorMsg && (
         <div
           role="alert"
@@ -653,17 +700,24 @@ export function RoundtableWorkspace() {
                 <textarea
                   id="dilemma-input"
                   rows={4}
+                  maxLength={800}
                   value={rawInput}
                   onChange={(e) => {
                     setRawInput(e.target.value);
                     setSelectedStarterId(undefined);
+                  }}
+                  onKeyDown={(e) => {
+                    if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && !isBusy) {
+                      e.preventDefault();
+                      handleAnalyze();
+                    }
                   }}
                   placeholder="例如：双非计算机大三，纠结考研还是直接找工作，家里希望我考公，目前有一段小厂前端实习，存款不多…"
                   className="mt-2.5 w-full resize-none rounded-2xl border border-stone-200 bg-[#faf7f2] p-4 text-sm leading-relaxed text-stone-900 outline-none focus:border-blue-400 focus:bg-white focus:ring-2 focus:ring-blue-100"
                 />
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
                   <span className="text-xs text-stone-400">
-                    {loadingText || "支持随时打断插话、点名追问、记录倾向变化与导出决策卡"}
+                    {loadingText || `Ctrl/⌘ + Enter 快速提交 · ${rawInput.length}/800 字`}
                   </span>
                   <button
                     type="button"
@@ -1148,6 +1202,7 @@ export function RoundtableWorkspace() {
           />
           <DecisionCardView
             card={card}
+            turns={turns}
             onRestart={handleRestart}
             onBackToRoundtable={seats.length > 0 ? () => setStage("roundtable") : undefined}
           />

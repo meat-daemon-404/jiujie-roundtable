@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { DecisionCard } from "@/lib/roundtable/types";
+import type { DecisionCard, RoundtableTurn } from "@/lib/roundtable/types";
 
 function wrapCanvasText(
   ctx: CanvasRenderingContext2D,
@@ -176,12 +176,84 @@ function downloadDecisionCardPng(card: DecisionCard) {
   link.click();
 }
 
+function downloadMinutesMarkdown(card: DecisionCard, turns: RoundtableTurn[] = []) {
+  const lines: string[] = [
+    `# 纠结圆桌 · 个人决策纪要`,
+    ``,
+    `> 议题：**${card.dilemmaTitle}**`,
+    `> 生成时间：${new Date(card.generatedAt).toLocaleString("zh-CN")}`,
+    ``,
+  ];
+
+  if (card.leaningShiftSummary) {
+    lines.push(`## 内心倾向轨迹`, ``, `- ${card.leaningShiftSummary}`, ``);
+  }
+
+  lines.push(
+    `## 一、最关键的考量维度`,
+    ``,
+    ...card.topFactors.map((f, i) => `${i + 1}. ${f}`),
+    ``,
+    `## 二、每条路分别适合什么样的人`,
+    ``,
+    ...card.optionFits.map((o) => `- **${o.option}**：${o.bestFor}`),
+    ``,
+    `## 三、知乎过来人最常提到的 3 个坑`,
+    ``,
+    ...card.commonPitfalls.map((p, i) => `${i + 1}. ${p}`),
+    ``
+  );
+
+  if (card.zhidaPerspective) {
+    lines.push(`## 知乎直答 · 理性补充视角`, ``, card.zhidaPerspective, ``);
+  }
+
+  lines.push(`## 刘看山对你说`, ``, `> ${card.hostNote}`, ``);
+
+  if (turns.length > 0) {
+    lines.push(
+      `## 本场圆桌实录`,
+      ``,
+      ...turns.map((t) => `- **${t.speakerName}**：${t.content}`),
+      ``
+    );
+  }
+
+  lines.push(
+    `## 溯源知乎原帖（共 ${card.sources.length} 篇）`,
+    ``,
+    ...card.sources.map(
+      (s) => `- [《${s.title}》](${s.url}) — ${s.authorName}（${s.voteUpCount} 赞）`
+    ),
+    ``
+  );
+
+  if (card.relatedQuestions?.length) {
+    lines.push(
+      `## 知乎延伸讨论`,
+      ``,
+      ...card.relatedQuestions.map((q) => `- [${q.title}](${q.url})`),
+      ``
+    );
+  }
+
+  const blob = new Blob([lines.join("\n")], { type: "text/markdown;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `纠结圆桌-纪要-${Date.now()}.md`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 export function DecisionCardView({
   card,
+  turns = [],
   onRestart,
   onBackToRoundtable,
 }: {
   card: DecisionCard;
+  turns?: RoundtableTurn[];
   onRestart: () => void;
   onBackToRoundtable?: () => void;
 }) {
@@ -217,6 +289,13 @@ export function DecisionCardView({
             className="rounded-xl bg-stone-900 px-4 py-2 text-xs font-semibold text-white hover:bg-stone-800"
           >
             保存高清决策卡 (PNG)
+          </button>
+          <button
+            type="button"
+            onClick={() => downloadMinutesMarkdown(card, turns)}
+            className="rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+          >
+            导出纪要 (.md)
           </button>
           <button
             type="button"
