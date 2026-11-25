@@ -63,6 +63,11 @@ export interface UserLeaningSnapshot {
   rightOption: string;
 }
 
+export interface RelatedZhihuQuestion {
+  title: string;
+  url: string;
+}
+
 export interface DecisionCard {
   dilemmaTitle: string;
   topFactors: string[];
@@ -75,6 +80,7 @@ export interface DecisionCard {
   zhidaPerspective?: string;
   leaningShiftSummary?: string;
   leaning?: UserLeaningSnapshot;
+  relatedQuestions?: RelatedZhihuQuestion[];
   sources: SourceReference[];
   generatedAt: string;
 }

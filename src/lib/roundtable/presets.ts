@@ -211,6 +211,10 @@ const LOADED_PRESETS: PresetDilemma[] = Array.isArray(startersData)
   ? (startersData as PresetDilemma[])
   : [];
 
+export function getPresetById(presetId: string): PresetDilemma | null {
+  return LOADED_PRESETS.find((p) => p.id === presetId) ?? null;
+}
+
 export function findMatchingPreset(presetId?: string, rawInput?: string): PresetDilemma {
   if (presetId) {
     const exact = LOADED_PRESETS.find((p) => p.id === presetId);

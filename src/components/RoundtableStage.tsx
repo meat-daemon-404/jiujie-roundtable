@@ -82,6 +82,7 @@ interface RoundtableStageProps {
   mode: "preview" | "live";
   topicSummary?: string;
   seats?: RoundtableSeat[];
+  spokenSeatIds?: ReadonlySet<string>;
   kanshanMood: KanshanMood;
   speakingSpeakerType?: "host" | "seat" | null;
   speakingSeatId?: string | null;
@@ -92,7 +93,7 @@ interface RoundtableStageProps {
   leaning?: UserLeaningSnapshot;
   onChangeLeaning?: (val: number) => void;
   onSelectSeat?: (seatId: string) => void;
-  onOpenSource?: (src: SourceReference) => void;
+  onOpenSources?: (sources: SourceReference[], seatLabel?: string) => void;
 }
 
 const PREVIEW_CHAIRS = [
@@ -106,22 +107,24 @@ function SeatChairCard({
   seat,
   idx,
   isSpeaking,
+  hasSpoken,
   isTargeted,
   isBusy,
   onSelectSeat,
-  onOpenSource,
+  onOpenSources,
 }: {
   seat: RoundtableSeat;
   idx: number;
   isSpeaking: boolean;
+  hasSpoken: boolean;
   isTargeted: boolean;
   isBusy: boolean;
   onSelectSeat?: (seatId: string) => void;
-  onOpenSource?: (src: SourceReference) => void;
+  onOpenSources?: (sources: SourceReference[], seatLabel?: string) => void;
 }) {
   const p = SEAT_PALETTE[idx % SEAT_PALETTE.length];
-  const firstSrc = seat.experiences[0]?.source;
-  const totalSrc = seat.experiences.length;
+  const allSources = seat.experiences.map((e) => e.source);
+  const firstSrc = allSources[0];
 
   return (
     <div
@@ -140,7 +143,16 @@ function SeatChairCard({
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
             <span className="truncate text-xs font-bold text-stone-900">{seat.label}</span>
-            {isSpeaking && <VoiceBars colorClass={p.dot} />}
+            {isSpeaking ? (
+              <VoiceBars colorClass={p.dot} />
+            ) : hasSpoken ? (
+              <span
+                title="已在本场圆桌发言"
+                className="shrink-0 text-[10px] font-medium text-emerald-600"
+              >
+                ✓
+              </span>
+            ) : null}
           </div>
           <div className="mt-1 flex flex-wrap gap-1">
             <span className={`rounded border px-1.5 py-0.2 text-[10px] font-medium ${p.pill}`}>
@@ -161,11 +173,11 @@ function SeatChairCard({
         {firstSrc ? (
           <button
             type="button"
-            onClick={() => onOpenSource?.(firstSrc)}
+            onClick={() => onOpenSources?.(allSources, seat.label)}
             className="truncate text-[11px] font-medium text-blue-700 hover:underline"
           >
-            {totalSrc > 1
-              ? `${totalSrc}篇原帖 · ${firstSrc.voteUpCount}赞 ↗`
+            {allSources.length > 1
+              ? `${allSources.length}篇原帖 · ${firstSrc.voteUpCount}赞 ↗`
               : `原帖 · ${firstSrc.voteUpCount}赞 ↗`}
           </button>
         ) : (
@@ -192,6 +204,7 @@ export function RoundtableStage({
   mode,
   topicSummary,
   seats = [],
+  spokenSeatIds,
   kanshanMood,
   speakingSpeakerType = null,
   speakingSeatId = null,
@@ -202,7 +215,7 @@ export function RoundtableStage({
   leaning,
   onChangeLeaning,
   onSelectSeat,
-  onOpenSource,
+  onOpenSources,
 }: RoundtableStageProps) {
   const activeSeatIdx = seats.findIndex((s) => s.seatId === speakingSeatId);
   const targetSeatIdx = seats.findIndex((s) => s.seatId === targetSeatId);
@@ -217,8 +230,8 @@ export function RoundtableStage({
 
   const isHostSpeaking = speakingSpeakerType === "host";
   const targetSeat = seats.find((s) => s.seatId === targetSeatId);
+  const speakingSeat = seats.find((s) => s.seatId === speakingSeatId);
 
-  // Compute stance sentiment distribution across seated experiences
   const sentimentCounts = seats.reduce(
     (acc, s) => {
       const sent = s.experiences[0]?.outcomeSentiment ?? "mixed";
@@ -228,7 +241,7 @@ export function RoundtableStage({
     { positive: 0, mixed: 0, regret: 0 }
   );
 
-  // === PREVIEW MODE (Landing Hero) — Zero-overlap 3-column spatial layout ===
+  // === PREVIEW MODE (Landing Hero) ===
   if (mode === "preview") {
     return (
       <div className="rounded-[28px] border border-stone-200/90 bg-[#fbf8f2] p-5 shadow-sm">
@@ -364,14 +377,17 @@ export function RoundtableStage({
                 {isHostSpeaking && <VoiceBars colorClass="bg-blue-600" />}
               </div>
               <p className="mt-0.5 text-[11px] text-stone-500">
-                {isHostSpeaking ? "正在主持串场…" : "点击四周席位可点名追问"}
+                {isHostSpeaking
+                  ? "正在主持串场…"
+                  : speakingSeat
+                    ? `正在倾听「${speakingSeat.label}」发言`
+                    : "点击四周席位可点名追问"}
               </p>
             </div>
           </div>
 
-          {/* 3-Column Spatial Ring with decorative brass radial table sight-lines */}
+          {/* 3-Column Spatial Ring */}
           <div className="relative grid w-full grid-cols-[minmax(0,1fr)_196px_minmax(0,1fr)] items-center gap-2.5">
-            {/* Decorative tabletop sight-lines SVG behind chairs and table */}
             <svg
               aria-hidden="true"
               viewBox="0 0 600 300"
@@ -384,7 +400,6 @@ export function RoundtableStage({
               <line x1="430" y1="220" x2="300" y2="150" stroke="#c89d66" strokeWidth="1.2" strokeDasharray="4 4" />
             </svg>
 
-            {/* Left column: Seat 1 (10 o'clock) & Seat 3 (8 o'clock) */}
             <div className="relative z-10 flex flex-col gap-3">
               {leftSeats.map((seat) => {
                 const realIdx = seats.findIndex((s) => s.seatId === seat.seatId);
@@ -394,16 +409,17 @@ export function RoundtableStage({
                     seat={seat}
                     idx={realIdx}
                     isSpeaking={speakingSeatId === seat.seatId}
+                    hasSpoken={Boolean(spokenSeatIds?.has(seat.seatId))}
                     isTargeted={targetSeatId === seat.seatId}
                     isBusy={isBusy}
                     onSelectSeat={onSelectSeat}
-                    onOpenSource={onOpenSource}
+                    onOpenSources={onOpenSources}
                   />
                 );
               })}
             </div>
 
-            {/* Center: Circular Oak Tabletop with Rotating Spotlight */}
+            {/* Center: Circular Oak Tabletop */}
             <div className="relative z-10 flex items-center justify-center">
               <div className="salon-tabletop relative flex h-[196px] w-[196px] flex-col items-center justify-center overflow-hidden rounded-full border-[5px] border-[#d6be9c] px-4 text-center">
                 <div
@@ -420,8 +436,12 @@ export function RoundtableStage({
                 <div className="pointer-events-none absolute inset-5 rounded-full border border-dashed border-[#b69262]/30" />
 
                 <div className="relative z-10 max-w-[144px]">
-                  <span className="inline-block rounded-full border border-[#c89d66]/55 bg-[#fbf7ef]/95 px-2 py-0.5 text-[9.5px] font-semibold tracking-wider text-amber-900 uppercase">
-                    本场议题
+                  <span className="inline-block rounded-full border border-[#c89d66]/55 bg-[#fbf7ef]/95 px-2 py-0.5 text-[9.5px] font-semibold tracking-wider text-amber-900">
+                    {speakingSeat
+                      ? `发言中 · ${speakingSeat.label}`
+                      : isHostSpeaking
+                        ? "刘看山主持中"
+                        : "本场议题"}
                   </span>
                   <p className="mt-1 line-clamp-2 text-[11px] font-bold leading-snug text-stone-800">
                     {topicSummary || "正在讨论中"}
@@ -437,7 +457,6 @@ export function RoundtableStage({
               </div>
             </div>
 
-            {/* Right column: Seat 2 (2 o'clock) & Seat 4 (4 o'clock) */}
             <div className="relative z-10 flex flex-col gap-3">
               {rightSeats.map((seat) => {
                 const realIdx = seats.findIndex((s) => s.seatId === seat.seatId);
@@ -447,10 +466,11 @@ export function RoundtableStage({
                     seat={seat}
                     idx={realIdx}
                     isSpeaking={speakingSeatId === seat.seatId}
+                    hasSpoken={Boolean(spokenSeatIds?.has(seat.seatId))}
                     isTargeted={targetSeatId === seat.seatId}
                     isBusy={isBusy}
                     onSelectSeat={onSelectSeat}
-                    onOpenSource={onOpenSource}
+                    onOpenSources={onOpenSources}
                   />
                 );
               })}
@@ -504,16 +524,17 @@ export function RoundtableStage({
               seat={seat}
               idx={idx}
               isSpeaking={speakingSeatId === seat.seatId}
+              hasSpoken={Boolean(spokenSeatIds?.has(seat.seatId))}
               isTargeted={targetSeatId === seat.seatId}
               isBusy={isBusy}
               onSelectSeat={onSelectSeat}
-              onOpenSource={onOpenSource}
+              onOpenSources={onOpenSources}
             />
           ))}
         </div>
       </div>
 
-      {/* === INTERACTIVE GUT-FEELING LEANING METER (Feeds into AI turns & Decision Card!) === */}
+      {/* === INTERACTIVE GUT-FEELING LEANING METER === */}
       {leaning && onChangeLeaning && (
         <div className="mt-4 rounded-2xl border border-stone-200/80 bg-white/90 px-4 py-3">
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">

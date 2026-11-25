@@ -1,28 +1,45 @@
 "use client";
 
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { SourceReference } from "@/lib/roundtable/types";
 
+export interface SourceModalPayload {
+  sources: SourceReference[];
+  seatLabel?: string;
+}
+
+const AUTHORITY_LABEL: Record<string, string> = {
+  "4": "超高权威",
+  "3": "高权威",
+  "2": "中权威",
+  "1": "社区分享",
+};
+
 export function SourceDialog({
-  source,
+  payload,
   onClose,
 }: {
-  source: SourceReference | null;
+  payload: SourceModalPayload | null;
   onClose: () => void;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  const [activeIdx, setActiveIdx] = useState(0);
+
+  const sources = payload?.sources ?? [];
+  const safeIdx = activeIdx < sources.length ? activeIdx : 0;
+  const current = sources[safeIdx] ?? null;
 
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
 
-    if (source && !dialog.open) {
+    if (payload && payload.sources.length > 0 && !dialog.open) {
       dialog.showModal();
-    } else if (!source && dialog.open) {
+    } else if ((!payload || payload.sources.length === 0) && dialog.open) {
       dialog.close();
     }
-  }, [source]);
+  }, [payload]);
 
   // Mandatory light-dismiss fallback for browsers without native `closedby` support (e.g., Safari)
   useEffect(() => {
@@ -47,52 +64,90 @@ export function SourceDialog({
     return () => dialog.removeEventListener("click", handleBackdropClick);
   }, []);
 
+  const handleClose = () => {
+    setActiveIdx(0);
+    onClose();
+  };
+
   return (
     <dialog
       ref={dialogRef}
       {...({ closedby: "any" } as Record<string, string>)}
       aria-labelledby={titleId}
-      onClose={onClose}
-      className="m-auto w-[min(92vw,560px)] rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl"
+      onClose={handleClose}
+      className="m-auto w-[min(92vw,580px)] rounded-3xl border border-stone-200 bg-white p-0 text-stone-900 shadow-2xl"
     >
-      {source && (
+      {current && (
         <div className="p-6">
           <div className="flex items-start justify-between gap-4">
-            <div>
-              <span className="inline-flex items-center rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-medium text-sky-700">
-                知乎原帖溯源 · {source.sourceId}
-              </span>
-              <h2 id={titleId} className="mt-2 text-lg font-semibold leading-snug text-slate-900">
-                {source.title}
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="inline-flex items-center rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-700">
+                  知乎原帖溯源
+                </span>
+                {payload?.seatLabel && (
+                  <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-medium text-stone-700">
+                    席位：{payload.seatLabel}
+                  </span>
+                )}
+                {AUTHORITY_LABEL[current.authorityLevel] && (
+                  <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">
+                    {AUTHORITY_LABEL[current.authorityLevel]}
+                  </span>
+                )}
+              </div>
+              <h2 id={titleId} className="mt-2.5 text-lg font-bold leading-snug text-stone-900">
+                {current.title}
               </h2>
             </div>
             <button
               type="button"
               onClick={() => dialogRef.current?.close()}
               aria-label="关闭原帖窗口"
-              className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100"
+              className="shrink-0 rounded-lg border border-stone-200 px-2.5 py-1 text-xs font-medium text-stone-600 hover:bg-stone-100"
             >
               关闭
             </button>
           </div>
 
-          <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-slate-500">
-            <span>作者：{source.authorName}</span>
-            <span>赞同：{source.voteUpCount}</span>
-            <span>评论：{source.commentCount}</span>
+          {/* Multi-source switcher when a seat cites 2+ Zhihu posts */}
+          {sources.length > 1 && (
+            <div className="mt-3 flex flex-wrap gap-1.5 border-b border-stone-100 pb-3">
+              {sources.map((s, idx) => (
+                <button
+                  key={s.sourceId}
+                  type="button"
+                  onClick={() => setActiveIdx(idx)}
+                  className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                    idx === safeIdx
+                      ? "bg-stone-900 text-white"
+                      : "bg-stone-100 text-stone-600 hover:bg-stone-200"
+                  }`}
+                >
+                  支撑原帖 {idx + 1}（{s.voteUpCount}赞）
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-stone-500">
+            <span>作者：{current.authorName}</span>
+            <span>赞同：{current.voteUpCount}</span>
+            <span>评论：{current.commentCount}</span>
+            <span className="font-mono text-[11px] text-stone-400">{current.sourceId}</span>
           </div>
 
-          <blockquote className="mt-4 rounded-xl border border-slate-100 bg-slate-50 p-4 text-sm leading-relaxed text-slate-700">
-            {source.excerpt}
+          <blockquote className="mt-4 rounded-2xl border border-stone-200/70 bg-[#faf7f2] p-4 text-sm leading-relaxed text-stone-700">
+            {current.excerpt}
           </blockquote>
 
-          <div className="mt-5 flex items-center justify-between gap-3">
-            <p className="text-xs text-slate-400">圆桌发言严格基于上述知乎原帖摘录生成</p>
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs text-stone-400">圆桌发言严格基于上述知乎原帖摘录生成</p>
             <a
-              href={source.url}
+              href={current.url}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-4 py-2 text-xs font-medium text-white hover:bg-sky-700"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
             >
               前往知乎看全文 ↗
             </a>

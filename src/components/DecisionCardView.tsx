@@ -179,9 +179,11 @@ function downloadDecisionCardPng(card: DecisionCard) {
 export function DecisionCardView({
   card,
   onRestart,
+  onBackToRoundtable,
 }: {
   card: DecisionCard;
   onRestart: () => void;
+  onBackToRoundtable?: () => void;
 }) {
   const [copied, setCopied] = useState(false);
 
@@ -223,6 +225,15 @@ export function DecisionCardView({
           >
             {copied ? "已复制知乎想法文案 ✓" : "复制知乎想法文案"}
           </button>
+          {onBackToRoundtable && (
+            <button
+              type="button"
+              onClick={onBackToRoundtable}
+              className="rounded-xl border border-stone-300 bg-white px-4 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+            >
+              ← 回到圆桌继续聊
+            </button>
+          )}
           <button
             type="button"
             onClick={onRestart}
@@ -322,6 +333,29 @@ export function DecisionCardView({
             </li>
           ))}
         </ul>
+
+        {card.relatedQuestions && card.relatedQuestions.length > 0 && (
+          <div className="mt-5 rounded-2xl border border-stone-200/80 bg-white/80 p-4">
+            <p className="text-xs font-semibold text-stone-700">
+              延伸讨论 · 知乎上大家还在纠结的相关问题
+            </p>
+            <ul className="mt-2 space-y-1.5">
+              {card.relatedQuestions.map((q) => (
+                <li key={q.url} className="text-xs">
+                  <a
+                    href={q.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-medium text-blue-700 hover:underline"
+                  >
+                    → {q.title} ↗
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
         <p className="mt-4 text-[11px] text-stone-400">
           提示：内容基于知乎开放能力检索结果整理生成，仅供参考，不替代专业决策建议。
         </p>

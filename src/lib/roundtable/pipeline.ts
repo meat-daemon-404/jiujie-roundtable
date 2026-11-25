@@ -683,10 +683,24 @@ export async function generateDecisionCard(params: {
     : undefined;
 
   let zhidaPerspective: string | undefined;
-  if (includeZhida) {
+  let relatedQuestions: Array<{ title: string; url: string }> = [];
+
+  const zhihu = createZhihuClient();
+  if (zhihu.isConfigured) {
+    // Optionally pull 3 related Zhihu community questions to drive traffic back to Zhihu (cached 30m)
     try {
-      const zhihu = createZhihuClient();
-      if (zhihu.isConfigured) {
+      const recQuery = breakdown.options.slice(0, 2).join(" ") || breakdown.summary.slice(0, 16);
+      const rec = await zhihu.recommendQuestions(recQuery, 3);
+      relatedQuestions = (rec.Items || [])
+        .filter((it) => it.Title && it.Url)
+        .slice(0, 3)
+        .map((it) => ({ title: it.Title, url: it.Url }));
+    } catch {
+      relatedQuestions = [];
+    }
+
+    if (includeZhida) {
+      try {
         const resp = await zhihu.askZhida("zhida-fast-1p5", [
           {
             role: "user",
@@ -694,9 +708,9 @@ export async function generateDecisionCard(params: {
           },
         ]);
         zhidaPerspective = resp.choices?.[0]?.message?.content?.trim();
+      } catch {
+        zhidaPerspective = undefined;
       }
-    } catch {
-      zhidaPerspective = undefined;
     }
   }
 
@@ -722,6 +736,7 @@ export async function generateDecisionCard(params: {
         zhidaPerspective,
         leaningShiftSummary,
         leaning,
+        relatedQuestions,
         sources,
         generatedAt: new Date().toISOString(),
       },
@@ -770,6 +785,7 @@ export async function generateDecisionCard(params: {
         zhidaPerspective,
         leaningShiftSummary,
         leaning,
+        relatedQuestions,
         sources,
         generatedAt: new Date().toISOString(),
       },
@@ -789,6 +805,7 @@ export async function generateDecisionCard(params: {
         zhidaPerspective,
         leaningShiftSummary,
         leaning,
+        relatedQuestions,
         sources,
         generatedAt: new Date().toISOString(),
       },
