@@ -246,8 +246,8 @@ export function RoundtableStage({
     return (
       <div className="preview-arena-wrap rounded-[28px] border border-stone-200/90 bg-[#fbf8f2] p-4 shadow-sm sm:p-5">
         <div className="mb-4 flex items-center justify-between gap-2">
-          <span className="text-[11px] font-semibold tracking-wider text-stone-500 uppercase">
-            Salon Preview · 圆桌席位示意图
+          <span className="text-[11px] font-semibold tracking-wider text-stone-500">
+            圆桌席位示意图
           </span>
           <span className="shrink-0 whitespace-nowrap rounded-full bg-amber-100/80 px-2.5 py-0.5 text-[11px] font-medium text-amber-900">
             4 席待入座

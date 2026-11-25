@@ -545,7 +545,7 @@ export function RoundtableWorkspace() {
 
   const modeLabel =
     runtimeMode === "live_llm"
-      ? "知乎实时检索 + DeepSeek"
+      ? "知乎实时检索 · 智能编排"
       : runtimeMode === "preset_instant"
         ? "真实知乎原帖包 · 秒开"
         : runtimeMode === "live_heuristic"
@@ -715,7 +715,7 @@ export function RoundtableWorkspace() {
                 />
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
                   <span className="text-xs text-stone-400">
-                    {loadingText || `Ctrl/⌘ + Enter 快速提交 · ${rawInput.length}/800 字`}
+                    {loadingText || `按快捷键可快速提交 · ${rawInput.length}/800 字`}
                   </span>
                   <button
                     type="button"

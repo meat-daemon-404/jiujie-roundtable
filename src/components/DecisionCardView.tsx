@@ -288,14 +288,14 @@ export function DecisionCardView({
             onClick={() => downloadDecisionCardPng(card)}
             className="rounded-xl bg-stone-900 px-4 py-2 text-xs font-semibold text-white hover:bg-stone-800"
           >
-            保存高清决策卡 (PNG)
+            保存高清决策卡
           </button>
           <button
             type="button"
             onClick={() => downloadMinutesMarkdown(card, turns)}
             className="rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50"
           >
-            导出纪要 (.md)
+            导出文字纪要
           </button>
           <button
             type="button"
