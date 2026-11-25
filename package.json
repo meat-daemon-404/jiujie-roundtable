@@ -12,7 +12,8 @@
     "test:watch": "vitest",
     "probe:zhihu": "node scripts/probe-zhihu.mjs",
     "build:presets": "node scripts/build-presets.mjs",
-    "eval:roundtable": "node scripts/eval-roundtable.mjs"
+    "eval:roundtable": "node scripts/eval-roundtable.mjs",
+    "check:submit": "node scripts/pre-submit-check.mjs"
   },
   "dependencies": {
     "next": "16.4.6",

@@ -1,8 +1,13 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f6f9fc;
-  --foreground: #0f172a;
+  --background: #f6f2ea;
+  --foreground: #1c1917;
+  --salon-paper: #fbf9f5;
+  --salon-wood-1: #efe4d2;
+  --salon-wood-2: #e2cfb3;
+  --salon-brass: #c89d66;
+  --zhihu-blue: #1763e8;
 }
 
 @theme inline {
@@ -13,18 +18,165 @@
 }
 
 body {
-  background: radial-gradient(circle at top, #eef6ff 0%, #f8fafc 45%, #fffbf5 100%);
+  background:
+    radial-gradient(ellipse 90% 55% at 50% -10%, rgba(23, 99, 232, 0.08), transparent 65%),
+    radial-gradient(ellipse 70% 50% at 85% 95%, rgba(217, 155, 82, 0.14), transparent 70%),
+    var(--background);
   color: var(--foreground);
-  font-family: "PingFang SC", "Microsoft YaHei", var(--font-geist-sans), sans-serif;
+  accent-color: var(--zhihu-blue);
+  font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", var(--font-geist-sans), sans-serif;
 }
 
+/* Fallback for browsers without native accent-color support (modern-web-guidance) */
+@supports not (accent-color: #1763e8) {
+  input[type="range"].leaning-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    background: transparent;
+  }
+
+  input[type="range"].leaning-slider::-webkit-slider-runnable-track {
+    width: 100%;
+    height: 8px;
+    background: linear-gradient(
+      to right,
+      var(--zhihu-blue) var(--progress, 50%),
+      #d6d3d1 var(--progress, 50%)
+    );
+    border-radius: 999px;
+  }
+
+  input[type="range"].leaning-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 16px;
+    width: 16px;
+    border-radius: 50%;
+    background: var(--zhihu-blue);
+    cursor: pointer;
+    margin-top: -4px;
+  }
+
+  input[type="range"].leaning-slider::-moz-range-track {
+    width: 100%;
+    height: 8px;
+    background: #d6d3d1;
+    border-radius: 999px;
+  }
+
+  input[type="range"].leaning-slider::-moz-range-progress {
+    background-color: var(--zhihu-blue);
+    height: 8px;
+    border-radius: 999px;
+  }
+
+  input[type="range"].leaning-slider::-moz-range-thumb {
+    height: 16px;
+    width: 16px;
+    border: none;
+    border-radius: 50%;
+    background: var(--zhihu-blue);
+    cursor: pointer;
+  }
+}
+
+/* Container-query driven Roundtable Arena */
+.roundtable-arena-wrap {
+  container-type: inline-size;
+}
+
+.roundtable-spatial {
+  display: none;
+}
+
+.roundtable-compact {
+  display: block;
+}
+
+@container (min-width: 500px) {
+  .roundtable-spatial {
+    display: block;
+  }
+
+  .roundtable-compact {
+    display: none;
+  }
+}
+
+/* Layered 3D warm oak + linen roundtable tabletop surface */
+.salon-tabletop {
+  background:
+    radial-gradient(circle at 46% 38%, #fffdf8 0%, #f4ead9 46%, #e3cea9 84%, #cba97d 100%);
+  box-shadow:
+    0 26px 52px -18px rgba(84, 53, 21, 0.34),
+    0 8px 20px -8px rgba(84, 53, 21, 0.2),
+    inset 0 3px 8px rgba(255, 255, 255, 0.9),
+    inset 0 -12px 24px rgba(126, 84, 38, 0.22);
+}
+
+/* Smooth directional spotlight beam (compositor-only transform + opacity) */
+.salon-spotlight {
+  transition:
+    transform 420ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 260ms ease;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .salon-spotlight {
+    transition: opacity 180ms ease;
+  }
+}
+
+/* Voice equalizer bars for the actively speaking seat */
+.voice-bar {
+  transform-origin: bottom center;
+  transform: scaleY(0.45);
+}
+
+@keyframes voiceWave {
+  0%,
+  100% {
+    transform: scaleY(0.3);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.voice-bar-active {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: voiceWave 0.9s ease-in-out infinite;
+  }
+}
+
+/* Subtle active seat halo */
+@keyframes seatGlow {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.03);
+  }
+}
+
+.seat-speaking-halo {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: seatGlow 1.8s ease-in-out infinite;
+  }
+}
+
+/* Modal dialog scroll containment (modern-web-guidance) */
 dialog:modal {
   overscroll-behavior: contain;
 }
 
 dialog::backdrop {
-  background-color: rgba(15, 23, 42, 0.45);
-  backdrop-filter: blur(3px);
+  background-color: rgba(28, 25, 23, 0.52);
+  backdrop-filter: blur(4px);
   overflow: hidden;
   overscroll-behavior: contain;
 }

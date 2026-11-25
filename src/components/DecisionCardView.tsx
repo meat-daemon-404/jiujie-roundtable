@@ -23,102 +23,151 @@ function wrapCanvasText(
   return lines;
 }
 
+function drawRoundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+) {
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
+  ctx.closePath();
+}
+
 function downloadDecisionCardPng(card: DecisionCard) {
+  const scale = 2;
   const width = 900;
-  const padding = 56;
+  const height = 1360;
+  const padding = 54;
   const contentWidth = width - padding * 2;
   const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = 1280;
+  canvas.width = width * scale;
+  canvas.height = height * scale;
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
 
-  // Background gradient
-  const grad = ctx.createLinearGradient(0, 0, width, 1280);
-  grad.addColorStop(0, "#f0f7ff");
-  grad.addColorStop(1, "#fffaf5");
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, width, 1280);
+  ctx.scale(scale, scale);
 
-  // Header bar
-  ctx.fillStyle = "#0284c7";
-  ctx.font = "600 22px 'PingFang SC', 'Microsoft YaHei', sans-serif";
-  ctx.fillText("纠结圆桌 · 我的个人决策卡（知乎黑客松 S3）", padding, 72);
+  // Warm ivory salon paper background
+  const grad = ctx.createLinearGradient(0, 0, width, height);
+  grad.addColorStop(0, "#fbf8f2");
+  grad.addColorStop(0.55, "#ffffff");
+  grad.addColorStop(1, "#f5ede0");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, width, height);
+
+  // Outer brass salon frame
+  ctx.strokeStyle = "#d6be9c";
+  ctx.lineWidth = 3;
+  drawRoundedRect(ctx, 22, 22, width - 44, height - 44, 28);
+  ctx.stroke();
+
+  // Brand tag
+  ctx.fillStyle = "#1763e8";
+  ctx.font = "700 20px 'PingFang SC', 'Microsoft YaHei', sans-serif";
+  ctx.fillText("◯ 纠结圆桌 · 我的个人决策卡（2026 知乎黑客松 S3）", padding, 76);
 
   // Title
-  ctx.fillStyle = "#0f172a";
-  ctx.font = "700 34px 'PingFang SC', 'Microsoft YaHei', sans-serif";
-  let y = 126;
+  ctx.fillStyle = "#1c1917";
+  ctx.font = "700 32px 'PingFang SC', 'Microsoft YaHei', sans-serif";
+  let y = 132;
   for (const l of wrapCanvasText(ctx, card.dilemmaTitle, contentWidth)) {
     ctx.fillText(l, padding, y);
+    y += 44;
+  }
+
+  // Leaning trajectory pill
+  if (card.leaningShiftSummary) {
+    y += 8;
+    ctx.fillStyle = "#eff6ff";
+    drawRoundedRect(ctx, padding, y - 24, contentWidth, 42, 12);
+    ctx.fill();
+    ctx.fillStyle = "#1e40af";
+    ctx.font = "600 18px 'PingFang SC', 'Microsoft YaHei', sans-serif";
+    ctx.fillText(`🧭 ${card.leaningShiftSummary}`, padding + 16, y + 4);
     y += 46;
   }
 
-  y += 18;
-  // Section 1: Top factors
-  ctx.fillStyle = "#0369a1";
-  ctx.font = "700 24px 'PingFang SC', 'Microsoft YaHei', sans-serif";
-  ctx.fillText("一、你最关键的考量因素", padding, y);
+  y += 14;
+  ctx.fillStyle = "#1763e8";
+  ctx.font = "700 22px 'PingFang SC', 'Microsoft YaHei', sans-serif";
+  ctx.fillText("一、本场最关键的考量维度", padding, y);
   y += 38;
-  ctx.fillStyle = "#334155";
-  ctx.font = "400 22px 'PingFang SC', 'Microsoft YaHei', sans-serif";
-  ctx.fillText(card.topFactors.map((f, i) => `${i + 1}. ${f}`).join("   "), padding, y);
-  y += 52;
-
-  // Section 2: Option fits
-  ctx.fillStyle = "#0369a1";
-  ctx.font = "700 24px 'PingFang SC', 'Microsoft YaHei', sans-serif";
-  ctx.fillText("二、每条路分别适合什么样的人", padding, y);
-  y += 40;
-  for (const fit of card.optionFits) {
-    ctx.fillStyle = "#0f172a";
-    ctx.font = "600 22px 'PingFang SC', 'Microsoft YaHei', sans-serif";
-    ctx.fillText(`• ${fit.option}`, padding, y);
+  ctx.fillStyle = "#44403c";
+  ctx.font = "500 20px 'PingFang SC', 'Microsoft YaHei', sans-serif";
+  for (const l of wrapCanvasText(
+    ctx,
+    card.topFactors.map((f, i) => `#${i + 1} ${f}`).join("    "),
+    contentWidth
+  )) {
+    ctx.fillText(l, padding, y);
     y += 32;
-    ctx.fillStyle = "#475569";
-    ctx.font = "400 20px 'PingFang SC', 'Microsoft YaHei', sans-serif";
-    for (const l of wrapCanvasText(ctx, fit.bestFor, contentWidth - 20)) {
-      ctx.fillText(l, padding + 20, y);
-      y += 30;
-    }
-    y += 12;
   }
 
-  y += 12;
-  // Section 3: Common pitfalls
+  y += 22;
+  ctx.fillStyle = "#1763e8";
+  ctx.font = "700 22px 'PingFang SC', 'Microsoft YaHei', sans-serif";
+  ctx.fillText("二、每条路分别适合什么样的人", padding, y);
+  y += 34;
+  for (const fit of card.optionFits) {
+    const descLines = wrapCanvasText(ctx, fit.bestFor, contentWidth - 36);
+    const boxH = 44 + descLines.length * 28 + 14;
+    ctx.fillStyle = "#faf7f2";
+    drawRoundedRect(ctx, padding, y, contentWidth, boxH, 16);
+    ctx.fill();
+    ctx.fillStyle = "#1c1917";
+    ctx.font = "700 20px 'PingFang SC', 'Microsoft YaHei', sans-serif";
+    ctx.fillText(`• ${fit.option}`, padding + 18, y + 32);
+    ctx.fillStyle = "#57534e";
+    ctx.font = "400 18px 'PingFang SC', 'Microsoft YaHei', sans-serif";
+    let ly = y + 60;
+    for (const dl of descLines) {
+      ctx.fillText(dl, padding + 24, ly);
+      ly += 28;
+    }
+    y += boxH + 12;
+  }
+
+  y += 14;
   ctx.fillStyle = "#b45309";
-  ctx.font = "700 24px 'PingFang SC', 'Microsoft YaHei', sans-serif";
-  ctx.fillText("三、过来人最常提到的 3 个坑", padding, y);
-  y += 40;
-  ctx.fillStyle = "#334155";
-  ctx.font = "400 21px 'PingFang SC', 'Microsoft YaHei', sans-serif";
+  ctx.font = "700 22px 'PingFang SC', 'Microsoft YaHei', sans-serif";
+  ctx.fillText("三、知乎过来人最常提到的 3 个坑", padding, y);
+  y += 36;
+  ctx.fillStyle = "#44403c";
+  ctx.font = "400 19px 'PingFang SC', 'Microsoft YaHei', sans-serif";
   for (const [idx, pit] of card.commonPitfalls.entries()) {
     for (const l of wrapCanvasText(ctx, `${idx + 1}. ${pit}`, contentWidth)) {
       ctx.fillText(l, padding, y);
-      y += 32;
+      y += 30;
     }
-    y += 8;
+    y += 6;
   }
 
-  // Host note
-  y += 24;
-  ctx.fillStyle = "#e0f2fe";
-  ctx.fillRect(padding, y, contentWidth, 120);
-  ctx.fillStyle = "#0c4a6e";
-  ctx.font = "600 22px 'PingFang SC', 'Microsoft YaHei', sans-serif";
-  let ny = y + 44;
-  for (const l of wrapCanvasText(ctx, `刘看山寄语：${card.hostNote}`, contentWidth - 40)) {
-    ctx.fillText(l, padding + 20, ny);
-    ny += 34;
+  // Host Note Banner
+  const noteY = Math.max(y + 18, 1080);
+  ctx.fillStyle = "#1c1917";
+  drawRoundedRect(ctx, padding, noteY, contentWidth, 134, 20);
+  ctx.fill();
+  ctx.fillStyle = "#fbbf24";
+  ctx.font = "600 17px 'PingFang SC', 'Microsoft YaHei', sans-serif";
+  ctx.fillText("刘看山对你说", padding + 24, noteY + 36);
+  ctx.fillStyle = "#fafaf9";
+  ctx.font = "600 21px 'PingFang SC', 'Microsoft YaHei', sans-serif";
+  let ny = noteY + 72;
+  for (const l of wrapCanvasText(ctx, card.hostNote, contentWidth - 48)) {
+    ctx.fillText(l, padding + 24, ny);
+    ny += 32;
   }
 
   // Footer
-  ctx.fillStyle = "#64748b";
-  ctx.font = "400 18px 'PingFang SC', 'Microsoft YaHei', sans-serif";
+  ctx.fillStyle = "#78716c";
+  ctx.font = "400 16px 'PingFang SC', 'Microsoft YaHei', sans-serif";
   ctx.fillText(
-    `共引用 ${card.sources.length} 篇知乎真实回答/文章 · AI 基于知乎内容生成，仅供参考`,
+    `共溯源 ${card.sources.length} 篇知乎真实回答/文章 · 内容基于知乎开放能力整理，仅供参考`,
     padding,
-    1228
+    1308
   );
 
   const link = document.createElement("a");
@@ -138,56 +187,80 @@ export function DecisionCardView({
 
   const handleCopyShare = async () => {
     const text = [
-      `我在「纠结圆桌」围绕【${card.dilemmaTitle}】听了几位知乎过来人聊完，整理出自己的决策卡：`,
+      `我在「纠结圆桌」围绕【${card.dilemmaTitle}】听了几位知乎过来人围坐聊完，整理出自己的决策卡：`,
+      card.leaningShiftSummary ? `内心倾向：${card.leaningShiftSummary}` : "",
       `核心考量：${card.topFactors.join(" / ")}`,
       ...card.optionFits.map((o) => `- ${o.option}：${o.bestFor}`),
       `避坑提醒：${card.commonPitfalls[0] ?? ""}`,
       `刘看山说：“${card.hostNote}”`,
       `#知乎黑客松 2026 #纠结圆桌`,
-    ].join("\n");
+    ]
+      .filter(Boolean)
+      .join("\n");
     await navigator.clipboard.writeText(text);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
 
   return (
-    <section className="rounded-3xl border border-sky-200 bg-gradient-to-br from-sky-50/80 via-white to-amber-50/50 p-6 shadow-md sm:p-8">
+    <section className="rounded-[28px] border-2 border-[#d6be9c]/80 bg-gradient-to-br from-[#fbf8f2] via-white to-[#f6efe2] p-6 shadow-md sm:p-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <span className="inline-flex items-center rounded-full bg-sky-600 px-3 py-1 text-xs font-medium text-white">
-          我的个人决策卡
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-600 px-3 py-1 text-xs font-semibold text-white">
+          ◯ 我的个人决策卡
         </span>
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
             onClick={() => downloadDecisionCardPng(card)}
-            className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-medium text-white hover:bg-slate-800"
+            className="rounded-xl bg-stone-900 px-4 py-2 text-xs font-semibold text-white hover:bg-stone-800"
           >
-            保存决策卡图片 (PNG)
+            保存高清决策卡 (PNG)
           </button>
           <button
             type="button"
             onClick={handleCopyShare}
-            className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            className="rounded-xl border border-stone-300 bg-white px-4 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50"
           >
             {copied ? "已复制知乎想法文案 ✓" : "复制知乎想法文案"}
           </button>
           <button
             type="button"
             onClick={onRestart}
-            className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-2 text-xs font-medium text-sky-700 hover:bg-sky-100"
+            className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100"
           >
             开一桌新纠结
           </button>
         </div>
       </div>
 
-      <h2 className="mt-4 text-2xl font-bold text-slate-900">{card.dilemmaTitle}</h2>
+      <h2 className="mt-4 text-2xl font-bold text-stone-900">{card.dilemmaTitle}</h2>
+
+      {card.leaning && (
+        <div className="mt-4 rounded-2xl border border-blue-100 bg-blue-50/70 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-semibold text-blue-900">🧭 本场内心倾向轨迹</span>
+            <span className="text-blue-700">
+              开桌 {card.leaning.initialValue}% → 散会 {card.leaning.currentValue}%
+            </span>
+          </div>
+          <div className="mt-2.5 flex items-center gap-3 text-[11px] font-medium text-stone-600">
+            <span className="truncate">{card.leaning.leftOption}</span>
+            <div className="relative h-2 flex-1 rounded-full bg-stone-200">
+              <div
+                className="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-blue-600 shadow-xs"
+                style={{ left: `${card.leaning.currentValue}%` }}
+              />
+            </div>
+            <span className="truncate text-right">{card.leaning.rightOption}</span>
+          </div>
+        </div>
+      )}
 
       <div className="mt-5 flex flex-wrap gap-2">
         {card.topFactors.map((factor, i) => (
           <span
             key={factor}
-            className="rounded-lg border border-sky-200 bg-white px-3 py-1 text-xs font-medium text-sky-900"
+            className="rounded-lg border border-stone-200 bg-white px-3 py-1 text-xs font-semibold text-stone-800"
           >
             #{i + 1} {factor}
           </span>
@@ -198,16 +271,16 @@ export function DecisionCardView({
         {card.optionFits.map((item) => (
           <div
             key={item.option}
-            className="rounded-2xl border border-slate-200 bg-white/90 p-4"
+            className="rounded-2xl border border-stone-200/90 bg-white/95 p-4"
           >
-            <h3 className="text-sm font-semibold text-slate-900">{item.option}</h3>
-            <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{item.bestFor}</p>
+            <h3 className="text-sm font-bold text-stone-900">{item.option}</h3>
+            <p className="mt-1.5 text-sm leading-relaxed text-stone-600">{item.bestFor}</p>
           </div>
         ))}
       </div>
 
       <div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50/70 p-4">
-        <h3 className="text-sm font-semibold text-amber-900">过来人最常提到的 3 个坑</h3>
+        <h3 className="text-sm font-bold text-amber-900">知乎过来人最常提到的 3 个坑</h3>
         <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-sm text-amber-950/90">
           {card.commonPitfalls.map((pit) => (
             <li key={pit}>{pit}</li>
@@ -220,36 +293,36 @@ export function DecisionCardView({
           <h3 className="text-xs font-semibold uppercase tracking-wide text-indigo-700">
             知乎直答 · 理性补充视角
           </h3>
-          <p className="mt-1.5 text-sm leading-relaxed text-slate-700">
+          <p className="mt-1.5 text-sm leading-relaxed text-stone-700">
             {card.zhidaPerspective}
           </p>
         </div>
       )}
 
-      <div className="mt-6 rounded-2xl bg-sky-900 px-5 py-4 text-sky-50">
-        <p className="text-xs font-medium text-sky-200">刘看山对你说</p>
+      <div className="mt-6 rounded-2xl bg-stone-900 px-5 py-4 text-stone-50">
+        <p className="text-xs font-semibold text-amber-300">刘看山对你说</p>
         <p className="mt-1 text-base font-medium leading-relaxed">{card.hostNote}</p>
       </div>
 
-      <div className="mt-6 border-t border-slate-200 pt-4">
-        <p className="text-xs font-semibold text-slate-500">
-          本场圆桌引用的知乎原帖（共 {card.sources.length} 篇）
+      <div className="mt-6 border-t border-stone-200 pt-4">
+        <p className="text-xs font-semibold text-stone-500">
+          本场圆桌溯源的知乎原帖（共 {card.sources.length} 篇）
         </p>
         <ul className="mt-2 space-y-1.5">
           {card.sources.map((src) => (
-            <li key={src.sourceId} className="text-xs text-slate-600">
+            <li key={src.sourceId} className="text-xs text-stone-600">
               <a
                 href={src.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="underline decoration-slate-300 hover:text-sky-700"
+                className="underline decoration-stone-300 hover:text-blue-700"
               >
                 《{src.title}》 — {src.authorName}（{src.voteUpCount} 赞）↗
               </a>
             </li>
           ))}
         </ul>
-        <p className="mt-4 text-[11px] text-slate-400">
+        <p className="mt-4 text-[11px] text-stone-400">
           提示：内容基于知乎开放能力检索结果整理生成，仅供参考，不替代专业决策建议。
         </p>
       </div>

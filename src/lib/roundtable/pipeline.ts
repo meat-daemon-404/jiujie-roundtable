@@ -10,7 +10,9 @@ import type {
   RoundtableSeat,
   RoundtableTurn,
   SourceReference,
+  UserLeaningSnapshot,
 } from "./types";
+import { verifyCitations } from "./citation";
 
 const MARKETING_NOISE = /(培训机构|保过班|私信领取|加微信|点击咨询|陪跑复盘|报班指南|留服代办)/;
 const FIRST_PERSON_SIGNAL = /(我当年|我毕业|我工作|我辞职|我考研|我读博|我裸辞|我上岸|亲身|过来人|后悔|庆幸|后来我|我自己|我花了|烧了|放弃了|三年后|五年后|两年后)/;
@@ -426,9 +428,10 @@ export async function* streamRoundtableTurns(params: {
   userMessage?: string;
   targetSeatId?: string;
   roundIndex: number;
+  leaning?: UserLeaningSnapshot;
   signal?: AbortSignal;
 }): AsyncGenerator<RoundtableStreamEvent, void, unknown> {
-  const { breakdown, seats, history, userMessage, targetSeatId, roundIndex, signal } = params;
+  const { breakdown, seats, history, userMessage, targetSeatId, roundIndex, leaning, signal } = params;
   const llm = createLlmClient();
 
   const targetSeats = targetSeatId
@@ -438,6 +441,10 @@ export async function* streamRoundtableTurns(params: {
       : seats.slice(roundIndex % 2 === 1 ? 0 : 2, roundIndex % 2 === 1 ? 2 : 4).length > 0
         ? seats.slice(roundIndex % 2 === 1 ? 0 : 2, roundIndex % 2 === 1 ? 2 : 4)
         : seats.slice(0, 2);
+
+  const leaningHint = leaning
+    ? `用户当前内心倾向：在「${leaning.leftOption}」(0%) 与「${leaning.rightOption}」(100%) 之间偏向 ${leaning.currentValue}%（刚开桌时为 ${leaning.initialValue}%）。`
+    : "";
 
   if (!llm.isConfigured) {
     const hostId = `host_${Date.now()}`;
@@ -493,10 +500,10 @@ export async function* streamRoundtableTurns(params: {
   // 1. Host turn (streamed)
   const hostId = `host_${Date.now()}`;
   const hostPrompt = userMessage
-    ? `用户刚才插话/追问：“${userMessage}”。作为温暖理性的知乎主持人刘看山，用 1-2 句（≤65字）回应用户情绪，并引出接下来的过来人分享。不要替用户做决定。`
+    ? `用户刚才插话/追问：“${userMessage}”。${leaningHint}作为温暖理性的知乎主持人刘看山，用 1-2 句（≤65字）回应用户情绪，并引出接下来的过来人分享。不要替用户做决定。`
     : roundIndex === 0
-      ? `用户纠结：“${breakdown.summary}”。作为知乎主持人刘看山，用 2 句（≤80字）温柔开场，点出这个选择最核心的分歧，请已入座的 ${seats.length} 位过来人开聊。`
-      : `围绕用户纠结“${breakdown.summary}”，请作为刘看山总结刚才的 1 个核心分歧点（≤65字），并点名下一组过来人继续补充或反驳。`;
+      ? `用户纠结：“${breakdown.summary}”。${leaningHint}作为知乎主持人刘看山，用 2 句（≤80字）温柔开场，点出这个选择最核心的分歧，请已入座的 ${seats.length} 位过来人开聊。`
+      : `围绕用户纠结“${breakdown.summary}”，${leaningHint}请作为刘看山点出上一轮最尖锐的 1 个观点交锋点（≤65字），并点名下一组过来人回应或反驳。`;
 
   yield {
     type: "turn_start",
@@ -530,15 +537,20 @@ export async function* streamRoundtableTurns(params: {
   emittedTurns.push(hostTurn);
   yield { type: "turn_done", turn: hostTurn };
 
-  // 2. Seat turns (each streamed live, then verified by enforceTurnGrounding)
+  // 2. Seat turns — debate chemistry + strict per-seat source isolation + single self-repair pass
   for (const [idx, seat] of targetSeats.entries()) {
     const allowedIds = new Set(seat.experiences.map((e) => e.sourceId));
+    const allowedTagList = seat.experiences.map((e) => `[来源:${e.sourceId}]`).join("、");
     const sourceContext = seat.experiences
       .map(
         (e) =>
           `[来源:${e.sourceId}] 标题：《${e.source.title}》 作者：${e.source.authorName}（${e.source.voteUpCount}赞）\n正文摘要：${e.quote}`
       )
       .join("\n\n");
+
+    const priorSeatTurn = [...history, ...emittedTurns]
+      .reverse()
+      .find((t) => t.speakerType === "seat" && t.seatId !== seat.seatId);
 
     const recentTranscript = [...history.slice(-4), ...emittedTurns]
       .map((t) => `${t.speakerName}：${t.content}`)
@@ -553,31 +565,68 @@ export async function* streamRoundtableTurns(params: {
       speakerName: seat.label,
     };
 
-    let seatAcc = "";
-    for await (const delta of llm.streamComplete(
-      [
-        {
-          role: "system",
-          content: `你在「纠结圆桌」中代表席位「${seat.label}」（${seat.stanceTag} / ${seat.outcomeTag}）。
+    const debateInstruction = priorSeatTurn
+      ? `请先自然呼应或温和反驳刚才「${priorSeatTurn.speakerName}」的一个具体观点，再切入你自己的亲历视角，让圆桌有真实的面对面交锋感。`
+      : "你是本轮首位发言的过来人，请直接抛出你最真实、最有冲击力的亲历感受。";
+
+    const seatMessages = [
+      {
+        role: "system" as const,
+        content: `你在「纠结圆桌」中代表席位「${seat.label}」（${seat.stanceTag} / ${seat.outcomeTag}）。
 硬性规则（违反会直接被系统拦截降级）：
 1. 你只能转述或引用下方【可用知乎原帖】中真实出现的经历、细节和观点，严禁编造任何未出现的数据、年份、薪资或剧情。
-2. 每次提出具体经历或观点后，必须在句末标注对应的引用标记，格式严格为 [来源:sourceId]（例如 [来源:${seat.experiences[0]?.sourceId}]）。
-3. 语气像真实的知乎高赞答主在圆桌聊天，自然坦诚、可以温和回应或反驳前一位发言，字数控制在 90-140 字。`,
-        },
-        {
-          role: "user",
-          content: `用户纠结：${breakdown.summary}
+2. 发言中必须至少包含一次精确的引用标记，且只能从以下允许标记中选择：${allowedTagList}。请把标记紧跟在对应经历句末（例如：……${seat.experiences[0] ? `[来源:${seat.experiences[0].sourceId}]` : ""}）。
+3. ${debateInstruction}
+4. 语气像真实的知乎高赞答主围坐聊天，坦诚有温度、不打官腔，字数控制在 90-140 字。`,
+      },
+      {
+        role: "user" as const,
+        content: `用户纠结：${breakdown.summary}
+${leaningHint}
 ${userMessage ? `用户最新追问：${userMessage}` : ""}
-近期对话：\n${recentTranscript}
+近期圆桌对话：\n${recentTranscript}
 
 【可用知乎原帖（你唯一允许引用的事实来源）】：
 ${sourceContext}`,
-        },
-      ],
-      { tier: "main", temperature: 0.6, maxTokens: 360, signal }
-    )) {
+      },
+    ];
+
+    let seatAcc = "";
+    for await (const delta of llm.streamComplete(seatMessages, {
+      tier: "main",
+      temperature: 0.6,
+      maxTokens: 360,
+      signal,
+    })) {
       seatAcc += delta;
       yield { type: "turn_delta", turnId: tid, delta };
+    }
+
+    let finalSeatContent = seatAcc.trim();
+    const initialCheck = verifyCitations(finalSeatContent, allowedIds);
+
+    // Single fast self-repair pass if the model forgot or malformed the citation tag
+    if (!initialCheck.isGrounded) {
+      try {
+        const repaired = await llm.complete(
+          [
+            {
+              role: "system",
+              content: `请在不改变事实的前提下，重写下面这段圆桌发言：确保每一条经历严格来自【可用知乎原帖】，并在对应句末正确标注允许的引用标记（仅允许使用：${allowedTagList}）。不要编造任何原帖没有的信息，字数 90-135 字。`,
+            },
+            {
+              role: "user",
+              content: `原草稿：${finalSeatContent}\n\n【可用知乎原帖】：\n${sourceContext}`,
+            },
+          ],
+          { tier: "fast", temperature: 0.2, maxTokens: 340, signal }
+        );
+        if (verifyCitations(repaired, allowedIds).isGrounded) {
+          finalSeatContent = repaired.trim();
+        }
+      } catch {
+        // Keep original and let enforceTurnGrounding downgrade safely
+      }
     }
 
     const guarded = enforceTurnGrounding(
@@ -586,7 +635,7 @@ ${sourceContext}`,
         speakerType: "seat",
         seatId: seat.seatId,
         speakerName: seat.label,
-        content: seatAcc.trim(),
+        content: finalSeatContent,
         citedSourceIds: [],
       },
       allowedIds
@@ -620,11 +669,18 @@ export async function generateDecisionCard(params: {
   seats: RoundtableSeat[];
   history: RoundtableTurn[];
   includeZhida?: boolean;
+  leaning?: UserLeaningSnapshot;
 }): Promise<{ card: DecisionCard; mode: "llm" | "heuristic" }> {
-  const { breakdown, seats, history, includeZhida } = params;
+  const { breakdown, seats, history, includeZhida, leaning } = params;
   const sources = Array.from(
     new Map(seats.flatMap((s) => s.experiences.map((e) => [e.sourceId, e.source]))).values()
   );
+
+  const leaningShiftSummary = leaning
+    ? leaning.currentValue === leaning.initialValue
+      ? `听完圆桌前后，你对「${leaning.leftOption}」与「${leaning.rightOption}」的倾斜停留在 ${leaning.currentValue}%`
+      : `你的内心指针从 ${leaning.initialValue}% 移动到了 ${leaning.currentValue}%（更靠近「${leaning.currentValue < 45 ? leaning.leftOption : leaning.currentValue > 55 ? leaning.rightOption : "折中观察"}」）`
+    : undefined;
 
   let zhidaPerspective: string | undefined;
   if (includeZhida) {
@@ -664,6 +720,8 @@ export async function generateDecisionCard(params: {
         ],
         hostNote: "没有完美无缺的路，只有你愿意承担其代价、也享受其收获的路。把决定权握在自己手里。",
         zhidaPerspective,
+        leaningShiftSummary,
+        leaning,
         sources,
         generatedAt: new Date().toISOString(),
       },
@@ -675,13 +733,13 @@ export async function generateDecisionCard(params: {
       [
         {
           role: "system",
-          content: `你是刘看山，请根据刚刚的圆桌讨论，为用户生成一张清晰、克制、有温度的「个人决策卡」JSON。
+          content: `你是刘看山，请根据刚刚的圆桌讨论和用户内心倾向变化，为用户生成一张清晰、克制、有温度的「个人决策卡」JSON。
 字段：
 - dilemmaTitle: string（≤24字标题）
 - topFactors: string[]（3-4个最关键考量因素，按重要性排序）
 - optionFits: Array<{ option: string, bestFor: string }>（每条备选路分别适合什么样的人，bestFor ≤32字）
 - commonPitfalls: string[]（过来人最常提到的3个坑，每条≤32字）
-- hostNote: string（刘看山写给用户的一句暖心收尾，≤45字）`,
+- hostNote: string（刘看山写给用户的一句暖心收尾，结合用户此刻的内心倾向，≤50字）`,
         },
         {
           role: "user",
@@ -689,6 +747,7 @@ export async function generateDecisionCard(params: {
             dilemma: breakdown.summary,
             options: breakdown.options,
             factors: breakdown.keyFactors,
+            leaningShiftSummary,
             transcript: history.slice(-10).map((t) => `${t.speakerName}: ${t.content}`),
           }),
         },
@@ -709,6 +768,8 @@ export async function generateDecisionCard(params: {
           : ["忽略隐性时间成本", "盲目跟风缺乏止损线", "只听单一立场"],
         hostNote: parsed.hostNote || "听完过来人的故事，最终的罗盘依然在你手里。",
         zhidaPerspective,
+        leaningShiftSummary,
+        leaning,
         sources,
         generatedAt: new Date().toISOString(),
       },
@@ -726,6 +787,8 @@ export async function generateDecisionCard(params: {
         commonPitfalls: ["忽略时间与机会成本", "未设置清晰止损线", "过度依赖单一视角"],
         hostNote: "听完不同路径的过来人，愿你做出让自己心安的选择。",
         zhidaPerspective,
+        leaningShiftSummary,
+        leaning,
         sources,
         generatedAt: new Date().toISOString(),
       },

@@ -1,6 +1,11 @@
 import { connection, NextResponse } from "next/server";
 import { generateRoundtableTurns, streamRoundtableTurns } from "@/lib/roundtable/pipeline";
-import type { DilemmaBreakdown, RoundtableSeat, RoundtableTurn } from "@/lib/roundtable/types";
+import type {
+  DilemmaBreakdown,
+  RoundtableSeat,
+  RoundtableTurn,
+  UserLeaningSnapshot,
+} from "@/lib/roundtable/types";
 
 export async function POST(request: Request) {
   await connection();
@@ -12,6 +17,7 @@ export async function POST(request: Request) {
       userMessage?: string;
       targetSeatId?: string;
       roundIndex?: number;
+      leaning?: UserLeaningSnapshot;
       stream?: boolean;
     };
 
@@ -30,6 +36,7 @@ export async function POST(request: Request) {
       userMessage: body.userMessage?.trim() || undefined,
       targetSeatId: body.targetSeatId || undefined,
       roundIndex: body.roundIndex ?? 0,
+      leaning: body.leaning,
     };
 
     if (!wantsStream) {

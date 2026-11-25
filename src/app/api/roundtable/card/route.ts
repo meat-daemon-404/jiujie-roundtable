@@ -1,6 +1,11 @@
 import { connection, NextResponse } from "next/server";
 import { generateDecisionCard } from "@/lib/roundtable/pipeline";
-import type { DilemmaBreakdown, RoundtableSeat, RoundtableTurn } from "@/lib/roundtable/types";
+import type {
+  DilemmaBreakdown,
+  RoundtableSeat,
+  RoundtableTurn,
+  UserLeaningSnapshot,
+} from "@/lib/roundtable/types";
 
 export async function POST(request: Request) {
   await connection();
@@ -10,6 +15,7 @@ export async function POST(request: Request) {
       seats?: RoundtableSeat[];
       history?: RoundtableTurn[];
       includeZhida?: boolean;
+      leaning?: UserLeaningSnapshot;
     };
 
     if (!body.breakdown || !Array.isArray(body.seats) || body.seats.length === 0) {
@@ -21,6 +27,7 @@ export async function POST(request: Request) {
       seats: body.seats,
       history: body.history ?? [],
       includeZhida: Boolean(body.includeZhida),
+      leaning: body.leaning,
     });
 
     return NextResponse.json(result);

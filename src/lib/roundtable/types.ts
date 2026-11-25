@@ -55,6 +55,14 @@ export interface RoundtableTurn {
   downgradedToSpeculation?: boolean;
 }
 
+export interface UserLeaningSnapshot {
+  /** 0 = strongly option[0], 50 = undecided, 100 = strongly option[1] */
+  initialValue: number;
+  currentValue: number;
+  leftOption: string;
+  rightOption: string;
+}
+
 export interface DecisionCard {
   dilemmaTitle: string;
   topFactors: string[];
@@ -65,6 +73,8 @@ export interface DecisionCard {
   commonPitfalls: string[];
   hostNote: string;
   zhidaPerspective?: string;
+  leaningShiftSummary?: string;
+  leaning?: UserLeaningSnapshot;
   sources: SourceReference[];
   generatedAt: string;
 }
@@ -73,4 +83,14 @@ export interface SafetyCheckResult {
   safe: boolean;
   category?: "mental_health_crisis" | "medical" | "legal";
   guidance?: string;
+}
+
+export interface SavedRoundtableRecord {
+  id: string;
+  savedAt: string;
+  dilemmaTitle: string;
+  options: string[];
+  seatCount: number;
+  sourceCount: number;
+  card: DecisionCard;
 }
