@@ -1,0 +1,43 @@
+import { connection, NextResponse } from "next/server";
+import { analyzeDilemma } from "@/lib/roundtable/pipeline";
+import { checkDilemmaSafety } from "@/lib/roundtable/safety";
+
+export async function POST(request: Request) {
+  await connection();
+  try {
+    const body = (await request.json()) as { rawInput?: string };
+    const rawInput = body.rawInput?.trim() ?? "";
+
+    if (rawInput.length < 4) {
+      return NextResponse.json(
+        { error: "请至少用 4 个字简单描述一下你的纠结。" },
+        { status: 400 }
+      );
+    }
+
+    if (rawInput.length > 800) {
+      return NextResponse.json(
+        { error: "描述请控制在 800 字以内，便于刘看山快速提炼核心分歧。" },
+        { status: 400 }
+      );
+    }
+
+    const safety = checkDilemmaSafety(rawInput);
+    if (!safety.safe) {
+      return NextResponse.json({
+        safe: false,
+        safety,
+      });
+    }
+
+    const { breakdown, mode } = await analyzeDilemma(rawInput);
+    return NextResponse.json({
+      safe: true,
+      mode,
+      breakdown,
+    });
+  } catch (err) {
+    console.error("[/api/roundtable/analyze] error:", err instanceof Error ? err.message : err);
+    return NextResponse.json({ error: "拆解纠结时发生异常，请稍后重试。" }, { status: 500 });
+  }
+}

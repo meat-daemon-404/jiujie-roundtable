@@ -1,0 +1,734 @@
+import { createLlmClient } from "@/lib/llm/client";
+import { createZhihuClient, ZhihuApiError } from "@/lib/zhihu/client";
+import type { ZhihuSearchItem } from "@/lib/zhihu/types";
+import { enforceTurnGrounding } from "./citation";
+import { findMatchingPreset } from "./presets";
+import type {
+  DecisionCard,
+  DilemmaBreakdown,
+  ExperienceRecord,
+  RoundtableSeat,
+  RoundtableTurn,
+  SourceReference,
+} from "./types";
+
+const MARKETING_NOISE = /(培训机构|保过班|私信领取|加微信|点击咨询|陪跑复盘|报班指南|留服代办)/;
+const FIRST_PERSON_SIGNAL = /(我当年|我毕业|我工作|我辞职|我考研|我读博|我裸辞|我上岸|亲身|过来人|后悔|庆幸|后来我|我自己|我花了|烧了|放弃了|三年后|五年后|两年后)/;
+const REGRET_SIGNAL = /(后悔|坑|失败|落榜|劝退|踩坑|裁员|焦虑|发不出|难找|失利|内耗)/;
+const POSITIVE_SIGNAL = /(值得|庆幸|不后悔|上岸|涨薪|满意|幸运|真香|体验卡|成长)/;
+
+export type RoundtableStreamEvent =
+  | {
+      type: "turn_start";
+      turnId: string;
+      speakerType: "host" | "seat";
+      seatId?: string;
+      speakerName: string;
+    }
+  | { type: "turn_delta"; turnId: string; delta: string }
+  | { type: "turn_done"; turn: RoundtableTurn }
+  | { type: "done"; mode: "llm" | "heuristic" }
+  | { type: "error"; message: string };
+
+function cleanExcerpt(text: string): string {
+  return text.replace(/<\/?em>/gi, "").replace(/\s+/g, " ").trim();
+}
+
+function heuristicBreakdown(rawInput: string): DilemmaBreakdown {
+  const trimmed = rawInput.trim();
+  const vsParts = trimmed
+    .replace(/[？?。！!]/g, " ")
+    .split(/还是|或者|vs|VS|，|,/)
+    .map((s) => s.trim())
+    .filter((s) => s.length >= 2 && s.length <= 18);
+
+  const options =
+    vsParts.length >= 2
+      ? Array.from(new Set(vsParts.slice(0, 3)))
+      : ["推进方案 A", "选择更稳妥方案 B"];
+
+  const coreTopic = trimmed.slice(0, 26).replace(/[？?。！!，,]/g, " ").trim();
+  return {
+    rawInput: trimmed,
+    summary: trimmed.length > 60 ? `${trimmed.slice(0, 60)}…` : trimmed,
+    options,
+    keyFactors: ["长期发展空间", "现实经济与时间成本", "试错与止损余地", "内心真实偏好"],
+    userProfile: {
+      stage: "关键决策期",
+      background: trimmed.slice(0, 40),
+    },
+    searchQueries: [
+      `${coreTopic} 后悔吗`,
+      `${coreTopic} 几年后 感受`,
+      `${options[0]} ${options[1] ?? ""} 过来人 体验`.trim(),
+    ],
+    followUpQuestions: [
+      "如果两年后回看今天，你最害怕自己因为什么而后悔？",
+      "目前有没有硬约束（比如存款、家庭意见、时间截止点）？",
+    ],
+  };
+}
+
+export async function analyzeDilemma(rawInput: string): Promise<{
+  breakdown: DilemmaBreakdown;
+  mode: "llm" | "heuristic";
+}> {
+  const llm = createLlmClient();
+  if (!llm.isConfigured) {
+    return { breakdown: heuristicBreakdown(rawInput), mode: "heuristic" };
+  }
+
+  try {
+    const parsed = await llm.completeJson<Partial<DilemmaBreakdown>>(
+      [
+        {
+          role: "system",
+          content: `你是「纠结圆桌」的主持人刘看山的拆解助手。请把用户的人生/职业/学业纠结拆解成 JSON，用于去知乎检索真实“过来人”回答。
+严格输出 JSON 对象，包含字段：
+- summary: string（一句话概括纠结，≤45字）
+- options: string[]（2-3个明确备选路径，每个≤10字）
+- keyFactors: string[]（3-4个核心权衡因素，每个≤10字）
+- userProfile: { stage?: string, background?: string, constraints?: string[] }
+- searchQueries: string[]（恰好3条知乎站内检索词，偏向搜出真实亲历回答，多用“后悔吗/几年后/体验/感受”，避免“真实体验/攻略”等营销号热词）
+- followUpQuestions: string[]（1-2句温柔且切中要害的刘看山追问）`,
+        },
+        { role: "user", content: rawInput.trim() },
+      ],
+      { tier: "fast", temperature: 0.3, maxTokens: 700 }
+    );
+
+    const fallback = heuristicBreakdown(rawInput);
+    return {
+      mode: "llm",
+      breakdown: {
+        rawInput: rawInput.trim(),
+        summary: parsed.summary || fallback.summary,
+        options: parsed.options?.length ? parsed.options.slice(0, 3) : fallback.options,
+        keyFactors: parsed.keyFactors?.length ? parsed.keyFactors.slice(0, 4) : fallback.keyFactors,
+        userProfile: parsed.userProfile || fallback.userProfile,
+        searchQueries: parsed.searchQueries?.length
+          ? parsed.searchQueries.slice(0, 3)
+          : fallback.searchQueries,
+        followUpQuestions: parsed.followUpQuestions?.length
+          ? parsed.followUpQuestions.slice(0, 2)
+          : fallback.followUpQuestions,
+      },
+    };
+  } catch {
+    return { breakdown: heuristicBreakdown(rawInput), mode: "heuristic" };
+  }
+}
+
+function toSourceReference(item: ZhihuSearchItem): SourceReference {
+  return {
+    sourceId: `zh_${item.ContentID}`,
+    title: item.Title.replace(/\s*-\s*知乎$/, "").trim(),
+    url: item.Url,
+    authorName: item.AuthorName || "知乎用户",
+    voteUpCount: item.VoteUpCount || 0,
+    commentCount: item.CommentCount || 0,
+    authorityLevel: item.AuthorityLevel || "1",
+    excerpt: cleanExcerpt(item.ContentText || "").slice(0, 360),
+  };
+}
+
+function scoreAndClassifyHeuristic(
+  items: ZhihuSearchItem[],
+  options: string[]
+): ExperienceRecord[] {
+  const seen = new Set<string>();
+  const records: ExperienceRecord[] = [];
+
+  for (const item of items) {
+    if (!item.ContentID || seen.has(item.ContentID)) continue;
+    seen.add(item.ContentID);
+
+    const text = `${item.Title} ${cleanExcerpt(item.ContentText || "")}`;
+    if (text.length < 60) continue;
+    if (MARKETING_NOISE.test(text) && (item.VoteUpCount || 0) < 20) continue;
+
+    const isFirstPerson = FIRST_PERSON_SIGNAL.test(text);
+    const hasRegret = REGRET_SIGNAL.test(text);
+    const hasPos = POSITIVE_SIGNAL.test(text);
+    const sentiment: ExperienceRecord["outcomeSentiment"] =
+      hasRegret && !hasPos ? "regret" : hasPos && !hasRegret ? "positive" : "mixed";
+
+    const chosenOption =
+      options.find((opt) => {
+        const key = opt.slice(0, 2);
+        return key.length >= 2 && text.includes(key);
+      }) || options[records.length % Math.max(1, options.length)] || "亲历路径";
+
+    const voteBoost = Math.min(0.45, Math.log10((item.VoteUpCount || 0) + 1) * 0.16);
+    const commentBoost = Math.min(0.15, Math.log10((item.CommentCount || 0) + 1) * 0.08);
+    const fpBoost = isFirstPerson ? 0.3 : 0;
+    const answerBoost = item.ContentType === "Answer" ? 0.1 : 0;
+
+    const source = toSourceReference(item);
+    records.push({
+      sourceId: source.sourceId,
+      isFirstPerson,
+      hasOutcome: hasRegret || hasPos,
+      chosenOption,
+      outcomeSentiment: sentiment,
+      backgroundTag: item.AuthorBadgeText || (item.ContentType === "Answer" ? "知乎答主" : "知乎专栏作者"),
+      keyTakeaway: source.excerpt.slice(0, 90),
+      quote: source.excerpt,
+      credibilityScore: Number((voteBoost + commentBoost + fpBoost + answerBoost).toFixed(3)),
+      source,
+    });
+  }
+
+  return records.sort((a, b) => b.credibilityScore - a.credibilityScore);
+}
+
+function clusterIntoSeatsHeuristic(
+  records: ExperienceRecord[],
+  options: string[]
+): RoundtableSeat[] {
+  const buckets: Array<{
+    key: string;
+    label: string;
+    stanceTag: string;
+    outcomeTag: string;
+    predicate: (r: ExperienceRecord, idx: number) => boolean;
+  }> = [
+    {
+      key: "opt0_pos",
+      label: `${options[0] ?? "路径 A"}·正向亲历`,
+      stanceTag: options[0] ?? "路径 A",
+      outcomeTag: "觉得值得",
+      predicate: (r) => r.chosenOption === options[0] && r.outcomeSentiment !== "regret",
+    },
+    {
+      key: "opt0_reg",
+      label: `${options[0] ?? "路径 A"}·踩坑复盘`,
+      stanceTag: options[0] ?? "路径 A",
+      outcomeTag: "提醒避坑",
+      predicate: (r) => r.outcomeSentiment === "regret",
+    },
+    {
+      key: "opt1_pos",
+      label: `${options[1] ?? "另一条路"}·过来人`,
+      stanceTag: options[1] ?? "路径 B",
+      outcomeTag: "走出新路",
+      predicate: (r) => Boolean(options[1]) && r.chosenOption === options[1],
+    },
+    {
+      key: "mixed",
+      label: "冷静折中·多维对照",
+      stanceTag: options[2] ?? "折中视角",
+      outcomeTag: "利弊权衡",
+      predicate: () => true,
+    },
+  ];
+
+  const used = new Set<string>();
+  const seats: RoundtableSeat[] = [];
+
+  for (const b of buckets) {
+    const matched = records.filter((r, i) => !used.has(r.sourceId) && b.predicate(r, i)).slice(0, 2);
+    if (matched.length === 0) continue;
+    for (const m of matched) used.add(m.sourceId);
+
+    seats.push({
+      seatId: `seat_${seats.length + 1}`,
+      label: b.label,
+      stanceTag: b.stanceTag,
+      outcomeTag: b.outcomeTag,
+      personaSummary: `${matched[0].source.authorName} 等人的真实知乎分享（${matched[0].source.voteUpCount} 赞）`,
+      experiences: matched,
+    });
+  }
+
+  let idx = 0;
+  while (seats.length < 4 && idx < records.length) {
+    const r = records[idx++];
+    if (used.has(r.sourceId)) continue;
+    used.add(r.sourceId);
+    seats.push({
+      seatId: `seat_${seats.length + 1}`,
+      label: r.outcomeSentiment === "regret" ? "避坑提醒者" : "另一位亲历者",
+      stanceTag: r.chosenOption,
+      outcomeTag: r.outcomeSentiment === "regret" ? "踩过坑" : "实战分享",
+      personaSummary: `${r.source.authorName} 的知乎分享（${r.source.voteUpCount} 赞）`,
+      experiences: [r],
+    });
+  }
+
+  return seats.slice(0, 4);
+}
+
+export async function conveneRoundtable(
+  breakdown: DilemmaBreakdown,
+  followUpNote?: string,
+  options?: { preferPresetId?: string }
+): Promise<{
+  seats: RoundtableSeat[];
+  sources: SourceReference[];
+  degraded: boolean;
+  degradedReason?: string;
+  mode: "live_llm" | "live_heuristic" | "preset_instant" | "preset_fallback";
+}> {
+  if (options?.preferPresetId) {
+    const preset = findMatchingPreset(options.preferPresetId, breakdown.rawInput);
+    if (preset && preset.id === options.preferPresetId && preset.isRealZhihuPack) {
+      return {
+        seats: preset.seats,
+        sources: preset.seats.flatMap((s) => s.experiences.map((e) => e.source)),
+        degraded: false,
+        mode: "preset_instant",
+      };
+    }
+  }
+
+  const zhihu = createZhihuClient();
+
+  if (!zhihu.isConfigured) {
+    const fallback = findMatchingPreset(undefined, breakdown.rawInput);
+    return {
+      seats: fallback.seats,
+      sources: fallback.seats.flatMap((s) => s.experiences.map((e) => e.source)),
+      degraded: true,
+      degradedReason: "服务端尚未配置 ZHIHU_ACCESS_SECRET，当前展示预置知乎真实示例圆桌。",
+      mode: "preset_fallback",
+    };
+  }
+
+  try {
+    const queries = breakdown.searchQueries.slice(0, 3);
+    const allItems: ZhihuSearchItem[] = [];
+    for (const q of queries) {
+      const res = await zhihu.zhihuSearch(q, 10);
+      allItems.push(...(res.Items || []));
+    }
+
+    if (allItems.length === 0) {
+      const fallback = findMatchingPreset(undefined, breakdown.rawInput);
+      return {
+        seats: fallback.seats,
+        sources: fallback.seats.flatMap((s) => s.experiences.map((e) => e.source)),
+        degraded: true,
+        degradedReason: "当前检索词未命中足够的知乎回答，已切换预置真实示例供体验，建议换个更具体的说法再试。",
+        mode: "preset_fallback",
+      };
+    }
+
+    const ranked = scoreAndClassifyHeuristic(allItems, breakdown.options).slice(0, 14);
+    const llm = createLlmClient();
+
+    if (llm.isConfigured && ranked.length >= 2) {
+      try {
+        const compactList = ranked.map((r) => ({
+          sourceId: r.sourceId,
+          title: r.source.title,
+          votes: r.source.voteUpCount,
+          author: r.source.authorName,
+          excerpt: r.source.excerpt.slice(0, 220),
+        }));
+
+        const clustered = await llm.completeJson<{
+          seats: Array<{
+            label: string;
+            stanceTag: string;
+            outcomeTag: string;
+            personaSummary: string;
+            sourceIds: string[];
+          }>;
+        }>(
+          [
+            {
+              role: "system",
+              content: `你是「纠结圆桌」的席位聚类引擎。根据用户纠结和知乎真实回答摘要列表，选出 3-4 个观点/结局有明显差异的“过来人”席位。
+严格要求：
+1. 只能使用输入里真实存在的 sourceId，每个席位绑定 1-3 个 sourceId，尽量不重复分配。
+2. 优先选择亲历型、有结果交代、非营销号的回答。
+3. 输出 JSON: { "seats": [{ "label": "≤10字席位名", "stanceTag": "≤6字选择", "outcomeTag": "≤6字结局", "personaSummary": "≤28字简介", "sourceIds": ["zh_..."] }] }`,
+            },
+            {
+              role: "user",
+              content: JSON.stringify({
+                dilemma: breakdown.summary,
+                options: breakdown.options,
+                followUpNote: followUpNote || "",
+                candidates: compactList,
+              }),
+            },
+          ],
+          { tier: "fast", temperature: 0.3, maxTokens: 900 }
+        );
+
+        const byId = new Map(ranked.map((r) => [r.sourceId, r]));
+        const llmSeats: RoundtableSeat[] = [];
+
+        for (const s of clustered.seats || []) {
+          const exps = (s.sourceIds || [])
+            .map((id) => byId.get(id))
+            .filter((x): x is ExperienceRecord => Boolean(x));
+          if (exps.length === 0) continue;
+          llmSeats.push({
+            seatId: `seat_${llmSeats.length + 1}`,
+            label: s.label || `过来人 ${llmSeats.length + 1}`,
+            stanceTag: s.stanceTag || exps[0].chosenOption,
+            outcomeTag: s.outcomeTag || "亲历分享",
+            personaSummary: s.personaSummary || exps[0].keyTakeaway.slice(0, 28),
+            experiences: exps,
+          });
+        }
+
+        if (llmSeats.length >= 2) {
+          const allSources = Array.from(
+            new Map(
+              llmSeats.flatMap((s) => s.experiences.map((e) => [e.sourceId, e.source]))
+            ).values()
+          );
+          return {
+            seats: llmSeats.slice(0, 4),
+            sources: allSources,
+            degraded: false,
+            mode: "live_llm",
+          };
+        }
+      } catch {
+        // Fall through cleanly to heuristic clustering on live Zhihu results
+      }
+    }
+
+    const seats = clusterIntoSeatsHeuristic(ranked, breakdown.options);
+    const sources = Array.from(
+      new Map(seats.flatMap((s) => s.experiences.map((e) => [e.sourceId, e.source]))).values()
+    );
+    return {
+      seats,
+      sources,
+      degraded: false,
+      mode: "live_heuristic",
+    };
+  } catch (err) {
+    const isRateLimit = err instanceof ZhihuApiError && err.isRateLimited;
+    const fallback = findMatchingPreset(undefined, breakdown.rawInput);
+    return {
+      seats: fallback.seats,
+      sources: fallback.seats.flatMap((s) => s.experiences.map((e) => e.source)),
+      degraded: true,
+      degradedReason: isRateLimit
+        ? "知乎开放平台当前触发限流或额度上限（30001），已切换预置真实示例供继续体验。"
+        : "知乎接口暂时超时或不可用，已切换预置示例，稍后可重试实时召集。",
+      mode: "preset_fallback",
+    };
+  }
+}
+
+export async function* streamRoundtableTurns(params: {
+  breakdown: DilemmaBreakdown;
+  seats: RoundtableSeat[];
+  history: RoundtableTurn[];
+  userMessage?: string;
+  targetSeatId?: string;
+  roundIndex: number;
+  signal?: AbortSignal;
+}): AsyncGenerator<RoundtableStreamEvent, void, unknown> {
+  const { breakdown, seats, history, userMessage, targetSeatId, roundIndex, signal } = params;
+  const llm = createLlmClient();
+
+  const targetSeats = targetSeatId
+    ? seats.filter((s) => s.seatId === targetSeatId)
+    : roundIndex === 0
+      ? seats.slice(0, 4)
+      : seats.slice(roundIndex % 2 === 1 ? 0 : 2, roundIndex % 2 === 1 ? 2 : 4).length > 0
+        ? seats.slice(roundIndex % 2 === 1 ? 0 : 2, roundIndex % 2 === 1 ? 2 : 4)
+        : seats.slice(0, 2);
+
+  if (!llm.isConfigured) {
+    const hostId = `host_${Date.now()}`;
+    const hostContent = userMessage
+      ? `收到你的追问：“${userMessage}”。我请对应席位的过来人结合他们在知乎上的亲身经历来回应你。`
+      : `欢迎来到纠结圆桌！围绕「${breakdown.summary}」，我帮你从知乎请来了 ${seats.length} 位走过不同路的过来人。我们先听听他们各自怎么说。`;
+    yield { type: "turn_start", turnId: hostId, speakerType: "host", speakerName: "刘看山（圆桌主持）" };
+    yield { type: "turn_delta", turnId: hostId, delta: hostContent };
+    yield {
+      type: "turn_done",
+      turn: {
+        turnId: hostId,
+        speakerType: "host",
+        speakerName: "刘看山（圆桌主持）",
+        content: hostContent,
+        citedSourceIds: [],
+      },
+    };
+
+    for (const [idx, seat] of targetSeats.entries()) {
+      const exp = seat.experiences[0];
+      if (!exp) continue;
+      const tid = `${seat.seatId}_${Date.now()}_${idx}`;
+      const rawContent = `站在「${seat.stanceTag} · ${seat.outcomeTag}」的角度，知乎答主「${exp.source.authorName}」（${exp.source.voteUpCount} 赞）在《${exp.source.title}》里提到：“${exp.quote.slice(0, 150)}……” [来源:${exp.sourceId}]`;
+      yield {
+        type: "turn_start",
+        turnId: tid,
+        speakerType: "seat",
+        seatId: seat.seatId,
+        speakerName: seat.label,
+      };
+      yield { type: "turn_delta", turnId: tid, delta: rawContent };
+      const guarded = enforceTurnGrounding(
+        {
+          turnId: tid,
+          speakerType: "seat",
+          seatId: seat.seatId,
+          speakerName: seat.label,
+          content: rawContent,
+          citedSourceIds: [exp.sourceId],
+        },
+        new Set(seat.experiences.map((e) => e.sourceId))
+      );
+      yield { type: "turn_done", turn: guarded };
+    }
+
+    yield { type: "done", mode: "heuristic" };
+    return;
+  }
+
+  const emittedTurns: RoundtableTurn[] = [];
+
+  // 1. Host turn (streamed)
+  const hostId = `host_${Date.now()}`;
+  const hostPrompt = userMessage
+    ? `用户刚才插话/追问：“${userMessage}”。作为温暖理性的知乎主持人刘看山，用 1-2 句（≤65字）回应用户情绪，并引出接下来的过来人分享。不要替用户做决定。`
+    : roundIndex === 0
+      ? `用户纠结：“${breakdown.summary}”。作为知乎主持人刘看山，用 2 句（≤80字）温柔开场，点出这个选择最核心的分歧，请已入座的 ${seats.length} 位过来人开聊。`
+      : `围绕用户纠结“${breakdown.summary}”，请作为刘看山总结刚才的 1 个核心分歧点（≤65字），并点名下一组过来人继续补充或反驳。`;
+
+  yield {
+    type: "turn_start",
+    turnId: hostId,
+    speakerType: "host",
+    speakerName: "刘看山（圆桌主持）",
+  };
+
+  let hostAcc = "";
+  for await (const delta of llm.streamComplete(
+    [
+      {
+        role: "system",
+        content: "你是知乎吉祥物刘看山，担任「纠结圆桌」主持人。语气真诚、有陪伴感、克制、不讲空洞鸡汤。",
+      },
+      { role: "user", content: hostPrompt },
+    ],
+    { tier: "main", temperature: 0.7, maxTokens: 220, signal }
+  )) {
+    hostAcc += delta;
+    yield { type: "turn_delta", turnId: hostId, delta };
+  }
+
+  const hostTurn: RoundtableTurn = {
+    turnId: hostId,
+    speakerType: "host",
+    speakerName: "刘看山（圆桌主持）",
+    content: hostAcc.trim(),
+    citedSourceIds: [],
+  };
+  emittedTurns.push(hostTurn);
+  yield { type: "turn_done", turn: hostTurn };
+
+  // 2. Seat turns (each streamed live, then verified by enforceTurnGrounding)
+  for (const [idx, seat] of targetSeats.entries()) {
+    const allowedIds = new Set(seat.experiences.map((e) => e.sourceId));
+    const sourceContext = seat.experiences
+      .map(
+        (e) =>
+          `[来源:${e.sourceId}] 标题：《${e.source.title}》 作者：${e.source.authorName}（${e.source.voteUpCount}赞）\n正文摘要：${e.quote}`
+      )
+      .join("\n\n");
+
+    const recentTranscript = [...history.slice(-4), ...emittedTurns]
+      .map((t) => `${t.speakerName}：${t.content}`)
+      .join("\n");
+
+    const tid = `${seat.seatId}_${Date.now()}_${idx}`;
+    yield {
+      type: "turn_start",
+      turnId: tid,
+      speakerType: "seat",
+      seatId: seat.seatId,
+      speakerName: seat.label,
+    };
+
+    let seatAcc = "";
+    for await (const delta of llm.streamComplete(
+      [
+        {
+          role: "system",
+          content: `你在「纠结圆桌」中代表席位「${seat.label}」（${seat.stanceTag} / ${seat.outcomeTag}）。
+硬性规则（违反会直接被系统拦截降级）：
+1. 你只能转述或引用下方【可用知乎原帖】中真实出现的经历、细节和观点，严禁编造任何未出现的数据、年份、薪资或剧情。
+2. 每次提出具体经历或观点后，必须在句末标注对应的引用标记，格式严格为 [来源:sourceId]（例如 [来源:${seat.experiences[0]?.sourceId}]）。
+3. 语气像真实的知乎高赞答主在圆桌聊天，自然坦诚、可以温和回应或反驳前一位发言，字数控制在 90-140 字。`,
+        },
+        {
+          role: "user",
+          content: `用户纠结：${breakdown.summary}
+${userMessage ? `用户最新追问：${userMessage}` : ""}
+近期对话：\n${recentTranscript}
+
+【可用知乎原帖（你唯一允许引用的事实来源）】：
+${sourceContext}`,
+        },
+      ],
+      { tier: "main", temperature: 0.6, maxTokens: 360, signal }
+    )) {
+      seatAcc += delta;
+      yield { type: "turn_delta", turnId: tid, delta };
+    }
+
+    const guarded = enforceTurnGrounding(
+      {
+        turnId: tid,
+        speakerType: "seat",
+        seatId: seat.seatId,
+        speakerName: seat.label,
+        content: seatAcc.trim(),
+        citedSourceIds: [],
+      },
+      allowedIds
+    );
+    emittedTurns.push(guarded);
+    yield { type: "turn_done", turn: guarded };
+  }
+
+  yield { type: "done", mode: "llm" };
+}
+
+export async function generateRoundtableTurns(params: {
+  breakdown: DilemmaBreakdown;
+  seats: RoundtableSeat[];
+  history: RoundtableTurn[];
+  userMessage?: string;
+  targetSeatId?: string;
+  roundIndex: number;
+}): Promise<{ turns: RoundtableTurn[]; mode: "llm" | "heuristic" }> {
+  const turns: RoundtableTurn[] = [];
+  let mode: "llm" | "heuristic" = "heuristic";
+  for await (const ev of streamRoundtableTurns(params)) {
+    if (ev.type === "turn_done") turns.push(ev.turn);
+    if (ev.type === "done") mode = ev.mode;
+  }
+  return { turns, mode };
+}
+
+export async function generateDecisionCard(params: {
+  breakdown: DilemmaBreakdown;
+  seats: RoundtableSeat[];
+  history: RoundtableTurn[];
+  includeZhida?: boolean;
+}): Promise<{ card: DecisionCard; mode: "llm" | "heuristic" }> {
+  const { breakdown, seats, history, includeZhida } = params;
+  const sources = Array.from(
+    new Map(seats.flatMap((s) => s.experiences.map((e) => [e.sourceId, e.source]))).values()
+  );
+
+  let zhidaPerspective: string | undefined;
+  if (includeZhida) {
+    try {
+      const zhihu = createZhihuClient();
+      if (zhihu.isConfigured) {
+        const resp = await zhihu.askZhida("zhida-fast-1p5", [
+          {
+            role: "user",
+            content: `请用 100 字以内客观概括这个纠结最关键的权衡点：${breakdown.summary}`,
+          },
+        ]);
+        zhidaPerspective = resp.choices?.[0]?.message?.content?.trim();
+      }
+    } catch {
+      zhidaPerspective = undefined;
+    }
+  }
+
+  const llm = createLlmClient();
+  if (!llm.isConfigured) {
+    return {
+      mode: "heuristic",
+      card: {
+        dilemmaTitle: breakdown.summary,
+        topFactors: breakdown.keyFactors.slice(0, 4),
+        optionFits: breakdown.options.map((opt, idx) => ({
+          option: opt,
+          bestFor:
+            seats[idx]?.personaSummary ||
+            `更看重「${breakdown.keyFactors[idx % breakdown.keyFactors.length] ?? "长期成长"}」并能承受对应代价的人`,
+        })),
+        commonPitfalls: [
+          "只看单一高赞成功案例，忽略幸存者偏差与自身约束条件",
+          "为了逃避当下的焦虑匆忙做决定，没有提前设好时间/财务止损线",
+          "把家人或他人的期待当成自己的目标，事后容易产生怨气",
+        ],
+        hostNote: "没有完美无缺的路，只有你愿意承担其代价、也享受其收获的路。把决定权握在自己手里。",
+        zhidaPerspective,
+        sources,
+        generatedAt: new Date().toISOString(),
+      },
+    };
+  }
+
+  try {
+    const parsed = await llm.completeJson<Partial<DecisionCard>>(
+      [
+        {
+          role: "system",
+          content: `你是刘看山，请根据刚刚的圆桌讨论，为用户生成一张清晰、克制、有温度的「个人决策卡」JSON。
+字段：
+- dilemmaTitle: string（≤24字标题）
+- topFactors: string[]（3-4个最关键考量因素，按重要性排序）
+- optionFits: Array<{ option: string, bestFor: string }>（每条备选路分别适合什么样的人，bestFor ≤32字）
+- commonPitfalls: string[]（过来人最常提到的3个坑，每条≤32字）
+- hostNote: string（刘看山写给用户的一句暖心收尾，≤45字）`,
+        },
+        {
+          role: "user",
+          content: JSON.stringify({
+            dilemma: breakdown.summary,
+            options: breakdown.options,
+            factors: breakdown.keyFactors,
+            transcript: history.slice(-10).map((t) => `${t.speakerName}: ${t.content}`),
+          }),
+        },
+      ],
+      { tier: "main", temperature: 0.5, maxTokens: 800 }
+    );
+
+    return {
+      mode: "llm",
+      card: {
+        dilemmaTitle: parsed.dilemmaTitle || breakdown.summary,
+        topFactors: parsed.topFactors?.length ? parsed.topFactors.slice(0, 4) : breakdown.keyFactors,
+        optionFits: parsed.optionFits?.length
+          ? parsed.optionFits
+          : breakdown.options.map((o) => ({ option: o, bestFor: "适合与该路径长期收益匹配的人" })),
+        commonPitfalls: parsed.commonPitfalls?.length
+          ? parsed.commonPitfalls.slice(0, 3)
+          : ["忽略隐性时间成本", "盲目跟风缺乏止损线", "只听单一立场"],
+        hostNote: parsed.hostNote || "听完过来人的故事，最终的罗盘依然在你手里。",
+        zhidaPerspective,
+        sources,
+        generatedAt: new Date().toISOString(),
+      },
+    };
+  } catch {
+    return {
+      mode: "heuristic",
+      card: {
+        dilemmaTitle: breakdown.summary,
+        topFactors: breakdown.keyFactors.slice(0, 4),
+        optionFits: breakdown.options.map((option) => ({
+          option,
+          bestFor: "适合明确知道这条路的核心收益与代价的人",
+        })),
+        commonPitfalls: ["忽略时间与机会成本", "未设置清晰止损线", "过度依赖单一视角"],
+        hostNote: "听完不同路径的过来人，愿你做出让自己心安的选择。",
+        zhidaPerspective,
+        sources,
+        generatedAt: new Date().toISOString(),
+      },
+    };
+  }
+}

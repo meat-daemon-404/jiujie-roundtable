@@ -1,0 +1,34 @@
+import { cookies } from "next/headers";
+import { connection, NextResponse } from "next/server";
+import {
+  buildZhihuAuthorizeUrl,
+  generateRandomToken,
+  getZhihuOAuthConfig,
+  OAUTH_STATE_COOKIE_NAME,
+} from "@/lib/zhihu/oauth";
+
+export async function GET() {
+  await connection();
+  const config = getZhihuOAuthConfig();
+  if (!config) {
+    return NextResponse.json(
+      {
+        error: "知乎 OAuth 尚未配置（需在 12 月 5 日创建黑客松项目后配置 ZHIHU_OAUTH_APP_ID / APP_KEY / REDIRECT_URI）。",
+      },
+      { status: 503 }
+    );
+  }
+
+  const state = generateRandomToken();
+  const cookieStore = await cookies();
+  cookieStore.set(OAUTH_STATE_COOKIE_NAME, state, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 600,
+  });
+
+  const authorizeUrl = buildZhihuAuthorizeUrl(config, state);
+  return NextResponse.redirect(authorizeUrl);
+}

@@ -1,0 +1,76 @@
+export interface DilemmaBreakdown {
+  rawInput: string;
+  summary: string;
+  options: string[];
+  keyFactors: string[];
+  userProfile: {
+    stage?: string;
+    background?: string;
+    constraints?: string[];
+  };
+  searchQueries: string[];
+  followUpQuestions: string[];
+}
+
+export interface SourceReference {
+  sourceId: string;
+  title: string;
+  url: string;
+  authorName: string;
+  voteUpCount: number;
+  commentCount: number;
+  authorityLevel: string;
+  excerpt: string;
+}
+
+export interface ExperienceRecord {
+  sourceId: string;
+  isFirstPerson: boolean;
+  hasOutcome: boolean;
+  chosenOption: string;
+  outcomeSentiment: "positive" | "mixed" | "regret";
+  backgroundTag: string;
+  keyTakeaway: string;
+  quote: string;
+  credibilityScore: number;
+  source: SourceReference;
+}
+
+export interface RoundtableSeat {
+  seatId: string;
+  label: string;
+  stanceTag: string;
+  outcomeTag: string;
+  personaSummary: string;
+  experiences: ExperienceRecord[];
+}
+
+export interface RoundtableTurn {
+  turnId: string;
+  speakerType: "host" | "seat" | "user";
+  seatId?: string;
+  speakerName: string;
+  content: string;
+  citedSourceIds: string[];
+  downgradedToSpeculation?: boolean;
+}
+
+export interface DecisionCard {
+  dilemmaTitle: string;
+  topFactors: string[];
+  optionFits: Array<{
+    option: string;
+    bestFor: string;
+  }>;
+  commonPitfalls: string[];
+  hostNote: string;
+  zhidaPerspective?: string;
+  sources: SourceReference[];
+  generatedAt: string;
+}
+
+export interface SafetyCheckResult {
+  safe: boolean;
+  category?: "mental_health_crisis" | "medical" | "legal";
+  guidance?: string;
+}

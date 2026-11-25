@@ -6,7 +6,13 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "probe:zhihu": "node scripts/probe-zhihu.mjs",
+    "build:presets": "node scripts/build-presets.mjs",
+    "eval:roundtable": "node scripts/eval-roundtable.mjs"
   },
   "dependencies": {
     "next": "16.4.6",
@@ -21,7 +27,8 @@
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "tailwindcss": "4.3.3",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^5.1.1"
   },
   "packageManager": "pnpm@11.7.0"
 }
