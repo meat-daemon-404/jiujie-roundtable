@@ -12,6 +12,10 @@ export interface DilemmaBreakdown {
   followUpQuestions: string[];
   /** Canonical Zhihu question URL when user pasted a link or clicked a hot-list question */
   sourceQuestionUrl?: string;
+  /** Distinguishes personal choice vs public/industry controversy for natural framing */
+  topicKind?: "personal_choice" | "public_debate";
+  /** Topic-specific short toggleable chips (6–14 chars) replacing hardcoded generic background chips */
+  quickContextChips?: string[];
 }
 
 export interface SourceReference {

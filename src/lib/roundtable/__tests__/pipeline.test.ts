@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { analyzeDilemma, conveneRoundtable, generateDecisionCard } from "../pipeline";
+import {
+  analyzeDilemma,
+  conveneRoundtable,
+  generateDecisionCard,
+  inferTopicKind,
+  normalizeQuickContextChips,
+} from "../pipeline";
 import { FALLBACK_PRESET } from "../presets";
+import { signRoundtableSeats, verifyRoundtableSeatsSignature } from "../seat-token";
+import { enrichSeatSimilarity } from "../similarity";
 
 describe("roundtable graceful degradation without API keys", () => {
   it("falls back cleanly to heuristic breakdown, real preset pack, and decision card", async () => {
@@ -13,6 +21,9 @@ describe("roundtable graceful degradation without API keys", () => {
       const a = await analyzeDilemma("纠结继续在大厂加班还是去国企养老？");
       expect(a.mode).toBe("heuristic");
       expect(a.breakdown.options.length).toBeGreaterThanOrEqual(2);
+      expect(a.breakdown.topicKind).toBe("personal_choice");
+      expect(a.breakdown.quickContextChips?.length).toBeGreaterThanOrEqual(3);
+      expect(a.breakdown.searchQueries.length).toBe(2);
 
       const c = await conveneRoundtable(a.breakdown);
       expect(c.degraded).toBe(true);
@@ -37,5 +48,28 @@ describe("roundtable graceful degradation without API keys", () => {
       if (prevZhihu !== undefined) process.env.ZHIHU_ACCESS_SECRET = prevZhihu;
       if (prevLlm !== undefined) process.env.LLM_API_KEY = prevLlm;
     }
+  });
+
+  it("distinguishes public debate topics and generates complete non-truncated chips", () => {
+    expect(inferTopicKind("如何评价谷歌 AI 逆袭？")).toBe("public_debate");
+    expect(inferTopicKind("双非大三，纠结考研还是直接进大厂")).toBe("personal_choice");
+
+    const chips = normalizeQuickContextChips(
+      ["+ 想看反方核心质疑。", "太短", "这是一段故意超长超过十八个字符会被过滤掉的无效背景芯片测试"],
+      ["技术护城河", "商业化落地"],
+      "public_debate"
+    );
+    expect(chips.length).toBeGreaterThanOrEqual(3);
+    expect(chips).toContain("想看反方核心质疑");
+    expect(chips.every((c) => c.length >= 4 && c.length <= 18 && !c.includes("…"))).toBe(true);
+  });
+
+  it("recalculates live seat similarity without breaking immutable seatSignature", () => {
+    const sig = signRoundtableSeats(FALLBACK_PRESET.seats);
+    const reScored = enrichSeatSimilarity(FALLBACK_PRESET.seats, FALLBACK_PRESET.breakdown, {
+      followUpNote: "双非本科应届生，担心秋招和大厂转正压力",
+      hasUserBackground: true,
+    });
+    expect(verifyRoundtableSeatsSignature(reScored, sig)).toBe(true);
   });
 });

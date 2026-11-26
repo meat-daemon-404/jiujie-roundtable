@@ -3,7 +3,7 @@ import { checkRequestRateLimit } from "@/lib/cache/rate-limit";
 import { createZhihuClient } from "@/lib/zhihu/client";
 
 const DECISION_HOT_HINT =
-  /(还是|值不值得|后悔|怎么选|该不该|考研|工作|辞职|大厂|国企|读博|买房|留学|AI|专业)/;
+  /(要不要|该不该|值不值得|还是|怎么选|后悔|考研|读博|考公|辞职|裸辞|大厂|国企|买房|留学|跳槽|转行|婚恋|异地|offer)/i;
 
 export async function GET(request: Request) {
   await connection();
@@ -26,15 +26,17 @@ export async function GET(request: Request) {
       .filter((item) => DECISION_HOT_HINT.test(`${item.Title} ${item.Summary}`))
       .slice(0, 4);
 
-    const items = (filtered.length >= 2 ? filtered : (data.Items || []).slice(0, 4)).map(
-      (item) => ({
-        title: item.Title,
-        url: item.Url,
-        summary: item.Summary,
-      })
-    );
+    // Strictly return only genuine decision/choice hot topics — never pad with unrelated gossip/news
+    const items = filtered.map((item) => ({
+      title: item.Title,
+      url: item.Url,
+      summary: item.Summary,
+    }));
 
-    return NextResponse.json({ items, source: "zhihu_hot_list" });
+    return NextResponse.json({
+      items,
+      source: items.length > 0 ? "zhihu_hot_list" : "zhihu_hot_list_filtered_empty",
+    });
   } catch (err) {
     console.error("[/api/hot-dilemmas] degraded:", err instanceof Error ? err.message : err);
     return NextResponse.json({ items: [], source: "degraded" });

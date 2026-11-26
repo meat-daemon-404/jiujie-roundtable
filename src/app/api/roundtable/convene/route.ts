@@ -97,6 +97,16 @@ export async function POST(request: Request) {
         typeof rawBd.sourceQuestionUrl === "string"
           ? (extractZhihuQuestionUrl(rawBd.sourceQuestionUrl) ?? undefined)
           : undefined,
+      topicKind:
+        rawBd.topicKind === "public_debate" || rawBd.topicKind === "personal_choice"
+          ? rawBd.topicKind
+          : undefined,
+      quickContextChips: Array.isArray(rawBd.quickContextChips)
+        ? rawBd.quickContextChips
+            .filter((x): x is string => typeof x === "string" && x.trim().length > 0)
+            .slice(0, 4)
+            .map((x) => x.trim().slice(0, 24))
+        : undefined,
     };
 
     const safetyCorpus = `${sanitizedBreakdown.rawInput} ${sanitizedBreakdown.summary} ${followUpNote}`;

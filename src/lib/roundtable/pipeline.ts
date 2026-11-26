@@ -68,8 +68,68 @@ function cleanExcerpt(text: string): string {
   return text.replace(/<\/?em>/gi, "").replace(/\s+/g, " ").trim();
 }
 
+const PUBLIC_DEBATE_HINT =
+  /(如何评价|怎么评价|怎么看|为何|为什么|逆袭|真相|趋势|前景|热议|怎么看待|怎么理解)/;
+const PERSONAL_CHOICE_HINT =
+  /(我|自己|纠结|怎么选|该不该|要不要|值不值得|还是|辞职|考研|读博|买房|留学|跳槽|offer|分手|结婚)/i;
+
+export function inferTopicKind(rawInput: string): "personal_choice" | "public_debate" {
+  const cleaned = stripZhihuUrls(rawInput).trim();
+  if (PUBLIC_DEBATE_HINT.test(cleaned) && !PERSONAL_CHOICE_HINT.test(cleaned)) {
+    return "public_debate";
+  }
+  return "personal_choice";
+}
+
+export function normalizeQuickContextChips(
+  rawChips: unknown,
+  keyFactors: string[],
+  topicKind: "personal_choice" | "public_debate" = "personal_choice"
+): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+
+  const pushChip = (raw: string) => {
+    const cleaned = raw
+      .replace(/^[+＋•·\-\s]+/, "")
+      .replace(/[。！!？?…]+$/g, "")
+      .trim();
+    if (cleaned.length < 4 || cleaned.length > 18) return;
+    if (seen.has(cleaned)) return;
+    seen.add(cleaned);
+    result.push(cleaned);
+  };
+
+  if (Array.isArray(rawChips)) {
+    for (const item of rawChips) {
+      if (typeof item === "string") pushChip(item);
+      if (result.length >= 4) break;
+    }
+  }
+
+  for (const factor of keyFactors) {
+    if (result.length >= 3) break;
+    const f = factor.trim().slice(0, 10);
+    if (!f) continue;
+    pushChip(topicKind === "public_debate" ? `更关注「${f}」` : `最看重「${f}」`);
+  }
+
+  const fallbacks =
+    topicKind === "public_debate"
+      ? ["想听一线从业者实话", "想对比长期与短期影响", "想看反方质疑论据"]
+      : ["更怕不可逆的试错成本", "想先低成本小步验证", "更在意3年后的成长上限"];
+
+  for (const fb of fallbacks) {
+    if (result.length >= 3) break;
+    pushChip(fb);
+  }
+
+  return result.slice(0, 4);
+}
+
 function heuristicBreakdown(rawInput: string): DilemmaBreakdown {
   const trimmed = rawInput.trim();
+  const topicKind = inferTopicKind(trimmed);
   const vsParts = trimmed
     .replace(/[？?。！!]/g, " ")
     .split(/还是|或者|vs|VS|，|,/)
@@ -79,27 +139,35 @@ function heuristicBreakdown(rawInput: string): DilemmaBreakdown {
   const options =
     vsParts.length >= 2
       ? Array.from(new Set(vsParts.slice(0, 3)))
-      : ["推进方案 A", "选择更稳妥方案 B"];
+      : topicKind === "public_debate"
+        ? ["看好其长期势能", "警惕隐性泡沫与短板"]
+        : ["推进方案 A", "选择更稳妥方案 B"];
 
   const coreTopic = trimmed.slice(0, 26).replace(/[？?。！!，,]/g, " ").trim();
+  const keyFactors =
+    topicKind === "public_debate"
+      ? ["真实一线体感", "核心驱动力与壁垒", "被忽略的隐性代价", "长期可持续性"]
+      : ["长期发展空间", "现实经济与时间成本", "试错与止损余地", "内心真实偏好"];
+
   return {
     rawInput: trimmed,
     summary: trimmed.length > 60 ? `${trimmed.slice(0, 60)}…` : trimmed,
     options,
-    keyFactors: ["长期发展空间", "现实经济与时间成本", "试错与止损余地", "内心真实偏好"],
+    keyFactors,
     userProfile: {
-      stage: "关键决策期",
+      stage: topicKind === "public_debate" ? "议题思辨" : "关键决策期",
       background: trimmed.slice(0, 40),
     },
-    searchQueries: [
-      `${coreTopic} 后悔吗`,
-      `${coreTopic} 几年后 感受`,
-      `${options[0]} ${options[1] ?? ""} 过来人 体验`.trim(),
-    ],
-    followUpQuestions: [
-      "如果两年后回看今天，你最害怕自己因为什么而后悔？",
-      "目前有没有硬约束（比如存款、家庭意见、时间截止点）？",
-    ],
+    searchQueries: [`${coreTopic} 亲历 体验`, `${options[0]} ${options[1] ?? ""} 过来人`.trim()],
+    followUpQuestions:
+      topicKind === "public_debate"
+        ? ["你更想先听看好派还是质疑派的一线经历？"]
+        : [
+            "如果两年后回看今天，你最害怕自己因为什么而后悔？",
+            "目前有没有硬约束（比如存款、家庭意见、时间截止点）？",
+          ],
+    topicKind,
+    quickContextChips: normalizeQuickContextChips([], keyFactors, topicKind),
   };
 }
 
@@ -161,36 +229,45 @@ export async function analyzeDilemma(
       [
         {
           role: "system",
-          content: `你是「纠结圆桌」的主持人刘看山的拆解助手。请把用户的人生/职业/学业纠结（或粘贴的知乎问题链接与该问题下的真实回答摘录）拆解成 JSON，用于去知乎召集真实“过来人”入座。
+          content: `你是「纠结圆桌」的主持人刘看山的拆解助手。请把用户输入（个人选择纠结，或粘贴的知乎问题链接与真实回答摘录）拆解成 JSON，用于去知乎召集真实“过来人/一线亲历者”入座。
 严格输出 JSON 对象，包含字段：
-- summary: string（一句话概括纠结，≤45字）
-- options: string[]（2-3个明确备选路径，每个≤10字）
-- keyFactors: string[]（3-4个核心权衡因素，每个≤10字）
+- topicKind: "personal_choice" | "public_debate"（用户面临个人选择时填 "personal_choice"；若输入是行业现象/热点事件/“如何评价”类公共讨论，绝不强行编造个人纠结，填 "public_debate"）
+- summary: string（一句话自然概括本场圆桌议题，≤42字；public_debate 用中性探讨口吻，严禁生硬拼凑“纠结押注未来”）
+- options: string[]（优先输出 2 个最核心的对立路径/观点阵营，仅当确有三难/中间折中路线时才放第 3 个作为折中项；每个 ≤10字，必须具体可感知，禁止“押注组织资源博弈”等空泛宏观词）
+- keyFactors: string[]（3-4个核心权衡维度/焦点，每个≤10字）
 - userProfile: { stage?: string, background?: string, constraints?: string[] }
-- searchQueries: string[]（恰好3条知乎站内检索词，偏向搜出真实亲历回答，多用“后悔吗/几年后/体验/感受”，避免“真实体验/攻略”等营销号热词）
-- followUpQuestions: string[]（1-2句温柔且切中要害的刘看山追问）`,
+- searchQueries: string[]（恰好 2 条精准知乎站内检索词，偏向搜出真实亲历回答与一线复盘，避免营销号热词）
+- followUpQuestions: string[]（1-2句温柔且贴合当前 topicKind 的刘看山追问）
+- quickContextChips: string[]（3-4个高度贴合当前议题的完整短标签，每个 6-14 字，不要带省略号，方便用户一键点击补充自身处境或最关心的视角）`,
         },
         { role: "user", content: userPrompt },
       ],
-      { tier: "fast", temperature: 0.3, maxTokens: 700 }
+      { tier: "fast", temperature: 0.3, maxTokens: 760 }
     );
 
     const fallback = heuristicBreakdown(baseTextForFallback);
+    const topicKind: "personal_choice" | "public_debate" =
+      parsed.topicKind === "public_debate" || parsed.topicKind === "personal_choice"
+        ? parsed.topicKind
+        : fallback.topicKind ?? "personal_choice";
+    const keyFactors = parsed.keyFactors?.length ? parsed.keyFactors.slice(0, 4) : fallback.keyFactors;
     return {
       mode: "llm",
       breakdown: {
         rawInput: rawInput.trim(),
         summary: parsed.summary || fallback.summary,
         options: parsed.options?.length ? parsed.options.slice(0, 3) : fallback.options,
-        keyFactors: parsed.keyFactors?.length ? parsed.keyFactors.slice(0, 4) : fallback.keyFactors,
+        keyFactors,
         userProfile: parsed.userProfile || fallback.userProfile,
         searchQueries: parsed.searchQueries?.length
-          ? parsed.searchQueries.slice(0, 3)
-          : fallback.searchQueries,
+          ? parsed.searchQueries.slice(0, 2)
+          : fallback.searchQueries.slice(0, 2),
         followUpQuestions: parsed.followUpQuestions?.length
           ? parsed.followUpQuestions.slice(0, 2)
           : fallback.followUpQuestions,
         sourceQuestionUrl: detectedUrl ?? undefined,
+        topicKind,
+        quickContextChips: normalizeQuickContextChips(parsed.quickContextChips, keyFactors, topicKind),
       },
     };
   } catch {

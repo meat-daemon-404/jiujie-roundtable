@@ -32,6 +32,7 @@ import {
   saveActiveSession,
   subscribeActiveSession,
 } from "@/lib/roundtable/session";
+import { enrichSeatSimilarity } from "@/lib/roundtable/similarity";
 import { extractZhihuQuestionUrl } from "@/lib/roundtable/url";
 import { useRoundtableVoice } from "@/lib/roundtable/useRoundtableVoice";
 import { ArchiveSection } from "./ArchiveSection";
@@ -59,6 +60,21 @@ const CATEGORIES: Array<{ key: CategoryFilter; labelZh: string; labelEn: string 
   { key: "求职职场", labelZh: "求职职场", labelEn: "Career & Jobs" },
   { key: "湾区与生活", labelZh: "湾区与生活", labelEn: "GBA & Life" },
 ];
+
+function deriveContextChips(bd: DilemmaBreakdown | null): string[] {
+  if (!bd) return [];
+  if (Array.isArray(bd.quickContextChips) && bd.quickContextChips.length > 0) {
+    return bd.quickContextChips.slice(0, 4);
+  }
+  const isDebate = bd.topicKind === "public_debate";
+  const fromFactors = (bd.keyFactors || [])
+    .slice(0, 2)
+    .map((f) => (isDebate ? `更关注「${f.slice(0, 10)}」` : `最看重「${f.slice(0, 10)}」`));
+  const extras = isDebate
+    ? ["想听一线从业者实话", "想看反方质疑论据"]
+    : ["更怕试错成本太高", "想先低成本验证几个月"];
+  return Array.from(new Set([...fromFactors, ...extras])).slice(0, 4);
+}
 
 export function RoundtableWorkspace() {
   const locale: Locale = "zh";
@@ -103,13 +119,18 @@ export function RoundtableWorkspace() {
   const [sourceModal, setSourceModal] = useState<SourceModalPayload | null>(null);
   const [hotDilemmas, setHotDilemmas] = useState<HotDilemma[]>([]);
   const [loadingText, setLoadingText] = useState<string | null>(null);
+  const [isConvening, setIsConvening] = useState(false);
+  const [showContextDrawer, setShowContextDrawer] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [authNotice, setAuthNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const [linkCopied, setLinkCopied] = useState(false);
 
   const transcriptEndRef = useRef<HTMLDivElement>(null);
   const followUpInputRef = useRef<HTMLInputElement>(null);
+  const conveneAbortRef = useRef<AbortController | null>(null);
   const streamAbortRef = useRef<AbortController | null>(null);
+  const followUpNoteRef = useRef(followUpNote);
+  const leaningRef = useRef(leaning);
   const userTurnSeqRef = useRef(0);
   const deepLinkAppliedRef = useRef(false);
   const openStarterRef = useRef<(starterId: string, directConvene: boolean) => void>(() => {});
@@ -119,6 +140,14 @@ export function RoundtableWorkspace() {
   useEffect(() => {
     voiceModeRef.current = voice.voiceMode;
   }, [voice.voiceMode]);
+
+  useEffect(() => {
+    followUpNoteRef.current = followUpNote;
+  }, [followUpNote]);
+
+  useEffect(() => {
+    leaningRef.current = leaning;
+  }, [leaning]);
 
   useEffect(() => {
     if (stage !== "roundtable" || !breakdown || seats.length === 0 || streamingTurnId || loadingText) {
@@ -307,16 +336,16 @@ export function RoundtableWorkspace() {
     }
   }, [turns, stage]);
 
-  const isBusy = Boolean(loadingText) || Boolean(streamingTurnId);
+  const isBusy = Boolean(loadingText) || isConvening || Boolean(streamingTurnId);
 
   const kanshanMood: KanshanMood = useMemo(() => {
-    if (loadingText) return "laptop";
+    if (loadingText || isConvening) return "laptop";
     if (streamingTurnId) return speakingSeatId ? "idle" : "sway";
     if (stage === "input") return "wave";
     if (stage === "breakdown") return "idle";
     if (stage === "card") return "dribble";
     return "sway";
-  }, [loadingText, streamingTurnId, speakingSeatId, stage]);
+  }, [loadingText, isConvening, streamingTurnId, speakingSeatId, stage]);
 
   const activeQuote = useMemo(() => {
     const latest = [...turns].reverse().find((item) => item.content.trim().length > 0);
@@ -475,6 +504,123 @@ export function RoundtableWorkspace() {
     }
   };
 
+  const contextChips = useMemo(() => deriveContextChips(breakdown), [breakdown]);
+  const selectedContextParts = useMemo(
+    () =>
+      followUpNote
+        .split(/[；;]\s*/)
+        .map((s) => s.trim())
+        .filter(Boolean),
+    [followUpNote]
+  );
+
+  const applyFollowUpNote = (nextNote: string) => {
+    setFollowUpNote(nextNote);
+    followUpNoteRef.current = nextNote;
+    if (breakdown && seats.length > 0) {
+      const trimmed = nextNote.trim();
+      setSeats((prev) =>
+        enrichSeatSimilarity(prev, breakdown, {
+          followUpNote: trimmed,
+          hasUserBackground: trimmed.length >= 2 || (!selectedStarterId && breakdown.rawInput.length >= 10),
+        })
+      );
+    }
+  };
+
+  const toggleContextChip = (chip: string) => {
+    const parts = followUpNote
+      .split(/[；;]\s*/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const exists = parts.includes(chip);
+    const nextParts = exists ? parts.filter((p) => p !== chip) : [...parts, chip];
+    applyFollowUpNote(nextParts.join("；"));
+  };
+
+  const runConveneAndStream = async (
+    bd: DilemmaBreakdown,
+    opts?: {
+      preferPresetId?: string;
+      initialLeaning?: UserLeaningSnapshot;
+    }
+  ) => {
+    conveneAbortRef.current?.abort();
+    streamAbortRef.current?.abort();
+    const controller = new AbortController();
+    conveneAbortRef.current = controller;
+
+    setErrorMsg(null);
+    setResonatedMap({});
+    setSeats([]);
+    setSeatSignature(undefined);
+    setSources([]);
+    setEvidenceAudit(null);
+    setDegradedReason(null);
+    setTurns([]);
+    setRoundIndex(0);
+    setShowContextDrawer(false);
+    setIsConvening(true);
+    setStage("roundtable");
+    setLoadingText(null);
+
+    try {
+      const conveneResp = await fetch("/api/roundtable/convene", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          breakdown: bd,
+          followUpNote: followUpNoteRef.current,
+          preferPresetId: opts?.preferPresetId,
+        }),
+        signal: controller.signal,
+      });
+      const convened = await conveneResp.json();
+      if (!conveneResp.ok) throw new Error(convened.error || "召集失败");
+
+      const latestNote = followUpNoteRef.current.trim();
+      const rawSeats = (convened.seats as RoundtableSeat[] | undefined) || [];
+      const enrichedSeats = enrichSeatSimilarity(rawSeats, bd, {
+        followUpNote: latestNote,
+        hasUserBackground:
+          latestNote.length >= 2 || (!opts?.preferPresetId && bd.rawInput.trim().length >= 10),
+      });
+
+      setSeats(enrichedSeats);
+      setSeatSignature(convened.seatSignature || undefined);
+      setSources(convened.sources || []);
+      setEvidenceAudit(convened.evidenceAudit ?? null);
+      setDegradedReason(convened.degraded ? convened.degradedReason : null);
+      setRuntimeMode(convened.mode || "");
+      setIsConvening(false);
+
+      await consumeTurnStream(
+        {
+          breakdown: bd,
+          seats: enrichedSeats,
+          seatSignature: convened.seatSignature || undefined,
+          history: [],
+          roundIndex: 0,
+          leaning: leaningRef.current ?? opts?.initialLeaning,
+        },
+        []
+      );
+      setRoundIndex(1);
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        return;
+      }
+      setErrorMsg(err instanceof Error ? err.message : "召集失败");
+      setStage("breakdown");
+    } finally {
+      if (conveneAbortRef.current === controller) {
+        conveneAbortRef.current = null;
+      }
+      setIsConvening(false);
+      setLoadingText(null);
+    }
+  };
+
   const handleAnalyze = async (
     inputOverride?: string,
     starterId?: string,
@@ -487,14 +633,16 @@ export function RoundtableWorkspace() {
     }
     setRawInput(text);
     setSelectedStarterId(starterId);
+    setFollowUpNote("");
+    followUpNoteRef.current = "";
     setErrorMsg(null);
     setSafetyBlock(null);
     setResonatedMap({});
     const qUrl = explicitQuestionUrl || extractZhihuQuestionUrl(text) || undefined;
     setLoadingText(
       qUrl
-        ? "刘看山正在直连读取该知乎问题下的真实答主观点…"
-        : "刘看山正在拆解你的纠结和关键权衡因素…"
+        ? "刘看山正在直连读取该知乎问题并召集答主入座…"
+        : "刘看山正在拆解你的问题并准备组局…"
     );
 
     try {
@@ -513,18 +661,31 @@ export function RoundtableWorkspace() {
       }
 
       const bd = data.breakdown as DilemmaBreakdown;
-      setBreakdown(bd);
-      setLeaning({
+      const initialLeaning: UserLeaningSnapshot = {
         initialValue: 50,
         currentValue: 50,
         leftOption: bd.options[0] || "路径 A",
         rightOption: bd.options[1] || "路径 B",
         history: [{ label: "开桌前", value: 50 }],
+      };
+      setBreakdown(bd);
+      setLeaning(initialLeaning);
+      leaningRef.current = initialLeaning;
+
+      // Very short vague inputs (< 8 chars without URL) pause gently for confirmation;
+      // all normal dilemmas & Zhihu URLs go straight into the Roundtable warm-up lobby!
+      if (!qUrl && text.length < 8) {
+        setLoadingText(null);
+        setStage("breakdown");
+        return;
+      }
+
+      await runConveneAndStream(bd, {
+        preferPresetId: starterId,
+        initialLeaning,
       });
-      setStage("breakdown");
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "请求失败");
-    } finally {
       setLoadingText(null);
     }
   };
@@ -648,54 +809,10 @@ export function RoundtableWorkspace() {
 
   const handleConvene = async (forceLive = false) => {
     if (!breakdown) return;
-    setErrorMsg(null);
-    setResonatedMap({});
-    setLoadingText(
-      !forceLive && selectedStarterId
-        ? "正在请该热门话题的知乎过来人入座…"
-        : "正在实时检索知乎真实回答，邀请不同结局的过来人落座…"
-    );
-
-    try {
-      const conveneResp = await fetch("/api/roundtable/convene", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          breakdown,
-          followUpNote,
-          preferPresetId: forceLive ? undefined : selectedStarterId,
-        }),
-      });
-      const convened = await conveneResp.json();
-      if (!conveneResp.ok) throw new Error(convened.error || "召集失败");
-
-      setSeats(convened.seats || []);
-      setSeatSignature(convened.seatSignature || undefined);
-      setSources(convened.sources || []);
-      setEvidenceAudit(convened.evidenceAudit ?? null);
-      setDegradedReason(convened.degraded ? convened.degradedReason : null);
-      setRuntimeMode(convened.mode || "");
-      setTurns([]);
-      setStage("roundtable");
-      setLoadingText(null);
-
-      await consumeTurnStream(
-        {
-          breakdown,
-          seats: convened.seats,
-          seatSignature: convened.seatSignature || undefined,
-          history: [],
-          roundIndex: 0,
-          leaning,
-        },
-        []
-      );
-      setRoundIndex(1);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "召集失败");
-    } finally {
-      setLoadingText(null);
-    }
+    await runConveneAndStream(breakdown, {
+      preferPresetId: forceLive ? undefined : selectedStarterId,
+      initialLeaning: leaning,
+    });
   };
 
   const handleNextTurn = async (
@@ -854,6 +971,7 @@ export function RoundtableWorkspace() {
   };
 
   const handleRestart = () => {
+    conveneAbortRef.current?.abort();
     streamAbortRef.current?.abort();
     voice.stop();
     clearActiveSession();
@@ -861,6 +979,7 @@ export function RoundtableWorkspace() {
     setRawInput("");
     setSelectedStarterId(undefined);
     setFollowUpNote("");
+    followUpNoteRef.current = "";
     setBreakdown(null);
     setSafetyBlock(null);
     setSeats([]);
@@ -870,12 +989,15 @@ export function RoundtableWorkspace() {
     setDegradedReason(null);
     setTurns([]);
     setResonatedMap({});
+    setIsConvening(false);
+    setShowContextDrawer(false);
     setStreamingTurnId(null);
     setSpeakingSpeakerType(null);
     setSpeakingSeatId(null);
     setRoundIndex(0);
     setTargetSeatId("");
     setLeaning(undefined);
+    leaningRef.current = undefined;
     setCard(null);
     setErrorMsg(null);
   };
@@ -902,8 +1024,9 @@ export function RoundtableWorkspace() {
               : "Fallback Pack";
 
   const containerWidth = stage === "roundtable" ? "max-w-7xl" : "max-w-5xl";
-  const stageKeys: Stage[] = ["input", "breakdown", "roundtable", "card"];
-  const currentStepIdx = stageKeys.indexOf(stage);
+  const stageKeys: Array<"input" | "roundtable" | "card"> = ["input", "roundtable", "card"];
+  const currentStepIdx =
+    stage === "input" ? 0 : stage === "card" ? 2 : 1;
   const resonatedCount = Object.keys(resonatedMap).length;
 
   return (
@@ -962,7 +1085,7 @@ export function RoundtableWorkspace() {
           </div>
         </div>
 
-        {/* 4-Step Meeting Stepper — revealed once user enters the roundtable flow */}
+        {/* 3-Step Meeting Stepper — revealed once user enters the roundtable flow */}
         {stage !== "input" && (
           <nav aria-label="圆桌进度" className="flex flex-wrap items-center gap-1.5 text-[11px]">
             {stageKeys.map((key, idx) => {
@@ -970,7 +1093,7 @@ export function RoundtableWorkspace() {
               const isDone = idx < currentStepIdx;
               const canClickBack =
                 (key === "roundtable" && seats.length > 0 && stage === "card") ||
-                (key === "breakdown" && Boolean(breakdown) && stage === "roundtable" && !isBusy);
+                (key === "input" && !isBusy);
 
               return (
                 <div key={key} className="flex items-center gap-1.5">
@@ -979,7 +1102,9 @@ export function RoundtableWorkspace() {
                     disabled={!canClickBack}
                     aria-current={isCurrent ? "step" : undefined}
                     onClick={() => {
-                      if (canClickBack) setStage(key);
+                      if (!canClickBack) return;
+                      if (key === "input") handleRestart();
+                      else setStage(key);
                     }}
                     className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-medium transition ${
                       isCurrent
@@ -1280,7 +1405,11 @@ export function RoundtableWorkspace() {
                     type="button"
                     disabled={isBusy}
                     onClick={() =>
-                      handleAnalyze(`看到知乎热榜在讨论“${h.title}”，我很纠结该怎么选？`, undefined, h.url)
+                      handleAnalyze(
+                        `知乎热榜热议「${h.title}」，想听听真正亲历过不同路径的知乎过来人怎么看、怎么权衡。`,
+                        undefined,
+                        h.url
+                      )
                     }
                     className="rounded-xl border border-amber-200/70 bg-amber-50/50 px-4 py-2.5 text-left text-xs font-medium text-stone-800 transition hover:border-amber-400 hover:bg-amber-50"
                   >
@@ -1293,7 +1422,7 @@ export function RoundtableWorkspace() {
         </div>
       )}
 
-      {/* === STAGE 2: MEETING AGENDA BRIEF === */}
+      {/* === OPTIONAL AGENDA PREVIEW (only via "先看议程" or <8-char vague input) === */}
       {stage === "breakdown" && breakdown && (
         <section className="stage-fade-in mx-auto w-full max-w-3xl space-y-5">
           <KanshanHost
@@ -1301,76 +1430,102 @@ export function RoundtableWorkspace() {
             locale={locale}
             message={
               loadingText ||
-              "圆桌议程已拟好！你可以顺手标一下现在内心的初步倾向，或者直接摇铃请 4 位知乎过来人入座。"
+              (breakdown.topicKind === "public_debate"
+                ? "议题拆解好了！你可以顺手选一下最关心的视角，或直接摇铃请 4 位一线亲历者入座开聊。"
+                : "圆桌议程已拟好！顺手点选一两个贴合你的处境标签，或直接摇铃请 4 位知乎过来人入座。")
             }
           />
 
           <div className="rounded-3xl border border-stone-200 bg-white p-6 shadow-sm">
-            <div className="flex items-center justify-between gap-3 border-b border-stone-100 pb-4">
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-stone-100 pb-4">
               <div>
-                <span className="text-xs font-semibold tracking-wider text-blue-600 uppercase">
-                  {t.agendaTitle}
-                </span>
-                <h2 className="mt-1 text-xl font-bold text-stone-900">{breakdown.summary}</h2>
-                {breakdown.sourceQuestionUrl && (
-                  <a
-                    href={breakdown.sourceQuestionUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-semibold text-blue-700 hover:bg-blue-100"
-                  >
-                    🔗 直连知乎原问题答主 ↗
-                  </a>
-                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-semibold tracking-wider text-blue-600 uppercase">
+                    {breakdown.topicKind === "public_debate" ? "多视角思辨议题" : t.agendaTitle}
+                  </span>
+                  {breakdown.sourceQuestionUrl && (
+                    <a
+                      href={breakdown.sourceQuestionUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-semibold text-blue-700 hover:bg-blue-100"
+                    >
+                      🔗 直连知乎原问题答主 ↗
+                    </a>
+                  )}
+                </div>
+                <h2 className="mt-1.5 text-xl font-bold text-stone-900">{breakdown.summary}</h2>
+                <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                  {breakdown.options.map((opt, i) => (
+                    <span
+                      key={opt}
+                      className={`rounded-lg border px-2.5 py-1 text-xs font-semibold ${
+                        i === 2
+                          ? "border-amber-200 bg-amber-50/70 text-amber-900"
+                          : "border-stone-200 bg-[#faf7f2] text-stone-800"
+                      }`}
+                    >
+                      {i === 2 ? `折中 · ${opt}` : opt}
+                    </span>
+                  ))}
+                  {breakdown.keyFactors.map((f) => (
+                    <span
+                      key={f}
+                      className="rounded-lg bg-blue-50/80 px-2.5 py-1 text-xs font-medium text-blue-800"
+                    >
+                      #{f}
+                    </span>
+                  ))}
+                </div>
               </div>
               <span className="hidden shrink-0 whitespace-nowrap rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-900 sm:inline-block">
                 {t.agendaWaiting}
               </span>
             </div>
 
-            <div className="mt-5 grid gap-4 sm:grid-cols-2">
-              <div className="rounded-2xl bg-[#faf7f2] p-4">
-                <p className="text-xs font-semibold text-stone-500">{t.agendaOptions}</p>
-                <div className="mt-2.5 flex flex-wrap gap-2">
-                  {breakdown.options.map((opt) => (
-                    <span
-                      key={opt}
-                      className="rounded-lg border border-stone-200 bg-white px-3 py-1 text-xs font-semibold text-stone-800"
-                    >
-                      {opt}
-                    </span>
-                  ))}
-                </div>
-              </div>
-              <div className="rounded-2xl bg-[#faf7f2] p-4">
-                <p className="text-xs font-semibold text-stone-500">{t.agendaFactors}</p>
-                <div className="mt-2.5 flex flex-wrap gap-2">
-                  {breakdown.keyFactors.map((f) => (
-                    <span
-                      key={f}
-                      className="rounded-lg bg-blue-50 px-3 py-1 text-xs font-medium text-blue-800"
-                    >
-                      {f}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            </div>
-
             {leaning && (
-              <div className="mt-5 rounded-2xl border border-stone-200/80 bg-[#faf7f2] p-4">
-                <div className="flex items-center justify-between text-xs">
+              <div className="mt-4 rounded-2xl border border-stone-200/80 bg-[#faf7f2] p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <label htmlFor="initial-leaning" className="font-semibold text-stone-800">
-                    {t.agendaLeaning}
+                    {breakdown.topicKind === "public_debate"
+                      ? "开桌前，你目前更倾向认同哪一派？（选填）"
+                      : t.agendaLeaning}
                   </label>
-                  <span className="font-semibold text-blue-700">{leaning.initialValue}%</span>
+                  <span className="font-semibold tabular-nums text-blue-700">
+                    {leaning.initialValue < 40
+                      ? `偏向「${leaning.leftOption}」`
+                      : leaning.initialValue > 60
+                        ? `偏向「${leaning.rightOption}」`
+                        : breakdown.options[2]
+                          ? `居中 · ${breakdown.options[2]}`
+                          : "暂时中立观望"}
+                    {" · "}
+                    {leaning.initialValue}%
+                  </span>
                 </div>
+                {breakdown.options[2] && (
+                  <div className="mt-1.5 flex justify-center">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setLeaning((prev) =>
+                          prev
+                            ? { ...prev, initialValue: 50, currentValue: 50, history: [{ label: "开桌前", value: 50 }] }
+                            : prev
+                        )
+                      }
+                      className="rounded-full border border-amber-200 bg-amber-50/90 px-2.5 py-0.5 text-[11px] font-medium text-amber-900 hover:bg-amber-100"
+                    >
+                      折中/第三路：{breakdown.options[2]}
+                    </button>
+                  </div>
+                )}
                 <div className="mt-2.5 flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
                   <div className="flex items-center justify-between text-xs text-stone-600 sm:contents">
-                    <span className="max-w-[46%] truncate sm:max-w-[110px]">
+                    <span className="max-w-[46%] truncate sm:max-w-[120px]">
                       {leaning.leftOption}
                     </span>
-                    <span className="max-w-[46%] truncate text-right sm:order-3 sm:max-w-[110px]">
+                    <span className="max-w-[46%] truncate text-right sm:order-3 sm:max-w-[120px]">
                       {leaning.rightOption}
                     </span>
                   </div>
@@ -1400,46 +1555,69 @@ export function RoundtableWorkspace() {
               </div>
             )}
 
-              <div className="mt-5 rounded-2xl border border-blue-100 bg-blue-50/40 p-4">
+            <div className="mt-4 rounded-2xl border border-blue-100 bg-blue-50/40 p-4">
               <p className="text-xs font-semibold text-blue-900">
-                补充你的背景（年级 / 存款 / 城市 / 顾虑），帮你标出「🎯 处境高度相似」的过来人（选填）：
+                {breakdown.topicKind === "public_debate"
+                  ? "点选你最想聚焦的视角（可多选，选填）："
+                  : "补充你的个人处境，帮你标出「🎯 处境高度相似」的过来人（可多选，选填）："}
               </p>
-              <ul className="mt-2 space-y-1 text-sm text-stone-700">
-                {breakdown.followUpQuestions.map((q) => (
-                  <li key={q}>• {q}</li>
-                ))}
-              </ul>
+              {breakdown.followUpQuestions.length > 0 && (
+                <p className="mt-1.5 text-xs text-stone-600">
+                  刘看山小问：{breakdown.followUpQuestions[0]}
+                </p>
+              )}
+              <div className="mt-2.5 flex flex-wrap gap-1.5">
+                {contextChips.map((chip) => {
+                  const active = selectedContextParts.includes(chip);
+                  return (
+                    <button
+                      key={chip}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => toggleContextChip(chip)}
+                      className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
+                        active
+                          ? "border-blue-600 bg-blue-600 text-white shadow-2xs"
+                          : "border-blue-200/80 bg-white text-blue-900 hover:bg-blue-50"
+                      }`}
+                    >
+                      {active ? "✓ " : "+ "}
+                      {chip}
+                    </button>
+                  );
+                })}
+              </div>
               <input
                 type="text"
                 value={followUpNote}
-                onChange={(e) => setFollowUpNote(e.target.value)}
-                placeholder={t.agendaFollowupPlaceholder}
+                onChange={(e) => applyFollowUpNote(e.target.value)}
+                placeholder={
+                  breakdown.topicKind === "public_debate"
+                    ? "也可以自由补充你最想追问的细节，留空直接开桌…"
+                    : t.agendaFollowupPlaceholder
+                }
                 className="mt-3 w-full rounded-xl border border-blue-200 bg-white px-3.5 py-2.5 text-sm text-stone-900 outline-none focus:border-blue-400"
               />
-              <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] text-stone-500">快捷填入背景：</span>
-                {[
-                  "应届生无存款，最看重3年后的成长上限",
-                  "工作3年有家庭和现金流压力，更怕试错成本高",
-                  "想先用3-6个月低成本试错，再做长期决定",
-                  "打算长期在大湾区/一线城市扎根发展",
-                ].map((chip) => (
-                  <button
-                    key={chip}
-                    type="button"
-                    onClick={() => setFollowUpNote(chip)}
-                    className="rounded-full border border-blue-200/80 bg-white px-2.5 py-0.5 text-[11px] text-blue-800 transition hover:bg-blue-50"
-                  >
-                    + {chip.slice(0, 14)}…
-                  </button>
-                ))}
-              </div>
             </div>
 
-            <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-              <p className="text-xs text-stone-400">
-                检索词：{breakdown.searchQueries.join(" · ")}
-              </p>
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-stone-100 pt-4">
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setStage("input")}
+                  className="rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-xs font-medium text-stone-600 hover:bg-stone-50"
+                >
+                  ← 修改纠结
+                </button>
+                <details className="text-xs text-stone-400">
+                  <summary className="cursor-pointer select-none hover:text-stone-600">
+                    查看知乎检索词
+                  </summary>
+                  <p className="mt-1 text-[11px] text-stone-500">
+                    {breakdown.searchQueries.slice(0, 2).join(" · ")}
+                  </p>
+                </details>
+              </div>
               <div className="flex flex-wrap gap-2">
                 {selectedStarterId && (
                   <button
@@ -1465,7 +1643,7 @@ export function RoundtableWorkspace() {
         </section>
       )}
 
-      {/* === STAGE 3: SPATIAL ROUNDTABLE STUDIO === */}
+      {/* === STAGE 2 (DIRECT): SPATIAL ROUNDTABLE STUDIO & WARM-UP LOBBY === */}
       {stage === "roundtable" && (
         <section className="stage-fade-in space-y-4">
           {degradedReason && (
@@ -1474,7 +1652,260 @@ export function RoundtableWorkspace() {
             </div>
           )}
 
-          <div className="grid items-start gap-5 min-[960px]:grid-cols-12">
+          {/* Non-blocking 4-second Warm-Up Lobby while real Zhihu veterans take their seats */}
+          {isConvening && seats.length === 0 && breakdown && (
+            <div className="mx-auto w-full max-w-3xl space-y-4">
+              <div className="rounded-3xl border border-[#e3d4be] bg-gradient-to-br from-[#fffdf9] via-[#fbf7ef] to-[#f4ece0] p-6 shadow-sm">
+                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-stone-200/70 pb-4">
+                  <div className="flex items-start gap-3">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src="/assets/kanshan/laptop.gif"
+                      alt="刘看山正在召集知乎过来人"
+                      width={48}
+                      height={48}
+                      className="h-12 w-12 shrink-0 rounded-2xl bg-white/90 object-contain p-1 shadow-2xs"
+                    />
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-600 px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                          <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-300" />
+                          正在召集 4 位知乎过来人入座…
+                        </span>
+                        {breakdown.sourceQuestionUrl && (
+                          <a
+                            href={breakdown.sourceQuestionUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-semibold text-blue-700 hover:bg-blue-100"
+                          >
+                            🔗 直连知乎原问题答主 ↗
+                          </a>
+                        )}
+                      </div>
+                      <h2 className="mt-1.5 text-lg font-bold text-stone-900">
+                        {breakdown.summary}
+                      </h2>
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {breakdown.options.map((opt, i) => (
+                          <span
+                            key={opt}
+                            className={`rounded-lg border px-2.5 py-0.5 text-xs font-semibold ${
+                              i === 2
+                                ? "border-amber-200 bg-amber-50/80 text-amber-900"
+                                : "border-stone-200 bg-white text-stone-800"
+                            }`}
+                          >
+                            {i === 2 ? `折中 · ${opt}` : opt}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      conveneAbortRef.current?.abort();
+                      setIsConvening(false);
+                      setStage("input");
+                    }}
+                    className="shrink-0 rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-600 transition hover:bg-stone-50"
+                  >
+                    ✕ 取消并改议题
+                  </button>
+                </div>
+
+                {/* Optional warm-up interactions during the 4s fetch — zero blocking! */}
+                <div className="mt-4 space-y-3">
+                  <p className="text-xs font-medium text-stone-600">
+                    入座间隙可顺手点选（不选也会自动开桌，入座后随时可调整）：
+                  </p>
+
+                  {leaning && (
+                    <div className="rounded-2xl border border-stone-200/80 bg-white/90 px-4 py-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <label htmlFor="warmup-leaning" className="font-semibold text-stone-800">
+                          {breakdown.topicKind === "public_debate"
+                            ? "你目前更认同哪一派视角？"
+                            : "开桌前，你现在心里更偏向哪一边？"}
+                        </label>
+                        <span className="font-semibold tabular-nums text-blue-700">
+                          {leaning.initialValue < 40
+                            ? `偏向「${leaning.leftOption}」`
+                            : leaning.initialValue > 60
+                              ? `偏向「${leaning.rightOption}」`
+                              : breakdown.options[2]
+                                ? `居中 · ${breakdown.options[2]}`
+                                : "中立观望"}
+                          {" · "}
+                          {leaning.initialValue}%
+                        </span>
+                      </div>
+                      <div className="mt-2 flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
+                        <div className="flex items-center justify-between text-xs text-stone-600 sm:contents">
+                          <span className="max-w-[46%] truncate sm:max-w-[116px]">
+                            {leaning.leftOption}
+                          </span>
+                          <span className="max-w-[46%] truncate text-right sm:order-3 sm:max-w-[116px]">
+                            {leaning.rightOption}
+                          </span>
+                        </div>
+                        <input
+                          id="warmup-leaning"
+                          type="range"
+                          min={0}
+                          max={100}
+                          value={leaning.initialValue}
+                          onChange={(e) => {
+                            const v = Number(e.target.value);
+                            setLeaning((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    initialValue: v,
+                                    currentValue: v,
+                                    history: [{ label: "开桌前", value: v }],
+                                  }
+                                : prev
+                            );
+                          }}
+                          style={{ "--progress": `${leaning.initialValue}%` } as React.CSSProperties}
+                          className="leaning-slider h-2 w-full cursor-pointer sm:order-2 sm:flex-1"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="rounded-2xl border border-blue-100/90 bg-white/85 px-4 py-3">
+                    <div className="flex flex-wrap gap-1.5">
+                      {contextChips.map((chip) => {
+                        const active = selectedContextParts.includes(chip);
+                        return (
+                          <button
+                            key={chip}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => toggleContextChip(chip)}
+                            className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
+                              active
+                                ? "border-blue-600 bg-blue-600 text-white shadow-2xs"
+                                : "border-blue-200/80 bg-blue-50/40 text-blue-900 hover:bg-blue-50"
+                            }`}
+                          >
+                            {active ? "✓ " : "+ "}
+                            {chip}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <input
+                      type="text"
+                      value={followUpNote}
+                      onChange={(e) => applyFollowUpNote(e.target.value)}
+                      placeholder="顺手补充一句话背景，入座后自动标出最像你的过来人…"
+                      className="mt-2.5 w-full rounded-xl border border-stone-200 bg-[#faf7f2] px-3 py-2 text-xs text-stone-900 outline-none focus:border-blue-400 focus:bg-white"
+                    />
+                  </div>
+
+                  <details className="text-xs text-stone-400">
+                    <summary className="cursor-pointer select-none hover:text-stone-600">
+                      查看知乎检索词
+                    </summary>
+                    <p className="mt-1 text-[11px] text-stone-500">
+                      {breakdown.searchQueries.slice(0, 2).join(" · ")}
+                    </p>
+                  </details>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {seats.length > 0 && (
+            <>
+              {/* Live 0ms Personal Context Bar — refine similarity anytime inside the roundtable */}
+              {breakdown && (
+                <div className="rounded-2xl border border-stone-200/80 bg-white/90 px-3.5 py-2.5 shadow-2xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      aria-expanded={showContextDrawer}
+                      onClick={() => setShowContextDrawer((v) => !v)}
+                      className="inline-flex items-center gap-2 text-xs font-semibold text-stone-700 transition hover:text-blue-700"
+                    >
+                      <span>
+                        {breakdown.topicKind === "public_debate"
+                          ? "🔍 补充我最关心的视角"
+                          : "🎯 补充我的处境（实时点亮最像你的过来人）"}
+                      </span>
+                      {selectedContextParts.length > 0 && (
+                        <span className="shrink-0 whitespace-nowrap rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-blue-700">
+                          已选 {selectedContextParts.length} 项
+                        </span>
+                      )}
+                      <span className="text-stone-400">{showContextDrawer ? "▴" : "▾"}</span>
+                    </button>
+                    {breakdown.sourceQuestionUrl && (
+                      <a
+                        href={breakdown.sourceQuestionUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded-full bg-blue-50/80 px-2.5 py-0.5 text-[11px] font-medium text-blue-700 hover:bg-blue-100"
+                      >
+                        🔗 直连原知乎问题 ↗
+                      </a>
+                    )}
+                  </div>
+
+                  {showContextDrawer && (
+                    <div className="mt-2.5 border-t border-stone-100 pt-2.5">
+                      <div className="flex flex-wrap gap-1.5">
+                        {contextChips.map((chip) => {
+                          const active = selectedContextParts.includes(chip);
+                          return (
+                            <button
+                              key={chip}
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() => toggleContextChip(chip)}
+                              className={`rounded-full border px-2.5 py-1 text-xs font-medium transition ${
+                                active
+                                  ? "border-blue-600 bg-blue-600 text-white"
+                                  : "border-stone-200 bg-[#faf7f2] text-stone-700 hover:border-blue-300 hover:bg-blue-50/50"
+                              }`}
+                            >
+                              {active ? "✓ " : "+ "}
+                              {chip}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                        <input
+                          type="text"
+                          value={followUpNote}
+                          onChange={(e) => applyFollowUpNote(e.target.value)}
+                          placeholder="输入你的具体处境（如存款、城市、年级或顾虑），立即实时更新席位匹配…"
+                          className="min-w-[200px] flex-1 rounded-xl border border-stone-200 bg-[#faf7f2] px-3 py-1.5 text-xs text-stone-900 outline-none focus:border-blue-400 focus:bg-white"
+                        />
+                        {followUpNote.trim() && (
+                          <button
+                            type="button"
+                            onClick={() => applyFollowUpNote("")}
+                            className="rounded-lg border border-stone-200 px-2.5 py-1.5 text-xs text-stone-500 hover:bg-stone-50"
+                          >
+                            清空
+                          </button>
+                        )}
+                        <span className="text-[11px] text-emerald-700">
+                          ✓ 本地 0ms 实时更新匹配，不中断圆桌
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div className="grid items-start gap-5 min-[960px]:grid-cols-12">
             {/* LEFT: Sticky Spatial Circular Roundtable */}
             <div className="min-[960px]:sticky min-[960px]:top-4 min-[960px]:col-span-7">
               <RoundtableStage
@@ -1550,6 +1981,8 @@ export function RoundtableWorkspace() {
               onGenerateCard={handleGenerateCard}
             />
           </div>
+            </>
+          )}
         </section>
       )}
 

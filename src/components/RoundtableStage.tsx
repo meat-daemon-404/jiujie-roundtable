@@ -725,29 +725,48 @@ export function RoundtableStage({
         </>
       )}
 
-      {/* === INTERACTIVE GUT-FEELING LEANING METER === */}
+      {/* === INTERACTIVE GUT-FEELING LEANING METER (supports optional 3rd midpoint path) === */}
       {leaning && onChangeLeaning && (
         <div className="mt-4 rounded-2xl border border-stone-200/80 bg-white/90 px-4 py-3">
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
             <label htmlFor="leaning-meter" className="font-semibold text-stone-800">
-              {t.leaningLabel}
+              {breakdown?.topicKind === "public_debate"
+                ? "听完各方观点，你目前更认同哪一派？"
+                : t.leaningLabel}
             </label>
-            <span className="font-medium text-blue-700">
+            <span className="font-medium tabular-nums text-blue-700">
               {leaning.currentValue < 40
                 ? t.leaningToward(leaning.leftOption)
                 : leaning.currentValue > 60
                   ? t.leaningToward(leaning.rightOption)
-                  : t.leaningNeutral}
+                  : breakdown?.options[2]
+                    ? `居中折中 · ${breakdown.options[2]}`
+                    : t.leaningNeutral}
               {" · "}
               {leaning.currentValue}%
             </span>
           </div>
+          {breakdown?.options[2] && (
+            <div className="mt-1.5 flex justify-center">
+              <button
+                type="button"
+                onClick={() => onChangeLeaning(50)}
+                className={`rounded-full border px-2 py-0.5 text-[11px] transition ${
+                  leaning.currentValue >= 40 && leaning.currentValue <= 60
+                    ? "border-amber-300 bg-amber-50 font-semibold text-amber-900"
+                    : "border-stone-200 bg-stone-50 text-stone-500 hover:bg-stone-100"
+                }`}
+              >
+                折中/第三路：{breakdown.options[2]}
+              </button>
+            </div>
+          )}
           <div className="mt-2 flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
             <div className="flex items-center justify-between text-[11px] font-medium text-stone-600 sm:contents">
-              <span className="max-w-[46%] truncate sm:max-w-[96px]">
+              <span className="max-w-[46%] truncate sm:max-w-[112px]">
                 {leaning.leftOption}
               </span>
-              <span className="max-w-[46%] truncate text-right sm:order-3 sm:max-w-[96px]">
+              <span className="max-w-[46%] truncate text-right sm:order-3 sm:max-w-[112px]">
                 {leaning.rightOption}
               </span>
             </div>

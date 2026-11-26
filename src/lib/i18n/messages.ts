@@ -7,7 +7,7 @@ export const MESSAGES: Record<
     trackBadge: string;
     tagline: string;
     switchDilemma: string;
-    steps: [string, string, string, string];
+    steps: [string, string, string];
     heroPill: string;
     heroTitle1: string;
     heroTitle2: string;
@@ -94,7 +94,7 @@ export const MESSAGES: Record<
     trackBadge: "知乎黑客松 S3 · 陪伴与交互",
     tagline: "不是冷冰冰的 AI 摘要，而是请知乎上走过每条路的“过来人”围坐一桌陪你聊",
     switchDilemma: "← 换个纠结",
-    steps: ["抛出纠结", "议程确认", "圆桌交锋", "个人决策卡"],
+    steps: ["抛出纠结", "圆桌交锋", "个人决策卡"],
     heroPill: "知乎开放能力实时召集 · 每句可溯源原帖",
     heroTitle1: "把你的纠结放到圆桌中央，",
     heroTitle2: "听 4 位过来人当面聊",
@@ -102,8 +102,8 @@ export const MESSAGES: Record<
     inputPlaceholder:
       "例如：双非计算机大三，纠结考研还是直接找工作… 或者直接粘贴任意知乎问题链接（zhihu.com/question/…）一键开桌！",
     shortcutHint: "按快捷键可快速提交",
-    analyzeCta: "拟定圆桌议程 →",
-    analyzingCta: "正在准备议程…",
+    analyzeCta: "请刘看山组局开桌 →",
+    analyzingCta: "正在拆解并组局…",
     archiveTitle: "我的圆桌档案",
     startersTitle: "一键入座 · 8 场高频人生圆桌（内置真实知乎原帖包 · 0 等待开桌）",
     instantJoin: "⚡ 秒入圆桌",
@@ -182,7 +182,7 @@ export const MESSAGES: Record<
     tagline:
       "Not another generic AI summary — sit down with 4 real Zhihu veterans who walked each path",
     switchDilemma: "← New Dilemma",
-    steps: ["Share Dilemma", "Agenda", "Roundtable", "Decision Card"],
+    steps: ["Share Dilemma", "Live Roundtable", "Decision Card"],
     heroPill: "Powered by Zhihu Open APIs · 100% Source-Grounded",
     heroTitle1: "Put your toughest choice on the table, ",
     heroTitle2: "hear 4 real veterans debate it",
@@ -190,8 +190,8 @@ export const MESSAGES: Record<
     inputPlaceholder:
       "e.g., CS junior torn between grad school or working... or paste any Zhihu question URL (zhihu.com/question/...) directly!",
     shortcutHint: "Press shortcut to submit",
-    analyzeCta: "Draft Roundtable Agenda →",
-    analyzingCta: "Drafting agenda…",
+    analyzeCta: "Convene Roundtable →",
+    analyzingCta: "Convening…",
     archiveTitle: "My Roundtable Archive",
     startersTitle: "Instant Seating · 8 High-Stakes Dilemmas (Real Zhihu Packs · 0ms Open)",
     instantJoin: "⚡ Instant Join",
