@@ -11,6 +11,8 @@ export interface TabletopArtProps {
   topicBadge: string;
   spokenCount: number;
   totalSeats: number;
+  activeShockTitle?: string | null;
+  clashPair?: { fromIdx: number; toIdx: number; label?: string } | null;
 }
 
 const DIAL_ANGLES = [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330] as const;
@@ -39,6 +41,8 @@ export function TabletopArt({
   topicBadge,
   spokenCount,
   totalSeats,
+  activeShockTitle = null,
+  clashPair = null,
 }: TabletopArtProps) {
   const uid = useId();
   const woodGradId = `${uid}-wood`;
@@ -46,20 +50,58 @@ export function TabletopArt({
   const brassGradId = `${uid}-brass`;
   const rivetGradId = `${uid}-rivet`;
   const coffeeGradId = `${uid}-coffee`;
+  const clashGradId = `${uid}-clash`;
 
   const safeTotal = Math.max(1, Math.min(totalSeats || 4, 6));
   const clampedSpoken = Math.max(0, Math.min(spokenCount, safeTotal));
+
+  const trimmedShockTitle = activeShockTitle?.trim() || "";
+  const isShockMode = Boolean(trimmedShockTitle);
+
+  const hasValidClash =
+    Boolean(clashPair) &&
+    clashPair !== null &&
+    Number.isInteger(clashPair.fromIdx) &&
+    Number.isInteger(clashPair.toIdx) &&
+    clashPair.fromIdx >= 0 &&
+    clashPair.fromIdx <= 3 &&
+    clashPair.toIdx >= 0 &&
+    clashPair.toIdx <= 3 &&
+    clashPair.fromIdx !== clashPair.toIdx;
+
+  const clashGeometry =
+    hasValidClash && clashPair
+      ? (() => {
+          const fromPt = polarPoint(RIVET_ANGLES[clashPair.fromIdx], 88);
+          const toPt = polarPoint(RIVET_ANGLES[clashPair.toIdx], 88);
+          const midX = (fromPt.x + toPt.x) / 2;
+          const midY = (fromPt.y + toPt.y) / 2;
+          // Diagonal pairs pass straight through (104, 104); give them a subtle upward arc so the clash reads clearly.
+          const isDiagonal = Math.hypot(midX - 104, midY - 104) < 6;
+          const ctrlX = 104;
+          const ctrlY = isDiagonal ? 88 : 104;
+          return { fromPt, toPt, ctrlX, ctrlY };
+        })()
+      : null;
 
   const plaqueLabel = speakingSeatLabel
     ? `发言 · ${speakingSeatLabel}`
     : isHostSpeaking
       ? "刘看山 · 主持中"
-      : topicBadge;
+      : isShockMode
+        ? "💥 变数沙盘"
+        : topicBadge;
 
   const isLiveHighlight = Boolean(speakingSeatLabel) || isHostSpeaking;
 
   return (
-    <div className="salon-tabletop relative flex h-[208px] w-[208px] shrink-0 flex-col items-center justify-center overflow-hidden rounded-full border-[5px] border-[#d3b386] px-4 text-center shadow-[0_22px_44px_-18px_rgba(84,53,21,0.38),0_0_0_1px_rgba(166,124,70,0.45)] select-none">
+    <div
+      className={`salon-tabletop relative flex h-[208px] w-[208px] shrink-0 flex-col items-center justify-center overflow-hidden rounded-full border-[5px] px-4 text-center transition-[border-color,box-shadow] duration-300 motion-reduce:transition-none select-none ${
+        isShockMode
+          ? "border-amber-400/90 shadow-[0_22px_44px_-18px_rgba(180,83,9,0.44),0_0_0_2px_rgba(245,158,11,0.34)]"
+          : "border-[#d3b386] shadow-[0_22px_44px_-18px_rgba(84,53,21,0.38),0_0_0_1px_rgba(166,124,70,0.45)]"
+      }`}
+    >
       {/* Layered Warm Oak Marquetry, Brass Dial & Restrained Salon Props */}
       <svg
         aria-hidden="true"
@@ -95,6 +137,19 @@ export function TabletopArt({
             <stop offset="58%" stopColor="#7c4f2b" />
             <stop offset="100%" stopColor="#5c381d" />
           </radialGradient>
+          {clashGeometry && (
+            <linearGradient
+              id={clashGradId}
+              x1={clashGeometry.fromPt.x}
+              y1={clashGeometry.fromPt.y}
+              x2={clashGeometry.toPt.x}
+              y2={clashGeometry.toPt.y}
+              gradientUnits="userSpaceOnUse"
+            >
+              <stop offset="0%" stopColor="#e11d48" />
+              <stop offset="100%" stopColor="#1763e8" />
+            </linearGradient>
+          )}
         </defs>
 
         {/* Base turned warm oak tabletop + top-left salon lamp sheen */}
@@ -281,7 +336,95 @@ export function TabletopArt({
             <rect x="-6.5" y="-1.5" width="2.2" height="3" fill="#e0bc84" />
           </g>
         </g>
+
+        {/* What-If Pressure Sandbox amber calibration dashed ring */}
+        {isShockMode && (
+          <g>
+            <circle
+              cx="104"
+              cy="104"
+              r="95.2"
+              stroke="#f59e0b"
+              strokeOpacity="0.68"
+              strokeWidth="1.5"
+              strokeDasharray="6 4"
+              className="active-ray-line"
+            />
+            <circle
+              cx="104"
+              cy="104"
+              r="81.5"
+              stroke="#d97706"
+              strokeOpacity="0.34"
+              strokeWidth="1"
+              strokeDasharray="2 4"
+            />
+          </g>
+        )}
+
+        {/* Tabletop Head-to-Head Clash Arc connecting two opposing seat rivets */}
+        {clashGeometry && (
+          <g>
+            <path
+              d={`M ${clashGeometry.fromPt.x} ${clashGeometry.fromPt.y} Q ${clashGeometry.ctrlX} ${clashGeometry.ctrlY} ${clashGeometry.toPt.x} ${clashGeometry.toPt.y}`}
+              stroke={`url(#${clashGradId})`}
+              strokeWidth="5.2"
+              strokeOpacity="0.18"
+              strokeLinecap="round"
+              fill="none"
+            />
+            <path
+              d={`M ${clashGeometry.fromPt.x} ${clashGeometry.fromPt.y} Q ${clashGeometry.ctrlX} ${clashGeometry.ctrlY} ${clashGeometry.toPt.x} ${clashGeometry.toPt.y}`}
+              stroke={`url(#${clashGradId})`}
+              strokeWidth="2.1"
+              strokeDasharray="6 4"
+              strokeLinecap="round"
+              fill="none"
+              className="active-ray-line"
+            />
+            <circle
+              cx={clashGeometry.fromPt.x}
+              cy={clashGeometry.fromPt.y}
+              r="6"
+              fill="#e11d48"
+              fillOpacity="0.24"
+              className="motion-safe:animate-pulse"
+            />
+            <circle
+              cx={clashGeometry.fromPt.x}
+              cy={clashGeometry.fromPt.y}
+              r="3.1"
+              fill="#e11d48"
+              stroke="#ffffff"
+              strokeWidth="1"
+            />
+            <circle
+              cx={clashGeometry.toPt.x}
+              cy={clashGeometry.toPt.y}
+              r="6"
+              fill="#1763e8"
+              fillOpacity="0.24"
+              className="motion-safe:animate-pulse"
+            />
+            <circle
+              cx={clashGeometry.toPt.x}
+              cy={clashGeometry.toPt.y}
+              r="3.1"
+              fill="#1763e8"
+              stroke="#ffffff"
+              strokeWidth="1"
+            />
+          </g>
+        )}
       </svg>
+
+      {/* Restrained inner amber rim glow when pressure sandbox is active */}
+      {isShockMode && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 rounded-full shadow-[inset_0_0_24px_rgba(245,158,11,0.28)]"
+        />
+      )}
 
       {/* Smooth Rotating Directional Spotlight Beam */}
       <div
@@ -298,33 +441,57 @@ export function TabletopArt({
 
       {/* Centered Editorial Plaque, Topic, Live Quote & 4-Seat Speaking Lamps */}
       <div className="relative z-10 flex w-[144px] flex-col items-center">
-        {/* Engraved Brass Speaker / Host Nameplate */}
+        {/* Engraved Brass Speaker / Host / Shock Nameplate */}
         <div
           className={`inline-flex max-w-[138px] items-center gap-1 rounded-full border px-2 py-0.5 shadow-[0_1px_3px_rgba(105,70,28,0.16)] ${
             isLiveHighlight
               ? "border-blue-300/85 bg-gradient-to-b from-[#ffffff] to-[#eff6ff] text-blue-800"
-              : "border-[#c89d66]/80 bg-gradient-to-b from-[#fffdf8] to-[#f4e6cd] text-amber-950"
+              : isShockMode
+                ? "border-amber-400/90 bg-gradient-to-b from-[#fffbeb] to-[#fef3c7] text-amber-950"
+                : "border-[#c89d66]/80 bg-gradient-to-b from-[#fffdf8] to-[#f4e6cd] text-amber-950"
           }`}
         >
           <span
             aria-hidden="true"
             className={`h-1 w-1 shrink-0 rounded-full ${
-              isLiveHighlight ? "bg-blue-500" : "bg-[#b6884e]"
+              isLiveHighlight
+                ? "bg-blue-500"
+                : isShockMode
+                  ? "bg-amber-500"
+                  : "bg-[#b6884e]"
             }`}
           />
           <span className="truncate text-[11px] font-semibold tracking-wide">{plaqueLabel}</span>
           <span
             aria-hidden="true"
             className={`h-1 w-1 shrink-0 rounded-full ${
-              isLiveHighlight ? "bg-blue-500" : "bg-[#b6884e]"
+              isLiveHighlight
+                ? "bg-blue-500"
+                : isShockMode
+                  ? "bg-amber-500"
+                  : "bg-[#b6884e]"
             }`}
           />
         </div>
 
         {/* Core Topic Heading */}
-        <p className="mt-1.5 line-clamp-2 w-full text-xs font-bold leading-[1.3] text-stone-900">
+        <p
+          className={`${
+            isShockMode && activeQuote ? "mt-1 line-clamp-1" : "mt-1.5 line-clamp-2"
+          } w-full text-xs font-bold leading-[1.3] text-stone-900`}
+        >
           {topicSummary || "正在讨论中"}
         </p>
+
+        {/* Active Shock Scenario Short Pill */}
+        {isShockMode && (
+          <div
+            title={trimmedShockTitle}
+            className="mt-1 max-w-full rounded-full border border-amber-400/70 bg-amber-950/90 px-2 py-0.5 text-[11px] font-medium leading-tight text-amber-100 shadow-2xs"
+          >
+            <span className="line-clamp-1">{trimmedShockTitle}</span>
+          </div>
+        )}
 
         {/* Live Quote Card */}
         {activeQuote ? (
@@ -333,11 +500,11 @@ export function TabletopArt({
               “{activeQuote}”
             </p>
           </div>
-        ) : (
+        ) : !isShockMode ? (
           <p className="mt-1.5 text-[11px] font-medium leading-[1.3] text-stone-600">
             基于知乎真实原帖
           </p>
-        )}
+        ) : null}
 
         {/* Bottom Miniature 4-Dot Roundtable Speaking Lamp Bar */}
         <div

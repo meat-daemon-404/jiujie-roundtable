@@ -4,7 +4,15 @@ import { useEffect, useMemo, useReducer, useRef, useSyncExternalStore } from "re
 import type { KanshanMood } from "@/components/KanshanHost";
 import type { CategoryFilter, HotDilemmaItem } from "@/components/LandingView";
 import type { SourceModalPayload } from "@/components/SourceDialog";
+import {
+  buildListeningMirror,
+  classifyShockReaction,
+  deriveShockScenarios,
+  detectConfirmationBias,
+  type SeatShockTag,
+} from "@/lib/roundtable/bias-mirror";
 import { CITATION_SPLIT } from "@/lib/roundtable/constants";
+import type { ZhihuUserProfile } from "@/lib/zhihu/oauth";
 import {
   appendReturnCheckIn,
   appendReturnCheckInByTitle,
@@ -98,7 +106,12 @@ export function useRoundtableController() {
     showContextDrawer,
     errorMsg,
     authNotice,
+    zhihuUser,
     linkCopied,
+    activeShockTitle,
+    clashPair,
+    dismissedBiasKeys,
+    seatShockTags,
   } = state;
 
   const savedHistory = useSyncExternalStore(
@@ -460,7 +473,7 @@ export function useRoundtableController() {
       }
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") {
-        return;
+        return workingTurns;
       }
       throw err;
     } finally {
@@ -470,6 +483,7 @@ export function useRoundtableController() {
       }
       dispatch({ type: "STREAM_END" });
     }
+    return workingTurns;
   };
 
   const contextChips = useMemo(() => deriveContextChips(breakdown), [breakdown]);
@@ -791,12 +805,32 @@ export function useRoundtableController() {
   const handleNextTurn = async (
     customMessage?: string,
     turnMode: "normal" | "clash" = "normal",
-    overrideTargetSeatId?: string
-  ) => {
-    if (!breakdown || seats.length === 0 || isBusy) return;
+    overrideTargetSeatId?: string,
+    stageMeta?: {
+      shockTitle?: string | null;
+      clashPair?: { fromIdx: number; toIdx: number; label?: string } | null;
+    }
+  ): Promise<RoundtableTurn[] | null> => {
+    if (!breakdown || seats.length === 0 || isBusy) return null;
     const msg = (customMessage ?? userFollowUp).trim();
     const effectiveTargetId = overrideTargetSeatId ?? targetSeatId;
-    dispatch({ type: "PATCH", patch: { errorMsg: null } });
+    const nextClashPair =
+      stageMeta && "clashPair" in stageMeta
+        ? (stageMeta.clashPair ?? null)
+        : turnMode === "clash" && seats.length >= 2
+          ? { fromIdx: 0, toIdx: 1, label: "1v1 交锋" }
+          : null;
+    const nextShockTitle =
+      stageMeta && "shockTitle" in stageMeta ? (stageMeta.shockTitle ?? null) : null;
+
+    dispatch({
+      type: "PATCH",
+      patch: {
+        errorMsg: null,
+        clashPair: nextClashPair,
+        activeShockTitle: nextShockTitle,
+      },
+    });
 
     const nextHistory: RoundtableTurn[] = msg
       ? [
@@ -806,7 +840,9 @@ export function useRoundtableController() {
             speakerType: "user",
             speakerName: effectiveTargetId
               ? `你（点名追问：${seats.find((s) => s.seatId === effectiveTargetId)?.label ?? ""}）`
-              : "你（圆桌插话）",
+              : nextShockTitle
+                ? `你（砸入现实变数：${nextShockTitle}）`
+                : "你（圆桌插话）",
             content: msg,
             citedSourceIds: [],
           },
@@ -818,7 +854,7 @@ export function useRoundtableController() {
     }
 
     try {
-      await consumeTurnStream(
+      const completedTurns = await consumeTurnStream(
         {
           breakdown,
           seats,
@@ -833,11 +869,13 @@ export function useRoundtableController() {
         nextHistory
       );
       dispatch({ type: "INCREMENT_ROUND", clearTarget: true });
+      return completedTurns ?? null;
     } catch (err) {
       dispatch({
         type: "PATCH",
         patch: { errorMsg: err instanceof Error ? err.message : "生成失败" },
       });
+      return null;
     }
   };
 
@@ -856,13 +894,44 @@ export function useRoundtableController() {
       others.find((s) => s.stanceTag !== currentSeat?.stanceTag) ??
       others[0];
     if (!opponent) return;
+    const fromIdx = seats.findIndex((s) => s.seatId === turn.seatId);
+    const toIdx = seats.findIndex((s) => s.seatId === opponent.seatId);
     const clean = turn.content.replace(CITATION_SPLIT, "").trim();
     const snippet = clean.length > 40 ? `${clean.slice(0, 40)}…` : clean;
     void handleNextTurn(
       `针对刚才「${turn.speakerName}」说的“${snippet}”，你怎么看？请结合你的知乎亲历直接反驳或补充对方没提到的另一面代价。`,
       "normal",
-      opponent.seatId
+      opponent.seatId,
+      {
+        shockTitle: null,
+        clashPair:
+          fromIdx >= 0 && toIdx >= 0 && fromIdx !== toIdx
+            ? { fromIdx, toIdx, label: "针锋相对" }
+            : null,
+      }
     );
+  };
+
+  const handleTriggerShock = async (scenario: { id: string; title: string; prompt: string }) => {
+    if (!breakdown || seats.length === 0 || isBusy) return;
+    const priorCount = turns.length + 1;
+    const updatedTurns = await handleNextTurn(scenario.prompt, "normal", "", {
+      shockTitle: scenario.title,
+      clashPair: null,
+    });
+    if (!updatedTurns) return;
+    const newlyAddedSeatTurns = updatedTurns
+      .slice(priorCount)
+      .filter((t) => t.speakerType === "seat" && Boolean(t.seatId));
+    if (newlyAddedSeatTurns.length > 0) {
+      const nextTags: Record<string, SeatShockTag> = { ...seatShockTags };
+      for (const st of newlyAddedSeatTurns) {
+        if (st.seatId) {
+          nextTags[st.seatId] = classifyShockReaction(st.content, st.downgradedToSpeculation);
+        }
+      }
+      dispatch({ type: "PATCH", patch: { seatShockTags: nextTags } });
+    }
   };
 
   const handleGenerateCard = async () => {
@@ -915,13 +984,23 @@ export function useRoundtableController() {
         throw new Error(data.error || "决策卡生成失败");
       }
       const generated = data.card as DecisionCard;
+      const listeningMirror = buildListeningMirror({
+        seats,
+        turns,
+        resonatedMap,
+        leaning: finalLeaning,
+      });
+      const cardWithMirror: DecisionCard = {
+        ...generated,
+        listeningMirror,
+      };
       saveRoundtableCard({
-        card: generated,
+        card: cardWithMirror,
         options: breakdown.options,
         seatCount: seats.length,
       });
       clearActiveSession();
-      dispatch({ type: "CARD_READY", card: generated });
+      dispatch({ type: "CARD_READY", card: cardWithMirror });
     } catch (err) {
       dispatch({
         type: "PATCH",
@@ -1038,6 +1117,69 @@ export function useRoundtableController() {
       !leaningTouched &&
       !isBusy
   );
+  const handleAuthChange = (user: ZhihuUserProfile | null) =>
+    dispatch({ type: "PATCH", patch: { zhihuUser: user } });
+
+  const shockScenarios = useMemo(() => deriveShockScenarios(breakdown), [breakdown]);
+  const rawBiasNudge = useMemo(
+    () =>
+      detectConfirmationBias({
+        seats,
+        turns,
+        resonatedMap,
+        leaning,
+        breakdown,
+      }),
+    [seats, turns, resonatedMap, leaning, breakdown]
+  );
+  const biasNudge =
+    rawBiasNudge && !dismissedBiasKeys.includes(rawBiasNudge.key) ? rawBiasNudge : null;
+
+  const handleDismissBiasNudge = () => {
+    if (!biasNudge) return;
+    dispatch({
+      type: "PATCH",
+      patch: { dismissedBiasKeys: [...dismissedBiasKeys, biasNudge.key] },
+    });
+  };
+
+  const handleAcceptBiasNudge = (prompt: string, seatId: string) => {
+    if (biasNudge) {
+      dispatch({
+        type: "PATCH",
+        patch: { dismissedBiasKeys: [...dismissedBiasKeys, biasNudge.key] },
+      });
+    }
+    const toIdx = seats.findIndex((s) => s.seatId === seatId);
+    const fromIdx = seats.findIndex((s) => s.seatId !== seatId && spokenSeatIds.has(s.seatId));
+    void handleNextTurn(prompt, "normal", seatId, {
+      shockTitle: null,
+      clashPair:
+        fromIdx >= 0 && toIdx >= 0 && fromIdx !== toIdx
+          ? { fromIdx, toIdx, label: "反方补位" }
+          : null,
+    });
+  };
+
+  const shareDeepLink = useMemo(() => {
+    if (typeof window === "undefined") return undefined;
+    const shareUrl = new URL(window.location.origin);
+    if (selectedStarterId) {
+      shareUrl.searchParams.set("starter", selectedStarterId);
+      return shareUrl.toString();
+    }
+    if (breakdown?.sourceQuestionUrl) {
+      shareUrl.searchParams.set("q", breakdown.sourceQuestionUrl);
+      return shareUrl.toString();
+    }
+    const topic = card?.dilemmaTitle || breakdown?.summary;
+    if (topic) {
+      shareUrl.searchParams.set("q", topic);
+      return shareUrl.toString();
+    }
+    return undefined;
+  }, [selectedStarterId, breakdown, card]);
+
   const initialCompletedActions = card
     ? (savedHistory.find((h) => h.dilemmaTitle === card.dilemmaTitle)?.completedActionIndices ?? [])
     : [];
@@ -1083,7 +1225,18 @@ export function useRoundtableController() {
     errorMsg,
     authNotice,
     setAuthNotice,
+    zhihuUser,
+    handleAuthChange,
     linkCopied,
+    activeShockTitle,
+    clashPair,
+    seatShockTags,
+    shockScenarios,
+    biasNudge,
+    shareDeepLink,
+    handleDismissBiasNudge,
+    handleAcceptBiasNudge,
+    handleTriggerShock,
     transcriptEndRef,
     followUpInputRef,
     voice,

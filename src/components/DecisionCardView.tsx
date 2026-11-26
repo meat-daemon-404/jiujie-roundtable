@@ -24,6 +24,7 @@ export function DecisionCardView({
   card,
   turns = [],
   initialCompletedActions = [],
+  shareDeepLink,
   onToggleAction,
   onRecordReturnCheckIn,
   onRestart,
@@ -33,6 +34,7 @@ export function DecisionCardView({
   card: DecisionCard;
   turns?: RoundtableTurn[];
   initialCompletedActions?: number[];
+  shareDeepLink?: string;
   onToggleAction?: (completedIndices: number[]) => void;
   onRecordReturnCheckIn?: (newLeaningValue: number) => void;
   onRestart: () => void;
@@ -71,8 +73,23 @@ export function DecisionCardView({
     (card.unverifiedGaps?.length ?? 0) +
     (card.zhidaPerspective ? 1 : 0);
   const relatedCount = card.relatedQuestions?.length ?? 0;
+  const listeningMirror = card.listeningMirror;
+  const mirrorSentimentParts = listeningMirror
+    ? [
+        listeningMirror.sentimentBreakdown.positive > 0
+          ? `正向 ${listeningMirror.sentimentBreakdown.positive}`
+          : "",
+        listeningMirror.sentimentBreakdown.mixed > 0
+          ? `中性 ${listeningMirror.sentimentBreakdown.mixed}`
+          : "",
+        listeningMirror.sentimentBreakdown.regret > 0
+          ? `踩坑 ${listeningMirror.sentimentBreakdown.regret}`
+          : "",
+      ].filter(Boolean)
+    : [];
 
   const handleCopyShare = async () => {
+    const trimmedDeepLink = shareDeepLink?.trim() ?? "";
     const text = [
       isDebate
         ? `我在「纠结圆桌」围绕热议话题【${card.dilemmaTitle}】听了几位知乎一线亲历者围坐交锋，整理出多方观点复盘卡：`
@@ -84,6 +101,7 @@ export function DecisionCardView({
       ...card.optionFits.map((o) => `- ${o.option}：${o.bestFor}`),
       `${isDebate ? "常见误区" : "避坑提醒"}：${card.commonPitfalls[0] ?? ""}`,
       `刘看山说：“${card.hostNote}”`,
+      trimmedDeepLink ? `👇 围观/复现同款知乎过来人圆桌：${trimmedDeepLink}` : "",
       `#知乎黑客松 2026 #纠结圆桌`,
     ]
       .filter(Boolean)
@@ -398,6 +416,36 @@ export function DecisionCardView({
               </svg>
             </div>
           )}
+        </div>
+      )}
+
+      {listeningMirror && (
+        <div
+          className={`mt-3 rounded-2xl border px-3.5 py-2.5 ${
+            listeningMirror.balanced
+              ? "border-emerald-200/85 bg-emerald-50/60 text-emerald-950"
+              : "border-amber-200/90 bg-amber-50/70 text-amber-950"
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+            <span className="min-w-0 break-words text-xs font-bold leading-snug">
+              🪞 {listeningMirror.headline}
+            </span>
+            {mirrorSentimentParts.length > 0 && (
+              <span
+                className={`max-w-full break-words rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums ${
+                  listeningMirror.balanced
+                    ? "bg-white/80 text-emerald-900 ring-1 ring-emerald-200/80"
+                    : "bg-white/80 text-amber-900 ring-1 ring-amber-200/85"
+                }`}
+              >
+                {mirrorSentimentParts.join(" · ")}
+              </span>
+            )}
+          </div>
+          <p className="mt-1 break-words text-[11px] leading-relaxed opacity-90">
+            {listeningMirror.note}
+          </p>
         </div>
       )}
 

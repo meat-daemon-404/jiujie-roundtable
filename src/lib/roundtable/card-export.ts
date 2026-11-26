@@ -793,6 +793,9 @@ export function buildMinutesMarkdown(
     ``,
     `> 议题：**${card.dilemmaTitle}**`,
     `> 生成时间：${new Date(card.generatedAt).toLocaleString("zh-CN")}`,
+    ...(card.listeningMirror
+      ? [`> 🪞 本场倾听镜像：${card.listeningMirror.headline}（${card.listeningMirror.note}）`]
+      : []),
     ``,
   ];
 

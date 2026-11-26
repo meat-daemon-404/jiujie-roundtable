@@ -47,7 +47,7 @@ export function RoundtableWorkspace() {
                 🎬 演示模式 · 退出
               </button>
             )}
-            <ZhihuAuthBadge />
+            <ZhihuAuthBadge onAuthChange={ctrl.handleAuthChange} />
             {ctrl.stage === "roundtable" && (
               <button type="button" onClick={ctrl.handleCopyInviteLink} className="rounded-xl border border-blue-200 bg-blue-50/70 px-3 py-1.5 text-xs font-medium text-blue-800 transition hover:bg-blue-100">
                 {ctrl.linkCopied ? "已复制链接 ✓" : "🔗 分享本场"}
@@ -221,6 +221,25 @@ export function RoundtableWorkspace() {
                   {ctrl.showContextDrawer && (
                     <div className="mt-2.5 border-t border-stone-100 pt-2.5">
                       <div className="flex flex-wrap gap-1.5">
+                        {ctrl.zhihuUser?.headline?.trim() && (() => {
+                          const headlineChip = ctrl.zhihuUser.headline.trim().slice(0, 32);
+                          const active = ctrl.selectedContextParts.includes(headlineChip);
+                          return (
+                            <button
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() => ctrl.toggleContextChip(headlineChip)}
+                              className={`rounded-full border px-2.5 py-1 text-xs font-semibold transition ${
+                                active
+                                  ? "border-sky-600 bg-sky-600 text-white"
+                                  : "border-sky-300 bg-sky-50 text-sky-800 hover:bg-sky-100"
+                              }`}
+                            >
+                              {active ? "✓ " : "🧬 带入知乎简介："}
+                              {headlineChip}
+                            </button>
+                          );
+                        })()}
                         {ctrl.contextChips.map((chip) => {
                           const active = ctrl.selectedContextParts.includes(chip);
                           return (
@@ -279,6 +298,15 @@ export function RoundtableWorkspace() {
                     isBusy={ctrl.isBusy}
                     leaning={ctrl.leaning}
                     showLeaningNudge={ctrl.showLeaningNudge}
+                    biasNudge={ctrl.biasNudge}
+                    onAcceptBiasNudge={ctrl.handleAcceptBiasNudge}
+                    onDismissBiasNudge={ctrl.handleDismissBiasNudge}
+                    shockScenarios={ctrl.shockScenarios}
+                    activeShockTitle={ctrl.activeShockTitle}
+                    onTriggerShock={ctrl.handleTriggerShock}
+                    clashPair={ctrl.clashPair}
+                    seatShockTags={ctrl.seatShockTags}
+                    activeUserName={ctrl.zhihuUser?.fullname || null}
                     onChangeLeaning={ctrl.handleChangeLiveLeaning}
                     onSelectSeat={ctrl.handleSelectSeat}
                     onOpenSources={(list, label) => ctrl.setSourceModal({ sources: list, seatLabel: label })}
@@ -339,6 +367,7 @@ export function RoundtableWorkspace() {
             key={ctrl.card.generatedAt}
             card={ctrl.card}
             turns={ctrl.turns}
+            shareDeepLink={ctrl.shareDeepLink}
             initialCompletedActions={ctrl.initialCompletedActions}
             onToggleAction={ctrl.handleToggleCardAction}
             onRecordReturnCheckIn={ctrl.handleRecordReturnCheckIn}

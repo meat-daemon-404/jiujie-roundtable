@@ -1,5 +1,6 @@
 import type { CategoryFilter, HotDilemmaItem } from "@/components/LandingView";
 import type { SourceModalPayload } from "@/components/SourceDialog";
+import type { ZhihuUserProfile } from "@/lib/zhihu/oauth";
 import { CITATION_SPLIT } from "./constants";
 import type { ActiveRoundtableSession } from "./session";
 import type {
@@ -22,6 +23,7 @@ export interface RoundtableState {
   categoryFilter: CategoryFilter;
   hotDilemmas: HotDilemmaItem[];
   authNotice: { ok: boolean; text: string } | null;
+  zhihuUser: ZhihuUserProfile | null;
 
   // Stage & session lifecycle
   stage: RoundtableStageKey;
@@ -63,6 +65,12 @@ export interface RoundtableState {
   showContextDrawer: boolean;
   errorMsg: string | null;
   linkCopied: boolean;
+
+  // Signature differentiator stage states (Shock sandbox, clash arc, anti-bias dismiss)
+  activeShockTitle: string | null;
+  clashPair: { fromIdx: number; toIdx: number; label?: string } | null;
+  dismissedBiasKeys: string[];
+  seatShockTags: Record<string, { badge: string; tone: "shield" | "warn" | "honest" }>;
 }
 
 export const INITIAL_ROUNDTABLE_STATE: RoundtableState = {
@@ -70,6 +78,7 @@ export const INITIAL_ROUNDTABLE_STATE: RoundtableState = {
   categoryFilter: "ALL",
   hotDilemmas: [],
   authNotice: null,
+  zhihuUser: null,
 
   stage: "input",
   rawInput: "",
@@ -106,6 +115,11 @@ export const INITIAL_ROUNDTABLE_STATE: RoundtableState = {
   showContextDrawer: false,
   errorMsg: null,
   linkCopied: false,
+
+  activeShockTitle: null,
+  clashPair: null,
+  dismissedBiasKeys: [],
+  seatShockTags: {},
 };
 
 export type RoundtableAction =
@@ -241,6 +255,10 @@ export function roundtableReducer(
         targetSeatId: "",
         showContextDrawer: false,
         isConvening: false,
+        activeShockTitle: null,
+        clashPair: null,
+        dismissedBiasKeys: [],
+        seatShockTags: {},
         stage: "roundtable",
       };
 
@@ -258,6 +276,10 @@ export function roundtableReducer(
         roundIndex: 0,
         targetSeatId: "",
         showContextDrawer: false,
+        activeShockTitle: null,
+        clashPair: null,
+        dismissedBiasKeys: [],
+        seatShockTags: {},
         isConvening: true,
         stage: "roundtable",
         loadingText: null,
@@ -417,6 +439,7 @@ export function roundtableReducer(
         categoryFilter: state.categoryFilter,
         hotDilemmas: state.hotDilemmas,
         authNotice: state.authNotice,
+        zhihuUser: state.zhihuUser,
         stage: s.stage,
         rawInput: s.rawInput,
         selectedStarterId: s.selectedStarterId,
@@ -442,6 +465,7 @@ export function roundtableReducer(
         categoryFilter: state.categoryFilter,
         hotDilemmas: state.hotDilemmas,
         authNotice: state.authNotice,
+        zhihuUser: state.zhihuUser,
         rawInput: state.rawInput,
         stage: "input",
       };
@@ -453,6 +477,7 @@ export function roundtableReducer(
         categoryFilter: state.categoryFilter,
         hotDilemmas: state.hotDilemmas,
         authNotice: state.authNotice,
+        zhihuUser: state.zhihuUser,
       };
   }
 }

@@ -2,7 +2,12 @@ import { createLlmClient } from "@/lib/llm/client";
 import { createZhihuClient } from "@/lib/zhihu/client";
 import type { DilemmaBreakdown } from "../types";
 import { extractZhihuQuestionUrl, stripZhihuUrls } from "../url";
-import { cleanExcerpt, heuristicBreakdown, normalizeQuickContextChips } from "./shared";
+import {
+  cleanExcerpt,
+  heuristicBreakdown,
+  normalizeQuickContextChips,
+  normalizeShockScenarios,
+} from "./shared";
 
 export async function analyzeDilemma(
   rawInput: string,
@@ -75,11 +80,12 @@ export async function analyzeDilemma(
 - userProfile: { stage?: string, background?: string, constraints?: string[] }
 - searchQueries: string[]（恰好 2 条精准知乎站内检索词，偏向搜出真实亲历回答与一线复盘，避免营销号热词）
 - followUpQuestions: string[]（1-2句温柔且贴合当前 topicKind 的刘看山追问）
-- quickContextChips: string[]（3-4个高度贴合当前议题的完整短标签，每个 6-14 字，不要带省略号，方便用户一键点击补充自身处境或最关心的视角）`,
+- quickContextChips: string[]（3-4个高度贴合当前议题的完整短标签，每个 6-14 字，不要带省略号，方便用户一键点击补充自身处境或最关心的视角）
+- shockScenarios: string[]（3个该议题最扎心的现实黑天鹅/反事实变数短标题，每个 6-16 字，无省略号，如“二战落榜且存款见底”“入职半年遭遇业务裁撤”）`,
         },
         { role: "user", content: userPrompt },
       ],
-      { tier: "fast", temperature: 0.3, maxTokens: 760 }
+      { tier: "fast", temperature: 0.3, maxTokens: 860 }
     );
 
     const fallback = heuristicBreakdown(baseTextForFallback);
@@ -89,6 +95,7 @@ export async function analyzeDilemma(
         ? parsed.topicKind
         : fallback.topicKind ?? "personal_choice");
     const keyFactors = parsed.keyFactors?.length ? parsed.keyFactors.slice(0, 4) : fallback.keyFactors;
+    const shockScenarios = normalizeShockScenarios(parsed.shockScenarios);
     return {
       mode: "llm",
       breakdown: {
@@ -106,6 +113,7 @@ export async function analyzeDilemma(
         sourceQuestionUrl: detectedUrl ?? undefined,
         topicKind,
         quickContextChips: normalizeQuickContextChips(parsed.quickContextChips, keyFactors, topicKind),
+        ...(shockScenarios ? { shockScenarios } : {}),
       },
     };
   } catch {

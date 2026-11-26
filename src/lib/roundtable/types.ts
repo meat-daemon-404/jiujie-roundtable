@@ -16,6 +16,8 @@ export interface DilemmaBreakdown {
   topicKind?: "personal_choice" | "public_debate";
   /** Topic-specific short toggleable chips (6–14 chars) replacing hardcoded generic background chips */
   quickContextChips?: string[];
+  /** 3 dilemma-specific What-If reality shock scenarios for the roundtable stress-test sandbox */
+  shockScenarios?: string[];
 }
 
 export interface SourceReference {
@@ -136,6 +138,20 @@ export interface FutureLetter {
 /** 语义化别名：过来人时间胶囊（与 `FutureLetter` 完全等价） */
 export type VeteranTimeCapsule = FutureLetter;
 
+export interface ListeningMirrorSummary {
+  spokenCount: number;
+  totalSeats: number;
+  resonatedCount: number;
+  balanced: boolean;
+  sentimentBreakdown: {
+    positive: number;
+    mixed: number;
+    regret: number;
+  };
+  headline: string;
+  note: string;
+}
+
 export interface DecisionCard {
   dilemmaTitle: string;
   /** Distinguishes personal choice vs public/industry controversy for natural framing */
@@ -169,6 +185,8 @@ export interface DecisionCard {
   participatingSeatCount?: number;
   /** Total veteran seats seated at the table */
   totalSeatCount?: number;
+  /** Anti-confirmation-bias listening balance audit computed from live roundtable interactions */
+  listeningMirror?: ListeningMirrorSummary;
   sources: SourceReference[];
   generatedAt: string;
 }

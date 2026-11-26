@@ -130,6 +130,31 @@ export function normalizeQuickContextChips(
   return result.slice(0, 4);
 }
 
+export function normalizeShockScenarios(raw: unknown): string[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const seen = new Set<string>();
+  const result: string[] = [];
+
+  for (const item of raw) {
+    if (typeof item !== "string") continue;
+    const cleaned = item
+      .replace(/^[+＋•·\-\d.、\s]+/, "")
+      .replace(/^["“「『【]+|["”」』】]+$/g, "")
+      .replace(/[。！!？?…]+$/g, "")
+      .replace(/\.{2,}$/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (cleaned.length < 6 || cleaned.length > 22) continue;
+    if (cleaned.includes("…") || cleaned.includes("...")) continue;
+    if (seen.has(cleaned)) continue;
+    seen.add(cleaned);
+    result.push(cleaned);
+    if (result.length >= 3) break;
+  }
+
+  return result.length > 0 ? result : undefined;
+}
+
 export function heuristicBreakdown(rawInput: string): DilemmaBreakdown {
   const trimmed = rawInput.trim();
   const topicKind = inferTopicKind(trimmed);

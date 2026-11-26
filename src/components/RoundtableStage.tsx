@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { MESSAGES } from "@/lib/i18n/messages";
 import { SEAT_PALETTE } from "@/lib/roundtable/constants";
 import type {
@@ -42,6 +42,35 @@ function VoiceBars({ colorClass }: { colorClass: string }) {
   );
 }
 
+interface BiasNudgeInfo {
+  key: string;
+  kind: string;
+  message: string;
+  suggestedSeatId: string;
+  suggestedSeatLabel: string;
+  ctaLabel: string;
+  prompt: string;
+}
+
+interface ShockScenarioItem {
+  id: string;
+  badge: string;
+  title: string;
+  impactHint: string;
+  prompt: string;
+}
+
+interface ClashPairInfo {
+  fromIdx: number;
+  toIdx: number;
+  label?: string;
+}
+
+interface SeatShockTag {
+  badge: string;
+  tone: "shield" | "warn" | "honest";
+}
+
 interface RoundtableStageProps {
   mode: "preview" | "live";
   breakdown?: DilemmaBreakdown | null;
@@ -62,6 +91,71 @@ interface RoundtableStageProps {
   onSelectSeat?: (seatId: string) => void;
   onOpenSources?: (sources: SourceReference[], seatLabel?: string) => void;
   onAskWithWeights?: (prompt: string, topSeatId?: string) => void;
+  biasNudge?: BiasNudgeInfo | null;
+  onAcceptBiasNudge?: (prompt: string, seatId: string) => void;
+  onDismissBiasNudge?: () => void;
+  shockScenarios?: ShockScenarioItem[];
+  activeShockTitle?: string | null;
+  onTriggerShock?: (scenario: { id: string; title: string; prompt: string }) => void;
+  clashPair?: ClashPairInfo | null;
+  seatShockTags?: Record<string, SeatShockTag>;
+  activeUserName?: string | null;
+}
+
+const RAY_POINTS = [
+  { idx: 0, x1: 170, y1: 80 },
+  { idx: 1, x1: 430, y1: 80 },
+  { idx: 2, x1: 170, y1: 220 },
+  { idx: 3, x1: 430, y1: 220 },
+] as const;
+
+const SHOCK_TAG_TONE: Record<SeatShockTag["tone"], string> = {
+  shield: "border-emerald-300/90 bg-emerald-50 text-emerald-800",
+  warn: "border-amber-300/90 bg-amber-50 text-amber-900",
+  honest: "border-indigo-300/90 bg-indigo-50 text-indigo-800",
+};
+
+function BiasNudgeCard({
+  nudge,
+  onAccept,
+  onDismiss,
+}: {
+  nudge: BiasNudgeInfo;
+  onAccept?: (prompt: string, seatId: string) => void;
+  onDismiss?: () => void;
+}) {
+  return (
+    <div className="stage-fade-in w-full max-w-[460px] rounded-2xl border border-indigo-200/85 bg-gradient-to-r from-indigo-50/90 via-[#fdfbf7] to-amber-50/85 px-3.5 py-2.5 shadow-2xs">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px] font-semibold tracking-wide text-indigo-900">
+          🪞 刘看山 · 防偏听提醒
+        </span>
+        {onDismiss && (
+          <button
+            type="button"
+            aria-label="收起提醒"
+            onClick={onDismiss}
+            className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold text-stone-500 transition hover:bg-stone-200/70 hover:text-stone-800"
+          >
+            ✕
+          </button>
+        )}
+      </div>
+      <p className="mt-1 text-xs leading-relaxed text-stone-700">{nudge.message}</p>
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+        <span className="truncate text-[11px] text-stone-500">
+          建议倾听：{nudge.suggestedSeatLabel}
+        </span>
+        <button
+          type="button"
+          onClick={() => onAccept?.(nudge.prompt, nudge.suggestedSeatId)}
+          className="inline-flex shrink-0 items-center rounded-full bg-indigo-600 px-3 py-1 text-[11px] font-semibold text-white shadow-2xs transition hover:bg-indigo-700"
+        >
+          {nudge.ctaLabel}
+        </button>
+      </div>
+    </div>
+  );
 }
 
 const PREVIEW_CHAIRS = [
@@ -79,6 +173,8 @@ function SeatChairCard({
   isTargeted,
   isBestMatch,
   isBusy,
+  activeQuote,
+  shockTag,
   onSelectSeat,
   onOpenSources,
 }: {
@@ -89,6 +185,8 @@ function SeatChairCard({
   isTargeted: boolean;
   isBestMatch: boolean;
   isBusy: boolean;
+  activeQuote?: string;
+  shockTag?: SeatShockTag;
   onSelectSeat?: (seatId: string) => void;
   onOpenSources?: (sources: SourceReference[], seatLabel?: string) => void;
 }) {
@@ -141,6 +239,13 @@ function SeatChairCard({
         <span className="rounded bg-stone-100 px-1.5 py-0.5 text-[11px] text-stone-600">
           {seat.outcomeTag}
         </span>
+        {shockTag && (
+          <span
+            className={`stage-fade-in rounded border px-1.5 py-0.5 text-[11px] font-semibold ${SHOCK_TAG_TONE[shockTag.tone]}`}
+          >
+            {shockTag.badge}
+          </span>
+        )}
         {isSpeaking ? (
           <span className="ml-auto inline-flex items-center">
             <VoiceBars colorClass={p.dot} />
@@ -165,6 +270,12 @@ function SeatChairCard({
       <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-stone-600">
         {seat.personaSummary}
       </p>
+
+      {isSpeaking && activeQuote && (
+        <div className="stage-fade-in mt-2 rounded-xl border border-blue-200/80 bg-blue-50/80 px-2.5 py-1.5 text-[11px] leading-snug text-blue-950 shadow-2xs">
+          <p className="line-clamp-2">“{activeQuote}”</p>
+        </div>
+      )}
 
       <div className="mt-2.5 flex items-center justify-between gap-1.5 border-t border-stone-100 pt-2">
         {firstSrc ? (
@@ -221,9 +332,20 @@ export function RoundtableStage({
   onSelectSeat,
   onOpenSources,
   onAskWithWeights,
+  biasNudge = null,
+  onAcceptBiasNudge,
+  onDismissBiasNudge,
+  shockScenarios,
+  activeShockTitle = null,
+  onTriggerShock,
+  clashPair = null,
+  seatShockTags,
+  activeUserName = null,
 }: RoundtableStageProps) {
   const [viewMode, setViewMode] = useState<"spatial" | "compare">("spatial");
   const [showAuditDetails, setShowAuditDetails] = useState(false);
+  const stageUid = useId();
+  const clashGradId = `${stageUid}-clash`;
   const t = MESSAGES;
   const activeSeatIdx = seats.findIndex((s) => s.seatId === speakingSeatId);
   const targetSeatIdx = seats.findIndex((s) => s.seatId === targetSeatId);
@@ -239,6 +361,23 @@ export function RoundtableStage({
   const isHostSpeaking = speakingSpeakerType === "host";
   const targetSeat = seats.find((s) => s.seatId === targetSeatId);
   const speakingSeat = seats.find((s) => s.seatId === speakingSeatId);
+
+  const hasValidClash =
+    Boolean(clashPair) &&
+    clashPair !== null &&
+    Number.isInteger(clashPair.fromIdx) &&
+    Number.isInteger(clashPair.toIdx) &&
+    clashPair.fromIdx >= 0 &&
+    clashPair.fromIdx <= 3 &&
+    clashPair.toIdx >= 0 &&
+    clashPair.toIdx <= 3 &&
+    clashPair.fromIdx !== clashPair.toIdx;
+
+  const clashFromRay = hasValidClash && clashPair ? RAY_POINTS[clashPair.fromIdx] : null;
+  const clashToRay = hasValidClash && clashPair ? RAY_POINTS[clashPair.toIdx] : null;
+  const showBiasNudge = Boolean(biasNudge) && !isBusy && viewMode === "spatial";
+  const trimmedUserName = activeUserName?.trim() || "";
+  const trimmedShockTitle = activeShockTitle?.trim() || "";
 
   const sentimentCounts = seats.reduce(
     (acc, s) => {
@@ -552,7 +691,16 @@ export function RoundtableStage({
             </div>
           </div>
 
-          {/* 3-Column Spatial Ring with active speaking / targeting sight-lines */}
+          {/* 12 o'clock Anti-Confirmation-Bias Micro-Nudge */}
+          {showBiasNudge && biasNudge && (
+            <BiasNudgeCard
+              nudge={biasNudge}
+              onAccept={onAcceptBiasNudge}
+              onDismiss={onDismissBiasNudge}
+            />
+          )}
+
+          {/* 3-Column Spatial Ring with active speaking / targeting / clash sight-lines */}
           <div className="relative grid w-full grid-cols-[minmax(0,1fr)_208px_minmax(0,1fr)] items-center gap-2.5">
             <svg
               aria-hidden="true"
@@ -560,12 +708,22 @@ export function RoundtableStage({
               preserveAspectRatio="none"
               className="pointer-events-none absolute inset-0 h-full w-full"
             >
-              {[
-                { idx: 0, x1: 170, y1: 80 },
-                { idx: 1, x1: 430, y1: 80 },
-                { idx: 2, x1: 170, y1: 220 },
-                { idx: 3, x1: 430, y1: 220 },
-              ].map((ray) => {
+              {clashFromRay && clashToRay && (
+                <defs>
+                  <linearGradient
+                    id={clashGradId}
+                    x1={clashFromRay.x1}
+                    y1={clashFromRay.y1}
+                    x2={clashToRay.x1}
+                    y2={clashToRay.y1}
+                    gradientUnits="userSpaceOnUse"
+                  >
+                    <stop offset="0%" stopColor="#e11d48" />
+                    <stop offset="100%" stopColor="#1763e8" />
+                  </linearGradient>
+                </defs>
+              )}
+              {RAY_POINTS.map((ray) => {
                 const seat = seats[ray.idx];
                 const isActiveRay =
                   Boolean(seat) &&
@@ -585,21 +743,47 @@ export function RoundtableStage({
                   />
                 );
               })}
+              {clashFromRay && clashToRay && (
+                <g>
+                  <path
+                    d={`M ${clashFromRay.x1} ${clashFromRay.y1} Q 300 118 ${clashToRay.x1} ${clashToRay.y1}`}
+                    stroke={`url(#${clashGradId})`}
+                    strokeWidth={6}
+                    strokeOpacity={0.14}
+                    strokeLinecap="round"
+                    fill="none"
+                  />
+                  <path
+                    d={`M ${clashFromRay.x1} ${clashFromRay.y1} Q 300 118 ${clashToRay.x1} ${clashToRay.y1}`}
+                    stroke={`url(#${clashGradId})`}
+                    strokeWidth={2.6}
+                    strokeDasharray="7 5"
+                    strokeLinecap="round"
+                    fill="none"
+                    className="active-ray-line"
+                  />
+                  <circle cx={clashFromRay.x1} cy={clashFromRay.y1} r={4} fill="#e11d48" opacity={0.9} />
+                  <circle cx={clashToRay.x1} cy={clashToRay.y1} r={4} fill="#1763e8" opacity={0.9} />
+                </g>
+              )}
             </svg>
 
             <div className="relative z-10 flex flex-col gap-3">
               {leftSeats.map((seat) => {
                 const realIdx = seats.findIndex((s) => s.seatId === seat.seatId);
+                const seatSpeaking = speakingSeatId === seat.seatId;
                 return (
                   <SeatChairCard
                     key={seat.seatId}
                     seat={seat}
                     idx={realIdx}
-                    isSpeaking={speakingSeatId === seat.seatId}
+                    isSpeaking={seatSpeaking}
                     hasSpoken={Boolean(spokenSeatIds?.has(seat.seatId))}
                     isTargeted={targetSeatId === seat.seatId}
                     isBestMatch={bestMatchSeatId === seat.seatId}
                     isBusy={isBusy}
+                    activeQuote={seatSpeaking ? activeQuote : undefined}
+                    shockTag={seatShockTags?.[seat.seatId]}
                     onSelectSeat={onSelectSeat}
                     onOpenSources={onOpenSources}
                   />
@@ -609,6 +793,12 @@ export function RoundtableStage({
 
             {/* Center: Flagship 3D Warm Oak & Brass Editorial Tabletop */}
             <div className="relative z-10 flex items-center justify-center">
+              {hasValidClash && clashPair && (
+                <div className="stage-fade-in pointer-events-none absolute -top-2.5 left-1/2 z-20 -translate-x-1/2 whitespace-nowrap rounded-full border border-rose-200/90 bg-white/95 px-2.5 py-0.5 text-[11px] font-semibold text-stone-800 shadow-[0_4px_12px_-4px_rgba(225,29,72,0.28)] backdrop-blur-xs">
+                  <span aria-hidden="true">⚔️</span>{" "}
+                  <span className="text-rose-700">{clashPair.label || "针锋相对"}</span>
+                </div>
+              )}
               <TabletopArt
                 topicSummary={topicSummary}
                 activeQuote={activeQuote}
@@ -618,22 +808,27 @@ export function RoundtableStage({
                 topicBadge={t.topicBadge}
                 spokenCount={spokenSeatIds ? spokenSeatIds.size : 0}
                 totalSeats={seats.length}
+                activeShockTitle={activeShockTitle}
+                clashPair={clashPair}
               />
             </div>
 
             <div className="relative z-10 flex flex-col gap-3">
               {rightSeats.map((seat) => {
                 const realIdx = seats.findIndex((s) => s.seatId === seat.seatId);
+                const seatSpeaking = speakingSeatId === seat.seatId;
                 return (
                   <SeatChairCard
                     key={seat.seatId}
                     seat={seat}
                     idx={realIdx}
-                    isSpeaking={speakingSeatId === seat.seatId}
+                    isSpeaking={seatSpeaking}
                     hasSpoken={Boolean(spokenSeatIds?.has(seat.seatId))}
                     isTargeted={targetSeatId === seat.seatId}
                     isBestMatch={bestMatchSeatId === seat.seatId}
                     isBusy={isBusy}
+                    activeQuote={seatSpeaking ? activeQuote : undefined}
+                    shockTag={seatShockTags?.[seat.seatId]}
                     onSelectSeat={onSelectSeat}
                     onOpenSources={onOpenSources}
                   />
@@ -643,15 +838,15 @@ export function RoundtableStage({
           </div>
 
           {/* 6 o'clock: User's Own Chair */}
-          <div className="flex items-center gap-2 rounded-full border border-stone-300/80 bg-white px-4 py-1.5 text-xs shadow-xs">
+          <div className="flex max-w-full items-center gap-2 rounded-full border border-stone-300/80 bg-white px-4 py-1.5 text-xs shadow-xs">
             <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-stone-900 text-[11px] font-bold text-white">
-              你
+              {trimmedUserName ? trimmedUserName.slice(0, 1) : "你"}
             </span>
-            <span className="whitespace-nowrap font-semibold text-stone-800">
-              {t.userSeatTitle}
+            <span className="max-w-[180px] truncate whitespace-nowrap font-semibold text-stone-800">
+              {trimmedUserName ? `${trimmedUserName}（当事者）` : t.userSeatTitle}
             </span>
             <span className="text-stone-400">·</span>
-            <span className="text-stone-600">
+            <span className="truncate text-stone-600">
               {targetSeat ? (
                 <>
                   正准备向{" "}
@@ -667,7 +862,11 @@ export function RoundtableStage({
 
       {/* === COMPACT MOBILE RING (@container < 500px) === */}
       <div className="roundtable-compact space-y-3">
-        <div className="salon-tabletop flex items-center gap-3 rounded-2xl border-2 border-[#d6be9c] p-3">
+        <div
+          className={`salon-tabletop flex items-center gap-3 rounded-2xl border-2 p-3 transition-colors motion-reduce:transition-none ${
+            trimmedShockTitle ? "border-amber-400/90" : "border-[#d6be9c]"
+          }`}
+        >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={MOOD_GIF[kanshanMood]}
@@ -677,31 +876,104 @@ export function RoundtableStage({
             className="h-11 w-11 shrink-0 rounded-xl bg-white/85 object-contain"
           />
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-xs font-bold text-stone-900">刘看山 · 圆桌主持</span>
               {isHostSpeaking && <VoiceBars colorClass="bg-blue-600" />}
+              {trimmedShockTitle && (
+                <span className="max-w-full truncate rounded-full bg-amber-950/90 px-2 py-0.5 text-[11px] font-medium text-amber-100">
+                  💥 {trimmedShockTitle}
+                </span>
+              )}
             </div>
             <p className="mt-0.5 line-clamp-2 text-[11px] text-stone-700">{topicSummary}</p>
           </div>
         </div>
 
+        {showBiasNudge && biasNudge && (
+          <BiasNudgeCard
+            nudge={biasNudge}
+            onAccept={onAcceptBiasNudge}
+            onDismiss={onDismissBiasNudge}
+          />
+        )}
+
         <div className="grid grid-cols-2 gap-2.5">
-          {seats.map((seat, idx) => (
-            <SeatChairCard
-              key={seat.seatId}
-              seat={seat}
-              idx={idx}
-              isSpeaking={speakingSeatId === seat.seatId}
-              hasSpoken={Boolean(spokenSeatIds?.has(seat.seatId))}
-              isTargeted={targetSeatId === seat.seatId}
-              isBestMatch={bestMatchSeatId === seat.seatId}
-              isBusy={isBusy}
-              onSelectSeat={onSelectSeat}
-              onOpenSources={onOpenSources}
-            />
-          ))}
+          {seats.map((seat, idx) => {
+            const seatSpeaking = speakingSeatId === seat.seatId;
+            return (
+              <SeatChairCard
+                key={seat.seatId}
+                seat={seat}
+                idx={idx}
+                isSpeaking={seatSpeaking}
+                hasSpoken={Boolean(spokenSeatIds?.has(seat.seatId))}
+                isTargeted={targetSeatId === seat.seatId}
+                isBestMatch={bestMatchSeatId === seat.seatId}
+                isBusy={isBusy}
+                activeQuote={seatSpeaking ? activeQuote : undefined}
+                shockTag={seatShockTags?.[seat.seatId]}
+                onSelectSeat={onSelectSeat}
+                onOpenSources={onOpenSources}
+              />
+            );
+          })}
         </div>
       </div>
+
+      {/* === WHAT-IF REALITY SHOCK PRESSURE SANDBOX STRIP === */}
+      {viewMode === "spatial" && shockScenarios && shockScenarios.length > 0 && onTriggerShock && (
+        <div className="mt-3.5 rounded-2xl border border-amber-200/80 bg-gradient-to-b from-[#fffdf8] to-amber-50/45 px-3.5 py-3 shadow-2xs">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+            <h3 className="text-xs font-bold text-stone-900">
+              💥 砸入现实变数 · 测测谁会翻车
+            </h3>
+            <span className="text-[11px] font-medium text-stone-500">
+              严格按知乎原帖抗压边界推演
+            </span>
+          </div>
+          <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-3">
+            {shockScenarios.map((scenario) => {
+              const isActiveShock = Boolean(trimmedShockTitle) && trimmedShockTitle === scenario.title;
+              return (
+                <button
+                  key={scenario.id}
+                  type="button"
+                  disabled={isBusy}
+                  aria-pressed={isActiveShock}
+                  onClick={() =>
+                    onTriggerShock({
+                      id: scenario.id,
+                      title: scenario.title,
+                      prompt: scenario.prompt,
+                    })
+                  }
+                  className={`flex min-w-0 flex-col items-start rounded-xl border px-3 py-2 text-left transition disabled:cursor-not-allowed disabled:opacity-55 ${
+                    isActiveShock
+                      ? "border-amber-400 bg-amber-50/95 ring-2 ring-amber-400/35 shadow-xs"
+                      : "border-stone-200/90 bg-white/95 hover:border-amber-300 hover:bg-amber-50/40"
+                  }`}
+                >
+                  <div className="flex w-full min-w-0 items-center gap-1.5">
+                    <span className="shrink-0 text-xs" aria-hidden="true">
+                      {scenario.badge}
+                    </span>
+                    <span
+                      className={`truncate text-xs font-bold ${
+                        isActiveShock ? "text-amber-950" : "text-stone-900"
+                      }`}
+                    >
+                      {scenario.title}
+                    </span>
+                  </div>
+                  <p className="mt-1 line-clamp-2 w-full text-[11px] leading-snug text-stone-500">
+                    {scenario.impactHint}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
         </>
       )}
 

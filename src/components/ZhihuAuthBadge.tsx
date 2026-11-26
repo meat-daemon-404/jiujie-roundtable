@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ZhihuUserProfile } from "@/lib/zhihu/oauth";
 
 interface AuthState {
@@ -10,33 +10,52 @@ interface AuthState {
   user: ZhihuUserProfile | null;
 }
 
-export function ZhihuAuthBadge() {
+export function ZhihuAuthBadge({
+  onAuthChange,
+}: {
+  onAuthChange?: (user: ZhihuUserProfile | null) => void;
+} = {}) {
   const [auth, setAuth] = useState<AuthState>({
     loaded: false,
     configured: false,
     authenticated: false,
     user: null,
   });
+  const onAuthChangeRef = useRef(onAuthChange);
 
   useEffect(() => {
+    onAuthChangeRef.current = onAuthChange;
+  }, [onAuthChange]);
+
+  useEffect(() => {
+    let cancelled = false;
     fetch("/api/auth/zhihu/me")
       .then((r) => r.json())
       .then((d: { configured?: boolean; authenticated?: boolean; user?: ZhihuUserProfile | null }) => {
+        if (cancelled) return;
+        const nextUser = d.authenticated && d.user ? d.user : null;
         setAuth({
           loaded: true,
           configured: Boolean(d.configured),
           authenticated: Boolean(d.authenticated),
-          user: d.user ?? null,
+          user: nextUser,
         });
+        onAuthChangeRef.current?.(nextUser);
       })
       .catch(() => {
+        if (cancelled) return;
         setAuth((prev) => ({ ...prev, loaded: true }));
+        onAuthChangeRef.current?.(null);
       });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const handleLogout = async () => {
     await fetch("/api/auth/zhihu/logout", { method: "POST" });
     setAuth((prev) => ({ ...prev, authenticated: false, user: null }));
+    onAuthChangeRef.current?.(null);
   };
 
   if (!auth.loaded) return null;
@@ -54,7 +73,12 @@ export function ZhihuAuthBadge() {
             className="h-5 w-5 rounded-full object-cover"
           />
         )}
-        <span className="font-medium text-slate-800">{auth.user.fullname}</span>
+        <span
+          className="font-medium text-slate-800"
+          title={auth.user.headline?.trim() ? auth.user.headline : undefined}
+        >
+          {auth.user.fullname}
+        </span>
         <button
           type="button"
           onClick={handleLogout}

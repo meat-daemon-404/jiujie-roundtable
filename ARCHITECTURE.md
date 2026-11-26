@@ -40,6 +40,7 @@
 | `src/lib/zhihu/client.ts` & `oauth.ts` | 知乎开放平台客户端（650ms 有界节流 + `singleflight` + LRU + WAF 安全解析）与无状态 HMAC Cookie OAuth |
 | `src/lib/llm/client.ts` | OpenAI 兼容双模型客户端（支持 SSE 流式 + `LLM_FALLBACK_*` 双端点自动容灾） |
 | `src/lib/roundtable/credibility.ts` | 非模型客观可信度体检、词级证据高亮与跨周期年份提取（`extractMentionedYear`、`<= 2022` 温和衰减与提醒） |
+| `src/lib/roundtable/bias-mirror.ts` | 零 API 确定性「反确认偏误防偏听觉察」+「本场倾听镜像」+「3 张动态现实变数沙盘与抗压姿态分类」纯引擎 |
 | `src/lib/roundtable/roundtable-reducer.ts` | 前端圆桌显式有限状态机纯 Reducer（`RESET_ALL`/`EDIT_DILEMMA`/`SEATS_READY` 等原子跃迁，彻底消灭残影状态） |
 | `src/lib/roundtable/useRoundtableController.ts` | 基于 `roundtableReducer` 的圆桌控制器 Hook（SSE 流消费、`AbortController` 生命周期与 0ms 处境相似度编排） |
 | `src/components/` | `RoundtableWorkspace`（极简顶层壳）+ `LandingView` / `AgendaWarmupPanel` / `RoundtableStage` / `FocusLensPanel` / `MinutesPanel` / `DecisionCardView`（两层渐进披露）/ `TimeCapsuleSection` |
@@ -66,7 +67,7 @@
 ## 四、改完代码后的标准验收口令
 
 ```bash
-pnpm test          # 18 组 / 80 项单元测试
+pnpm test          # 19 组 / 92 项单元测试
 pnpm typecheck     # next typegen + tsc --noEmit
 pnpm lint          # ESLint 0 警告
 pnpm check:submit  # 全仓库 Git 跟踪文件静态密钥零泄漏与合规门禁
