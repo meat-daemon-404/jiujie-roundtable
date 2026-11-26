@@ -30,6 +30,7 @@ export function DecisionCardView({
   onBackToRoundtable?: () => void;
 }) {
   const [copied, setCopied] = useState(false);
+  const [showExportMenu, setShowExportMenu] = useState(false);
   const [showInlineCheckIn, setShowInlineCheckIn] = useState(false);
   const [checkInVal, setCheckInVal] = useState(card.leaning?.currentValue ?? 50);
   const [checkedActions, setCheckedActions] = useState<Record<number, boolean>>(() =>
@@ -65,39 +66,18 @@ export function DecisionCardView({
         <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-600 px-3 py-1 text-xs font-semibold text-white">
           {t.cardBadge}
         </span>
-        <div className="print-hide flex flex-wrap gap-2">
+        <div className="print-hide flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => downloadDecisionCardPng(card, completedIndices)}
-            className="rounded-xl bg-stone-900 px-4 py-2 text-xs font-semibold text-white hover:bg-stone-800"
+            className="min-h-9 rounded-xl bg-stone-900 px-4 py-2 text-xs font-semibold text-white hover:bg-stone-800"
           >
             {t.savePng}
           </button>
           <button
             type="button"
-            onClick={() => downloadMinutesMarkdown(card, turns, completedIndices)}
-            className="rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50"
-          >
-            {t.exportMd}
-          </button>
-          <button
-            type="button"
-            onClick={() => downloadReviewIcs(card)}
-            className="rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50"
-          >
-            {t.exportIcs}
-          </button>
-          <button
-            type="button"
-            onClick={() => window.print()}
-            className="rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50"
-          >
-            🖨️ 打印 / PDF
-          </button>
-          <button
-            type="button"
             onClick={handleCopyShare}
-            className="rounded-xl border border-stone-300 bg-white px-4 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+            className="min-h-9 rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50"
           >
             {copied ? t.copiedIdea : t.copyIdea}
           </button>
@@ -106,16 +86,60 @@ export function DecisionCardView({
               href="https://www.zhihu.com/pin"
               target="_blank"
               rel="noopener noreferrer"
-              className="rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+              className="min-h-9 inline-flex items-center rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-700"
             >
-              {locale === "en" ? "Post on Zhihu ↗" : "去知乎发想法 ↗"}
+              去知乎发想法 ↗
             </a>
           )}
+          <div className="relative">
+            <button
+              type="button"
+              aria-expanded={showExportMenu}
+              onClick={() => setShowExportMenu((prev) => !prev)}
+              className="min-h-9 rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+            >
+              更多导出 ▾
+            </button>
+            {showExportMenu && (
+              <div className="absolute right-0 z-20 mt-1.5 flex w-44 flex-col gap-1 rounded-2xl border border-stone-200 bg-white p-1.5 shadow-lg">
+                <button
+                  type="button"
+                  onClick={() => {
+                    downloadMinutesMarkdown(card, turns, completedIndices);
+                    setShowExportMenu(false);
+                  }}
+                  className="rounded-xl px-3 py-2 text-left text-xs font-medium text-stone-700 hover:bg-stone-50"
+                >
+                  📝 {t.exportMd}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    downloadReviewIcs(card);
+                    setShowExportMenu(false);
+                  }}
+                  className="rounded-xl px-3 py-2 text-left text-xs font-medium text-stone-700 hover:bg-stone-50"
+                >
+                  {t.exportIcs}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowExportMenu(false);
+                    window.print();
+                  }}
+                  className="rounded-xl px-3 py-2 text-left text-xs font-medium text-stone-700 hover:bg-stone-50"
+                >
+                  🖨️ 打印 / 存 PDF
+                </button>
+              </div>
+            )}
+          </div>
           {onBackToRoundtable && (
             <button
               type="button"
               onClick={onBackToRoundtable}
-              className="rounded-xl border border-stone-300 bg-white px-4 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+              className="min-h-9 rounded-xl px-2.5 py-2 text-xs font-medium text-stone-600 hover:bg-stone-100 hover:text-stone-900"
             >
               {t.backToTable}
             </button>
@@ -123,7 +147,7 @@ export function DecisionCardView({
           <button
             type="button"
             onClick={onRestart}
-            className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100"
+            className="min-h-9 rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100"
           >
             {t.newDilemma}
           </button>

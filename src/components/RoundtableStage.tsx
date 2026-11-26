@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { MESSAGES, type Locale } from "@/lib/i18n/messages";
-import { auditSourceCredibility } from "@/lib/roundtable/credibility";
 import type {
   DilemmaBreakdown,
   EvidenceAudit,
@@ -180,7 +179,14 @@ function SeatChairCard({
               >
                 ✓
               </span>
-            ) : null}
+            ) : (
+              <span
+                title="待命接力发言"
+                className="shrink-0 rounded-full bg-stone-100 px-1.5 py-0.5 text-[11px] font-medium text-stone-500"
+              >
+                待命
+              </span>
+            )}
           </div>
           <div className="mt-1 flex flex-wrap gap-1">
             <span className={`rounded border px-1.5 py-0.5 text-[11px] font-medium ${p.pill}`}>
@@ -253,7 +259,8 @@ export function RoundtableStage({
   onOpenSources,
   onAskWithWeights,
 }: RoundtableStageProps) {
-  const [viewMode, setViewMode] = useState<"spatial" | "matrix" | "compass">("spatial");
+  const [viewMode, setViewMode] = useState<"spatial" | "compare">("spatial");
+  const [showAuditDetails, setShowAuditDetails] = useState(false);
   const t = MESSAGES[locale];
   const activeSeatIdx = seats.findIndex((s) => s.seatId === speakingSeatId);
   const targetSeatIdx = seats.findIndex((s) => s.seatId === targetSeatId);
@@ -397,33 +404,34 @@ export function RoundtableStage({
 
   return (
     <div className="roundtable-arena-wrap rounded-[28px] border border-stone-200/90 bg-[#fbf8f2] p-4 shadow-sm sm:p-5">
-      {/* Top status bar */}
+      {/* Decluttered Top Status Bar: 2 sharp views + single-line expandable evidence pill */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span className="inline-flex h-2 w-2 rounded-full bg-emerald-500" />
-          <span className="text-xs font-semibold text-stone-700">
+          <span className="text-xs font-semibold text-stone-800">
             {t.seatStageTitle(seats.length)}
           </span>
           {spokenSeatIds && seats.length > 0 && (
-            <span className="rounded-full bg-stone-100 px-2 py-0.5 text-[11px] font-medium text-stone-600">
+            <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-medium tabular-nums text-stone-600 shadow-2xs">
               已发言 {Math.min(spokenSeatIds.size, seats.length)}/{seats.length}
             </span>
           )}
         </div>
+
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
-          <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-medium text-emerald-800">
-            {t.positiveTag} {sentimentCounts.positive}
-          </span>
-          <span className="rounded-full bg-stone-100 px-2 py-0.5 font-medium text-stone-700">
-            {t.mixedTag} {sentimentCounts.mixed}
-          </span>
-          <span className="rounded-full bg-amber-50 px-2 py-0.5 font-medium text-amber-800">
-            {t.regretTag} {sentimentCounts.regret}
-          </span>
-          {modeLabel && (
-            <span className="whitespace-nowrap rounded-full border border-stone-200 bg-white px-2.5 py-0.5 font-medium text-stone-600">
-              {modeLabel}
-            </span>
+          {evidenceAudit && (
+            <button
+              type="button"
+              aria-expanded={showAuditDetails}
+              onClick={() => setShowAuditDetails((prev) => !prev)}
+              className="rounded-full border border-stone-200 bg-white px-2.5 py-1 text-[11px] font-medium tabular-nums text-stone-600 transition hover:border-blue-300 hover:text-blue-700"
+            >
+              🔍 {evidenceAudit.seatSourceCount} 篇知乎原帖
+              {evidenceAudit.totalVotes > 0
+                ? ` · ${evidenceAudit.totalVotes.toLocaleString()}赞`
+                : ""}{" "}
+              {showAuditDetails ? "▲" : "▾"}
+            </button>
           )}
           <div
             role="tablist"
@@ -441,45 +449,30 @@ export function RoundtableStage({
                   : "text-stone-600 hover:text-stone-900"
               }`}
             >
-              🪑 圆桌
+              🪑 围坐圆桌
             </button>
             <button
               type="button"
               role="tab"
-              aria-selected={viewMode === "matrix"}
-              onClick={() => setViewMode("matrix")}
+              aria-selected={viewMode === "compare"}
+              onClick={() => setViewMode("compare")}
               className={`rounded-full px-2.5 py-0.5 font-semibold transition ${
-                viewMode === "matrix"
+                viewMode === "compare"
                   ? "bg-blue-600 text-white"
                   : "text-stone-600 hover:text-stone-900"
               }`}
             >
-              📊 对照表
+              📊 理性对照
             </button>
-            {breakdown && (
-              <button
-                type="button"
-                role="tab"
-                aria-selected={viewMode === "compass"}
-                onClick={() => setViewMode("compass")}
-                className={`rounded-full px-2.5 py-0.5 font-semibold transition ${
-                  viewMode === "compass"
-                    ? "bg-amber-600 text-white"
-                    : "text-stone-600 hover:text-stone-900"
-                }`}
-              >
-                ⚖️ 权衡罗盘
-              </button>
-            )}
           </div>
         </div>
       </div>
 
-      {/* White-box evidence funnel bar (100% real pipeline stats) */}
-      {evidenceAudit && (
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-stone-200/80 bg-white/85 px-3.5 py-2 text-xs tabular-nums text-stone-600">
+      {/* Expandable White-Box Evidence Funnel & Sentiment Distribution */}
+      {showAuditDetails && evidenceAudit && (
+        <div className="stage-fade-in mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-stone-200/80 bg-white/90 px-3.5 py-2.5 text-xs tabular-nums text-stone-600">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="font-semibold text-stone-800">🔍 白盒证据：</span>
+            <span className="font-semibold text-stone-800">白盒漏斗：</span>
             <span>实查知乎 {evidenceAudit.rawFetched} 帖</span>
             <span className="text-stone-300">→</span>
             <span>
@@ -490,135 +483,49 @@ export function RoundtableStage({
               入座 {evidenceAudit.seatSourceCount} 篇原帖
             </span>
           </div>
-          {evidenceAudit.totalVotes > 0 && (
-            <span className="shrink-0 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-900">
-              累计 {evidenceAudit.totalVotes.toLocaleString()} 赞
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+            <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-medium text-emerald-800">
+              {t.positiveTag} {sentimentCounts.positive}
             </span>
-          )}
+            <span className="rounded-full bg-stone-100 px-2 py-0.5 font-medium text-stone-700">
+              {t.mixedTag} {sentimentCounts.mixed}
+            </span>
+            <span className="rounded-full bg-amber-50 px-2 py-0.5 font-medium text-amber-800">
+              {t.regretTag} {sentimentCounts.regret}
+            </span>
+            {modeLabel && (
+              <span className="rounded-full border border-stone-200 bg-white px-2 py-0.5 text-stone-600">
+                {modeLabel}
+              </span>
+            )}
+          </div>
         </div>
       )}
 
-      {/* === WEIGHT COMPASS LAB VIEW === */}
-      {viewMode === "compass" && breakdown ? (
+      {/* Honest Sample-Skew Warning (never pretends false balance) */}
+      {evidenceAudit?.sampleSkewWarning && (
+        <div className="mb-3 rounded-2xl border border-amber-300/80 bg-amber-50/85 px-3.5 py-2 text-xs leading-relaxed text-amber-950">
+          {evidenceAudit.sampleSkewWarning}
+        </div>
+      )}
+
+      {/* === UNIFIED RATIONAL COMPARISON VIEW (Focus Lens + Ranked 4-Seat Matrix) === */}
+      {viewMode === "compare" && breakdown ? (
         <WeightCompassPanel
           breakdown={breakdown}
           seats={seats}
+          targetSeatId={targetSeatId}
           isBusy={isBusy}
+          onSelectSeat={(seatId) => {
+            onSelectSeat?.(seatId);
+            setViewMode("spatial");
+          }}
+          onOpenSources={onOpenSources}
           onAskWithWeights={(prompt, topSeatId) => {
             setViewMode("spatial");
             onAskWithWeights?.(prompt, topSeatId);
           }}
         />
-      ) : viewMode === "matrix" ? (
-        <div className="grid gap-3 sm:grid-cols-2">
-          {seats.map((seat, idx) => {
-            const p = SEAT_PALETTE[idx % SEAT_PALETTE.length];
-            const firstExp = seat.experiences[0];
-            const allSources = seat.experiences.map((e) => e.source);
-            const audit = firstExp
-              ? auditSourceCredibility(`${firstExp.source.title} ${firstExp.quote}`)
-              : null;
-            const isTargeted = targetSeatId === seat.seatId;
-
-            return (
-              <div
-                key={seat.seatId}
-                className={`flex flex-col justify-between rounded-2xl border bg-white p-3.5 shadow-2xs transition ${p.border} ${
-                  isTargeted ? p.ring : ""
-                }`}
-              >
-                <div>
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <SeatAvatar index={idx} size={30} />
-                      <div className="min-w-0">
-                        <p className="truncate text-xs font-bold text-stone-900">{seat.label}</p>
-                        <div className="mt-1 flex flex-wrap gap-1">
-                          <span className={`rounded border px-1.5 py-0.5 text-[11px] font-medium ${p.pill}`}>
-                            {seat.stanceTag}
-                          </span>
-                          <span className="rounded bg-stone-100 px-1.5 py-0.5 text-[11px] text-stone-600">
-                            {seat.outcomeTag}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                    {seat.matchTier && (
-                      <span
-                        title={seat.matchReason}
-                        className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                          seat.matchTier === "high"
-                            ? "bg-rose-100 text-rose-800"
-                            : "bg-stone-100 text-stone-700"
-                        }`}
-                      >
-                        {seat.matchTier === "high" ? "🎯 处境高度相似" : "处境部分相近"}
-                      </span>
-                    )}
-                  </div>
-
-                  {audit && (
-                    <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
-                      <span
-                        className={`rounded-full px-2 py-0.5 font-semibold ${
-                          audit.verdict === "亲历扎实"
-                            ? "bg-emerald-50 text-emerald-800"
-                            : audit.verdict === "亲历参考 · 留意前提"
-                              ? "bg-blue-50 text-blue-800"
-                              : "bg-amber-50 text-amber-900"
-                        }`}
-                      >
-                        {audit.verdict}
-                      </span>
-                      <span className="rounded-full bg-stone-100 px-2 py-0.5 text-stone-600">
-                        {audit.toneLabel}
-                      </span>
-                      {audit.hasConcreteData && (
-                        <span className="rounded-full bg-stone-100 px-2 py-0.5 text-stone-600">
-                          含数据/时间线 ✓
-                        </span>
-                      )}
-                    </div>
-                  )}
-
-                  <p className="mt-2 text-xs leading-relaxed text-stone-700">
-                    {seat.personaSummary}
-                  </p>
-                  {firstExp && (
-                    <blockquote className="mt-2 rounded-xl bg-[#faf7f2] px-2.5 py-2 text-xs leading-relaxed text-stone-600">
-                      <p className="line-clamp-3">“{firstExp.quote}”</p>
-                    </blockquote>
-                  )}
-                </div>
-
-                <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-stone-100 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => onOpenSources?.(allSources, seat.label)}
-                    className="truncate text-xs font-medium text-blue-700 hover:underline"
-                  >
-                    {allSources.length} 篇原帖核对 ↗
-                  </button>
-                  <button
-                    type="button"
-                    disabled={isBusy}
-                    onClick={() => {
-                      onSelectSeat?.(seat.seatId);
-                      setViewMode("spatial");
-                    }}
-                    className={`rounded-lg px-2.5 py-0.5 text-xs font-semibold transition ${
-                      isTargeted
-                        ? "bg-stone-900 text-white"
-                        : "bg-stone-100 text-stone-700 hover:bg-stone-200"
-                    }`}
-                  >
-                    {isTargeted ? t.chairActionCalled : t.chairActionCall}
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
       ) : (
         <>
       {/* === SPATIAL CIRCULAR ROUNDTABLE (@container >= 500px) === */}

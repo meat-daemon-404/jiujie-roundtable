@@ -1,4 +1,4 @@
-import type { DilemmaBreakdown, ExperienceRecord, RoundtableSeat } from "./types";
+import type { DilemmaBreakdown, RoundtableSeat } from "./types";
 
 export interface FactorWeight {
   factor: string;
@@ -6,21 +6,29 @@ export interface FactorWeight {
   weight: number;
 }
 
+export interface FactorCoverage {
+  factor: string;
+  weight: number;
+  coveredSeatIds: string[];
+  missingSeatIds: string[];
+  isBlindSpot: boolean;
+}
+
 export interface CompassSeatScore {
   seatId: string;
   label: string;
   stanceTag: string;
   outcomeTag: string;
-  relevanceScore: number;
   matchedFactors: string[];
+  /** Weighted fraction of user factors covered by this seat, in [0, 1] */
+  coverageRatio: number;
+  /** Normalized priority relevance score in 0..100 */
+  relevanceScore: number;
 }
 
-export interface CompassEvaluation {
-  optionA: string;
-  optionB: string;
-  /** 0 = leans strongly toward optionA, 50 = balanced, 100 = leans strongly toward optionB */
-  balancePercent: number;
-  dominantDirection: "left" | "balanced" | "right";
+export interface FocusLensEvaluation {
+  factorCoverages: FactorCoverage[];
+  blindSpotFactors: string[];
   seatScores: CompassSeatScore[];
   topSeatIds: string[];
   summaryText: string;
@@ -30,172 +38,199 @@ export interface CompassEvaluation {
 const DEFAULT_WEIGHT = 3;
 const MIN_WEIGHT = 1;
 const MAX_WEIGHT = 5;
+const BLIND_SPOT_MIN_WEIGHT = 4;
+const BLIND_SPOT_MAX_COVERED_SEATS = 1;
 
 /**
- * Curated semantic synonym clusters for common life/career decision factors.
- * Enables deterministic semantic matching even when user factor names and
- * Zhihu veteran quotes use different phrasing for the same concern.
+ * Refined, mutually exclusive semantic clusters across 6 core decision domains:
+ * 1. 薪资现金流 (Salary & Cash Flow)
+ * 2. 稳定与风险 (Stability & Risk)
+ * 3. 职业成长上限 (Career Growth & Ceiling)
+ * 4. 生活作息与健康 (Lifestyle, Schedule & Health)
+ * 5. 城市与家庭关系 (City & Family/Relationships)
+ * 6. 自主与热爱 (Autonomy & Passion)
+ *
+ * Kept intentionally tight and non-overlapping to prevent all 4 seats from
+ * saturating across unrelated dimensions.
  */
 const SEMANTIC_CLUSTERS: readonly (readonly string[])[] = [
+  // 1. 薪资现金流
   [
     "薪资",
     "工资",
-    "钱",
+    "年薪",
+    "月薪",
+    "月入",
     "收入",
-    "存款",
-    "房贷",
-    "现金流",
-    "预算",
-    "学费",
-    "回报",
-    "降薪",
     "涨薪",
+    "降薪",
     "高薪",
     "低薪",
-    "经济",
-    "月入",
-    "副业",
-    "性价比",
-    "成本",
-    "财务",
-    "买房",
+    "存款",
+    "攒钱",
+    "赚钱",
+    "现金流",
+    "房贷",
     "首付",
+    "买房",
+    "学费",
+    "预算",
     "待遇",
-    "年薪",
+    "财务",
+    "副业",
+    "经济",
+    "回报",
   ],
+  // 2. 稳定与风险
   [
     "稳定",
+    "稳妥",
     "风险",
-    "退路",
-    "止损",
-    "保底",
+    "裁员",
+    "失业",
+    "35岁",
     "体制",
     "国企",
     "央企",
-    "考公",
     "编制",
-    "裁员",
-    "35岁",
-    "抗压",
-    "容错",
-    "试错",
-    "裸辞",
-    "窗口",
-    "应届",
-    "落榜",
-    "失利",
+    "考公",
+    "保底",
+    "退路",
     "兜底",
     "安全感",
-    "稳妥",
-    "失业",
+    "容错",
+    "裸辞",
+    "铁饭碗",
   ],
+  // 3. 职业成长上限
   [
     "成长",
     "上限",
-    "学历",
-    "跳槽",
     "晋升",
-    "大厂",
+    "跳槽",
+    "履历",
+    "简历",
+    "学历",
+    "考研",
+    "读研",
+    "读博",
+    "留学",
     "名校",
     "985",
     "211",
     "双非",
-    "考研",
-    "读研",
-    "读博",
-    "港硕",
-    "留学",
-    "实习",
-    "简历",
-    "门槛",
     "算法",
-    "核心",
-    "实战",
-    "经验",
-    "发展",
-    "前途",
-    "平台",
     "技术",
     "能力",
-    "履历",
+    "门槛",
+    "天花板",
+    "平台",
+    "实习",
     "校招",
     "社招",
-    "offer",
-    "职业",
+    "竞争力",
   ],
+  // 4. 生活作息与健康
   [
-    "生活",
     "加班",
-    "时间",
-    "健康",
-    "家庭",
-    "城市",
+    "作息",
+    "熬夜",
     "失眠",
-    "内耗",
-    "心态",
-    "情绪",
+    "健康",
+    "身体",
+    "体检",
     "准点",
     "下班",
     "休息",
+    "内耗",
+    "焦虑",
+    "情绪",
+    "心态",
+    "透支",
+    "双休",
+    "996",
+    "精力",
+    "生活节奏",
+    "生活时间",
+    "工作生活",
+  ],
+  // 5. 城市与家庭关系
+  [
+    "城市",
     "定居",
+    "落户",
+    "户口",
     "老家",
     "省会",
     "一线",
     "二线",
-    "湾区",
-    "深圳",
+    "北上广",
     "北京",
     "上海",
+    "深圳",
+    "广州",
+    "杭州",
+    "湾区",
     "异地",
     "伴侣",
     "恋爱",
+    "结婚",
     "感情",
     "父母",
+    "家人",
+    "家庭",
     "家里",
-    "压力",
-    "节奏",
-    "平衡",
-    "工作生活",
+    "育儿",
+    "孩子",
+    "陪伴",
+    "通勤",
   ],
+  // 6. 自主与热爱
   [
     "自主",
     "自由",
     "独立",
-    "创业",
-    "全职",
+    "掌控",
     "兴趣",
     "热爱",
-    "掌控",
-    "自己选",
-    "盲从",
-    "妥协",
+    "喜欢",
+    "创业",
+    "自媒体",
     "意愿",
     "意义",
+    "成就感",
+    "价值感",
+    "自我实现",
+    "梦想",
+    "盲从",
+    "妥协",
   ],
 ];
 
-const OPTION_STOP_CHARS = new Set([
-  "的",
-  "了",
-  "和",
-  "与",
-  "或",
-  "是",
-  "在",
-  "去",
-  "做",
-  "当",
-  "先",
-  "再",
-  "后",
-  "选",
-  "择",
-  "走",
-  "冲",
-  "直接",
-  "准备",
-  "继续",
-  "还是",
+/**
+ * Generic connector/umbrella bigrams that appear in almost every career post
+ * and should not trigger false cross-domain coverage on their own.
+ */
+const GENERIC_STOP_BIGRAMS = new Set([
+  "工作",
+  "职业",
+  "生活",
+  "时间",
+  "问题",
+  "因素",
+  "影响",
+  "选择",
+  "方面",
+  "情况",
+  "发展",
+  "考虑",
+  "关系",
+  "成本",
+  "压力",
+  "空间",
+  "水平",
+  "程度",
+  "情况",
 ]);
 
 function clampWeight(weight: number): number {
@@ -207,59 +242,49 @@ function normalizeText(text: string): string {
   return text.replace(/[^\u4e00-\u9fa5a-zA-Z0-9]/g, "").toLowerCase();
 }
 
-function extractBigrams(text: string): Set<string> {
-  const cleaned = normalizeText(text);
+function extractFilteredBigrams(text: string): Set<string> {
+  const segments = text
+    .toLowerCase()
+    .split(/[与和及、/，,\s·（）()]+/)
+    .map((seg) => normalizeText(seg))
+    .filter((seg) => seg.length > 0);
+
   const grams = new Set<string>();
-  if (cleaned.length === 1) {
-    grams.add(cleaned);
-    return grams;
-  }
-  for (let i = 0; i < cleaned.length - 1; i++) {
-    grams.add(cleaned.slice(i, i + 2));
+  for (const seg of segments) {
+    if (seg.length === 1) continue;
+    for (let i = 0; i < seg.length - 1; i++) {
+      const gram = seg.slice(i, i + 2);
+      if (!GENERIC_STOP_BIGRAMS.has(gram)) {
+        grams.add(gram);
+      }
+    }
   }
   return grams;
 }
 
-function extractSignificantChars(text: string): Set<string> {
-  const cleaned = normalizeText(text);
-  const chars = new Set<string>();
-  for (const ch of cleaned) {
-    if (!OPTION_STOP_CHARS.has(ch)) {
-      chars.add(ch);
-    }
-  }
-  return chars;
-}
-
 function expandFactorTerms(factor: string): {
   rawLower: string;
-  bigrams: Set<string>;
+  directBigrams: Set<string>;
   clusterTerms: Set<string>;
 } {
   const rawLower = factor.trim().toLowerCase();
-  const bigrams = extractBigrams(rawLower);
   const clusterTerms = new Set<string>();
 
   for (const cluster of SEMANTIC_CLUSTERS) {
-    const matchesCluster = cluster.some((term) => {
-      const lowerTerm = term.toLowerCase();
-      if (rawLower.includes(lowerTerm)) return true;
-      if (lowerTerm.length >= 2) {
-        for (const g of bigrams) {
-          if (lowerTerm.includes(g)) return true;
-        }
-      }
-      return false;
-    });
-
-    if (matchesCluster) {
+    const matchedCluster = cluster.some((term) => rawLower.includes(term.toLowerCase()));
+    if (matchedCluster) {
       for (const term of cluster) {
         clusterTerms.add(term.toLowerCase());
       }
     }
   }
 
-  return { rawLower, bigrams, clusterTerms };
+  // Only fall back to arbitrary bigrams when the factor does not map to a
+  // curated semantic domain (e.g. niche custom factors like "导师人品").
+  const directBigrams =
+    clusterTerms.size === 0 ? extractFilteredBigrams(rawLower) : new Set<string>();
+
+  return { rawLower, directBigrams, clusterTerms };
 }
 
 function computeFactorSeatMatch(
@@ -267,144 +292,47 @@ function computeFactorSeatMatch(
   metaText: string,
   quoteText: string
 ): number {
-  const { rawLower, bigrams, clusterTerms } = expandFactorTerms(factor);
+  const { rawLower, directBigrams, clusterTerms } = expandFactorTerms(factor);
   if (!rawLower) return 0;
 
   let strength = 0;
 
   // 1. Exact factor substring match
   if (rawLower.length >= 2) {
-    if (metaText.includes(rawLower)) strength += 3.2;
+    if (metaText.includes(rawLower)) strength += 3.0;
     else if (quoteText.includes(rawLower)) strength += 2.2;
   }
 
-  // 2. Direct 2-gram overlap from the factor name itself
-  let directHits = 0;
-  for (const gram of bigrams) {
-    if (metaText.includes(gram)) {
-      strength += 2.0;
-      directHits += 1;
-    } else if (quoteText.includes(gram)) {
-      strength += 1.4;
-      directHits += 1;
-    }
-    if (directHits >= 6) break;
-  }
-
-  // 3. Semantic cluster synonym hits
+  // 2. Semantic cluster term hits (high-precision domain vocabulary)
   let clusterHits = 0;
   for (const term of clusterTerms) {
     if (metaText.includes(term)) {
-      strength += 1.4;
+      strength += 1.6;
       clusterHits += 1;
     } else if (quoteText.includes(term)) {
-      strength += 1.0;
+      strength += 1.2;
       clusterHits += 1;
     }
-    if (clusterHits >= 8) break;
+    if (clusterHits >= 6) break;
+  }
+
+  // 3. Fallback direct bigram hits for unclustered custom factors
+  let directHits = 0;
+  for (const gram of directBigrams) {
+    if (metaText.includes(gram)) {
+      strength += 1.8;
+      directHits += 1;
+    } else if (quoteText.includes(gram)) {
+      strength += 1.3;
+      directHits += 1;
+    }
+    if (directHits >= 5) break;
   }
 
   if (strength <= 0) return 0;
 
-  // Per-factor diminishing returns normalized into (0, 1) so factors mapped to
-  // larger synonym clusters cannot silently overpower other user-weighted factors.
-  return 1 - Math.exp(-strength / 5.5);
-}
-
-function computeOptionSimilarity(targetOption: string, seat: RoundtableSeat): number {
-  const optNorm = normalizeText(targetOption);
-  if (!optNorm) return 0;
-
-  const optBigrams = extractBigrams(targetOption);
-  const optChars = extractSignificantChars(targetOption);
-
-  let score = 0;
-
-  // Strongest signal: explicit chosenOption on seat experiences
-  for (const exp of seat.experiences) {
-    const chosenNorm = normalizeText(exp.chosenOption ?? "");
-    if (!chosenNorm) continue;
-    if (chosenNorm === optNorm) {
-      score += 6.0;
-    } else if (chosenNorm.includes(optNorm) || optNorm.includes(chosenNorm)) {
-      score += 4.5;
-    } else {
-      const chosenBigrams = extractBigrams(chosenNorm);
-      for (const g of optBigrams) {
-        if (chosenBigrams.has(g)) score += 2.0;
-      }
-      const chosenChars = extractSignificantChars(chosenNorm);
-      for (const ch of optChars) {
-        if (chosenChars.has(ch)) score += 0.5;
-      }
-    }
-  }
-
-  // Secondary signal: stanceTag and label
-  const stanceText = normalizeText(`${seat.stanceTag} ${seat.label}`);
-  if (stanceText) {
-    if (stanceText.includes(optNorm)) {
-      score += 3.5;
-    }
-    for (const g of optBigrams) {
-      if (stanceText.includes(g)) score += 1.4;
-    }
-    for (const ch of optChars) {
-      if (stanceText.includes(ch)) score += 0.35;
-    }
-  }
-
-  return score;
-}
-
-function computeSentimentMultiplier(seat: RoundtableSeat): number {
-  if (seat.experiences.length > 0) {
-    let sum = 0;
-    for (const exp of seat.experiences) {
-      sum += sentimentValue(exp.outcomeSentiment);
-    }
-    return sum / seat.experiences.length;
-  }
-
-  if (/(后悔|踩坑|止损|劝退|失利|教训|避坑)/.test(seat.outcomeTag)) {
-    return -0.65;
-  }
-  if (/(值得|不后悔|推荐|庆幸|满意|顺利)/.test(seat.outcomeTag)) {
-    return 1.0;
-  }
-  return 0.35;
-}
-
-function sentimentValue(sentiment: ExperienceRecord["outcomeSentiment"]): number {
-  switch (sentiment) {
-    case "positive":
-      return 1.0;
-    case "regret":
-      return -0.65;
-    case "mixed":
-    default:
-      return 0.35;
-  }
-}
-
-function computeSeatOptionDirection(
-  seat: RoundtableSeat,
-  optionA: string,
-  optionB: string
-): number {
-  const simA = computeOptionSimilarity(optionA, seat);
-  const simB = computeOptionSimilarity(optionB, seat);
-
-  if (simA <= 0 && simB <= 0) return 0;
-  const total = simA + simB;
-  if (total <= 0) return 0;
-
-  // -1 = strongly optionA, +1 = strongly optionB
-  const baseDirection = (simB - simA) / total;
-  if (Math.abs(baseDirection) < 0.08) return 0;
-
-  const sentimentMult = computeSentimentMultiplier(seat);
-  return baseDirection * sentimentMult;
+  // Per-factor diminishing returns normalized into (0, 1)
+  return 1 - Math.exp(-strength / 4.5);
 }
 
 function formatFactorList(factors: string[]): string {
@@ -414,15 +342,16 @@ function formatFactorList(factors: string[]): string {
 }
 
 /**
- * Deterministic, zero-LLM decision trade-off compass engine.
- * Re-weights roundtable veteran seats based on user factor priorities and
- * computes an honest, sample-grounded directional balance between optionA and optionB.
+ * Deterministic, zero-LLM "Focus Lens & Blind-Spot Radar" engine.
+ * Replaces pseudo-precise percentage pointers with honest dimension coverage
+ * audits: surfaces blind spots where high-priority user factors are barely
+ * discussed by the current roundtable seats, and ranks seats by weighted coverage.
  */
-export function evaluateDecisionCompass(params: {
+export function evaluateFocusLens(params: {
   breakdown: DilemmaBreakdown;
   seats: RoundtableSeat[];
   weights: FactorWeight[];
-}): CompassEvaluation {
+}): FocusLensEvaluation {
   const { breakdown, seats, weights } = params;
 
   const optionA = breakdown.options[0]?.trim() || "方案 A";
@@ -444,55 +373,113 @@ export function evaluateDecisionCompass(params: {
     }))
     .filter((item) => item.factor.length > 0);
 
+  const totalLinearWeight = normalizedWeights.reduce((acc, item) => acc + item.weight, 0);
   const totalEffectiveWeight = normalizedWeights.reduce(
     (acc, item) => acc + Math.pow(item.weight, 1.5),
     0
   );
 
-  // Score every seat deterministically against all weighted factors
-  const evaluated = seats.map((seat, seatIdx) => {
-    const metaText = [
-      seat.label,
-      seat.stanceTag,
-      seat.outcomeTag,
-      seat.personaSummary,
-    ]
+  // Build searchable texts strictly from each seat's own summary/label and
+  // grounded Zhihu posts (excluding stanceTag, which merely repeats option names).
+  const seatTexts = seats.map((seat, seatIdx) => {
+    const metaText = [seat.label, seat.personaSummary]
       .filter(Boolean)
       .join(" ")
       .toLowerCase();
 
     const quoteText = seat.experiences
-      .map((exp) => exp.quote)
+      .flatMap((exp) => [exp.quote, exp.keyTakeaway, exp.source?.excerpt])
       .filter(Boolean)
       .join(" ")
       .toLowerCase();
 
-    let rawScore = 0;
-    const matchedEntries: Array<{ factor: string; contribution: number }> = [];
+    return { seat, seatIdx, metaText, quoteText };
+  });
 
-    for (const fw of normalizedWeights) {
-      const matchStrength = computeFactorSeatMatch(fw.factor, metaText, quoteText);
-      if (matchStrength > 0) {
-        const contribution = matchStrength * Math.pow(fw.weight, 1.5);
-        rawScore += contribution;
-        matchedEntries.push({ factor: fw.factor, contribution });
+  // Precompute factor x seat match matrix so FactorCoverage and CompassSeatScore
+  // stay 100% consistent.
+  const matchMatrix: number[][] = normalizedWeights.map((fw) =>
+    seatTexts.map((st) => computeFactorSeatMatch(fw.factor, st.metaText, st.quoteText))
+  );
+
+  // 1. Audit per-factor coverage and detect blind spots
+  const factorCoverages: FactorCoverage[] = normalizedWeights.map((fw, fIdx) => {
+    const coveredSeatIds: string[] = [];
+    const missingSeatIds: string[] = [];
+
+    for (let sIdx = 0; sIdx < seatTexts.length; sIdx++) {
+      const seatId = seatTexts[sIdx].seat.seatId;
+      if (matchMatrix[fIdx][sIdx] > 0) {
+        coveredSeatIds.push(seatId);
+      } else {
+        missingSeatIds.push(seatId);
       }
     }
 
-    matchedEntries.sort((a, b) => b.contribution - a.contribution);
+    const isBlindSpot =
+      fw.weight >= BLIND_SPOT_MIN_WEIGHT &&
+      coveredSeatIds.length <= BLIND_SPOT_MAX_COVERED_SEATS;
 
     return {
-      seat,
-      seatIdx,
+      factor: fw.factor,
+      weight: fw.weight,
+      coveredSeatIds,
+      missingSeatIds,
+      isBlindSpot,
+    };
+  });
+
+  // Prioritize blind spots by user weight desc (original order on ties)
+  const prioritizedBlindSpotCoverages = factorCoverages
+    .map((fc, idx) => ({ fc, idx }))
+    .filter((entry) => entry.fc.isBlindSpot)
+    .sort((a, b) => {
+      if (b.fc.weight !== a.fc.weight) return b.fc.weight - a.fc.weight;
+      return a.idx - b.idx;
+    })
+    .map((entry) => entry.fc);
+
+  const blindSpotFactors = prioritizedBlindSpotCoverages.map((fc) => fc.factor);
+
+  // 2. Score every seat deterministically by weighted coverage
+  const evaluatedSeats = seatTexts.map((st, sIdx) => {
+    let rawScore = 0;
+    let matchedWeightSum = 0;
+    const matchedEntries: Array<{ factor: string; contribution: number; fIdx: number }> = [];
+
+    for (let fIdx = 0; fIdx < normalizedWeights.length; fIdx++) {
+      const fw = normalizedWeights[fIdx];
+      const matchStrength = matchMatrix[fIdx][sIdx];
+      if (matchStrength > 0) {
+        const contribution = matchStrength * Math.pow(fw.weight, 1.5);
+        rawScore += contribution;
+        matchedWeightSum += fw.weight;
+        matchedEntries.push({ factor: fw.factor, contribution, fIdx });
+      }
+    }
+
+    matchedEntries.sort((a, b) => {
+      if (b.contribution !== a.contribution) return b.contribution - a.contribution;
+      return a.fIdx - b.fIdx;
+    });
+
+    const coverageRatio =
+      totalLinearWeight > 0
+        ? Math.round((matchedWeightSum / totalLinearWeight) * 1000) / 1000
+        : 0;
+
+    return {
+      seat: st.seat,
+      seatIdx: st.seatIdx,
       rawScore,
+      coverageRatio,
       matchedFactors: matchedEntries.map((m) => m.factor),
     };
   });
 
-  const maxRaw = evaluated.reduce((m, item) => Math.max(m, item.rawScore), 0);
+  const maxRaw = evaluatedSeats.reduce((m, item) => Math.max(m, item.rawScore), 0);
 
-  // Normalize scores into 0..100 without NaN
-  const scoredWithMeta = evaluated.map((item) => {
+  const scoredWithMeta = evaluatedSeats.map((item) => {
     let relevanceScore = 0;
     if (maxRaw > 0 && item.rawScore > 0) {
       const relative = item.rawScore / maxRaw;
@@ -512,15 +499,16 @@ export function evaluateDecisionCompass(params: {
         label: item.seat.label,
         stanceTag: item.seat.stanceTag,
         outcomeTag: item.seat.outcomeTag,
-        relevanceScore,
         matchedFactors: item.matchedFactors,
+        coverageRatio: item.coverageRatio,
+        relevanceScore,
       } satisfies CompassSeatScore,
     };
   });
 
-  // Sort seats by relevance (rawScore desc, matchedFactors count desc, original order asc)
   scoredWithMeta.sort((a, b) => {
     if (b.rawScore !== a.rawScore) return b.rawScore - a.rawScore;
+    if (b.coverageRatio !== a.coverageRatio) return b.coverageRatio - a.coverageRatio;
     if (b.matchedFactors.length !== a.matchedFactors.length) {
       return b.matchedFactors.length - a.matchedFactors.length;
     }
@@ -528,35 +516,10 @@ export function evaluateDecisionCompass(params: {
   });
 
   const seatScores = scoredWithMeta.map((item) => item.scoreRecord);
-  const topSeatIds = seatScores.slice(0, 2).map((s) => s.seatId);
+  const topMatchedSeats = seatScores.filter((s) => s.relevanceScore > 0).slice(0, 2);
+  const topSeatIds = topMatchedSeats.map((s) => s.seatId);
 
-  // Compute balancePercent (0 = optionA, 50 = balanced, 100 = optionB)
-  let balancePercent = 50;
-  if (maxRaw > 0 && seats.length > 0) {
-    let weightedDirectionSum = 0;
-    let totalInfluence = 0;
-
-    for (const item of scoredWithMeta) {
-      if (item.rawScore <= 0) continue;
-      const dir = computeSeatOptionDirection(item.seat, optionA, optionB);
-      weightedDirectionSum += item.rawScore * dir;
-      totalInfluence += item.rawScore;
-    }
-
-    if (totalInfluence > 0) {
-      const net = Math.max(-1, Math.min(1, weightedDirectionSum / totalInfluence));
-      balancePercent = Math.max(0, Math.min(100, Math.round(50 + net * 42)));
-    }
-  }
-
-  let dominantDirection: CompassEvaluation["dominantDirection"] = "balanced";
-  if (balancePercent <= 44) {
-    dominantDirection = "left";
-  } else if (balancePercent >= 56) {
-    dominantDirection = "right";
-  }
-
-  // Pick top-priority factors by user weight (preserve original order on ties)
+  // 3. Compose honest summaryText & targeted suggestedPrompt
   const prioritizedFactors = [...normalizedWeights]
     .sort((a, b) => {
       if (b.weight !== a.weight) return b.weight - a.weight;
@@ -565,35 +528,50 @@ export function evaluateDecisionCompass(params: {
     .slice(0, 2)
     .map((item) => item.factor);
 
-  const topFactorPhrase = formatFactorList(prioritizedFactors);
-
   let summaryText: string;
-  if (maxRaw <= 0 || seats.length === 0) {
-    summaryText = `基于当前权重与本场知乎样本，各席位与所选权衡因素的直接命中较少，暂呈均衡参考状态（${balancePercent}/100）；罗盘仅作样本倾向参考，不替你拍板，建议直接追问过来人具体细节。`;
-  } else if (dominantDirection === "left") {
-    summaryText = `基于你当前更看重的${topFactorPhrase || "权衡维度"}与本场知乎样本，参考倾向略偏「${optionA}」（已纳入正向与踩坑反向样本）；本罗盘仅为基于当前权重的参考，不替你拍板。`;
-  } else if (dominantDirection === "right") {
-    summaryText = `基于你当前更看重的${topFactorPhrase || "权衡维度"}与本场知乎样本，参考倾向略偏「${optionB}」（已纳入正向与踩坑反向样本）；本罗盘仅为基于当前权重的参考，不替你拍板。`;
+  let suggestedPrompt: string;
+
+  if (prioritizedBlindSpotCoverages.length > 0) {
+    const primary = prioritizedBlindSpotCoverages[0];
+    const seatCount = seats.length;
+    const coveredCount = primary.coveredSeatIds.length;
+
+    if (prioritizedBlindSpotCoverages.length === 1) {
+      summaryText = `⚠️ 你非常看重「${primary.factor}」，但本场 ${seatCount} 位过来人中仅有 ${coveredCount} 位真正提及该维度，建议直接追问或另搜专题原帖。`;
+      suggestedPrompt = `我非常看重「${primary.factor}」，但目前大家聊得很少，请结合你们的知乎亲历补充这方面的真实代价。`;
+    } else {
+      const blindSpotLabel = formatFactorList(blindSpotFactors);
+      summaryText = `⚠️ 你非常看重「${primary.factor}」（以及其余 ${prioritizedBlindSpotCoverages.length - 1} 个高权重维度），但本场 ${seatCount} 位过来人中仅有 ${coveredCount} 位真正提及「${primary.factor}」，建议直接追问或另搜专题原帖。`;
+      suggestedPrompt = `我非常看重${blindSpotLabel}，但目前大家聊得很少，请结合你们的知乎亲历补充这方面的真实代价。`;
+    }
+  } else if (topMatchedSeats.length >= 2) {
+    summaryText = `按你当前权重，建议优先细听「${topMatchedSeats[0].label}」「${topMatchedSeats[1].label}」的亲历，同时对比其余席位补齐反面视角。`;
+    const topFactorPhrase = formatFactorList(prioritizedFactors);
+    const seatHint = `（${topMatchedSeats.map((s) => s.label).join("、")}）`;
+    suggestedPrompt =
+      prioritizedFactors.length > 0
+        ? `我最看重${topFactorPhrase}，请最相关的两位过来人${seatHint}结合知乎亲历，告诉我这方面最容易忽略的真实代价。`
+        : `在「${optionA}」和「${optionB}」之间，请最相关的两位过来人${seatHint}结合知乎亲历，告诉我最容易忽略的真实代价。`;
+  } else if (topMatchedSeats.length === 1) {
+    summaryText = `按你当前权重，建议优先细听「${topMatchedSeats[0].label}」的亲历，同时对比其余席位补齐反面视角。`;
+    const topFactorPhrase = formatFactorList(prioritizedFactors);
+    const seatHint = `（${topMatchedSeats[0].label}）`;
+    suggestedPrompt =
+      prioritizedFactors.length > 0
+        ? `我最看重${topFactorPhrase}，请最相关的这位过来人${seatHint}结合知乎亲历，告诉我这方面最容易忽略的真实代价。`
+        : `在「${optionA}」和「${optionB}」之间，请最相关的这位过来人${seatHint}结合知乎亲历，告诉我最容易忽略的真实代价。`;
   } else {
-    summaryText = `基于你当前更看重的${topFactorPhrase || "权衡维度"}与本场知乎样本，「${optionA}」与「${optionB}」目前呈胶着均衡状态；本罗盘仅为样本权重参考，不替你拍板，建议结合底线继续追问。`;
+    summaryText = `按你当前权重，本场 ${seats.length} 位过来人的原帖均未直接命中对应维度，建议直接追问具体细节或另搜专题原帖。`;
+    const topFactorPhrase = formatFactorList(prioritizedFactors);
+    suggestedPrompt =
+      prioritizedFactors.length > 0
+        ? `关于${topFactorPhrase}，本场样本目前聊得很少，请各位过来人结合亲历补充这方面的真实代价。`
+        : `在「${optionA}」和「${optionB}」之间，请各位过来人结合亲历补充最容易忽略的真实代价。`;
   }
 
-  const topSeatLabels = seatScores
-    .slice(0, 2)
-    .map((s) => s.label)
-    .filter(Boolean);
-  const seatHint = topSeatLabels.length > 0 ? `（${topSeatLabels.join("、")}）` : "";
-
-  const suggestedPrompt =
-    prioritizedFactors.length > 0
-      ? `我最看重${topFactorPhrase}，请最相关的${topSeatLabels.length === 1 ? "这位" : "两位"}过来人${seatHint}结合亲历，告诉我这方面最容易忽略的真相和隐性代价。`
-      : `在「${optionA}」和「${optionB}」之间，请最相关的两位过来人${seatHint}结合亲历，告诉我最容易忽略的真相和隐性代价。`;
-
   return {
-    optionA,
-    optionB,
-    balancePercent,
-    dominantDirection,
+    factorCoverages,
+    blindSpotFactors,
     seatScores,
     topSeatIds,
     summaryText,

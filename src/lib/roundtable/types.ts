@@ -94,11 +94,20 @@ export interface EvidenceAudit {
   firstPersonCount: number;
   seatSourceCount: number;
   totalVotes: number;
+  /** Honest warning when >=75% of retrieved Zhihu candidates skew strongly to one sentiment */
+  sampleSkewWarning?: string;
 }
 
 export interface FutureLetter {
   option: string;
   title: string;
+  /** Verbatim excerpt pulled directly from the grounded Zhihu post (never invented) */
+  verbatimQuote?: string;
+  /** Author name of the real Zhihu post backing this retrospective reminder */
+  sourceAuthor?: string;
+  /** Upvote count of the backing Zhihu post */
+  sourceVotes?: number;
+  /** Grounded veteran retrospective reminder ("if looking back 3 years later...") */
   letter: string;
   groundedSeatLabel: string;
   sourceIds: string[];

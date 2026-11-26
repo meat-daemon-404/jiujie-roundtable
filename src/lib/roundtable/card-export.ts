@@ -518,11 +518,12 @@ export function buildMinutesMarkdown(
 
   if (card.futureLetters?.length) {
     lines.push(
-      `## 来自 3 年后的两封时空回信（基于知乎过来人亲历）`,
+      `## 过来人时间胶囊 · 回望提醒（基于本场知乎原帖实录）`,
       ``,
       ...card.futureLetters.flatMap((l) => [
-        `### ${l.title}（依据：${l.groundedSeatLabel}）`,
+        `### ${l.title}（依据：${l.groundedSeatLabel}${l.sourceAuthor ? ` · ${l.sourceAuthor}` : ""}）`,
         ``,
+        ...(l.verbatimQuote ? [`> 知乎原话摘录：“${l.verbatimQuote}”`, ``] : []),
         l.letter,
         ``,
       ])

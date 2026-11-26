@@ -67,3 +67,129 @@ export function enforceTurnGrounding(
     downgradedToSpeculation: true,
   };
 }
+
+const STRIP_CITATION_REGEX = /\[(?:来源|SRC):[^\]]+\]/gi;
+
+const QUANTITATIVE_CLAIM_REGEX =
+  /(?:\d+(?:\.\d+)?\s*(?:万|亿|千|元|块|[wk](?![a-z]))|\d+(?:\.\d+)?%|\d+(?:\.\d+)?\s*(?:年|个月|小时|岁)|(?<![0-9])985(?:(?![0-9])|(?=211(?![0-9])))|(?<![0-9])211(?![0-9])|(?<=(?<![0-9])985)211(?![0-9])|(?<![a-z0-9])c9(?![a-z0-9]))/gi;
+
+const CN_DIGIT_MAP: Readonly<Record<string, number>> = {
+  一: 1,
+  二: 2,
+  两: 2,
+  三: 3,
+  四: 4,
+  五: 5,
+  六: 6,
+  七: 7,
+  八: 8,
+  九: 9,
+};
+
+function parseChineseNumeral(cn: string): string {
+  if (cn === "十") return "10";
+  if (cn.length === 1 && cn in CN_DIGIT_MAP) {
+    return String(CN_DIGIT_MAP[cn]);
+  }
+  const tenIdx = cn.indexOf("十");
+  if (tenIdx !== -1) {
+    const tensPart = cn.slice(0, tenIdx);
+    const onesPart = cn.slice(tenIdx + 1);
+    const tens = tensPart ? CN_DIGIT_MAP[tensPart] : 1;
+    const ones = onesPart ? CN_DIGIT_MAP[onesPart] : 0;
+    if (tens !== undefined && ones !== undefined) {
+      return String(tens * 10 + ones);
+    }
+  }
+  return cn;
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function normalizeQuantitativeCorpus(raw: string): string {
+  let text = raw.toLowerCase();
+
+  // Split fused university tier shorthand like "985211" into separate tokens
+  text = text.replace(/(?<![0-9])985211(?![0-9])/g, "985 211");
+
+  // Collapse whitespace strictly between numbers and quantitative units
+  text = text.replace(
+    /([0-9一二两三四五六七八九十])\s+(万|亿|千|元|块|[wk](?![a-z])|%|年|个月|小时|岁)/g,
+    "$1$2"
+  );
+
+  // Normalize Chinese percentage phrasing ("百分之三十" / "百分之80" -> "30%" / "80%")
+  text = text.replace(
+    /百分之([二三四五六七八九]十[一二三四五六七八九]?|十[一二三四五六七八九]?|[一二两三四五六七八九]|\d+(?:\.\d+)?)/g,
+    (_, num: string) => `${/^\d/.test(num) ? num : parseChineseNumeral(num)}%`
+  );
+
+  // Expand Chinese approximate numeral ranges before units ("三五年" -> "3年 5年", "一两年" -> "1年 2年")
+  text = text.replace(
+    /(?<![一二两三四五六七八九十])([一二两三四五六七八九])([一二两三四五六七八九])(万|亿|千|元|块|年|个月|小时|岁)/g,
+    (_, a: string, b: string, unit: string) =>
+      `${parseChineseNumeral(a)}${unit} ${parseChineseNumeral(b)}${unit}`
+  );
+
+  // Convert Chinese numerals (1-99, including 一二两三四五六七八九十) before units into Arabic digits
+  text = text.replace(
+    /(?<![一二两三四五六七八九十])([二三四五六七八九]十[一二三四五六七八九]?|十[一二三四五六七八九]?|[一二两三四五六七八九])(万|亿|千|元|块|年|个月|小时|岁)/g,
+    (_, cn: string, unit: string) => `${parseChineseNumeral(cn)}${unit}`
+  );
+
+  // Canonicalize equivalent quantitative units (w <-> 万, k <-> 千, 块 <-> 元)
+  text = text.replace(/(\d+(?:\.\d+)?)w(?![a-z])/g, "$1万");
+  text = text.replace(/(\d+(?:\.\d+)?)k(?![a-z])/g, "$1千");
+  text = text.replace(/(\d+(?:\.\d+)?)块/g, "$1元");
+
+  return text;
+}
+
+function isClaimSupportedInCorpus(canonicalClaim: string, normalizedCorpus: string): boolean {
+  if (!canonicalClaim) return true;
+
+  if (canonicalClaim === "c9") {
+    return /(?<![a-z0-9])c9(?![a-z0-9])/.test(normalizedCorpus);
+  }
+  if (canonicalClaim === "985" || canonicalClaim === "211") {
+    return new RegExp(`(?<![0-9])${canonicalClaim}(?![0-9])`).test(normalizedCorpus);
+  }
+
+  return new RegExp(`(?<![0-9.])${escapeRegExp(canonicalClaim)}`).test(normalizedCorpus);
+}
+
+/**
+ * Deterministic zero-latency gatekeeper that detects concrete quantitative or
+ * threshold claims (money, percentages, durations/ages, 985/211/C9) appearing
+ * in generated content that are NOT backed by retrieved source quotes or user context.
+ */
+export function findUnsupportedQuantitativeClaims(
+  content: string,
+  sourceQuotes: string[],
+  userContext?: string
+): string[] {
+  const cleanedContent = content.replace(STRIP_CITATION_REGEX, " ");
+  const evidenceCorpus = normalizeQuantitativeCorpus(
+    `${sourceQuotes.join(" ")} ${userContext ?? ""}`
+  );
+
+  const unsupported: string[] = [];
+  const seenCanonical = new Set<string>();
+
+  for (const match of cleanedContent.matchAll(QUANTITATIVE_CLAIM_REGEX)) {
+    const rawClaim = match[0].replace(/\s+/g, "");
+    if (!rawClaim) continue;
+
+    const canonical = normalizeQuantitativeCorpus(rawClaim);
+    if (seenCanonical.has(canonical)) continue;
+    seenCanonical.add(canonical);
+
+    if (!isClaimSupportedInCorpus(canonical, evidenceCorpus)) {
+      unsupported.push(rawClaim);
+    }
+  }
+
+  return unsupported;
+}

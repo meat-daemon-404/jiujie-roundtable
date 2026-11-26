@@ -1,12 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { evaluateDecisionCompass } from "../compass";
+import { evaluateFocusLens } from "../compass";
 import type { DilemmaBreakdown, RoundtableSeat } from "../types";
 
 const SAMPLE_BREAKDOWN: DilemmaBreakdown = {
   rawInput: "应届拿到互联网大厂高薪加班 offer 和国企低薪稳定 offer，怎么选？",
   summary: "大厂高薪成长 vs 国企稳定生活之间的权衡",
   options: ["互联网大厂高薪", "国企低薪稳定"],
-  keyFactors: ["薪资收入与存款", "工作稳定与风险", "职业成长与学历上限", "生活健康与加班时间"],
+  keyFactors: [
+    "薪资现金流",
+    "稳定与风险",
+    "职业成长上限",
+    "生活作息与健康",
+    "城市与家庭关系",
+    "自主与热爱",
+  ],
   userProfile: {
     stage: "应届毕业",
     background: "计算机硕士",
@@ -22,7 +29,7 @@ const SAMPLE_SEATS: RoundtableSeat[] = [
     label: "大厂高薪·攒钱提速",
     stanceTag: "选了互联网大厂高薪",
     outcomeTag: "觉得值得",
-    personaSummary: "三年年薪翻倍，靠大厂平台和高薪攒下第一桶金与跳槽履历",
+    personaSummary: "三年年薪翻倍，靠平台和高薪攒下第一桶金与跳槽履历",
     experiences: [
       {
         sourceId: "src_1",
@@ -62,7 +69,7 @@ const SAMPLE_SEATS: RoundtableSeat[] = [
         outcomeSentiment: "regret",
         backgroundTag: "大厂加班离职",
         keyTakeaway: "健康和生活时间被严重压缩",
-        quote: "在大厂天天加班到十一点，身体失眠严重完全没有生活时间，家里也照顾不上，后悔没早止损。",
+        quote: "在大厂天天加班到十一点，身体失眠严重完全没有生活时间，体检亮红灯。",
         credibilityScore: 0.88,
         source: {
           sourceId: "src_2",
@@ -72,7 +79,7 @@ const SAMPLE_SEATS: RoundtableSeat[] = [
           voteUpCount: 210,
           commentCount: 31,
           authorityLevel: "2",
-          excerpt: "在大厂天天加班到十一点，身体失眠严重完全没有生活时间，家里也照顾不上，后悔没早止损。",
+          excerpt: "在大厂天天加班到十一点，身体失眠严重完全没有生活时间，体检亮红灯。",
         },
       },
     ],
@@ -82,7 +89,7 @@ const SAMPLE_SEATS: RoundtableSeat[] = [
     label: "国企稳健·准点下班",
     stanceTag: "选了国企低薪稳定",
     outcomeTag: "不后悔",
-    personaSummary: "体制内稳定无裁员焦虑，准点下班兼顾健康与家庭生活",
+    personaSummary: "体制内稳定无裁员焦虑，准点下班兼顾健康与陪伴家人",
     experiences: [
       {
         sourceId: "src_3",
@@ -92,7 +99,7 @@ const SAMPLE_SEATS: RoundtableSeat[] = [
         outcomeSentiment: "positive",
         backgroundTag: "应届进国企",
         keyTakeaway: "稳定抗风险且生活节奏舒服",
-        quote: "进了国企体制内，虽然工资不高但极其稳定没有35岁裁员风险，每天准点下班陪家人很踏实。",
+        quote: "进了国企体制内，虽然工资不高但极其稳定没有35岁裁员风险，每天准点下班在省会定居陪家人很踏实。",
         credibilityScore: 0.92,
         source: {
           sourceId: "src_3",
@@ -102,14 +109,14 @@ const SAMPLE_SEATS: RoundtableSeat[] = [
           voteUpCount: 410,
           commentCount: 55,
           authorityLevel: "3",
-          excerpt: "进了国企体制内，虽然工资不高但极其稳定没有35岁裁员风险，每天准点下班陪家人很踏实。",
+          excerpt: "进了国企体制内，虽然工资不高但极其稳定没有35岁裁员风险，每天准点下班在省会定居陪家人很踏实。",
         },
       },
     ],
   },
   {
     seatId: "seat_soe_regret",
-    label: "国企慢节奏·成长受限",
+    label: "国企慢步·成长受限",
     stanceTag: "选了国企低薪稳定",
     outcomeTag: "提醒上限",
     personaSummary: "体制内温水煮青蛙，技术能力停滞跳槽困难",
@@ -122,7 +129,7 @@ const SAMPLE_SEATS: RoundtableSeat[] = [
         outcomeSentiment: "regret",
         backgroundTag: "国企想跳槽",
         keyTakeaway: "晋升慢且核心技术成长慢",
-        quote: "在国企待了三年想跳槽发现核心技术成长太慢，晋升上限低，简历很难通过大厂面试。",
+        quote: "在国企待了三年想跳槽发现核心技术成长太慢，晋升上限低，简历很难通过面试。",
         credibilityScore: 0.85,
         source: {
           sourceId: "src_4",
@@ -132,124 +139,175 @@ const SAMPLE_SEATS: RoundtableSeat[] = [
           voteUpCount: 180,
           commentCount: 28,
           authorityLevel: "2",
-          excerpt: "在国企待了三年想跳槽发现核心技术成长太慢，晋升上限低，简历很难通过大厂面试。",
+          excerpt: "在国企待了三年想跳槽发现核心技术成长太慢，晋升上限低，简历很难通过面试。",
         },
       },
     ],
   },
 ];
 
-describe("evaluateDecisionCompass", () => {
-  it("changes seatScores ordering and balancePercent deterministically when factor weights shift", () => {
-    const moneyAndGrowthFirst = evaluateDecisionCompass({
+describe("evaluateFocusLens", () => {
+  it("triggers blindSpotFactors and warning copy when a high-weight factor is covered by 0 or 1 seat", () => {
+    // 0 seats cover "自主与热爱", only 1 seat ("seat_soe_pos") covers "城市与家庭关系"
+    const res = evaluateFocusLens({
       breakdown: SAMPLE_BREAKDOWN,
       seats: SAMPLE_SEATS,
       weights: [
-        { factor: "薪资收入与存款", weight: 5 },
-        { factor: "职业成长与学历上限", weight: 5 },
-        { factor: "工作稳定与风险", weight: 1 },
-        { factor: "生活健康与加班时间", weight: 1 },
+        { factor: "自主与热爱", weight: 5 },
+        { factor: "城市与家庭关系", weight: 4 },
+        { factor: "薪资现金流", weight: 2 },
       ],
     });
 
-    const stabilityAndLifeFirst = evaluateDecisionCompass({
+    const passionCoverage = res.factorCoverages.find((fc) => fc.factor === "自主与热爱");
+    const cityFamilyCoverage = res.factorCoverages.find((fc) => fc.factor === "城市与家庭关系");
+    const salaryCoverage = res.factorCoverages.find((fc) => fc.factor === "薪资现金流");
+
+    expect(passionCoverage).toBeDefined();
+    expect(passionCoverage?.coveredSeatIds).toEqual([]);
+    expect(passionCoverage?.missingSeatIds).toHaveLength(4);
+    expect(passionCoverage?.isBlindSpot).toBe(true);
+
+    expect(cityFamilyCoverage).toBeDefined();
+    expect(cityFamilyCoverage?.coveredSeatIds).toEqual(["seat_soe_pos"]);
+    expect(cityFamilyCoverage?.missingSeatIds).toEqual([
+      "seat_bigtech_pos",
+      "seat_bigtech_regret",
+      "seat_soe_regret",
+    ]);
+    expect(cityFamilyCoverage?.isBlindSpot).toBe(true);
+
+    expect(salaryCoverage?.isBlindSpot).toBe(false);
+
+    expect(res.blindSpotFactors).toEqual(["自主与热爱", "城市与家庭关系"]);
+    expect(res.summaryText).toContain("⚠️");
+    expect(res.summaryText).toContain("自主与热爱");
+    expect(res.summaryText).toContain("本场 4 位过来人中仅有 0 位真正提及");
+    expect(res.suggestedPrompt).toContain("自主与热爱");
+    expect(res.suggestedPrompt).toContain("聊得很少");
+  });
+
+  it("changes seatScores ordering deterministically without NaN when weights shift", () => {
+    const moneyAndGrowthFirst = evaluateFocusLens({
       breakdown: SAMPLE_BREAKDOWN,
       seats: SAMPLE_SEATS,
       weights: [
-        { factor: "薪资收入与存款", weight: 1 },
-        { factor: "职业成长与学历上限", weight: 1 },
-        { factor: "工作稳定与风险", weight: 5 },
-        { factor: "生活健康与加班时间", weight: 5 },
+        { factor: "薪资现金流", weight: 5 },
+        { factor: "职业成长上限", weight: 5 },
+        { factor: "稳定与风险", weight: 1 },
+        { factor: "生活作息与健康", weight: 1 },
       ],
     });
 
-    // Ordering changes based on user weights
+    const stabilityAndHealthFirst = evaluateFocusLens({
+      breakdown: SAMPLE_BREAKDOWN,
+      seats: SAMPLE_SEATS,
+      weights: [
+        { factor: "薪资现金流", weight: 1 },
+        { factor: "职业成长上限", weight: 1 },
+        { factor: "稳定与风险", weight: 5 },
+        { factor: "生活作息与健康", weight: 5 },
+      ],
+    });
+
+    expect(moneyAndGrowthFirst.blindSpotFactors).toEqual([]);
+    expect(stabilityAndHealthFirst.blindSpotFactors).toEqual([]);
+
     expect(moneyAndGrowthFirst.seatScores[0].seatId).toBe("seat_bigtech_pos");
-    expect(stabilityAndLifeFirst.seatScores[0].seatId).not.toBe("seat_bigtech_pos");
-    expect(stabilityAndLifeFirst.topSeatIds).toContain("seat_soe_pos");
+    expect(stabilityAndHealthFirst.seatScores[0].seatId).toBe("seat_soe_pos");
+    expect(stabilityAndHealthFirst.topSeatIds).toEqual(["seat_soe_pos", "seat_bigtech_regret"]);
 
-    // Balance shifts from optionA (left, < 50) toward optionB (right, > 50)
-    expect(moneyAndGrowthFirst.balancePercent).toBeLessThan(50);
-    expect(moneyAndGrowthFirst.dominantDirection).toBe("left");
-    expect(stabilityAndLifeFirst.balancePercent).toBeGreaterThan(50);
-    expect(stabilityAndLifeFirst.dominantDirection).toBe("right");
-
-    // Scores remain in 0..100 and strictly deterministic on repeated runs
-    const repeatRun = evaluateDecisionCompass({
+    // Strict determinism on repeated execution
+    const repeatRun = evaluateFocusLens({
       breakdown: SAMPLE_BREAKDOWN,
       seats: SAMPLE_SEATS,
       weights: [
-        { factor: "薪资收入与存款", weight: 5 },
-        { factor: "职业成长与学历上限", weight: 5 },
-        { factor: "工作稳定与风险", weight: 1 },
-        { factor: "生活健康与加班时间", weight: 1 },
+        { factor: "薪资现金流", weight: 5 },
+        { factor: "职业成长上限", weight: 5 },
+        { factor: "稳定与风险", weight: 1 },
+        { factor: "生活作息与健康", weight: 1 },
       ],
     });
     expect(repeatRun).toEqual(moneyAndGrowthFirst);
-    for (const s of moneyAndGrowthFirst.seatScores) {
+
+    // Valid numeric bounds, zero NaN, and no pseudo-precision pointer properties
+    expect("balancePercent" in moneyAndGrowthFirst).toBe(false);
+    expect("dominantDirection" in moneyAndGrowthFirst).toBe(false);
+    for (const s of [...moneyAndGrowthFirst.seatScores, ...stabilityAndHealthFirst.seatScores]) {
+      expect(Number.isNaN(s.relevanceScore)).toBe(false);
+      expect(Number.isNaN(s.coverageRatio)).toBe(false);
       expect(s.relevanceScore).toBeGreaterThanOrEqual(0);
       expect(s.relevanceScore).toBeLessThanOrEqual(100);
-      expect(Number.isNaN(s.relevanceScore)).toBe(false);
+      expect(s.coverageRatio).toBeGreaterThanOrEqual(0);
+      expect(s.coverageRatio).toBeLessThanOrEqual(1);
     }
+
+    // Honest non-blind-spot recommendation copy
+    expect(moneyAndGrowthFirst.summaryText).toContain("建议优先细听");
+    expect(moneyAndGrowthFirst.summaryText).toContain("补齐反面视角");
+    expect(moneyAndGrowthFirst.suggestedPrompt).toContain("薪资现金流");
   });
 
-  it("degrades gracefully with zero NaN when no factor keywords match any seat", () => {
-    const res = evaluateDecisionCompass({
+  it("prevents cross-domain saturation so each seat only covers dimensions it genuinely discusses", () => {
+    const res = evaluateFocusLens({
       breakdown: SAMPLE_BREAKDOWN,
       seats: SAMPLE_SEATS,
       weights: [
-        { factor: "火星移民气候", weight: 5 },
-        { factor: "量子引力系数", weight: 4 },
+        { factor: "薪资现金流", weight: 3 },
+        { factor: "稳定与风险", weight: 3 },
+        { factor: "职业成长上限", weight: 3 },
+        { factor: "生活作息与健康", weight: 3 },
       ],
     });
 
-    expect(Number.isNaN(res.balancePercent)).toBe(false);
-    expect(res.balancePercent).toBe(50);
-    expect(res.dominantDirection).toBe("balanced");
+    const bySeat = new Map(res.seatScores.map((s) => [s.seatId, s]));
+    // seat_bigtech_regret focuses on overtime/health, not salary or growth despite its stanceTag
+    expect(bySeat.get("seat_bigtech_regret")?.matchedFactors).toEqual(["生活作息与健康"]);
+    // seat_bigtech_pos focuses on salary & growth, not stability or health
+    expect(bySeat.get("seat_bigtech_pos")?.matchedFactors.sort()).toEqual(
+      ["薪资现金流", "职业成长上限"].sort()
+    );
+    // No factor should falsely saturate all 4 seats
+    for (const fc of res.factorCoverages) {
+      expect(fc.coveredSeatIds.length).toBeLessThan(4);
+    }
+  });
+
+  it("degrades gracefully with zero NaN and relevanceScore === 0 when no keywords match", () => {
+    const res = evaluateFocusLens({
+      breakdown: SAMPLE_BREAKDOWN,
+      seats: SAMPLE_SEATS,
+      weights: [
+        { factor: "火星移民气候", weight: 3 },
+        { factor: "量子引力系数", weight: 2 },
+      ],
+    });
+
+    expect(res.blindSpotFactors).toEqual([]);
+    expect(res.topSeatIds).toEqual([]);
     expect(res.seatScores).toHaveLength(SAMPLE_SEATS.length);
+    expect(res.seatScores.map((s) => s.seatId)).toEqual(SAMPLE_SEATS.map((s) => s.seatId));
+
     for (const s of res.seatScores) {
       expect(Number.isNaN(s.relevanceScore)).toBe(false);
+      expect(Number.isNaN(s.coverageRatio)).toBe(false);
       expect(s.relevanceScore).toBe(0);
+      expect(s.coverageRatio).toBe(0);
       expect(s.matchedFactors).toEqual([]);
     }
-    expect(res.topSeatIds).toHaveLength(2);
-    expect(res.summaryText).toContain("参考");
-    expect(res.summaryText).toContain("拍板");
   });
 
-  it("generates a suggestedPrompt containing the highest-weight factors and an honest summaryText", () => {
-    const res = evaluateDecisionCompass({
+  it("handles extreme/NaN weights and empty seats without crashing or producing NaN", () => {
+    const res = evaluateFocusLens({
       breakdown: SAMPLE_BREAKDOWN,
-      seats: SAMPLE_SEATS,
-      weights: [
-        { factor: "薪资收入与存款", weight: 2 },
-        { factor: "生活健康与加班时间", weight: 5 },
-        { factor: "工作稳定与风险", weight: 4 },
-        { factor: "职业成长与学历上限", weight: 1 },
-      ],
+      seats: [],
+      weights: [{ factor: "薪资现金流", weight: Number.NaN }],
     });
 
-    expect(res.suggestedPrompt).toContain("生活健康与加班时间");
-    expect(res.suggestedPrompt).toContain("工作稳定与风险");
-    expect(res.suggestedPrompt).not.toContain("职业成长与学历上限");
-    expect(res.summaryText).toContain("知乎样本");
-    expect(res.summaryText).toContain("不替你拍板");
-    expect(res.optionA).toBe("互联网大厂高薪");
-    expect(res.optionB).toBe("国企低薪稳定");
-  });
-
-  it("handles regret sentiment as a cautionary counter-pull against the regretted option", () => {
-    // Only give high weight to a factor matching bigtech_regret (and no positive bigtech match)
-    const onlyRegretSeat: RoundtableSeat[] = [SAMPLE_SEATS[1]];
-    const res = evaluateDecisionCompass({
-      breakdown: SAMPLE_BREAKDOWN,
-      seats: onlyRegretSeat,
-      weights: [{ factor: "生活健康与加班时间", weight: 5 }],
-    });
-
-    // Regretting optionA ("互联网大厂高薪") should nudge balance away from optionA (> 50)
-    expect(res.balancePercent).toBeGreaterThan(50);
-    expect(res.dominantDirection).toBe("right");
-    expect(res.topSeatIds).toEqual(["seat_bigtech_regret"]);
+    expect(res.seatScores).toEqual([]);
+    expect(res.topSeatIds).toEqual([]);
+    expect(res.factorCoverages).toHaveLength(1);
+    expect(res.factorCoverages[0].weight).toBe(3);
+    expect(res.factorCoverages[0].isBlindSpot).toBe(false);
   });
 });

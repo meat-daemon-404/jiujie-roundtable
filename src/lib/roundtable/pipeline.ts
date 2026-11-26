@@ -1,7 +1,11 @@
 import { createLlmClient } from "@/lib/llm/client";
 import { createZhihuClient, ZhihuApiError } from "@/lib/zhihu/client";
 import type { QuestionAnswerSummaryItem, ZhihuSearchItem } from "@/lib/zhihu/types";
-import { enforceTurnGrounding, verifyCitations } from "./citation";
+import {
+  enforceTurnGrounding,
+  findUnsupportedQuantitativeClaims,
+  verifyCitations,
+} from "./citation";
 import { findMatchingPreset } from "./presets";
 import { signRoundtableSeats } from "./seat-token";
 import { enrichSeatSimilarity } from "./similarity";
@@ -382,11 +386,31 @@ function questionAnswersToRecords(
   return records;
 }
 
+function detectSampleSkewWarning(candidates?: ExperienceRecord[]): string | undefined {
+  if (!candidates || candidates.length < 4) return undefined;
+  let regretCount = 0;
+  let positiveCount = 0;
+  for (const c of candidates) {
+    if (c.outcomeSentiment === "regret") regretCount += 1;
+    else if (c.outcomeSentiment === "positive") positiveCount += 1;
+  }
+  const regretRatio = regretCount / candidates.length;
+  const positiveRatio = positiveCount / candidates.length;
+  if (regretRatio >= 0.75) {
+    return `⚠️ 样本偏斜提示：本次知乎实查的 ${candidates.length} 篇候选中约 ${Math.round(regretRatio * 100)}% 偏踩坑/劝退（社区天然更容易聚集吐槽帖），已如实呈现，请注意抱怨偏差，勿仅凭单一社区样本拍板。`;
+  }
+  if (positiveRatio >= 0.75) {
+    return `⚠️ 样本偏斜提示：本次知乎实查的 ${candidates.length} 篇候选中约 ${Math.round(positiveRatio * 100)}% 偏正向分享（高赞帖易含幸存者偏差），请重点留意避坑与代价边界。`;
+  }
+  return undefined;
+}
+
 function buildEvidenceAudit(
   seats: RoundtableSeat[],
   rawFetched: number,
   dedupOrFiltered: number,
-  candidatesKept: number
+  candidatesKept: number,
+  candidates?: ExperienceRecord[]
 ): EvidenceAudit {
   const uniqueSources = Array.from(
     new Map(seats.flatMap((s) => s.experiences.map((e) => [e.sourceId, e]))).values()
@@ -394,6 +418,7 @@ function buildEvidenceAudit(
   const firstPersonCount = uniqueSources.filter((e) => e.isFirstPerson).length;
   const totalVotes = uniqueSources.reduce((sum, e) => sum + (e.source.voteUpCount || 0), 0);
   const safeCandidates = Math.max(candidatesKept, uniqueSources.length);
+  const sampleSkewWarning = detectSampleSkewWarning(candidates);
   return {
     rawFetched: Math.max(rawFetched, safeCandidates + Math.max(0, dedupOrFiltered)),
     dedupOrFiltered: Math.max(0, dedupOrFiltered),
@@ -401,6 +426,7 @@ function buildEvidenceAudit(
     firstPersonCount,
     seatSourceCount: uniqueSources.length,
     totalVotes,
+    ...(sampleSkewWarning ? { sampleSkewWarning } : {}),
   };
 }
 
@@ -481,7 +507,8 @@ export async function conveneRoundtable(
     const usedDirectQuestionUrl = directRecords.length >= 4;
     const allItems: ZhihuSearchItem[] = [];
     if (directRecords.length < 8) {
-      const queries = breakdown.searchQueries.slice(0, usedDirectQuestionUrl ? 1 : 3);
+      // 2 high-signal search queries yield ~20 real Zhihu posts — 33% faster & lower quota burn
+      const queries = breakdown.searchQueries.slice(0, usedDirectQuestionUrl ? 1 : 2);
       for (const q of queries) {
         const res = await zhihu.zhihuSearch(q, 10);
         allItems.push(...(res.Items || []));
@@ -601,7 +628,8 @@ export async function conveneRoundtable(
               enrichedSeats,
               rawFetched,
               dedupOrFiltered,
-              validCandidates.length
+              validCandidates.length,
+              validCandidates
             ),
             seatSignature: signRoundtableSeats(enrichedSeats),
             degraded: false,
@@ -624,7 +652,13 @@ export async function conveneRoundtable(
     return {
       seats,
       sources,
-      evidenceAudit: buildEvidenceAudit(seats, rawFetched, dedupOrFiltered, validCandidates.length),
+      evidenceAudit: buildEvidenceAudit(
+        seats,
+        rawFetched,
+        dedupOrFiltered,
+        validCandidates.length,
+        validCandidates
+      ),
       seatSignature: signRoundtableSeats(seats),
       degraded: false,
       mode: usedDirectQuestionUrl ? "live_question_url" : "live_heuristic",
@@ -662,6 +696,8 @@ export async function* streamRoundtableTurns(params: {
   roundIndex: number;
   mode?: "normal" | "clash";
   leaning?: UserLeaningSnapshot;
+  /** Number of seats to speak in roundIndex === 0 (default 2 for fast opening clash; 4 for full eval) */
+  openingSeatCount?: number;
   signal?: AbortSignal;
 }): AsyncGenerator<RoundtableStreamEvent, void, unknown> {
   const {
@@ -673,6 +709,7 @@ export async function* streamRoundtableTurns(params: {
     roundIndex,
     mode = "normal",
     leaning,
+    openingSeatCount = 2,
     signal,
   } = params;
   const llm = createLlmClient();
@@ -684,8 +721,15 @@ export async function* streamRoundtableTurns(params: {
       (s) => s.seatId !== pos?.seatId && s.experiences[0]?.outcomeSentiment === "regret"
     );
     if (pos && reg) return [pos, reg];
+    const diffStance = seats.find((s) => s.seatId !== seats[0].seatId && s.stanceTag !== seats[0].stanceTag);
+    if (diffStance) return [seats[0], diffStance];
     return [seats[0], seats[1]];
   };
+
+  const spokenIdsInHistory = new Set(
+    history.filter((h) => h.speakerType === "seat" && h.seatId).map((h) => h.seatId as string)
+  );
+  const unspokenSeats = seats.filter((s) => !spokenIdsInHistory.has(s.seatId));
 
   const targetSeats =
     mode === "clash"
@@ -693,10 +737,14 @@ export async function* streamRoundtableTurns(params: {
       : targetSeatId
         ? seats.filter((s) => s.seatId === targetSeatId)
         : roundIndex === 0
-          ? seats.slice(0, 4)
-          : seats.slice(roundIndex % 2 === 1 ? 0 : 2, roundIndex % 2 === 1 ? 2 : 4).length > 0
-            ? seats.slice(roundIndex % 2 === 1 ? 0 : 2, roundIndex % 2 === 1 ? 2 : 4)
-            : seats.slice(0, 2);
+          ? openingSeatCount >= 4
+            ? seats.slice(0, 4)
+            : pickClashPair()
+          : unspokenSeats.length > 0
+            ? unspokenSeats.slice(0, 2)
+            : seats.slice(roundIndex % 2 === 1 ? 0 : 2, roundIndex % 2 === 1 ? 2 : 4).length > 0
+              ? seats.slice(roundIndex % 2 === 1 ? 0 : 2, roundIndex % 2 === 1 ? 2 : 4)
+              : seats.slice(0, 2);
 
   const leaningHint = leaning
     ? `用户当前内心倾向：在「${leaning.leftOption}」(0%) 与「${leaning.rightOption}」(100%) 之间偏向 ${leaning.currentValue}%（刚开桌时为 ${leaning.initialValue}%）。`
@@ -897,28 +945,49 @@ ${sourceContext}`,
 
     let finalSeatContent = seatAcc.trim();
     const initialCheck = verifyCitations(finalSeatContent, allowedIds);
+    const seatEvidenceQuotes = seat.experiences.map((e) => `${e.source.title} ${e.quote}`);
+    const userEvidenceContext = `${breakdown.rawInput} ${breakdown.summary} ${userMessage ?? ""}`;
+    const unsupportedClaims = findUnsupportedQuantitativeClaims(
+      finalSeatContent,
+      seatEvidenceQuotes,
+      userEvidenceContext
+    );
 
-    // Single fast self-repair pass if the model forgot or malformed the citation tag
-    if (!initialCheck.isGrounded) {
+    // Single fast self-repair pass if citation tag is missing OR ungrounded numbers/years/tiers were invented
+    if (!initialCheck.isGrounded || unsupportedClaims.length > 0) {
+      const repairHint =
+        unsupportedClaims.length > 0
+          ? `特别注意：草稿中出现了原帖未提及的具体数字/院校标签（${unsupportedClaims.join("、")}），必须彻底删去或改用原帖原有的定性表述，绝不允许编造或外推。`
+          : "";
       try {
         const repaired = await llm.complete(
           [
             {
               role: "system",
-              content: `请在不改变事实的前提下，重写下面这段圆桌发言：确保每一条经历严格来自【可用知乎原帖】，并在对应句末正确标注允许的引用标记（仅允许使用：${allowedTagList}）。不要编造任何原帖没有的信息，字数 90-135 字。`,
+              content: `请在不改变原帖事实的前提下，重写下面这段圆桌发言：确保每一条经历严格来自【可用知乎原帖】，并在对应句末正确标注允许的引用标记（仅允许使用：${allowedTagList}）。${repairHint} 字数 90-135 字。`,
             },
             {
               role: "user",
               content: `原草稿：${finalSeatContent}\n\n【可用知乎原帖】：\n${sourceContext}`,
             },
           ],
-          { tier: "fast", temperature: 0.2, maxTokens: 340, signal }
+          { tier: "fast", temperature: 0.15, maxTokens: 340, timeoutMs: 14_000, signal }
         );
-        if (verifyCitations(repaired, allowedIds).isGrounded) {
-          finalSeatContent = repaired.trim();
+        const repairedTrimmed = repaired.trim();
+        const repairedCheck = verifyCitations(repairedTrimmed, allowedIds);
+        const repairedUnsupported = findUnsupportedQuantitativeClaims(
+          repairedTrimmed,
+          seatEvidenceQuotes,
+          userEvidenceContext
+        );
+        if (
+          repairedCheck.isGrounded &&
+          (!initialCheck.isGrounded || repairedUnsupported.length < unsupportedClaims.length)
+        ) {
+          finalSeatContent = repairedTrimmed;
         }
       } catch {
-        // Keep original and let enforceTurnGrounding downgrade safely
+        // Keep original and let enforceTurnGrounding handle safely
       }
     }
 
@@ -949,6 +1018,7 @@ export async function generateRoundtableTurns(params: {
   roundIndex: number;
   mode?: "normal" | "clash";
   leaning?: UserLeaningSnapshot;
+  openingSeatCount?: number;
 }): Promise<{ turns: RoundtableTurn[]; mode: "llm" | "heuristic" }> {
   const turns: RoundtableTurn[] = [];
   let mode: "llm" | "heuristic" = "heuristic";
@@ -1019,40 +1089,65 @@ export async function generateDecisionCard(params: {
     return opts.map((opt, idx) => {
       const seat = seats[idx] ?? seats[0];
       const exp = seat?.experiences[0];
-      const snippet = exp?.quote
-        ? exp.quote.slice(0, 56).replace(/[。！？…]+$/, "")
-        : "真正走过来才发现，最难的从来不是做决定的那一晚，而是之后每天的取舍";
+      const verbatim = exp?.source.excerpt
+        ? exp.source.excerpt.slice(0, 88).replace(/[。！？…]+$/, "") + "……"
+        : undefined;
       return {
         option: opt,
-        title: `如果今天选了「${opt}」，三年后的你写来一封信`,
-        letter: `三年前的你，我知道你今晚在反复权衡「${breakdown.keyFactors[0] ?? "眼前代价与长远发展"}」。走上「${opt}」这条路后，确实遇到过过来人提醒过的坎——就像知乎答主「${exp?.source.authorName ?? "前辈"}」说过的：“${snippet}”。但也正因为提前看清了代价，你没有盲目内耗，而是把精力放回了能掌控的每一步。`,
+        title: `走过「${opt}」的知乎过来人 · 回望提醒`,
+        verbatimQuote: verbatim,
+        sourceAuthor: exp?.source.authorName,
+        sourceVotes: exp?.source.voteUpCount,
+        letter: `如果回到当年做决定的那一晚，最想提醒你的不是“选这条路一定会赢”，而是提前看清「${breakdown.keyFactors[0] ?? "眼前代价与长远发展"}」的真实消耗。把最坏情况的兜底线写下来，你走上「${opt}」时心里才不会一直发慌。`,
         groundedSeatLabel: seat?.label || `过来人席位 ${idx + 1}`,
         sourceIds: seat ? seat.experiences.map((e) => e.sourceId).slice(0, 2) : [],
       };
     });
   };
 
-  const validSourceIdSet = new Set(sources.map((s) => s.sourceId));
+  const sourceById = new Map(sources.map((s) => [s.sourceId, s]));
+  const quoteById = new Map(
+    seats.flatMap((s) => s.experiences.map((e) => [e.sourceId, `${e.source.title} ${e.quote}`]))
+  );
   const normalizeFutureLetters = (raw?: FutureLetter[]): FutureLetter[] => {
     const fallbackLetters = buildFallbackFutureLetters();
     if (!Array.isArray(raw) || raw.length === 0) return fallbackLetters;
     const cleaned = raw
-      .filter((item) => item && typeof item.option === "string" && typeof item.letter === "string" && item.letter.trim().length >= 30)
+      .filter((item) => item && typeof item.option === "string" && typeof item.letter === "string" && item.letter.trim().length >= 24)
       .slice(0, 2)
       .map((item, idx) => {
         const safeIds = (Array.isArray(item.sourceIds) ? item.sourceIds : []).filter((id) =>
-          validSourceIdSet.has(id)
+          sourceById.has(id)
         );
         const fallbackSeat = seats[idx] ?? seats[0];
+        const finalIds =
+          safeIds.length > 0
+            ? safeIds
+            : (fallbackSeat?.experiences.map((e) => e.sourceId).slice(0, 2) ?? []);
+        const primarySrc = finalIds[0] ? sourceById.get(finalIds[0]) : fallbackSeat?.experiences[0]?.source;
+        const backingQuotes = finalIds
+          .map((id) => quoteById.get(id) ?? sourceById.get(id)?.excerpt ?? "")
+          .filter(Boolean);
+        const unsupported = findUnsupportedQuantitativeClaims(
+          item.letter,
+          backingQuotes,
+          `${breakdown.rawInput} ${breakdown.summary}`
+        );
+        const safeLetter =
+          unsupported.length > 0 && fallbackLetters[idx]
+            ? fallbackLetters[idx].letter
+            : item.letter.trim();
         return {
           option: item.option.trim(),
-          title: item.title?.trim() || `如果今天选了「${item.option.trim()}」，三年后的回信`,
-          letter: item.letter.trim(),
+          title: item.title?.trim() || `走过「${item.option.trim()}」的知乎过来人 · 回望提醒`,
+          verbatimQuote: primarySrc?.excerpt
+            ? primarySrc.excerpt.slice(0, 96)
+            : undefined,
+          sourceAuthor: primarySrc?.authorName,
+          sourceVotes: primarySrc?.voteUpCount,
+          letter: safeLetter,
           groundedSeatLabel: item.groundedSeatLabel?.trim() || fallbackSeat?.label || "知乎过来人",
-          sourceIds:
-            safeIds.length > 0
-              ? safeIds
-              : (fallbackSeat?.experiences.map((e) => e.sourceId).slice(0, 2) ?? []),
+          sourceIds: finalIds,
         };
       });
     return cleaned.length > 0 ? cleaned : fallbackLetters;
@@ -1119,7 +1214,7 @@ export async function generateDecisionCard(params: {
 - consensusPoints: string[]（1-2句无论哪一派过来人都承认的底线共识，每条≤32字）
 - coreDivergence: string（1句话拆透核心分歧本质：哪些是可查证的客观事实，哪些其实取决于个人风险/价值取舍，≤48字）
 - optionFits: Array<{ option: string, bestFor: string }>（每条备选路分别适合什么样的人，bestFor ≤32字）
-- futureLetters: Array<{ option: string, title: string, letter: string, groundedSeatLabel: string, sourceIds: string[] }>（恰好 2 封「三年后的自己写给今天纠结的你」的时空回信，分别对应前 2 个备选路径。硬性要求：每封 letter 95-135 字，必须基于本场对应席位知乎过来人的真实经历与代价，既写收获也坦诚写走这条路真实遇到的难处，严禁鸡汤空话或编造未出现的具体数字；sourceIds 只能填输入 seatEvidence 里真实存在的 sourceId）
+- futureLetters: Array<{ option: string, title: string, letter: string, groundedSeatLabel: string, sourceIds: string[] }>（恰好 2 条「过来人时间胶囊 · 回望提醒」，分别对应前 2 个备选路径。硬性要求：严禁假扮“未来的用户本人”做抒情诱导！请以对应席位知乎过来人的坦诚口吻写 70-105 字，交代“如果回到当年做决定的那一晚，结合自己的亲历代价最想提醒后来者的 1 件事”；绝不能编造原帖未提及的具体金额/年限/学校，sourceIds 只能填输入 seatEvidence 里真实存在的 sourceId）
 - commonPitfalls: string[]（过来人最常提到的3个坑，每条≤32字）
 - unverifiedGaps: string[]（1-2条坦诚说明“过来人经历和 AI 都替你核实不了的个人盲区”，体现克制与诚实，每条≤34字）
 - nextStepActions: string[]（2-3条今晚花15分钟就能立刻做的低成本验证行动，每条≤32字，具体可执行）

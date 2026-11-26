@@ -32,6 +32,7 @@ export async function POST(request: Request) {
       mode?: "normal" | "clash";
       leaning?: UserLeaningSnapshot;
       seatSignature?: string;
+      openingSeatCount?: number;
       stream?: boolean;
     };
 
@@ -60,6 +61,8 @@ export async function POST(request: Request) {
       roundIndex: Math.max(0, Math.min(20, Number(body.roundIndex) || 0)),
       mode: body.mode === "clash" ? ("clash" as const) : ("normal" as const),
       leaning: body.leaning,
+      openingSeatCount:
+        body.openingSeatCount === 4 ? 4 : body.openingSeatCount === 2 ? 2 : undefined,
     };
 
     if (!wantsStream) {

@@ -955,7 +955,7 @@ export function RoundtableWorkspace() {
                 mood={kanshanMood}
                 locale={locale}
                 compact
-                message="说出你的纠结，或直接贴一条知乎问题链接。我会把真正走过每条路的过来人请到圆桌前，陪你交锋权衡，最后还能拆开两封来自 3 年后的时空回信。"
+                message="说出你的纠结，或直接贴一条知乎问题链接。我会把真正走过每条路的过来人请到圆桌前，陪你交锋权衡，最后还能拆开附带真实知乎原话的「过来人时间胶囊」。"
               />
 
               <div className="rounded-3xl border border-stone-200/90 bg-white p-5 shadow-sm">

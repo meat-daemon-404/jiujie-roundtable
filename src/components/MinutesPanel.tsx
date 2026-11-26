@@ -93,6 +93,12 @@ export function MinutesPanel({
   const [showAdvancedTools, setShowAdvancedTools] = useState(false);
 
   const playableTurns = turns.filter((item) => item.speakerType !== "user" && item.content.trim().length > 0);
+  const spokenSeatIdSet = new Set(
+    turns
+      .filter((item) => item.speakerType === "seat" && item.seatId && item.turnId !== streamingTurnId)
+      .map((item) => item.seatId as string)
+  );
+  const unspokenCount = seats.filter((s) => !spokenSeatIdSet.has(s.seatId)).length;
   const latestDoneTurn = !streamingTurnId ? turns.at(-1) : undefined;
   const activeVoiceTurn = voice.speakingTurnId
     ? turns.find((item) => item.turnId === voice.speakingTurnId)
@@ -246,7 +252,7 @@ export function MinutesPanel({
 
       {showFirstGuide && turns.length <= 6 && (
         <div className="flex items-center justify-between gap-2 border-b border-blue-100 bg-blue-50/60 px-4 py-2 text-xs text-blue-900">
-          <span>💡 三步用透圆桌：① 点 [来源] 核对原帖 → ② 点「⚡ 找人反驳」或切权衡罗盘 → ③ 生成决策卡</span>
+          <span>💡 三步用透圆桌：① 点 [来源] 核对原帖 → ② 点「⚡ 找人反驳」或切理性对照查盲区 → ③ 生成决策卡</span>
           <button
             type="button"
             onClick={() => setShowFirstGuide(false)}
@@ -462,9 +468,15 @@ export function MinutesPanel({
               type="button"
               disabled={isBusy}
               onClick={() => onNextTurn("", "normal")}
-              className="min-h-9 rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-40"
+              className={`min-h-9 rounded-lg border px-3 py-1.5 text-xs font-semibold transition disabled:opacity-40 ${
+                unspokenCount > 0 && turns.length > 0
+                  ? "border-amber-300 bg-amber-50 text-amber-950 hover:bg-amber-100"
+                  : "border-stone-200 bg-white font-medium text-stone-700 hover:bg-stone-50"
+              }`}
             >
-              {t.nextRoundBtn}
+              {unspokenCount > 0 && turns.length > 0
+                ? `🎙️ 请另 ${unspokenCount} 位接力发言`
+                : t.nextRoundBtn}
             </button>
             <button
               type="button"

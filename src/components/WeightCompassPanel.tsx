@@ -1,8 +1,13 @@
 "use client";
 
 import { useMemo, useState, type CSSProperties } from "react";
-import { evaluateDecisionCompass, type FactorWeight } from "@/lib/roundtable/compass";
-import type { DilemmaBreakdown, RoundtableSeat } from "@/lib/roundtable/types";
+import { evaluateFocusLens, type FactorWeight } from "@/lib/roundtable/compass";
+import { auditSourceCredibility } from "@/lib/roundtable/credibility";
+import type {
+  DilemmaBreakdown,
+  RoundtableSeat,
+  SourceReference,
+} from "@/lib/roundtable/types";
 import { SeatAvatar } from "./SeatAvatar";
 
 const WEIGHT_LABELS: Record<number, string> = {
@@ -13,19 +18,50 @@ const WEIGHT_LABELS: Record<number, string> = {
   5: "核心底线",
 };
 
+const CARD_ACCENTS = [
+  {
+    border: "border-blue-300/90",
+    pill: "bg-blue-50 text-blue-800 border-blue-200/80",
+    ring: "ring-2 ring-blue-500 shadow-lg shadow-blue-500/15",
+  },
+  {
+    border: "border-amber-300/90",
+    pill: "bg-amber-50 text-amber-900 border-amber-200/80",
+    ring: "ring-2 ring-amber-500 shadow-lg shadow-amber-500/15",
+  },
+  {
+    border: "border-emerald-300/90",
+    pill: "bg-emerald-50 text-emerald-900 border-emerald-200/80",
+    ring: "ring-2 ring-emerald-500 shadow-lg shadow-emerald-500/15",
+  },
+  {
+    border: "border-violet-300/90",
+    pill: "bg-violet-50 text-violet-900 border-violet-200/80",
+    ring: "ring-2 ring-violet-500 shadow-lg shadow-violet-500/15",
+  },
+];
+
 interface WeightCompassPanelProps {
   breakdown: DilemmaBreakdown;
   seats: RoundtableSeat[];
+  targetSeatId: string;
   isBusy: boolean;
+  onSelectSeat?: (seatId: string) => void;
+  onOpenSources?: (sources: SourceReference[], seatLabel?: string) => void;
   onAskWithWeights: (prompt: string, topSeatId?: string) => void;
 }
 
 export function WeightCompassPanel({
   breakdown,
   seats,
+  targetSeatId,
   isBusy,
+  onSelectSeat,
+  onOpenSources,
   onAskWithWeights,
 }: WeightCompassPanelProps) {
+  const [showSliders, setShowSliders] = useState(false);
+
   const factors = useMemo(
     () =>
       breakdown.keyFactors.length > 0
@@ -44,218 +80,261 @@ export function WeightCompassPanel({
   );
 
   const evaluation = useMemo(
-    () => evaluateDecisionCompass({ breakdown, seats, weights }),
+    () => evaluateFocusLens({ breakdown, seats, weights }),
     [breakdown, seats, weights]
   );
 
-  const seatIndexById = useMemo(
-    () => new Map(seats.map((s, idx) => [s.seatId, idx])),
+  const seatById = useMemo(
+    () => new Map(seats.map((s, idx) => [s.seatId, { seat: s, idx }])),
     [seats]
   );
 
-  // Convert 0..100 balancePercent into a needle angle (-75deg left .. +75deg right)
-  const needleAngle = -75 + (evaluation.balancePercent / 100) * 150;
+  const hasCustomWeights = factors.some((f) => (weightMap[f] ?? 3) !== 3);
 
   return (
     <div className="stage-fade-in space-y-3.5">
+      {/* Honest Focus Lens: Factor Coverage + Blind-Spot Detector (ZERO pseudo-percentage gauges) */}
       <div className="rounded-2xl border border-stone-200/90 bg-white p-4 shadow-2xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="text-sm font-bold text-stone-900">
-              ⚖️ 实时决策权衡罗盘（零延迟本地演算）
+            <h3 className="text-xs font-bold text-stone-900">
+              🔍 维度覆盖与盲区透视（不替你打分，只帮你看清谁聊过、谁没提）
             </h3>
-            <p className="mt-0.5 text-xs text-stone-500">
-              拖动你对各维度的重视程度，实时测算本场 4 位知乎过来人与你当前诉求的契合度
+            <p className="mt-0.5 text-xs leading-relaxed text-stone-600">
+              {evaluation.summaryText}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => setWeightMap(Object.fromEntries(factors.map((f) => [f, 3])))}
-            className="rounded-lg border border-stone-200 bg-stone-50 px-2.5 py-1 text-xs font-medium text-stone-600 hover:bg-stone-100"
-          >
-            重置权重
-          </button>
-        </div>
-
-        {/* Interactive SVG Balance Arc Gauge */}
-        <div className="mt-3.5 rounded-2xl border border-blue-100/80 bg-gradient-to-b from-blue-50/50 to-white px-4 py-3">
-          <div className="flex items-center justify-between gap-2 text-xs font-semibold">
-            <span className="max-w-[42%] truncate text-blue-800">{evaluation.optionA}</span>
-            <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-stone-700 shadow-2xs">
-              罗盘倾向 {evaluation.balancePercent}%
-            </span>
-            <span className="max-w-[42%] truncate text-right text-amber-800">
-              {evaluation.optionB}
-            </span>
-          </div>
-
-          <div className="mt-1 flex justify-center">
-            <svg
-              viewBox="0 0 240 104"
-              className="h-24 w-60 overflow-visible"
-              role="img"
-              aria-label={`权衡罗盘指向 ${evaluation.balancePercent}%`}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              aria-expanded={showSliders}
+              onClick={() => setShowSliders((prev) => !prev)}
+              className={`min-h-8 rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
+                showSliders || hasCustomWeights
+                  ? "border-blue-300 bg-blue-50 text-blue-800"
+                  : "border-stone-200 bg-stone-50 text-stone-700 hover:bg-stone-100"
+              }`}
             >
-              <defs>
-                <linearGradient id="compassArcGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-                  <stop offset="0%" stopColor="#1763e8" />
-                  <stop offset="50%" stopColor="#c89d66" />
-                  <stop offset="100%" stopColor="#d97706" />
-                </linearGradient>
-              </defs>
-              {/* Background arc */}
-              <path
-                d="M 28 92 A 92 92 0 0 1 212 92"
-                fill="none"
-                stroke="#e7e5e4"
-                strokeWidth="12"
-                strokeLinecap="round"
-              />
-              {/* Colored gradient arc */}
-              <path
-                d="M 28 92 A 92 92 0 0 1 212 92"
-                fill="none"
-                stroke="url(#compassArcGrad)"
-                strokeWidth="12"
-                strokeLinecap="round"
-                opacity="0.88"
-              />
-              {/* Center tick */}
-              <line x1="120" y1="6" x2="120" y2="18" stroke="#a8a29e" strokeWidth="1.5" />
-              {/* Rotating needle */}
-              <g
-                style={{
-                  transformOrigin: "120px 92px",
-                  transform: `rotate(${needleAngle}deg)`,
-                  transition: "transform 260ms cubic-bezier(0.22, 1, 0.36, 1)",
-                }}
-              >
-                <line
-                  x1="120"
-                  y1="92"
-                  x2="120"
-                  y2="24"
-                  stroke="#1c1917"
-                  strokeWidth="3"
-                  strokeLinecap="round"
-                />
-                <circle cx="120" cy="24" r="4" fill="#1763e8" />
-              </g>
-              <circle cx="120" cy="92" r="7" fill="#1c1917" />
-              <circle cx="120" cy="92" r="3" fill="#fbbf24" />
-            </svg>
+              {showSliders ? "收起维度权重 ▲" : "⚖️ 调我的维度权重 ▾"}
+            </button>
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={() =>
+                onAskWithWeights(evaluation.suggestedPrompt, evaluation.topSeatIds[0])
+              }
+              className="min-h-8 rounded-lg bg-blue-600 px-3 py-1 text-xs font-semibold text-white shadow-2xs transition hover:bg-blue-700 disabled:opacity-50"
+            >
+              🎯 针对重点发问 →
+            </button>
           </div>
-          <p className="mt-1 text-center text-xs leading-relaxed text-stone-600">
-            {evaluation.summaryText}
-          </p>
         </div>
 
-        {/* Multi-Factor Sliders */}
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          {factors.map((factor) => {
-            const val = weightMap[factor] ?? 3;
-            const pct = ((val - 1) / 4) * 100;
-            return (
-              <div
-                key={factor}
-                className="rounded-xl border border-stone-200/80 bg-[#faf7f2] px-3 py-2.5"
-              >
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <label htmlFor={`weight-${factor}`} className="font-semibold text-stone-800">
-                    {factor}
-                  </label>
-                  <span className="shrink-0 rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold tabular-nums text-blue-700 shadow-2xs">
-                    {val}/5 · {WEIGHT_LABELS[val]}
-                  </span>
-                </div>
-                <input
-                  id={`weight-${factor}`}
-                  type="range"
-                  min={1}
-                  max={5}
-                  step={1}
-                  value={val}
-                  onChange={(e) =>
-                    setWeightMap((prev) => ({ ...prev, [factor]: Number(e.target.value) }))
-                  }
-                  style={{ "--progress": `${pct}%` } as CSSProperties}
-                  className="leaning-slider mt-2 h-2 w-full cursor-pointer"
-                />
-              </div>
-            );
-          })}
+        {/* Factor Coverage Pills (exact honest count X/N seats) */}
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {evaluation.factorCoverages.map((fc) => (
+            <span
+              key={fc.factor}
+              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium tabular-nums ${
+                fc.isBlindSpot
+                  ? "border-amber-300 bg-amber-50 text-amber-950"
+                  : fc.coveredSeatIds.length >= 2
+                    ? "border-emerald-200 bg-emerald-50/80 text-emerald-900"
+                    : "border-stone-200 bg-stone-50 text-stone-600"
+              }`}
+            >
+              <span>{fc.factor}</span>
+              <span className="opacity-75">
+                {fc.coveredSeatIds.length}/{seats.length}席提及
+              </span>
+              {fc.isBlindSpot && <span className="font-bold text-amber-800">· 盲区</span>}
+            </span>
+          ))}
         </div>
+
+        {/* High-Priority Blind-Spot Alert */}
+        {evaluation.blindSpotFactors.length > 0 && (
+          <div className="mt-2.5 rounded-xl border border-amber-300/90 bg-amber-50/80 px-3 py-2 text-xs leading-relaxed text-amber-950">
+            ⚠️ <strong>维度盲区提醒：</strong>
+            你非常看重「{evaluation.blindSpotFactors.join("、")}」，但本场 4 位知乎过来人中最多只有 1
+            位真正提及过该维度。建议点右上角「🎯 针对重点发问」追问，或结合自身渠道补充核实。
+          </div>
+        )}
+
+        {/* Collapsible 1–5 Weight Sliders */}
+        {showSliders && (
+          <div className="mt-3 space-y-2 border-t border-stone-100 pt-3">
+            <div className="flex items-center justify-between text-[11px] text-stone-500">
+              <span>调高你最在乎的维度（4–5 档），下方 4 张对照卡将实时重排并检测盲区</span>
+              {hasCustomWeights && (
+                <button
+                  type="button"
+                  onClick={() => setWeightMap(Object.fromEntries(factors.map((f) => [f, 3])))}
+                  className="font-medium text-blue-700 hover:underline"
+                >
+                  重置默认
+                </button>
+              )}
+            </div>
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              {factors.map((factor) => {
+                const val = weightMap[factor] ?? 3;
+                const pct = ((val - 1) / 4) * 100;
+                return (
+                  <div
+                    key={factor}
+                    className="rounded-xl border border-stone-200/80 bg-[#faf7f2] px-3 py-2"
+                  >
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <label htmlFor={`lens-weight-${factor}`} className="font-semibold text-stone-800">
+                        {factor}
+                      </label>
+                      <span className="shrink-0 rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold tabular-nums text-blue-700 shadow-2xs">
+                        {val}/5 · {WEIGHT_LABELS[val]}
+                      </span>
+                    </div>
+                    <input
+                      id={`lens-weight-${factor}`}
+                      type="range"
+                      min={1}
+                      max={5}
+                      step={1}
+                      value={val}
+                      onChange={(e) =>
+                        setWeightMap((prev) => ({ ...prev, [factor]: Number(e.target.value) }))
+                      }
+                      style={{ "--progress": `${pct}%` } as CSSProperties}
+                      className="leaning-slider mt-2 h-2 w-full cursor-pointer"
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
 
-      {/* Ranked Seat Relevance based on current user weights */}
-      <div className="rounded-2xl border border-stone-200/90 bg-white p-4 shadow-2xs">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h4 className="text-xs font-bold text-stone-800">
-            🎯 按你此刻权重，最值得优先听的知乎过来人
-          </h4>
-          <button
-            type="button"
-            disabled={isBusy}
-            onClick={() =>
-              onAskWithWeights(evaluation.suggestedPrompt, evaluation.topSeatIds[0])
-            }
-            className="rounded-xl bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-blue-700 disabled:opacity-50"
-          >
-            🎯 带着我的权重追问 →
-          </button>
-        </div>
+      {/* Live-Ranked 4-Seat Rational Comparison Matrix */}
+      <div className="grid gap-3 sm:grid-cols-2">
+        {evaluation.seatScores.map((score) => {
+          const entry = seatById.get(score.seatId);
+          if (!entry) return null;
+          const { seat, idx } = entry;
+          const p = CARD_ACCENTS[idx % CARD_ACCENTS.length];
+          const firstExp = seat.experiences[0];
+          const allSources = seat.experiences.map((e) => e.source);
+          const audit = firstExp
+            ? auditSourceCredibility(`${firstExp.source.title} ${firstExp.quote}`)
+            : null;
+          const isTargeted = targetSeatId === seat.seatId;
+          const isTopPriority =
+            hasCustomWeights && evaluation.topSeatIds.includes(seat.seatId) && score.relevanceScore > 0;
 
-        <div className="mt-3 space-y-2">
-          {evaluation.seatScores.map((score, rank) => {
-            const seatIdx = seatIndexById.get(score.seatId) ?? rank;
-            const isTop = evaluation.topSeatIds.includes(score.seatId);
-            return (
-              <div
-                key={score.seatId}
-                className={`rounded-xl border px-3 py-2.5 transition ${
-                  isTop
-                    ? "border-blue-200 bg-blue-50/45"
-                    : "border-stone-200/70 bg-[#faf7f2]/70"
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex min-w-0 items-center gap-2">
-                    <SeatAvatar index={seatIdx} size={26} />
+          return (
+            <div
+              key={seat.seatId}
+              className={`flex flex-col justify-between rounded-2xl border bg-white p-3.5 shadow-2xs transition ${p.border} ${
+                isTargeted ? p.ring : ""
+              }`}
+            >
+              <div>
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <SeatAvatar index={idx} size={30} />
                     <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className="truncate text-xs font-bold text-stone-900">
-                          {score.label}
+                      <p className="truncate text-xs font-bold text-stone-900">{seat.label}</p>
+                      <div className="mt-1 flex flex-wrap gap-1">
+                        <span className={`rounded border px-1.5 py-0.5 text-[11px] font-medium ${p.pill}`}>
+                          {seat.stanceTag}
                         </span>
-                        {isTop && (
-                          <span className="shrink-0 rounded-full bg-blue-600 px-2 py-0.5 text-[11px] font-semibold text-white">
-                            优先听
-                          </span>
-                        )}
+                        <span className="rounded bg-stone-100 px-1.5 py-0.5 text-[11px] text-stone-600">
+                          {seat.outcomeTag}
+                        </span>
                       </div>
-                      <p className="text-[11px] text-stone-500">
-                        {score.stanceTag} · {score.outcomeTag}
-                        {score.matchedFactors.length > 0
-                          ? ` · 重点提及：${score.matchedFactors.join(" / ")}`
-                          : ""}
-                      </p>
                     </div>
                   </div>
-                  <span className="shrink-0 text-xs font-bold tabular-nums text-stone-700">
-                    {score.relevanceScore}%
-                  </span>
+                  {isTopPriority ? (
+                    <span className="shrink-0 rounded-full bg-blue-600 px-2 py-0.5 text-[11px] font-semibold text-white">
+                      优先细听
+                    </span>
+                  ) : seat.matchTier ? (
+                    <span
+                      title={seat.matchReason}
+                      className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                        seat.matchTier === "high"
+                          ? "bg-rose-100 text-rose-800"
+                          : "bg-stone-100 text-stone-700"
+                      }`}
+                    >
+                      {seat.matchTier === "high" ? "🎯 处境高度相似" : "处境部分相近"}
+                    </span>
+                  ) : null}
                 </div>
-                <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-stone-200/80">
-                  <div
-                    className={`h-full rounded-full transition-all duration-300 ${
-                      isTop ? "bg-blue-600" : "bg-stone-400"
-                    }`}
-                    style={{ width: `${Math.max(8, score.relevanceScore)}%` }}
-                  />
-                </div>
+
+                {score.matchedFactors.length > 0 && (
+                  <p className="mt-2 text-[11px] text-blue-800">
+                    本席聊过：{score.matchedFactors.join(" · ")}
+                  </p>
+                )}
+
+                {audit && (
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <span
+                      className={`rounded-full px-2 py-0.5 font-semibold ${
+                        audit.verdict === "亲历扎实"
+                          ? "bg-emerald-50 text-emerald-800"
+                          : audit.verdict === "亲历参考 · 留意前提"
+                            ? "bg-blue-50 text-blue-800"
+                            : "bg-amber-50 text-amber-900"
+                      }`}
+                    >
+                      {audit.verdict}
+                    </span>
+                    <span className="rounded-full bg-stone-100 px-2 py-0.5 text-stone-600">
+                      {audit.toneLabel}
+                    </span>
+                    {audit.hasConcreteData && (
+                      <span className="rounded-full bg-stone-100 px-2 py-0.5 text-stone-600">
+                        含数据/时间线 ✓
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                <p className="mt-2 text-xs leading-relaxed text-stone-700">
+                  {seat.personaSummary}
+                </p>
+                {firstExp && (
+                  <blockquote className="mt-2 rounded-xl bg-[#faf7f2] px-2.5 py-2 text-xs leading-relaxed text-stone-600">
+                    <p className="line-clamp-3">“{firstExp.quote}”</p>
+                  </blockquote>
+                )}
               </div>
-            );
-          })}
-        </div>
+
+              <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-stone-100 pt-2">
+                <button
+                  type="button"
+                  onClick={() => onOpenSources?.(allSources, seat.label)}
+                  className="truncate text-xs font-medium text-blue-700 hover:underline"
+                >
+                  {allSources.length} 篇原帖核对 ↗
+                </button>
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => onSelectSeat?.(seat.seatId)}
+                  className={`min-h-8 rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                    isTargeted
+                      ? "bg-stone-900 text-white"
+                      : "bg-stone-100 text-stone-700 hover:bg-stone-200"
+                  }`}
+                >
+                  {isTargeted ? "已点名 ✓" : "点名追问"}
+                </button>
+              </div>
+            </div>
+          );
+        })}
       </div>
     </div>
   );

@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { enforceTurnGrounding, verifyCitations } from "../citation";
+import {
+  enforceTurnGrounding,
+  findUnsupportedQuantitativeClaims,
+  verifyCitations,
+} from "../citation";
 import type { RoundtableTurn } from "../types";
 
 describe("citation verification", () => {
@@ -41,5 +45,59 @@ describe("citation verification", () => {
     const guarded = enforceTurnGrounding(turn, allowed);
     expect(guarded.speakerType).toBe("host");
     expect(guarded.downgradedToSpeculation).toBe(true);
+  });
+});
+
+describe("findUnsupportedQuantitativeClaims", () => {
+  it("returns empty array when claims match source quotes after numeral and unit normalization", () => {
+    const content =
+      "我在原岗位干了3年，后来年薪涨到35万，也有过2个月适应期 [来源:ans_101]。";
+    const quotes = ["当年熬了三年才拿到 35w 的总包，前两个月非常难熬。"];
+
+    expect(findUnsupportedQuantitativeClaims(content, quotes)).toEqual([]);
+  });
+
+  it("supports bidirectional unit/numeral matching and userContext evidence", () => {
+    const content =
+      "按你提到的30W预算和10年周期，月薪20k、80%的概率可以稳住，C9背景也有帮助 [SRC:ans_202]。";
+    const quotes = ["我工作十年后才攒够 30 万，每月拿到 20千 已经算稳妥。"];
+    const userContext = "本人 c9 硕士，期望成功率 80%";
+
+    expect(findUnsupportedQuantitativeClaims(content, quotes, userContext)).toEqual([]);
+  });
+
+  it("catches fabricated quantitative claims in appearance order without false prefix/suffix matches", () => {
+    const content =
+      "我跳槽后拿了50万，其实干满8年加上985学历就能进核心岗，再重复说一次50w也不夸张 [来源:ans_101]。";
+    const quotes = ["2018年入职的时候年薪150万只是传闻，我干了三年实际拿到35w。"];
+    const userContext = "双非本科，目前月薪 12k";
+
+    expect(findUnsupportedQuantitativeClaims(content, quotes, userContext)).toEqual([
+      "50万",
+      "8年",
+      "985",
+    ]);
+  });
+
+  it("ignores digits and tier-like numbers inside citation tags", () => {
+    const content =
+      "这段经历对我心态影响很大，确实要量力而行 [来源:zh_12345] [SRC:post_985_211_35w]。";
+    const quotes = ["心态确实很关键。"];
+
+    expect(findUnsupportedQuantitativeClaims(content, quotes)).toEqual([]);
+  });
+
+  it("detects unsupported percentages, hours, ages, and 211/C9 labels", () => {
+    const content =
+      "每天加班14小时到35岁，淘汰率高达15.5%，非211和C9简历直接挂 [来源:ans_101]。";
+    const quotes = ["平时加班挺累的，竞争比较激烈。"];
+
+    expect(findUnsupportedQuantitativeClaims(content, quotes)).toEqual([
+      "14小时",
+      "35岁",
+      "15.5%",
+      "211",
+      "C9",
+    ]);
   });
 });

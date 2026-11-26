@@ -19,10 +19,10 @@ export function FutureLettersSection({ letters, sources }: FutureLettersSectionP
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="text-sm font-bold text-stone-900">
-            ✉️ 拆开两封来自 3 年后的时空回信
+            🕰️ 过来人时间胶囊 · 回望提醒
           </h3>
           <p className="mt-0.5 text-xs text-stone-600">
-            基于本场知乎过来人的真实经历与代价合成——点击火漆印，听听走上不同岔路的“未来自己”怎么说
+            不假扮“未来的你”做情感诱导——只拆开两位走过不同岔路的知乎过来人，结合真实原话留下的回望提醒
           </p>
         </div>
         <button
@@ -33,7 +33,7 @@ export function FutureLettersSection({ letters, sources }: FutureLettersSectionP
               allOpen ? {} : Object.fromEntries(letters.map((_, i) => [i, true]))
             );
           }}
-          className="print-hide rounded-lg border border-[#d6be9c] bg-white/85 px-2.5 py-1 text-xs font-semibold text-amber-950 transition hover:bg-white"
+          className="print-hide min-h-8 rounded-lg border border-[#d6be9c] bg-white/85 px-2.5 py-1 text-xs font-semibold text-amber-950 transition hover:bg-white"
         >
           {letters.every((_, i) => openedMap[i]) ? "全部收起" : "一键全拆"}
         </button>
@@ -63,15 +63,16 @@ export function FutureLettersSection({ letters, sources }: FutureLettersSectionP
                 >
                   <div className="flex w-full items-center justify-between gap-2">
                     <span className="rounded-full bg-amber-100/90 px-2.5 py-0.5 text-[11px] font-semibold text-amber-950">
-                      平行宇宙 {idx === 0 ? "A" : "B"} · {item.option}
+                      路径 {idx === 0 ? "A" : "B"} · {item.option}
                     </span>
                     <span className="inline-flex items-center gap-1 rounded-full bg-rose-700 px-2.5 py-0.5 text-[11px] font-semibold text-amber-50 shadow-2xs">
-                      🔴 点击拆信
+                      🕰️ 开启胶囊
                     </span>
                   </div>
                   <p className="text-sm font-bold leading-snug text-stone-900">{item.title}</p>
                   <p className="text-xs text-stone-500">
-                    依据本场席位「{item.groundedSeatLabel}」真实知乎经历封缄
+                    原帖答主：{item.sourceAuthor || item.groundedSeatLabel}
+                    {item.sourceVotes && item.sourceVotes > 0 ? ` · ${item.sourceVotes}赞` : ""}
                   </p>
                 </button>
               ) : (
@@ -79,7 +80,7 @@ export function FutureLettersSection({ letters, sources }: FutureLettersSectionP
                   <div className="flex items-start justify-between gap-2 border-b border-amber-100 pb-2.5">
                     <div>
                       <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-900">
-                        平行宇宙 {idx === 0 ? "A" : "B"} · {item.option}
+                        路径 {idx === 0 ? "A" : "B"} · {item.option}
                       </span>
                       <h4 className="mt-1.5 text-xs font-bold text-stone-900">{item.title}</h4>
                     </div>
@@ -92,12 +93,21 @@ export function FutureLettersSection({ letters, sources }: FutureLettersSectionP
                     </button>
                   </div>
 
-                  <p className="mt-3 whitespace-pre-wrap text-[13.5px] leading-relaxed text-stone-700">
+                  {item.verbatimQuote && (
+                    <blockquote className="mt-3 rounded-xl border-l-2 border-amber-400 bg-[#faf7f2] px-3 py-2 text-xs leading-relaxed text-stone-600">
+                      <span className="font-semibold text-stone-700">
+                        原帖实录（{item.sourceAuthor || "知乎答主"}）：
+                      </span>
+                      “{item.verbatimQuote}”
+                    </blockquote>
+                  )}
+
+                  <p className="mt-2.5 whitespace-pre-wrap text-[13.5px] leading-relaxed text-stone-700">
                     {item.letter}
                   </p>
 
                   <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-stone-100 pt-2.5 text-[11px] text-stone-500">
-                    <span>依据「{item.groundedSeatLabel}」：</span>
+                    <span>核对出处「{item.groundedSeatLabel}」：</span>
                     {linkedSources.length > 0 ? (
                       linkedSources.map((src) => (
                         <a

@@ -129,6 +129,7 @@ async function main() {
         seatSignature: c.seatSignature,
         history: [],
         roundIndex: 0,
+        openingSeatCount: 4,
         stream: false,
       });
       const tTurn = Date.now() - t2;
