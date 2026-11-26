@@ -45,8 +45,22 @@ export function useRoundtableVoice() {
     getSpeechSupported,
     getServerSpeechSupported
   );
+  const [hasChineseVoice, setHasChineseVoice] = useState(true);
   const [voiceMode, setVoiceMode] = useState(false);
   const [speakingTurnId, setSpeakingTurnId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!supported) return;
+    const synth = window.speechSynthesis;
+    const check = () => {
+      const voices = synth.getVoices();
+      if (voices.length === 0) return;
+      setHasChineseVoice(Boolean(pickChineseVoice(synth)));
+    };
+    check();
+    synth.addEventListener?.("voiceschanged", check);
+    return () => synth.removeEventListener?.("voiceschanged", check);
+  }, [supported]);
 
   const queueRef = useRef<VoiceQueueItem[]>([]);
   const isPlayingRef = useRef(false);
@@ -143,7 +157,7 @@ export function useRoundtableVoice() {
   }, []);
 
   return {
-    supported,
+    supported: supported && hasChineseVoice,
     voiceMode,
     speakingTurnId,
     toggleVoiceMode,

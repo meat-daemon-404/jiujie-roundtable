@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * 20 题端到端自动化评测脚本（测试本地运行中的 Next.js 服务或指定 BASE_URL）
- * 指标：覆盖率（>=3席）、零编造率（downgraded=0）、立场多样性、入座耗时 P50/P90
+ * 20 题端到端自动化评测脚本（含双指标：出处标签合规率 + 独立模型事实忠实度抽检）
+ * 指标：覆盖率（>=3席）、标签合规率（downgraded=0）、内容事实忠实率、立场多样性、入座耗时 P50/P90
  * 用法：pnpm eval:roundtable [--limit=5] [--base-url=http://localhost:3000]
  */
 import fs from "node:fs";
@@ -10,6 +10,19 @@ import path from "node:path";
 const ROOT = process.cwd();
 const EVAL_PATH = path.join(ROOT, "data", "eval", "dilemmas-20.json");
 const OUT_PATH = path.join(ROOT, "devlog", "eval-latest.json");
+
+function loadEnvLocal() {
+  const envPath = path.join(ROOT, ".env.local");
+  if (!fs.existsSync(envPath)) return;
+  for (const line of fs.readFileSync(envPath, "utf8").split(/\r?\n/)) {
+    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
+    if (m && !process.env[m[1]]) {
+      process.env[m[1]] = m[2].replace(/^['"]|['"]$/g, "");
+    }
+  }
+}
+
+loadEnvLocal();
 
 const args = Object.fromEntries(
   process.argv.slice(2).map((a) => {
@@ -36,12 +49,67 @@ async function postJson(endpoint, body) {
   return resp.json();
 }
 
+/**
+ * Independent LLM judge checking whether a seat turn's factual assertions are
+ * faithfully grounded in the cited Zhihu source excerpts (no invented salary/years/events).
+ */
+async function auditFaithfulness(turnContent, citedSources) {
+  const apiKey = process.env.LLM_API_KEY?.trim();
+  const baseUrl = (process.env.LLM_BASE_URL || "").replace(/\/+$/, "");
+  const model = process.env.LLM_MODEL_FAST || process.env.LLM_MODEL_MAIN || "";
+  if (!apiKey || !baseUrl || !model || citedSources.length === 0) return null;
+
+  try {
+    const resp = await fetch(`${baseUrl}/chat/completions`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model,
+        temperature: 0,
+        max_tokens: 180,
+        messages: [
+          {
+            role: "system",
+            content:
+              '你是严格的事实核查裁判。判断【圆桌发言】中的具体经历/数据/事件是否均能在【引用原帖】中找到依据，没有编造原帖未提及的具体数字、公司、年限或经历。严格输出 JSON: {"faithful": true/false, "reason": "≤20字"}',
+          },
+          {
+            role: "user",
+            content: JSON.stringify({
+              utterance: turnContent,
+              sources: citedSources.map((s) => ({
+                id: s.sourceId,
+                title: s.title,
+                excerpt: s.quote || s.excerpt,
+              })),
+            }),
+          },
+        ],
+      }),
+    });
+    if (!resp.ok) return null;
+    const data = await resp.json();
+    const text = data.choices?.[0]?.message?.content || "";
+    const match = text.match(/\{[\s\S]*\}/);
+    if (!match) return null;
+    const parsed = JSON.parse(match[0]);
+    return typeof parsed.faithful === "boolean" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 async function main() {
   const cases = JSON.parse(fs.readFileSync(EVAL_PATH, "utf8")).slice(0, LIMIT);
-  console.log(`▶ 开始评测 ${cases.length} 题（目标服务：${BASE_URL}）\n`);
+  console.log(`▶ 开始双指标评测 ${cases.length} 题（目标服务：${BASE_URL}）\n`);
 
   const results = [];
   const conveneTimes = [];
+  let auditedTurns = 0;
+  let faithfulTurns = 0;
 
   for (const item of cases) {
     const t0 = Date.now();
@@ -58,18 +126,49 @@ async function main() {
       const turnRes = await postJson("/api/roundtable/turn", {
         breakdown: a.breakdown,
         seats: c.seats,
+        seatSignature: c.seatSignature,
         history: [],
         roundIndex: 0,
         stream: false,
       });
       const tTurn = Date.now() - t2;
 
-      const seatTurns = (turnRes.turns || []).filter((t) => t.speakerType === "seat" || t.downgradedToSpeculation);
+      const seatTurns = (turnRes.turns || []).filter(
+        (t) => t.speakerType === "seat" || t.downgradedToSpeculation
+      );
       const downgradedCount = (turnRes.turns || []).filter((t) => t.downgradedToSpeculation).length;
       const distinctStances = new Set((c.seats || []).map((s) => s.stanceTag)).size;
 
+      // Map sourceId -> experience/source for independent faithfulness verification
+      const expById = new Map();
+      for (const s of c.seats || []) {
+        for (const e of s.experiences || []) {
+          expById.set(e.sourceId, {
+            sourceId: e.sourceId,
+            title: e.source?.title || "",
+            quote: e.quote || e.source?.excerpt || "",
+          });
+        }
+      }
+
+      let caseAudited = 0;
+      let caseFaithful = 0;
+      for (const st of seatTurns) {
+        if (st.downgradedToSpeculation) continue;
+        const cited = (st.citedSourceIds || []).map((id) => expById.get(id)).filter(Boolean);
+        const verdict = await auditFaithfulness(st.content, cited);
+        if (verdict) {
+          caseAudited += 1;
+          auditedTurns += 1;
+          if (verdict.faithful) {
+            caseFaithful += 1;
+            faithfulTurns += 1;
+          }
+        }
+      }
+
       console.log(
-        `[${item.id}] ${item.category.padEnd(6, " ")} | 席位 ${(c.seats || []).length} | 立场 ${distinctStances} | 降级 ${downgradedCount} | 拆解 ${tAnalyze}ms | 入座 ${tConvene}ms | 首轮 ${tTurn}ms`
+        `[${item.id}] ${item.category.padEnd(6, " ")} | 席位 ${(c.seats || []).length} | 立场 ${distinctStances} | 降级 ${downgradedCount} | 忠实 ${caseFaithful}/${caseAudited} | 入座 ${tConvene}ms | 首轮 ${tTurn}ms`
       );
 
       results.push({
@@ -80,6 +179,8 @@ async function main() {
         degraded: Boolean(c.degraded),
         seatTurnCount: seatTurns.length,
         downgradedCount,
+        caseAudited,
+        caseFaithful,
         tAnalyze,
         tConvene,
         tTurn,
@@ -93,7 +194,8 @@ async function main() {
   const ok = results.filter((r) => !r.error);
   const coverage = ok.length ? ok.filter((r) => r.seatCount >= 3).length / ok.length : 0;
   const diversity = ok.length ? ok.filter((r) => r.distinctStances >= 2).length / ok.length : 0;
-  const zeroFab = ok.length ? ok.filter((r) => r.downgradedCount === 0).length / ok.length : 0;
+  const tagPass = ok.length ? ok.filter((r) => r.downgradedCount === 0).length / ok.length : 0;
+  const faithfulness = auditedTurns > 0 ? faithfulTurns / auditedTurns : 0;
   conveneTimes.sort((a, b) => a - b);
 
   const summary = {
@@ -102,12 +204,15 @@ async function main() {
     succeeded: ok.length,
     seatCoverageRate: Number((coverage * 100).toFixed(1)),
     stanceDiversityRate: Number((diversity * 100).toFixed(1)),
-    zeroDowngradeRate: Number((zeroFab * 100).toFixed(1)),
+    citationTagPassRate: Number((tagPass * 100).toFixed(1)),
+    claimFaithfulnessRate: Number((faithfulness * 100).toFixed(1)),
+    auditedSeatTurns: auditedTurns,
+    faithfulSeatTurns: faithfulTurns,
     conveneP50Ms: percentile(conveneTimes, 0.5),
     conveneP90Ms: percentile(conveneTimes, 0.9),
   };
 
-  console.log("\n=== 评测汇总 ===");
+  console.log("\n=== 双指标评测汇总 ===");
   console.log(summary);
   fs.writeFileSync(OUT_PATH, JSON.stringify({ summary, results }, null, 2), "utf8");
   console.log(`✅ 报告已保存：${path.relative(ROOT, OUT_PATH)}`);

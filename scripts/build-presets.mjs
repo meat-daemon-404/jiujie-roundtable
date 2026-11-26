@@ -180,10 +180,12 @@ async function main() {
       searchBatches.push(await zhihuSearch(q, secret));
       await sleep(800);
     }
+    const rawItems = searchBatches.flat();
+    const rawFetched = rawItems.length;
     const seen = new Set();
     const candidates = [];
 
-    for (const item of searchBatches.flat()) {
+    for (const item of rawItems) {
       if (!item.ContentID || seen.has(item.ContentID)) continue;
       seen.add(item.ContentID);
       const excerpt = (item.ContentText || "").replace(/<\/?em>/gi, "").replace(/\s+/g, " ").trim();
@@ -197,13 +199,18 @@ async function main() {
         voteUpCount: item.VoteUpCount || 0,
         commentCount: item.CommentCount || 0,
         authorityLevel: item.AuthorityLevel || "1",
-        excerpt: excerpt.slice(0, 360),
+        // Keep public preset excerpts concise (<= 120 chars) for open-source content compliance
+        excerpt: excerpt.slice(0, 120),
+        fullSnippet: excerpt.slice(0, 360),
       });
     }
 
+    const dedupOrFiltered = Math.max(0, rawFetched - candidates.length);
     candidates.sort((a, b) => b.voteUpCount - a.voteUpCount);
     const top15 = candidates.slice(0, 15);
-    console.log(`  检索去重后保留 ${top15.length} 篇高质量知乎原帖`);
+    console.log(
+      `  实查 ${rawFetched} 篇 → 去重/过滤 ${dedupOrFiltered} 篇 → 保留 ${top15.length} 篇高质量候选`
+    );
 
     const parsed = await llmJson([
       {
@@ -238,7 +245,7 @@ async function main() {
             title: c.title,
             votes: c.voteUpCount,
             author: c.authorName,
-            excerpt: c.excerpt.slice(0, 220),
+            excerpt: c.fullSnippet.slice(0, 220),
           })),
         }),
       },
@@ -250,20 +257,32 @@ async function main() {
       const exps = (st.sourceIds || [])
         .map((id) => byId.get(id))
         .filter(Boolean)
-        .map((src) => ({
-          sourceId: src.sourceId,
-          isFirstPerson: true,
-          hasOutcome: true,
-          chosenOption: st.stanceTag || "亲历路径",
-          outcomeSentiment: ["positive", "mixed", "regret"].includes(st.outcomeSentiment)
-            ? st.outcomeSentiment
-            : "mixed",
-          backgroundTag: src.authorName,
-          keyTakeaway: src.excerpt.slice(0, 90),
-          quote: src.excerpt,
-          credibilityScore: 0.9,
-          source: src,
-        }));
+        .map((src) => {
+          const cleanSrc = {
+            sourceId: src.sourceId,
+            title: src.title,
+            url: src.url,
+            authorName: src.authorName,
+            voteUpCount: src.voteUpCount,
+            commentCount: src.commentCount,
+            authorityLevel: src.authorityLevel,
+            excerpt: src.excerpt,
+          };
+          return {
+            sourceId: cleanSrc.sourceId,
+            isFirstPerson: true,
+            hasOutcome: true,
+            chosenOption: st.stanceTag || "亲历路径",
+            outcomeSentiment: ["positive", "mixed", "regret"].includes(st.outcomeSentiment)
+              ? st.outcomeSentiment
+              : "mixed",
+            backgroundTag: cleanSrc.authorName,
+            keyTakeaway: cleanSrc.excerpt.slice(0, 80),
+            quote: cleanSrc.excerpt,
+            credibilityScore: 0.9,
+            source: cleanSrc,
+          };
+        });
       if (exps.length === 0) continue;
       seats.push({
         seatId: `seat_${seats.length + 1}`,
@@ -279,6 +298,11 @@ async function main() {
       `  ✅ 聚出 ${seats.length} 个席位：${seats.map((x) => `${x.label}(${x.experiences.length}帖)`).join(" | ")}`
     );
 
+    const finalSeats = seats.slice(0, 4);
+    const seatedSources = Array.from(
+      new Map(finalSeats.flatMap((x) => x.experiences.map((e) => [e.sourceId, e.source]))).values()
+    );
+
     packs.push({
       id: s.id,
       tag: s.tag,
@@ -286,6 +310,14 @@ async function main() {
       rawInput: s.rawInput,
       isRealZhihuPack: true,
       generatedAt: new Date().toISOString(),
+      evidenceAudit: {
+        rawFetched,
+        dedupOrFiltered,
+        candidatesKept: top15.length,
+        firstPersonCount: finalSeats.flatMap((x) => x.experiences).length,
+        seatSourceCount: seatedSources.length,
+        totalVotes: seatedSources.reduce((sum, src) => sum + (src.voteUpCount || 0), 0),
+      },
       breakdown: {
         rawInput: s.rawInput,
         summary: parsed.breakdown?.summary || s.title,
@@ -295,7 +327,7 @@ async function main() {
         searchQueries: s.queries,
         followUpQuestions: parsed.breakdown?.followUpQuestions || ["你最担心哪方面的代价？"],
       },
-      seats: seats.slice(0, 4),
+      seats: finalSeats,
     });
   }
 

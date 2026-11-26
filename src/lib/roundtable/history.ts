@@ -95,6 +95,46 @@ export function deleteSavedRoundtable(id: string): void {
   }
 }
 
+export function appendReturnCheckIn(id: string, newLeaningValue: number): void {
+  if (typeof window === "undefined") return;
+  const existing = getRoundtableHistorySnapshot();
+  const clamped = Math.max(0, Math.min(100, Math.round(newLeaningValue)));
+  const next = existing.map((rec) => {
+    if (rec.id !== id) return rec;
+    const prevLeaning = rec.card.leaning;
+    if (!prevLeaning) return rec;
+    const baseHistory = prevLeaning.history?.length
+      ? prevLeaning.history
+      : [
+          { label: "开桌前", value: prevLeaning.initialValue },
+          { label: "散会", value: prevLeaning.currentValue },
+        ];
+    const withoutPrevReturn = baseHistory.filter((h) => h.label !== "回访复盘");
+    const updatedLeaning = {
+      ...prevLeaning,
+      currentValue: clamped,
+      history: [...withoutPrevReturn, { label: "回访复盘", value: clamped }],
+    };
+    return {
+      ...rec,
+      card: {
+        ...rec.card,
+        leaning: updatedLeaning,
+        leaningShiftSummary: `开桌 ${prevLeaning.initialValue}% → 回访复盘 ${clamped}%（更靠近「${clamped < 45 ? prevLeaning.leftOption : clamped > 55 ? prevLeaning.rightOption : "折中观察"}」）`,
+      },
+    };
+  });
+  try {
+    const serialized = JSON.stringify(next);
+    window.localStorage.setItem(STORAGE_KEY, serialized);
+    cachedRaw = serialized;
+    cachedParsed = next;
+    notify();
+  } catch {
+    // Ignore
+  }
+}
+
 export function updateSavedCardActions(dilemmaTitle: string, completedIndices: number[]): void {
   if (typeof window === "undefined") return;
   const existing = getRoundtableHistorySnapshot();

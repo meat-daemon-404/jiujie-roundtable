@@ -164,6 +164,58 @@ export async function fetchZhihuUserProfile(
 
 const MAX_SESSIONS = 2000;
 
+const globalForRevoked = globalThis as unknown as {
+  __jiujieRevokedSessions?: Set<string>;
+};
+const revokedSet =
+  globalForRevoked.__jiujieRevokedSessions ??
+  (globalForRevoked.__jiujieRevokedSessions = new Set());
+
+function getSessionSecret(): string {
+  return (
+    process.env.ZHIHU_OAUTH_APP_KEY?.trim() ||
+    process.env.ROUNDTABLE_SIGNING_SECRET?.trim() ||
+    process.env.ZHIHU_ACCESS_SECRET?.trim() ||
+    "jiujie-oauth-local-dev-session-secret"
+  );
+}
+
+function signSessionPayload(encodedPayload: string): string {
+  return crypto
+    .createHmac("sha256", getSessionSecret())
+    .update(encodedPayload)
+    .digest("base64url");
+}
+
+function encodeStatelessSession(expiresAt: number, user: ZhihuUserProfile): string {
+  const payload = Buffer.from(JSON.stringify({ exp: expiresAt, u: user }), "utf8").toString(
+    "base64url"
+  );
+  const sig = signSessionPayload(payload);
+  return `v1.${payload}.${sig}`;
+}
+
+function decodeStatelessSession(token: string): { expiresAt: number; user: ZhihuUserProfile } | null {
+  if (!token.startsWith("v1.")) return null;
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+  const [, payload, sig] = parts;
+  const expected = signSessionPayload(payload);
+  const a = Buffer.from(expected, "utf8");
+  const b = Buffer.from(sig, "utf8");
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as {
+      exp?: number;
+      u?: ZhihuUserProfile;
+    };
+    if (typeof parsed.exp !== "number" || !parsed.u || parsed.exp <= Date.now()) return null;
+    return { expiresAt: parsed.exp, user: parsed.u };
+  } catch {
+    return null;
+  }
+}
+
 function pruneSessions(now: number = Date.now()): void {
   for (const [id, sess] of sessionStore.entries()) {
     if (sess.expiresAt <= now) {
@@ -175,6 +227,9 @@ function pruneSessions(now: number = Date.now()): void {
     if (oldest === undefined) break;
     sessionStore.delete(oldest);
   }
+  if (revokedSet.size > MAX_SESSIONS) {
+    revokedSet.clear();
+  }
 }
 
 export function createSession(
@@ -184,11 +239,13 @@ export function createSession(
 ): AuthSession {
   const now = Date.now();
   pruneSessions(now);
-  const sessionId = generateRandomToken();
+  const expiresAt = now + expiresInSec * 1000;
+  // Stateless signed token works across serverless/multi-instance deployments without leaking accessToken
+  const sessionId = encodeStatelessSession(expiresAt, user);
   const session: AuthSession = {
     sessionId,
     accessToken,
-    expiresAt: now + expiresInSec * 1000,
+    expiresAt,
     user,
   };
   sessionStore.set(sessionId, session);
@@ -196,18 +253,28 @@ export function createSession(
 }
 
 export function getSession(sessionId: string | undefined): AuthSession | null {
-  if (!sessionId) return null;
-  const session = sessionStore.get(sessionId);
-  if (!session) return null;
-  if (session.expiresAt <= Date.now()) {
-    sessionStore.delete(sessionId);
-    return null;
+  if (!sessionId || revokedSet.has(sessionId)) return null;
+  const inMemory = sessionStore.get(sessionId);
+  if (inMemory) {
+    if (inMemory.expiresAt <= Date.now()) {
+      sessionStore.delete(sessionId);
+      return null;
+    }
+    return inMemory;
   }
-  return session;
+  const stateless = decodeStatelessSession(sessionId);
+  if (!stateless) return null;
+  return {
+    sessionId,
+    accessToken: "",
+    expiresAt: stateless.expiresAt,
+    user: stateless.user,
+  };
 }
 
 export function deleteSession(sessionId: string | undefined): void {
   if (sessionId) {
     sessionStore.delete(sessionId);
+    revokedSet.add(sessionId);
   }
 }

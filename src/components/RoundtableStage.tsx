@@ -149,14 +149,14 @@ function SeatChairCard({
           className={`seat-speaking-halo pointer-events-none absolute -inset-1 rounded-[18px] border-2 ${p.border}`}
         />
       )}
-      {isBestMatch && typeof seat.matchScore === "number" && (
+      {isBestMatch && seat.matchTier === "high" && (
         <div
-          title={seat.matchReason || "与你的当前处境最相近"}
-          className="mb-2 rounded-lg border border-rose-200/80 bg-rose-50/90 px-2 py-1 text-[10px] leading-tight text-rose-800"
+          title={seat.matchReason || "与你补充的背景条件最相近"}
+          className="mb-2 rounded-lg border border-rose-200/80 bg-rose-50/90 px-2 py-1 text-xs leading-tight text-rose-800"
         >
-          <div className="font-semibold">{t.bestMatchBadge(seat.matchScore)}</div>
+          <div className="font-semibold">🎯 处境高度相似</div>
           {seat.matchReason && (
-            <p className="mt-0.5 line-clamp-1 text-[9.5px] font-normal text-rose-700/90">
+            <p className="mt-0.5 line-clamp-1 text-[11px] font-normal text-rose-700/90">
               {seat.matchReason}
             </p>
           )}
@@ -172,24 +172,24 @@ function SeatChairCard({
             ) : hasSpoken ? (
               <span
                 title="已在本场圆桌发言"
-                className="shrink-0 text-[10px] font-medium text-emerald-600"
+                className="shrink-0 text-xs font-medium text-emerald-600"
               >
                 ✓
               </span>
             ) : null}
           </div>
           <div className="mt-1 flex flex-wrap gap-1">
-            <span className={`rounded border px-1.5 py-0.2 text-[10px] font-medium ${p.pill}`}>
+            <span className={`rounded border px-1.5 py-0.5 text-[11px] font-medium ${p.pill}`}>
               {seat.stanceTag}
             </span>
-            <span className="rounded bg-stone-100 px-1.5 py-0.2 text-[10px] text-stone-600">
+            <span className="rounded bg-stone-100 px-1.5 py-0.5 text-[11px] text-stone-600">
               {seat.outcomeTag}
             </span>
           </div>
         </div>
       </div>
 
-      <p className="mt-2 line-clamp-2 text-[11px] leading-relaxed text-stone-600">
+      <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-stone-600">
         {seat.personaSummary}
       </p>
 
@@ -198,7 +198,7 @@ function SeatChairCard({
           <button
             type="button"
             onClick={() => onOpenSources?.(allSources, seat.label)}
-            className="truncate text-[11px] font-medium text-blue-700 hover:underline"
+            className="truncate text-xs font-medium text-blue-700 hover:underline"
           >
             {allSources.length > 1
               ? firstSrc.voteUpCount > 0
@@ -215,7 +215,7 @@ function SeatChairCard({
           type="button"
           disabled={isBusy}
           onClick={() => onSelectSeat?.(seat.seatId)}
-          className={`shrink-0 whitespace-nowrap rounded-lg px-2 py-0.5 text-[11px] font-semibold transition ${
+          className={`shrink-0 whitespace-nowrap rounded-lg px-2.5 py-0.5 text-xs font-semibold transition ${
             isTargeted
               ? "bg-stone-900 text-white"
               : "bg-stone-100 text-stone-700 hover:bg-stone-200"
@@ -300,7 +300,7 @@ export function RoundtableStage({
                     <p className="truncate text-xs font-bold text-stone-800">
                       {PREVIEW_CHAIRS[i].title}
                     </p>
-                    <p className="truncate text-[10px] text-stone-500">
+                    <p className="truncate text-[11px] text-stone-500">
                       {PREVIEW_CHAIRS[i].tag}
                     </p>
                   </div>
@@ -334,7 +334,7 @@ export function RoundtableStage({
                     <p className="truncate text-xs font-bold text-stone-800">
                       {PREVIEW_CHAIRS[i].title}
                     </p>
-                    <p className="truncate text-[10px] text-stone-500">
+                    <p className="truncate text-[11px] text-stone-500">
                       {PREVIEW_CHAIRS[i].tag}
                     </p>
                   </div>
@@ -369,7 +369,7 @@ export function RoundtableStage({
                 <SeatAvatar index={i} size={24} />
                 <div className="min-w-0">
                   <p className="truncate text-xs font-bold text-stone-800">{chair.title}</p>
-                  <p className="truncate text-[10px] text-stone-500">{chair.tag}</p>
+                  <p className="truncate text-[11px] text-stone-500">{chair.tag}</p>
                 </div>
               </div>
             ))}
@@ -387,13 +387,7 @@ export function RoundtableStage({
 
   const leftSeats = [seats[0], seats[2]].filter((s): s is RoundtableSeat => Boolean(s));
   const rightSeats = [seats[1], seats[3]].filter((s): s is RoundtableSeat => Boolean(s));
-  const bestMatchSeatId = seats.reduce<{ id: string | null; score: number }>(
-    (best, s) => {
-      const sc = s.matchScore ?? 0;
-      return sc > best.score ? { id: s.seatId, score: sc } : best;
-    },
-    { id: null, score: 59 }
-  ).id;
+  const bestMatchSeatId = seats.find((s) => s.matchTier === "high")?.seatId ?? null;
 
   return (
     <div className="roundtable-arena-wrap rounded-[28px] border border-stone-200/90 bg-[#fbf8f2] p-4 shadow-sm sm:p-5">
@@ -405,7 +399,7 @@ export function RoundtableStage({
             {t.seatStageTitle(seats.length)}
           </span>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+        <div className="flex flex-wrap items-center gap-1.5 text-xs">
           <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-medium text-emerald-800">
             {t.positiveTag} {sentimentCounts.positive}
           </span>
@@ -420,63 +414,51 @@ export function RoundtableStage({
               {modeLabel}
             </span>
           )}
-          <div className="inline-flex rounded-full border border-stone-200 bg-white p-0.5 text-[10px]">
+          <div className="inline-flex rounded-full border border-stone-200 bg-white p-0.5 text-xs">
             <button
               type="button"
               onClick={() => setViewMode("spatial")}
-              className={`rounded-full px-2 py-0.5 font-semibold transition ${
+              className={`rounded-full px-2.5 py-0.5 font-semibold transition ${
                 viewMode === "spatial"
                   ? "bg-stone-900 text-white"
                   : "text-stone-600 hover:text-stone-900"
               }`}
             >
-              {locale === "en" ? "🪑 Table" : "🪑 圆桌"}
+              🪑 圆桌
             </button>
             <button
               type="button"
               onClick={() => setViewMode("matrix")}
-              className={`rounded-full px-2 py-0.5 font-semibold transition ${
+              className={`rounded-full px-2.5 py-0.5 font-semibold transition ${
                 viewMode === "matrix"
                   ? "bg-blue-600 text-white"
                   : "text-stone-600 hover:text-stone-900"
               }`}
             >
-              {locale === "en" ? "📊 Matrix" : "📊 对照表"}
+              📊 对照表
             </button>
           </div>
         </div>
       </div>
 
-      {/* White-box evidence funnel bar */}
+      {/* White-box evidence funnel bar (100% real pipeline stats) */}
       {evidenceAudit && (
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-stone-200/80 bg-white/85 px-3 py-1.5 text-[11px] text-stone-600">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-stone-200/80 bg-white/85 px-3.5 py-2 text-xs text-stone-600">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="font-semibold text-stone-800">
-              {locale === "en" ? "🔍 Evidence Funnel:" : "🔍 白盒证据构成："}
-            </span>
-            <span>
-              {locale === "en"
-                ? `Scanned ${evidenceAudit.rawFetched} Zhihu posts`
-                : `实查知乎 ${evidenceAudit.rawFetched} 帖`}
-            </span>
+            <span className="font-semibold text-stone-800">🔍 白盒证据：</span>
+            <span>实查知乎 {evidenceAudit.rawFetched} 帖</span>
             <span className="text-stone-300">→</span>
             <span>
-              {locale === "en"
-                ? `Filtered ${evidenceAudit.noiseFiltered} noisy`
-                : `过滤营销/水贴 ${evidenceAudit.noiseFiltered} 帖`}
+              去重/去噪 {evidenceAudit.dedupOrFiltered} 帖（候选 {evidenceAudit.candidatesKept} 篇）
             </span>
             <span className="text-stone-300">→</span>
             <span className="font-semibold text-blue-700">
-              {locale === "en"
-                ? `Seated ${evidenceAudit.seatSourceCount} real accounts`
-                : `入座 ${evidenceAudit.seatSourceCount} 篇真实原帖`}
+              入座 {evidenceAudit.seatSourceCount} 篇原帖
             </span>
           </div>
           {evidenceAudit.totalVotes > 0 && (
-            <span className="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-900">
-              {locale === "en"
-                ? `${evidenceAudit.totalVotes.toLocaleString()} total upvotes`
-                : `累计 ${evidenceAudit.totalVotes.toLocaleString()} 赞`}
+            <span className="shrink-0 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-900">
+              累计 {evidenceAudit.totalVotes.toLocaleString()} 赞
             </span>
           )}
         </div>
@@ -492,7 +474,6 @@ export function RoundtableStage({
             const audit = firstExp
               ? auditSourceCredibility(`${firstExp.source.title} ${firstExp.quote}`)
               : null;
-            const isBest = bestMatchSeatId === seat.seatId;
             const isTargeted = targetSeatId === seat.seatId;
 
             return (
@@ -508,31 +489,32 @@ export function RoundtableStage({
                       <SeatAvatar index={idx} size={30} />
                       <div className="min-w-0">
                         <p className="truncate text-xs font-bold text-stone-900">{seat.label}</p>
-                        <div className="mt-0.5 flex flex-wrap gap-1">
-                          <span className={`rounded border px-1.5 text-[10px] font-medium ${p.pill}`}>
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          <span className={`rounded border px-1.5 py-0.5 text-[11px] font-medium ${p.pill}`}>
                             {seat.stanceTag}
                           </span>
-                          <span className="rounded bg-stone-100 px-1.5 text-[10px] text-stone-600">
+                          <span className="rounded bg-stone-100 px-1.5 py-0.5 text-[11px] text-stone-600">
                             {seat.outcomeTag}
                           </span>
                         </div>
                       </div>
                     </div>
-                    {typeof seat.matchScore === "number" && (
+                    {seat.matchTier && (
                       <span
-                        className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                          isBest
+                        title={seat.matchReason}
+                        className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                          seat.matchTier === "high"
                             ? "bg-rose-100 text-rose-800"
-                            : "bg-stone-100 text-stone-600"
+                            : "bg-stone-100 text-stone-700"
                         }`}
                       >
-                        {isBest ? `🎯 最像你 ${seat.matchScore}%` : `相似度 ${seat.matchScore}%`}
+                        {seat.matchTier === "high" ? "🎯 处境高度相似" : "处境部分相近"}
                       </span>
                     )}
                   </div>
 
                   {audit && (
-                    <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[10px]">
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
                       <span
                         className={`rounded-full px-2 py-0.5 font-semibold ${
                           audit.verdict === "亲历扎实"
@@ -542,14 +524,14 @@ export function RoundtableStage({
                               : "bg-amber-50 text-amber-900"
                         }`}
                       >
-                        {locale === "en" ? audit.verdictEn : audit.verdict}
+                        {audit.verdict}
                       </span>
                       <span className="rounded-full bg-stone-100 px-2 py-0.5 text-stone-600">
-                        {locale === "en" ? audit.toneLabelEn : audit.toneLabel}
+                        {audit.toneLabel}
                       </span>
                       {audit.hasConcreteData && (
                         <span className="rounded-full bg-stone-100 px-2 py-0.5 text-stone-600">
-                          {locale === "en" ? "Data ✓" : "含数据/时间线 ✓"}
+                          含数据/时间线 ✓
                         </span>
                       )}
                     </div>
@@ -559,7 +541,7 @@ export function RoundtableStage({
                     {seat.personaSummary}
                   </p>
                   {firstExp && (
-                    <blockquote className="mt-2 rounded-xl bg-[#faf7f2] px-2.5 py-2 text-[11px] leading-relaxed text-stone-600">
+                    <blockquote className="mt-2 rounded-xl bg-[#faf7f2] px-2.5 py-2 text-xs leading-relaxed text-stone-600">
                       <p className="line-clamp-3">“{firstExp.quote}”</p>
                     </blockquote>
                   )}
@@ -569,7 +551,7 @@ export function RoundtableStage({
                   <button
                     type="button"
                     onClick={() => onOpenSources?.(allSources, seat.label)}
-                    className="truncate text-[11px] font-medium text-blue-700 hover:underline"
+                    className="truncate text-xs font-medium text-blue-700 hover:underline"
                   >
                     {allSources.length} 篇原帖核对 ↗
                   </button>
@@ -580,7 +562,7 @@ export function RoundtableStage({
                       onSelectSeat?.(seat.seatId);
                       setViewMode("spatial");
                     }}
-                    className={`rounded-lg px-2.5 py-0.5 text-[11px] font-semibold transition ${
+                    className={`rounded-lg px-2.5 py-0.5 text-xs font-semibold transition ${
                       isTargeted
                         ? "bg-stone-900 text-white"
                         : "bg-stone-100 text-stone-700 hover:bg-stone-200"
@@ -619,12 +601,12 @@ export function RoundtableStage({
                 <span className="text-xs font-bold text-stone-900">
                   {locale === "en" ? "Liu Kanshan" : "刘看山"}
                 </span>
-                <span className="whitespace-nowrap rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-700">
+                <span className="whitespace-nowrap rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700">
                   {t.hostRole}
                 </span>
                 {isHostSpeaking && <VoiceBars colorClass="bg-blue-600" />}
               </div>
-              <p className="mt-0.5 text-[11px] text-stone-500">
+              <p className="mt-0.5 text-xs text-stone-500">
                 {isHostSpeaking
                   ? "正在主持串场…"
                   : speakingSeat
@@ -705,27 +687,23 @@ export function RoundtableStage({
                 <div className="pointer-events-none absolute inset-2.5 rounded-full border border-[#b69262]/45" />
                 <div className="pointer-events-none absolute inset-5 rounded-full border border-dashed border-[#b69262]/30" />
 
-                <div className="relative z-10 max-w-[144px]">
-                  <span className="inline-block rounded-full border border-[#c89d66]/55 bg-[#fbf7ef]/95 px-2 py-0.5 text-[9.5px] font-semibold tracking-wider text-amber-900">
+                <div className="relative z-10 max-w-[148px]">
+                  <span className="inline-block rounded-full border border-[#c89d66]/55 bg-[#fbf7ef]/95 px-2 py-0.5 text-[11px] font-semibold tracking-wider text-amber-900">
                     {speakingSeat
-                      ? locale === "en"
-                        ? `Speaking · ${speakingSeat.label}`
-                        : `发言中 · ${speakingSeat.label}`
+                      ? `发言中 · ${speakingSeat.label}`
                       : isHostSpeaking
-                        ? locale === "en"
-                          ? "Host Speaking"
-                          : "刘看山主持中"
+                        ? "刘看山主持中"
                         : t.topicBadge}
                   </span>
-                  <p className="mt-1 line-clamp-2 text-[11px] font-bold leading-snug text-stone-800">
+                  <p className="mt-1 line-clamp-2 text-xs font-bold leading-snug text-stone-800">
                     {topicSummary || "正在讨论中"}
                   </p>
                   {activeQuote ? (
-                    <p className="mt-1.5 line-clamp-2 rounded-lg bg-white/85 px-2 py-1 text-[9.5px] leading-snug text-stone-600 shadow-2xs">
+                    <p className="mt-1.5 line-clamp-2 rounded-lg bg-white/85 px-2 py-1 text-[11px] leading-snug text-stone-600 shadow-2xs">
                       “{activeQuote}”
                     </p>
                   ) : (
-                    <p className="mt-1.5 text-[10px] text-stone-500">基于知乎真实原帖</p>
+                    <p className="mt-1.5 text-[11px] text-stone-500">基于知乎真实原帖</p>
                   )}
                 </div>
               </div>
@@ -755,7 +733,7 @@ export function RoundtableStage({
 
           {/* 6 o'clock: User's Own Chair */}
           <div className="flex items-center gap-2 rounded-full border border-stone-300/80 bg-white px-4 py-1.5 text-xs shadow-xs">
-            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-stone-900 text-[10px] font-bold text-white">
+            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-stone-900 text-[11px] font-bold text-white">
               你
             </span>
             <span className="whitespace-nowrap font-semibold text-stone-800">

@@ -3,6 +3,7 @@ import { createZhihuClient, ZhihuApiError } from "@/lib/zhihu/client";
 import type { QuestionAnswerSummaryItem, ZhihuSearchItem } from "@/lib/zhihu/types";
 import { enforceTurnGrounding, verifyCitations } from "./citation";
 import { findMatchingPreset } from "./presets";
+import { signRoundtableSeats } from "./seat-token";
 import { enrichSeatSimilarity } from "./similarity";
 import type {
   DecisionCard,
@@ -185,7 +186,8 @@ function toSourceReference(item: ZhihuSearchItem): SourceReference {
     voteUpCount: item.VoteUpCount || 0,
     commentCount: item.CommentCount || 0,
     authorityLevel: item.AuthorityLevel || "1",
-    excerpt: cleanExcerpt(item.ContentText || "").slice(0, 360),
+    // Keep public-facing UI excerpt concise while full quote stays server-side for rich LLM grounding
+    excerpt: cleanExcerpt(item.ContentText || "").slice(0, 220),
   };
 }
 
@@ -221,6 +223,7 @@ function scoreAndClassifyHeuristic(
     const fpBoost = isFirstPerson ? 0.3 : 0;
     const answerBoost = item.ContentType === "Answer" ? 0.1 : 0;
 
+    const fullCleanText = cleanExcerpt(item.ContentText || "");
     const source = toSourceReference(item);
     records.push({
       sourceId: source.sourceId,
@@ -230,7 +233,8 @@ function scoreAndClassifyHeuristic(
       outcomeSentiment: sentiment,
       backgroundTag: item.AuthorBadgeText || (item.ContentType === "Answer" ? "知乎答主" : "知乎专栏作者"),
       keyTakeaway: source.excerpt.slice(0, 90),
-      quote: source.excerpt,
+      // P1-8: retain up to 800 chars server-side so veterans capture full outcomes & trade-offs
+      quote: fullCleanText.slice(0, 800),
       credibilityScore: Number((voteBoost + commentBoost + fpBoost + answerBoost).toFixed(3)),
       source,
     });
@@ -379,16 +383,19 @@ function questionAnswersToRecords(
 function buildEvidenceAudit(
   seats: RoundtableSeat[],
   rawFetched: number,
-  noiseFiltered: number
+  dedupOrFiltered: number,
+  candidatesKept: number
 ): EvidenceAudit {
   const uniqueSources = Array.from(
     new Map(seats.flatMap((s) => s.experiences.map((e) => [e.sourceId, e]))).values()
   );
   const firstPersonCount = uniqueSources.filter((e) => e.isFirstPerson).length;
   const totalVotes = uniqueSources.reduce((sum, e) => sum + (e.source.voteUpCount || 0), 0);
+  const safeCandidates = Math.max(candidatesKept, uniqueSources.length);
   return {
-    rawFetched: Math.max(rawFetched, uniqueSources.length),
-    noiseFiltered: Math.max(0, noiseFiltered),
+    rawFetched: Math.max(rawFetched, safeCandidates + Math.max(0, dedupOrFiltered)),
+    dedupOrFiltered: Math.max(0, dedupOrFiltered),
+    candidatesKept: safeCandidates,
     firstPersonCount,
     seatSourceCount: uniqueSources.length,
     totalVotes,
@@ -403,6 +410,7 @@ export async function conveneRoundtable(
   seats: RoundtableSeat[];
   sources: SourceReference[];
   evidenceAudit: EvidenceAudit;
+  seatSignature: string;
   degraded: boolean;
   degradedReason?: string;
   mode: "live_question_url" | "live_llm" | "live_heuristic" | "preset_instant" | "preset_fallback";
@@ -410,12 +418,18 @@ export async function conveneRoundtable(
   if (options?.preferPresetId) {
     const preset = findMatchingPreset(options.preferPresetId, breakdown.rawInput);
     if (preset && preset.id === options.preferPresetId && preset.isRealZhihuPack) {
-      const enriched = enrichSeatSimilarity(preset.seats, breakdown, followUpNote);
+      const enriched = enrichSeatSimilarity(preset.seats, breakdown, {
+        followUpNote,
+        hasUserBackground: false,
+      });
       const sources = enriched.flatMap((s) => s.experiences.map((e) => e.source));
+      const audit =
+        preset.evidenceAudit ?? buildEvidenceAudit(enriched, sources.length, 0, sources.length);
       return {
         seats: enriched,
         sources,
-        evidenceAudit: buildEvidenceAudit(enriched, 15, Math.max(0, 15 - sources.length)),
+        evidenceAudit: audit,
+        seatSignature: signRoundtableSeats(enriched),
         degraded: false,
         mode: "preset_instant",
       };
@@ -426,12 +440,18 @@ export async function conveneRoundtable(
 
   if (!zhihu.isConfigured) {
     const fallback = findMatchingPreset(undefined, breakdown.rawInput);
-    const enriched = enrichSeatSimilarity(fallback.seats, breakdown, followUpNote);
+    const enriched = enrichSeatSimilarity(fallback.seats, breakdown, {
+      followUpNote,
+      hasUserBackground: Boolean(followUpNote?.trim()),
+    });
     const sources = enriched.flatMap((s) => s.experiences.map((e) => e.source));
+    const audit =
+      fallback.evidenceAudit ?? buildEvidenceAudit(enriched, sources.length, 0, sources.length);
     return {
       seats: enriched,
       sources,
-      evidenceAudit: buildEvidenceAudit(enriched, 15, Math.max(0, 15 - sources.length)),
+      evidenceAudit: audit,
+      seatSignature: signRoundtableSeats(enriched),
       degraded: true,
       degradedReason: "服务端尚未配置 ZHIHU_ACCESS_SECRET，当前展示预置知乎真实示例圆桌。",
       mode: "preset_fallback",
@@ -473,17 +493,23 @@ export async function conveneRoundtable(
       if (!mergedMap.has(r.sourceId)) mergedMap.set(r.sourceId, r);
     }
     const validCandidates = Array.from(mergedMap.values());
-    const noiseFiltered = Math.max(0, rawFetched - validCandidates.length);
+    const dedupOrFiltered = Math.max(0, rawFetched - validCandidates.length);
     const ranked = validCandidates.slice(0, 14);
 
     if (ranked.length === 0) {
       const fallback = findMatchingPreset(undefined, breakdown.rawInput);
-      const enriched = enrichSeatSimilarity(fallback.seats, breakdown, followUpNote);
+      const enriched = enrichSeatSimilarity(fallback.seats, breakdown, {
+        followUpNote,
+        hasUserBackground: false,
+      });
       const sources = enriched.flatMap((s) => s.experiences.map((e) => e.source));
+      const audit =
+        fallback.evidenceAudit ?? buildEvidenceAudit(enriched, sources.length, 0, sources.length);
       return {
         seats: enriched,
         sources,
-        evidenceAudit: buildEvidenceAudit(enriched, rawFetched || 15, noiseFiltered),
+        evidenceAudit: audit,
+        seatSignature: signRoundtableSeats(enriched),
         degraded: true,
         degradedReason: "当前检索词未命中足够的知乎回答，已切换预置真实示例供体验，建议换个更具体的说法再试。",
         mode: "preset_fallback",
@@ -499,7 +525,7 @@ export async function conveneRoundtable(
           title: r.source.title,
           votes: r.source.voteUpCount,
           author: r.source.authorName,
-          excerpt: r.source.excerpt.slice(0, 220),
+          excerpt: r.quote.slice(0, 320),
         }));
 
         const clustered = await llm.completeJson<{
@@ -507,8 +533,8 @@ export async function conveneRoundtable(
             label: string;
             stanceTag: string;
             outcomeTag: string;
+            hasOutcome?: boolean;
             personaSummary: string;
-            matchScore?: number;
             matchReason?: string;
             sourceIds: string[];
           }>;
@@ -516,11 +542,11 @@ export async function conveneRoundtable(
           [
             {
               role: "system",
-              content: `你是「纠结圆桌」的席位聚类引擎。根据用户纠结和知乎真实回答摘要列表，选出 3-4 个观点/结局有明显差异的“过来人”席位，并评估每个席位与用户自身处境的相似度。
+              content: `你是「纠结圆桌」的席位聚类引擎。根据用户纠结和知乎真实回答摘要列表，选出 3-4 个观点/结局有明显差异的“过来人”席位。
 严格要求：
 1. 只能使用输入里真实存在的 sourceId，每个席位绑定 1-3 个 sourceId，尽量不重复分配。
-2. 优先选择亲历型、有结果交代、非营销号的回答。
-3. 输出 JSON: { "seats": [{ "label": "≤10字席位名", "stanceTag": "≤6字选择", "outcomeTag": "≤6字结局", "personaSummary": "≤28字简介", "matchScore": 60-96整数, "matchReason": "≤16字说明为何与用户处境契合", "sourceIds": ["zh_..."] }] }`,
+2. 优先选择亲历型、有结果交代、非营销号的回答；如果原帖未明确交代最终结局，hasOutcome 填 false 且 outcomeTag 诚实标为“过程分享”，严禁编造结局。
+3. 输出 JSON: { "seats": [{ "label": "≤10字席位名", "stanceTag": "≤6字选择", "outcomeTag": "≤6字结局或过程分享", "hasOutcome": true/false, "personaSummary": "≤28字简介", "matchReason": "≤16字说明与用户背景的契合点（无明显契合则留空）", "sourceIds": ["zh_..."] }] }`,
             },
             {
               role: "user",
@@ -544,20 +570,23 @@ export async function conveneRoundtable(
             .map((id) => byId.get(id))
             .filter((x): x is ExperienceRecord => Boolean(x));
           if (exps.length === 0) continue;
+          const honestOutcome = s.hasOutcome === false ? "过程分享" : s.outcomeTag || "过程分享";
           llmSeats.push({
             seatId: `seat_${llmSeats.length + 1}`,
             label: s.label || `过来人 ${llmSeats.length + 1}`,
             stanceTag: s.stanceTag || exps[0].chosenOption,
-            outcomeTag: s.outcomeTag || "亲历分享",
+            outcomeTag: honestOutcome,
             personaSummary: s.personaSummary || exps[0].keyTakeaway.slice(0, 28),
-            matchScore: typeof s.matchScore === "number" ? Math.round(s.matchScore) : undefined,
             matchReason: s.matchReason?.trim() || undefined,
             experiences: exps,
           });
         }
 
         if (llmSeats.length >= 2) {
-          const enrichedSeats = enrichSeatSimilarity(llmSeats.slice(0, 4), breakdown, followUpNote);
+          const enrichedSeats = enrichSeatSimilarity(llmSeats.slice(0, 4), breakdown, {
+            followUpNote,
+            hasUserBackground: true,
+          });
           const allSources = Array.from(
             new Map(
               enrichedSeats.flatMap((s) => s.experiences.map((e) => [e.sourceId, e.source]))
@@ -566,7 +595,13 @@ export async function conveneRoundtable(
           return {
             seats: enrichedSeats,
             sources: allSources,
-            evidenceAudit: buildEvidenceAudit(enrichedSeats, rawFetched, noiseFiltered),
+            evidenceAudit: buildEvidenceAudit(
+              enrichedSeats,
+              rawFetched,
+              dedupOrFiltered,
+              validCandidates.length
+            ),
+            seatSignature: signRoundtableSeats(enrichedSeats),
             degraded: false,
             mode: usedDirectQuestionUrl ? "live_question_url" : "live_llm",
           };
@@ -579,7 +614,7 @@ export async function conveneRoundtable(
     const seats = enrichSeatSimilarity(
       clusterIntoSeatsHeuristic(ranked, breakdown.options),
       breakdown,
-      followUpNote
+      { followUpNote, hasUserBackground: true }
     );
     const sources = Array.from(
       new Map(seats.flatMap((s) => s.experiences.map((e) => [e.sourceId, e.source]))).values()
@@ -587,19 +622,26 @@ export async function conveneRoundtable(
     return {
       seats,
       sources,
-      evidenceAudit: buildEvidenceAudit(seats, rawFetched, noiseFiltered),
+      evidenceAudit: buildEvidenceAudit(seats, rawFetched, dedupOrFiltered, validCandidates.length),
+      seatSignature: signRoundtableSeats(seats),
       degraded: false,
       mode: usedDirectQuestionUrl ? "live_question_url" : "live_heuristic",
     };
   } catch (err) {
     const isRateLimit = err instanceof ZhihuApiError && err.isRateLimited;
     const fallback = findMatchingPreset(undefined, breakdown.rawInput);
-    const enriched = enrichSeatSimilarity(fallback.seats, breakdown, followUpNote);
+    const enriched = enrichSeatSimilarity(fallback.seats, breakdown, {
+      followUpNote,
+      hasUserBackground: false,
+    });
     const sources = enriched.flatMap((s) => s.experiences.map((e) => e.source));
+    const audit =
+      fallback.evidenceAudit ?? buildEvidenceAudit(enriched, sources.length, 0, sources.length);
     return {
       seats: enriched,
       sources,
-      evidenceAudit: buildEvidenceAudit(enriched, 15, Math.max(0, 15 - sources.length)),
+      evidenceAudit: audit,
+      seatSignature: signRoundtableSeats(enriched),
       degraded: true,
       degradedReason: isRateLimit
         ? "知乎开放平台当前触发限流或额度上限（30001），已切换预置真实示例供继续体验。"

@@ -3,25 +3,31 @@ import { getPresetById } from "../presets";
 import { enrichSeatSimilarity } from "../similarity";
 
 describe("enrichSeatSimilarity", () => {
-  it("assigns match scores and reasons and ensures a clear top match", () => {
+  it("omits similarity badges when user provides no personal background (instant preset)", () => {
     const pack = getPresetById("ky-vs-work");
     expect(pack).toBeDefined();
     if (!pack) return;
 
-    const enriched = enrichSeatSimilarity(
-      pack.seats,
-      pack.breakdown,
-      "我是双非计算机大三，存款不多，最怕二战失败浪费一年"
+    const enriched = enrichSeatSimilarity(pack.seats, pack.breakdown, {
+      hasUserBackground: false,
+    });
+    expect(enriched.every((s) => s.matchTier === undefined && s.matchReason === undefined)).toBe(
+      true
     );
+  });
 
-    expect(enriched).toHaveLength(pack.seats.length);
-    for (const s of enriched) {
-      expect(s.matchScore).toBeGreaterThanOrEqual(55);
-      expect(s.matchScore).toBeLessThanOrEqual(99);
-      expect(s.matchReason?.length).toBeGreaterThan(2);
-    }
+  it("assigns honest qualitative tiers and concrete reasons when user provides context", () => {
+    const pack = getPresetById("ky-vs-work");
+    expect(pack).toBeDefined();
+    if (!pack) return;
 
-    const sorted = [...enriched].sort((a, b) => (b.matchScore ?? 0) - (a.matchScore ?? 0));
-    expect((sorted[0].matchScore ?? 0) > (sorted[1].matchScore ?? 0)).toBe(true);
+    const enriched = enrichSeatSimilarity(pack.seats, pack.breakdown, {
+      hasUserBackground: true,
+      followUpNote: "我是双非计算机大三，存款不多，最怕二战失败浪费一年",
+    });
+
+    const highMatches = enriched.filter((s) => s.matchTier === "high");
+    expect(highMatches).toHaveLength(1);
+    expect(highMatches[0].matchReason?.length).toBeGreaterThan(2);
   });
 });

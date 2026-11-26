@@ -45,8 +45,8 @@ export interface RoundtableSeat {
   outcomeTag: string;
   personaSummary: string;
   experiences: ExperienceRecord[];
-  /** 0-100 background/situation similarity to the user ("谁最像我") */
-  matchScore?: number;
+  /** Qualitative background similarity tier — only populated when user provides personal context */
+  matchTier?: "high" | "medium";
   /** Short Chinese explanation of why this veteran's situation resembles the user */
   matchReason?: string;
 }
@@ -89,7 +89,8 @@ export interface ResonatedPoint {
 
 export interface EvidenceAudit {
   rawFetched: number;
-  noiseFiltered: number;
+  dedupOrFiltered: number;
+  candidatesKept: number;
   firstPersonCount: number;
   seatSourceCount: number;
   totalVotes: number;

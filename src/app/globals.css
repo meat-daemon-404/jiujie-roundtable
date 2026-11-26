@@ -206,6 +206,19 @@ body {
   scrollbar-color: rgba(168, 162, 158, 0.45) transparent;
 }
 
+/* Projection / 1080p Demo Mode (?demo=1): boosts readability on stage projectors */
+.demo-mode {
+  font-size: 1.08rem;
+}
+
+.demo-mode h1 {
+  font-size: 1.85rem;
+}
+
+.demo-mode h2 {
+  font-size: 1.45rem;
+}
+
 /* Modal dialog scroll containment (modern-web-guidance) */
 dialog:modal {
   overscroll-behavior: contain;

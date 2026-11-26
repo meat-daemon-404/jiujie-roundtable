@@ -1,6 +1,10 @@
 import { connection, NextResponse } from "next/server";
 import { checkRequestRateLimit } from "@/lib/cache/rate-limit";
 import { generateRoundtableTurns, streamRoundtableTurns } from "@/lib/roundtable/pipeline";
+import {
+  hasOnlyValidZhihuUrls,
+  verifyRoundtableSeatsSignature,
+} from "@/lib/roundtable/seat-token";
 import type {
   DilemmaBreakdown,
   RoundtableSeat,
@@ -27,11 +31,20 @@ export async function POST(request: Request) {
       roundIndex?: number;
       mode?: "normal" | "clash";
       leaning?: UserLeaningSnapshot;
+      seatSignature?: string;
       stream?: boolean;
     };
 
     if (!body.breakdown || !Array.isArray(body.seats) || body.seats.length === 0) {
       return NextResponse.json({ error: "圆桌尚未落座，请先召集过来人。" }, { status: 400 });
+    }
+
+    const boundedSeats = body.seats.slice(0, 6);
+    if (!hasOnlyValidZhihuUrls(boundedSeats)) {
+      return NextResponse.json({ error: "席位引用出处校验未通过（仅允许合法知乎链接）。" }, { status: 400 });
+    }
+    if (body.seatSignature && !verifyRoundtableSeatsSignature(boundedSeats, body.seatSignature)) {
+      return NextResponse.json({ error: "席位签名校验失败，请重新召集圆桌。" }, { status: 403 });
     }
 
     const wantsStream =

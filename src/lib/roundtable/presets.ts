@@ -1,5 +1,11 @@
 import startersData from "../../../data/presets/starters.json";
-import type { DilemmaBreakdown, ExperienceRecord, RoundtableSeat, SourceReference } from "./types";
+import type {
+  DilemmaBreakdown,
+  EvidenceAudit,
+  ExperienceRecord,
+  RoundtableSeat,
+  SourceReference,
+} from "./types";
 
 export interface PresetDilemma {
   id: string;
@@ -8,6 +14,7 @@ export interface PresetDilemma {
   rawInput: string;
   isRealZhihuPack?: boolean;
   generatedAt?: string;
+  evidenceAudit?: EvidenceAudit;
   breakdown: DilemmaBreakdown;
   seats: RoundtableSeat[];
 }

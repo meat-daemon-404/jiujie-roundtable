@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+  appendReturnCheckIn,
   deleteSavedRoundtable,
   getRoundtableHistorySnapshot,
   saveRoundtableCard,
@@ -38,6 +39,16 @@ const SAMPLE_CARD: DecisionCard = {
   optionFits: [{ option: "去大厂", bestFor: "能扛高压的人" }],
   commonPitfalls: ["忽视健康红线"],
   nextStepActions: ["行动一", "行动二", "行动三"],
+  leaning: {
+    initialValue: 50,
+    currentValue: 60,
+    leftOption: "去大厂",
+    rightOption: "留国企",
+    history: [
+      { label: "开桌前", value: 50 },
+      { label: "散会", value: 60 },
+    ],
+  },
   hostNote: "把选择权握在手里。",
   sources: [],
   generatedAt: "2026-11-26T00:00:00.000Z",
@@ -48,7 +59,7 @@ describe("roundtable history persistence", () => {
     installMockLocalStorage();
   });
 
-  it("saves cards, persists completed action indices, and deletes cleanly", () => {
+  it("saves cards, persists actions & return check-in, and deletes cleanly", () => {
     saveRoundtableCard({
       card: SAMPLE_CARD,
       options: ["去大厂", "留国企"],
@@ -62,6 +73,11 @@ describe("roundtable history persistence", () => {
     updateSavedCardActions(SAMPLE_CARD.dilemmaTitle, [2, 0, 2]);
     list = getRoundtableHistorySnapshot();
     expect(list[0].completedActionIndices).toEqual([0, 2]);
+
+    appendReturnCheckIn(list[0].id, 78);
+    list = getRoundtableHistorySnapshot();
+    expect(list[0].card.leaning?.currentValue).toBe(78);
+    expect(list[0].card.leaning?.history?.at(-1)).toEqual({ label: "回访复盘", value: 78 });
 
     deleteSavedRoundtable(list[0].id);
     expect(getRoundtableHistorySnapshot()).toHaveLength(0);
