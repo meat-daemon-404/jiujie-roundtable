@@ -976,6 +976,10 @@ export async function generateDecisionCard(params: {
           "为了逃避当下的焦虑匆忙做决定，没有提前设好时间/财务止损线",
           "把家人或他人的期待当成自己的目标，事后容易产生怨气",
         ],
+        unverifiedGaps: [
+          "你自身真实的情绪承压极限与家庭底线支持度，任何过来人原帖都无法替你核实",
+          "目标行业/岗位未来 1–2 年的动态变化，建议结合最新一线招聘数据再做一次交叉验证",
+        ],
         nextStepActions: [
           `今晚花 15 分钟写下选「${breakdown.options[0] ?? "方案 A"}」最坏情况的兜底方案`,
           `找一位真实走过「${breakdown.options[1] ?? "方案 B"}」的前辈或知乎高赞答主深读其复盘`,
@@ -1007,6 +1011,7 @@ export async function generateDecisionCard(params: {
 - coreDivergence: string（1句话拆透核心分歧本质：哪些是可查证的客观事实，哪些其实取决于个人风险/价值取舍，≤48字）
 - optionFits: Array<{ option: string, bestFor: string }>（每条备选路分别适合什么样的人，bestFor ≤32字）
 - commonPitfalls: string[]（过来人最常提到的3个坑，每条≤32字）
+- unverifiedGaps: string[]（1-2条坦诚说明“过来人经历和 AI 都替你核实不了的个人盲区”，体现克制与诚实，每条≤34字）
 - nextStepActions: string[]（2-3条今晚花15分钟就能立刻做的低成本验证行动，每条≤32字，具体可执行）
 - hostNote: string（刘看山写给用户的一句暖心收尾，结合用户此刻的内心倾向，≤50字）`,
           },
@@ -1045,6 +1050,12 @@ export async function generateDecisionCard(params: {
         commonPitfalls: parsed.commonPitfalls?.length
           ? parsed.commonPitfalls.slice(0, 3)
           : ["忽略隐性时间成本", "盲目跟风缺乏止损线", "只听单一立场"],
+        unverifiedGaps: parsed.unverifiedGaps?.length
+          ? parsed.unverifiedGaps.slice(0, 2)
+          : [
+              "你自身真实的抗压底线与家庭隐性支持度，需结合自身情况坦诚评估",
+              "具体团队/导师/岗位的当下真实氛围，无法仅凭往年帖子替代一线打听",
+            ],
         nextStepActions: parsed.nextStepActions?.length
           ? parsed.nextStepActions.slice(0, 3)
           : [
@@ -1079,6 +1090,9 @@ export async function generateDecisionCard(params: {
           bestFor: "适合明确知道这条路的核心收益与代价的人",
         })),
         commonPitfalls: ["忽略时间与机会成本", "未设置清晰止损线", "过度依赖单一视角"],
+        unverifiedGaps: [
+          "你个人的真实风险承受边界与家庭支持情况，任何历史回答都无法替代你本人核实",
+        ],
         nextStepActions: [
           `今晚花 15 分钟写下「${breakdown.options[0] ?? "首选路径"}」的最坏情况止损线`,
           "深读本场溯源的 2 篇高赞知乎原帖，对照自身约束条件",

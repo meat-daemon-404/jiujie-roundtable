@@ -438,6 +438,7 @@ export function RoundtableWorkspace() {
         currentValue: 50,
         leftOption: bd.options[0] || "路径 A",
         rightOption: bd.options[1] || "路径 B",
+        history: [{ label: "开桌前", value: 50 }],
       });
       setStage("breakdown");
     } catch (err) {
@@ -467,6 +468,7 @@ export function RoundtableWorkspace() {
       currentValue: 50,
       leftOption: pack.breakdown.options[0] || "路径 A",
       rightOption: pack.breakdown.options[1] || "路径 B",
+      history: [{ label: "开桌前", value: 50 }],
     };
     setLeaning(initialLeaning);
 
@@ -642,6 +644,17 @@ export function RoundtableWorkspace() {
 
     try {
       const resonatedPoints = Object.values(resonatedMap);
+      const finalLeaning: UserLeaningSnapshot | undefined = leaning
+        ? {
+            ...leaning,
+            history: [
+              ...(leaning.history?.length
+                ? leaning.history
+                : [{ label: "开桌前", value: leaning.initialValue }]),
+              { label: "散会", value: leaning.currentValue },
+            ],
+          }
+        : undefined;
       const resp = await fetch("/api/roundtable/card", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -650,7 +663,7 @@ export function RoundtableWorkspace() {
           seats,
           history: turns,
           includeZhida,
-          leaning,
+          leaning: finalLeaning,
           resonatedPoints,
         }),
       });
@@ -1195,7 +1208,14 @@ export function RoundtableWorkspace() {
                     onChange={(e) => {
                       const v = Number(e.target.value);
                       setLeaning((prev) =>
-                        prev ? { ...prev, initialValue: v, currentValue: v } : prev
+                        prev
+                          ? {
+                              ...prev,
+                              initialValue: v,
+                              currentValue: v,
+                              history: [{ label: "开桌前", value: v }],
+                            }
+                          : prev
                       );
                     }}
                     style={{ "--progress": `${leaning.initialValue}%` } as React.CSSProperties}
@@ -1281,7 +1301,19 @@ export function RoundtableWorkspace() {
                 isBusy={isBusy}
                 leaning={leaning}
                 onChangeLeaning={(v) =>
-                  setLeaning((prev) => (prev ? { ...prev, currentValue: v } : prev))
+                  setLeaning((prev) => {
+                    if (!prev) return prev;
+                    const label = `第${Math.max(1, roundIndex)}轮`;
+                    const base = prev.history?.length
+                      ? prev.history
+                      : [{ label: "开桌前", value: prev.initialValue }];
+                    const existingIdx = base.findIndex((m) => m.label === label);
+                    const nextHistory =
+                      existingIdx >= 0
+                        ? base.map((m, i) => (i === existingIdx ? { label, value: v } : m))
+                        : [...base, { label, value: v }];
+                    return { ...prev, currentValue: v, history: nextHistory };
+                  })
                 }
                 onSelectSeat={(id) => setTargetSeatId((prev) => (prev === id ? "" : id))}
                 onOpenSources={(list, label) => setSourceModal({ sources: list, seatLabel: label })}

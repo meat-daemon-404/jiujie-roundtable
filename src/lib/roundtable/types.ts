@@ -61,12 +61,19 @@ export interface RoundtableTurn {
   downgradedToSpeculation?: boolean;
 }
 
+export interface LeaningMilestone {
+  label: string;
+  value: number;
+}
+
 export interface UserLeaningSnapshot {
   /** 0 = strongly option[0], 50 = undecided, 100 = strongly option[1] */
   initialValue: number;
   currentValue: number;
   leftOption: string;
   rightOption: string;
+  /** Recorded emotional leaning checkpoints across rounds */
+  history?: LeaningMilestone[];
 }
 
 export interface RelatedZhihuQuestion {
@@ -100,6 +107,8 @@ export interface DecisionCard {
     bestFor: string;
   }>;
   commonPitfalls: string[];
+  /** 1-2 honest blind spots veterans' posts cannot verify for the user's unique situation */
+  unverifiedGaps?: string[];
   /** 2-3 concrete 15-minute low-risk validation actions to take tonight */
   nextStepActions?: string[];
   hostNote: string;

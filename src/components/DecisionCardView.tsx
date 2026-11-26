@@ -376,6 +376,15 @@ function downloadMinutesMarkdown(card: DecisionCard, turns: RoundtableTurn[] = [
     );
   }
 
+  if (card.unverifiedGaps?.length) {
+    lines.push(
+      `## 仍待你亲自核实的盲区（诚实边界）`,
+      ``,
+      ...card.unverifiedGaps.map((g) => `- ${g}`),
+      ``
+    );
+  }
+
   if (card.nextStepActions?.length) {
     lines.push(
       `## 今晚 15 分钟最小验证行动`,
@@ -554,6 +563,71 @@ export function DecisionCardView({
             </div>
             <span className="truncate text-right">{card.leaning.rightOption}</span>
           </div>
+          {card.leaning.history && card.leaning.history.length >= 2 && (
+            <div className="mt-3 rounded-xl bg-white/80 px-3 py-2">
+              <svg
+                viewBox="0 0 360 66"
+                className="h-14 w-full overflow-visible"
+                role="img"
+                aria-label="内心倾向变化折线图"
+              >
+                <line
+                  x1="18"
+                  y1="30"
+                  x2="342"
+                  y2="30"
+                  stroke="#cbd5e1"
+                  strokeDasharray="3 3"
+                  strokeWidth="1"
+                />
+                {(() => {
+                  const pts = card.leaning.history!;
+                  const coords = pts.map((pt, i) => {
+                    const x =
+                      pts.length === 1
+                        ? 180
+                        : 18 + (i / (pts.length - 1)) * 324;
+                    const y = 48 - (Math.max(0, Math.min(100, pt.value)) / 100) * 36;
+                    return { x, y, ...pt };
+                  });
+                  const poly = coords.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(" ");
+                  return (
+                    <>
+                      <polyline
+                        fill="none"
+                        stroke="#1763e8"
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        points={poly}
+                      />
+                      {coords.map((c, idx) => (
+                        <g key={`${c.label}_${idx}`}>
+                          <circle
+                            cx={c.x}
+                            cy={c.y}
+                            r="3.8"
+                            fill="#ffffff"
+                            stroke="#1763e8"
+                            strokeWidth="2"
+                          />
+                          <text
+                            x={c.x}
+                            y="62"
+                            textAnchor="middle"
+                            fontSize="9"
+                            fill="#64748b"
+                          >
+                            {c.label} {c.value}%
+                          </text>
+                        </g>
+                      ))}
+                    </>
+                  );
+                })()}
+              </svg>
+            </div>
+          )}
         </div>
       )}
 
@@ -631,6 +705,21 @@ export function DecisionCardView({
           ))}
         </ol>
       </div>
+
+      {card.unverifiedGaps && card.unverifiedGaps.length > 0 && (
+        <div className="mt-4 rounded-2xl border border-stone-200/90 bg-stone-50/90 p-4">
+          <h3 className="text-xs font-bold text-stone-800">
+            {locale === "en"
+              ? "❓ Honest Blind Spots (What Neither Veterans Nor AI Can Verify For You)"
+              : "❓ 过来人替你定不了的盲区（诚实边界 · 需亲自核实）"}
+          </h3>
+          <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-stone-600">
+            {card.unverifiedGaps.map((gap) => (
+              <li key={gap}>• {gap}</li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {card.nextStepActions && card.nextStepActions.length > 0 && (
         <div className="mt-4 rounded-2xl border border-blue-200/80 bg-blue-50/50 p-4">
