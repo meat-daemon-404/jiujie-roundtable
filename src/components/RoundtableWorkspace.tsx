@@ -52,6 +52,7 @@ interface HotDilemma {
   title: string;
   url: string;
   summary: string;
+  kind?: "choice" | "debate";
 }
 
 const CITATION_SPLIT = /(\[(?:来源|SRC):[A-Za-z0-9_-]+\])/g;
@@ -630,7 +631,8 @@ export function RoundtableWorkspace() {
   const handleAnalyze = async (
     inputOverride?: string,
     starterId?: string,
-    explicitQuestionUrl?: string
+    explicitQuestionUrl?: string,
+    preferredTopicKind?: "personal_choice" | "public_debate"
   ) => {
     const text = (inputOverride ?? rawInput).trim();
     if (text.length < 4) {
@@ -656,7 +658,11 @@ export function RoundtableWorkspace() {
       const resp = await fetch("/api/roundtable/analyze", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ rawInput: text, questionUrl: qUrl }),
+        body: JSON.stringify({
+          rawInput: text,
+          questionUrl: qUrl,
+          preferredTopicKind,
+        }),
       });
       const data = await resp.json();
       if (!resp.ok) throw new Error(data.error || "拆解失败");
@@ -938,7 +944,13 @@ export function RoundtableWorkspace() {
         }),
       });
       const data = await resp.json();
-      if (!resp.ok) throw new Error(data.error || "决策卡生成失败");
+      if (!resp.ok) {
+        if (data.safety && data.safety.safe === false) {
+          setSafetyBlock(data.safety);
+          return;
+        }
+        throw new Error(data.error || "决策卡生成失败");
+      }
       const generated = data.card as DecisionCard;
       setCard(generated);
       saveRoundtableCard({
@@ -981,11 +993,29 @@ export function RoundtableWorkspace() {
     setStage(activeSession.stage);
   };
 
+  /** Returns to homepage preserving rawInput so users can tweak typos without retyping */
+  const handleEditDilemma = () => {
+    conveneAbortRef.current?.abort();
+    streamAbortRef.current?.abort();
+    voice.stop();
+    clearActiveSession();
+    setLoadingText(null);
+    setIsConvening(false);
+    setShowContextDrawer(false);
+    setStreamingTurnId(null);
+    setSpeakingSpeakerType(null);
+    setSpeakingSeatId(null);
+    setErrorMsg(null);
+    setStage("input");
+    setTimeout(() => document.getElementById("dilemma-input")?.focus(), 40);
+  };
+
   const handleRestart = () => {
     conveneAbortRef.current?.abort();
     streamAbortRef.current?.abort();
     voice.stop();
     clearActiveSession();
+    setLoadingText(null);
     setStage("input");
     setRawInput("");
     setSelectedStarterId(undefined);
@@ -1088,10 +1118,10 @@ export function RoundtableWorkspace() {
             {stage !== "input" && (
               <button
                 type="button"
-                onClick={handleRestart}
+                onClick={stage === "card" ? handleRestart : handleEditDilemma}
                 className="rounded-xl border border-stone-200 bg-white px-3.5 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-50"
               >
-                {t.switchDilemma}
+                {stage === "card" ? t.switchDilemma : "← 修改议题"}
               </button>
             )}
           </div>
@@ -1115,8 +1145,10 @@ export function RoundtableWorkspace() {
                     aria-current={isCurrent ? "step" : undefined}
                     onClick={() => {
                       if (!canClickBack) return;
-                      if (key === "input") handleRestart();
-                      else setStage(key);
+                      if (key === "input") {
+                        if (stage === "card") handleRestart();
+                        else handleEditDilemma();
+                      } else setStage(key);
                     }}
                     className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-medium transition ${
                       isCurrent
@@ -1404,30 +1436,54 @@ export function RoundtableWorkspace() {
             </div>
           </section>
 
-          {/* Live Zhihu hot list dilemmas */}
+          {/* Live Zhihu hot list — stratified into personal choices & honest public-debate roundtables */}
           {hotDilemmas.length > 0 && (
             <section>
-              <h3 className="text-xs font-semibold tracking-wider text-stone-500 uppercase">
-                {t.hotListTitle}
-              </h3>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-xs font-semibold tracking-wider text-stone-500 uppercase">
+                  今日知乎热榜 · 直连原问题答主入座
+                </h3>
+                <span className="text-[11px] text-stone-400">
+                  自动区分个人抉择与公共观点交锋
+                </span>
+              </div>
               <div className="mt-2.5 grid gap-2.5 sm:grid-cols-2">
-                {hotDilemmas.map((h) => (
-                  <button
-                    key={h.url}
-                    type="button"
-                    disabled={isBusy}
-                    onClick={() =>
-                      handleAnalyze(
-                        `知乎热榜热议「${h.title}」，想听听真正亲历过不同路径的知乎过来人怎么看、怎么权衡。`,
-                        undefined,
-                        h.url
-                      )
-                    }
-                    className="rounded-xl border border-amber-200/70 bg-amber-50/50 px-4 py-2.5 text-left text-xs font-medium text-stone-800 transition hover:border-amber-400 hover:bg-amber-50"
-                  >
-                    🔥 {h.title}
-                  </button>
-                ))}
+                {hotDilemmas.map((h) => {
+                  const isDebateHot = h.kind === "debate";
+                  return (
+                    <button
+                      key={h.url}
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() =>
+                        handleAnalyze(
+                          isDebateHot
+                            ? `如何看待知乎热议话题「${h.title}」？想听听不同立场亲历者的真实观点。`
+                            : `知乎热榜热议「${h.title}」，想听听真正亲历过不同路径的知乎过来人怎么看、怎么权衡。`,
+                          undefined,
+                          h.url,
+                          isDebateHot ? "public_debate" : "personal_choice"
+                        )
+                      }
+                      className={`flex items-start gap-2 rounded-xl border px-3.5 py-2.5 text-left text-xs font-medium text-stone-800 transition ${
+                        isDebateHot
+                          ? "border-blue-200/80 bg-blue-50/40 hover:border-blue-400 hover:bg-blue-50/80"
+                          : "border-amber-200/70 bg-amber-50/50 hover:border-amber-400 hover:bg-amber-50"
+                      }`}
+                    >
+                      <span
+                        className={`mt-0.5 shrink-0 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${
+                          isDebateHot
+                            ? "bg-blue-100/90 text-blue-800"
+                            : "bg-amber-100/90 text-amber-900"
+                        }`}
+                      >
+                        {isDebateHot ? "💬 观点圆桌" : "⚖️ 热门抉择"}
+                      </span>
+                      <span className="line-clamp-2 leading-snug">{h.title}</span>
+                    </button>
+                  );
+                })}
               </div>
             </section>
           )}
@@ -1507,12 +1563,8 @@ export function RoundtableWorkspace() {
               }}
               onToggleContextChip={toggleContextChip}
               onChangeFollowUpNote={applyFollowUpNote}
-              onBackToInput={() => setStage("input")}
-              onCancelWarmup={() => {
-                conveneAbortRef.current?.abort();
-                setIsConvening(false);
-                setStage("input");
-              }}
+              onBackToInput={handleEditDilemma}
+              onCancelWarmup={handleEditDilemma}
             />
           )}
 

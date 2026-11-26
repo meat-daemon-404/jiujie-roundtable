@@ -1,6 +1,7 @@
 import { connection, NextResponse } from "next/server";
 import { checkRequestRateLimit } from "@/lib/cache/rate-limit";
 import { generateDecisionCard } from "@/lib/roundtable/pipeline";
+import { checkDilemmaSafety } from "@/lib/roundtable/safety";
 import {
   hasOnlyValidZhihuUrls,
   verifyRoundtableSeatsSignature,
@@ -50,6 +51,16 @@ export async function POST(request: Request) {
       typeof body.userContext === "string"
         ? body.userContext.trim().slice(0, 400) || undefined
         : undefined;
+
+    if (cleanUserContext) {
+      const safety = checkDilemmaSafety(cleanUserContext);
+      if (!safety.safe) {
+        return NextResponse.json(
+          { error: safety.guidance || "当前内容触发安全保护提醒，请优先寻求专业支持。", safety },
+          { status: 400 }
+        );
+      }
+    }
 
     const result = await generateDecisionCard({
       breakdown: body.breakdown,

@@ -72,6 +72,22 @@ const PUBLIC_DEBATE_HINT =
   /(如何评价|怎么评价|怎么看|为何|为什么|逆袭|真相|趋势|前景|热议|怎么看待|怎么理解)/;
 const PERSONAL_CHOICE_HINT =
   /(我|自己|纠结|怎么选|该不该|要不要|值不值得|还是|辞职|考研|读博|买房|留学|跳槽|offer|分手|结婚)/i;
+const HEARSAY_RUMOR_HINT =
+  /(听说|据说|网传|听朋友说|别人说|有人说|网上说|传言|小道消息|坊间|据传)/;
+
+/**
+ * Keeps personal constraints (e.g. "我存款只有 3 万") in the numeric whitelist while
+ * stripping external hearsay/rumor clauses ("听说某大厂年薪 200 万") so unverified rumors
+ * cannot be laundered as grounded Zhihu citations.
+ */
+export function sanitizeContextForEvidenceWhitelist(userContext?: string): string {
+  if (!userContext) return "";
+  return userContext
+    .split(/[，,。；;！？!\n]+/)
+    .map((c) => c.trim())
+    .filter((c) => c.length > 0 && !HEARSAY_RUMOR_HINT.test(c))
+    .join(" ");
+}
 
 export function inferTopicKind(rawInput: string): "personal_choice" | "public_debate" {
   const cleaned = stripZhihuUrls(rawInput).trim();
@@ -173,7 +189,8 @@ function heuristicBreakdown(rawInput: string): DilemmaBreakdown {
 
 export async function analyzeDilemma(
   rawInput: string,
-  explicitQuestionUrl?: string
+  explicitQuestionUrl?: string,
+  preferredTopicKind?: "personal_choice" | "public_debate"
 ): Promise<{
   breakdown: DilemmaBreakdown;
   mode: "llm" | "heuristic";
@@ -205,11 +222,14 @@ export async function analyzeDilemma(
   const baseTextForFallback = noteWithoutUrl.length >= 4 ? noteWithoutUrl : rawInput;
   if (!llm.isConfigured) {
     const fb = heuristicBreakdown(baseTextForFallback);
+    const finalKind = preferredTopicKind ?? fb.topicKind ?? "personal_choice";
     return {
       breakdown: {
         ...fb,
         rawInput: rawInput.trim(),
         sourceQuestionUrl: detectedUrl ?? undefined,
+        topicKind: finalKind,
+        quickContextChips: normalizeQuickContextChips(fb.quickContextChips, fb.keyFactors, finalKind),
       },
       mode: "heuristic",
     };
@@ -247,9 +267,10 @@ export async function analyzeDilemma(
 
     const fallback = heuristicBreakdown(baseTextForFallback);
     const topicKind: "personal_choice" | "public_debate" =
-      parsed.topicKind === "public_debate" || parsed.topicKind === "personal_choice"
+      preferredTopicKind ??
+      (parsed.topicKind === "public_debate" || parsed.topicKind === "personal_choice"
         ? parsed.topicKind
-        : fallback.topicKind ?? "personal_choice";
+        : fallback.topicKind ?? "personal_choice");
     const keyFactors = parsed.keyFactors?.length ? parsed.keyFactors.slice(0, 4) : fallback.keyFactors;
     return {
       mode: "llm",
@@ -907,15 +928,18 @@ export async function* streamRoundtableTurns(params: {
   const emittedTurns: RoundtableTurn[] = [];
 
   // 1. Host turn (streamed)
+  const isDebate = breakdown.topicKind === "public_debate";
   const hostId = `host_${Date.now()}`;
   const hostPrompt =
     mode === "clash" && targetSeats.length >= 2
       ? `现在进入圆桌「1v1 观点交锋」环节！请作为主持人刘看山，用 1-2 句（≤70字）直接挑起「${targetSeats[0].label}」（${targetSeats[0].stanceTag}/${targetSeats[0].outcomeTag}）与「${targetSeats[1].label}」（${targetSeats[1].stanceTag}/${targetSeats[1].outcomeTag}）之间最核心的现实矛盾，请两位针锋相对地各亮底牌。${contextHint}${leaningHint}`
       : userMessage
-        ? `用户刚才插话/追问：“${userMessage}”。${contextHint}${leaningHint}作为温暖理性的知乎主持人刘看山，用 1-2 句（≤65字）回应用户情绪，并引出接下来的过来人分享。不要替用户做决定。`
+        ? `用户刚才插话/追问：“${userMessage}”。${contextHint}${leaningHint}作为温暖理性的知乎主持人刘看山，用 1-2 句（≤65字）回应用户关注点，并引出接下来的知乎亲历者分享。${isDebate ? "保持多视角中立，不做单边定性。" : "不要替用户做决定。"}`
         : roundIndex === 0
-          ? `用户纠结：“${breakdown.summary}”。${contextHint}${leaningHint}作为知乎主持人刘看山，用 2 句（≤80字）温柔开场，点出这个选择最核心的分歧，请已入座的 ${seats.length} 位过来人开聊。`
-          : `围绕用户纠结“${breakdown.summary}”，${contextHint}${leaningHint}请作为刘看山点出上一轮最尖锐的 1 个观点交锋点（≤65字），并点名下一组过来人回应或反驳。`;
+          ? isDebate
+            ? `本场知乎热议议题：“${breakdown.summary}”。${contextHint}${leaningHint}作为知乎主持人刘看山，用 2 句（≤80字）自然开场，点出各方争论最核心的焦点，请已入座的 ${seats.length} 位一线亲历者与业内答主各抒己见。`
+            : `用户纠结：“${breakdown.summary}”。${contextHint}${leaningHint}作为知乎主持人刘看山，用 2 句（≤80字）温柔开场，点出这个选择最核心的分歧，请已入座的 ${seats.length} 位过来人开聊。`
+          : `围绕本场议题“${breakdown.summary}”，${contextHint}${leaningHint}请作为刘看山点出上一轮最尖锐的 1 个观点交锋点（≤65字），并点名下一组亲历者回应或反驳。`;
 
   yield {
     type: "turn_start",
@@ -1016,8 +1040,8 @@ export async function* streamRoundtableTurns(params: {
       },
       {
         role: "user" as const,
-        content: `用户纠结：${breakdown.summary}
-${contextHint ? `${contextHint}（请在严格忠实下方知乎原帖的前提下，优先回应用户补充的处境与顾虑，切勿编造原帖未提及的细节。）` : ""}
+        content: `${isDebate ? "本场热议议题" : "用户纠结"}：${breakdown.summary}
+${contextHint ? `${contextHint}（仅可将其作为回应用户的对话背景，严禁把用户听说的外部传闻或未经证实数字转述为知乎原帖数据。）` : ""}
 ${leaningHint}
 ${userMessage ? `用户最新追问：${userMessage}` : ""}
 近期圆桌对话：\n${recentTranscript}
@@ -1052,7 +1076,8 @@ ${sourceContext}`,
     let finalSeatContent = seatAcc.trim();
     const initialCheck = verifyCitations(finalSeatContent, allowedIds);
     const seatEvidenceQuotes = seat.experiences.map((e) => `${e.source.title} ${e.quote}`);
-    const userEvidenceContext = `${breakdown.rawInput} ${breakdown.summary} ${userMessage ?? ""} ${userContext ?? ""}`;
+    const safeContextForWhitelist = sanitizeContextForEvidenceWhitelist(userContext);
+    const userEvidenceContext = `${breakdown.rawInput} ${breakdown.summary} ${sanitizeContextForEvidenceWhitelist(userMessage)} ${safeContextForWhitelist}`;
     const unsupportedClaims = findUnsupportedQuantitativeClaims(
       finalSeatContent,
       seatEvidenceQuotes,
@@ -1210,6 +1235,9 @@ export async function generateDecisionCard(params: {
         })()
       : Promise.resolve(undefined);
 
+  const isDebate = breakdown.topicKind === "public_debate";
+  const safeContextWhitelist = sanitizeContextForEvidenceWhitelist(cleanUserContext);
+
   const buildFallbackFutureLetters = (): FutureLetter[] => {
     const opts = breakdown.options.slice(0, 2);
     if (opts.length < 2) return [];
@@ -1221,11 +1249,15 @@ export async function generateDecisionCard(params: {
         : undefined;
       return {
         option: opt,
-        title: `走过「${opt}」的知乎过来人 · 回望提醒`,
+        title: isDebate
+          ? `「${opt}」一线答主 · 核心判断提醒`
+          : `走过「${opt}」的知乎过来人 · 回望提醒`,
         verbatimQuote: verbatim,
         sourceAuthor: exp?.source.authorName,
         sourceVotes: exp?.source.voteUpCount,
-        letter: `如果回到当年做决定的那一晚，最想提醒你的不是“选这条路一定会赢”，而是提前看清「${breakdown.keyFactors[0] ?? "眼前代价与长远发展"}」的真实消耗。把最坏情况的兜底线写下来，你走上「${opt}」时心里才不会一直发慌。`,
+        letter: isDebate
+          ? `围绕「${opt}」这一派视角，真正值得持续跟踪的不是一时情绪，而是「${breakdown.keyFactors[0] ?? "一线真实体感与长期兑现度"}」能否经受时间检验。把一手信源和反方质疑摆在一起看，判断才不会轻易被热搜带偏。`
+          : `如果回到当年做决定的那一晚，最想提醒你的不是“选这条路一定会赢”，而是提前看清「${breakdown.keyFactors[0] ?? "眼前代价与长远发展"}」的真实消耗。把最坏情况的兜底线写下来，你走上「${opt}」时心里才不会一直发慌。`,
         groundedSeatLabel: seat?.label || `过来人席位 ${idx + 1}`,
         sourceIds: seat ? seat.experiences.map((e) => e.sourceId).slice(0, 2) : [],
       };
@@ -1258,7 +1290,7 @@ export async function generateDecisionCard(params: {
         const unsupported = findUnsupportedQuantitativeClaims(
           item.letter,
           backingQuotes,
-          `${breakdown.rawInput} ${breakdown.summary} ${cleanUserContext ?? ""}`
+          `${breakdown.rawInput} ${breakdown.summary} ${safeContextWhitelist}`
         );
         const safeLetter =
           unsupported.length > 0 && fallbackLetters[idx]
@@ -1311,12 +1343,20 @@ export async function generateDecisionCard(params: {
           "你自身真实的情绪承压极限与家庭底线支持度，任何过来人原帖都无法替你核实",
           "目标行业/岗位未来 1–2 年的动态变化，建议结合最新一线招聘数据再做一次交叉验证",
         ],
-        nextStepActions: [
-          `今晚花 15 分钟写下选「${breakdown.options[0] ?? "方案 A"}」最坏情况的兜底方案`,
-          `找一位真实走过「${breakdown.options[1] ?? "方案 B"}」的前辈或知乎高赞答主深读其复盘`,
-          "给自己定一个明确的 7 天决策截止日，避免无限期精神内耗",
-        ],
-        hostNote: "没有完美无缺的路，只有你愿意承担其代价、也享受其收获的路。把决定权握在自己手里。",
+        nextStepActions: isDebate
+          ? [
+              `点开上方 1–2 篇高赞原帖，对照核验「${breakdown.options[0] ?? "主派观点"}」的一手论据`,
+              `再深读一篇反方席位原帖，标出最让你意外的 1 个盲区事实`,
+              "用 7 天时间观察后续一手进展，不被单一热搜情绪带节奏",
+            ]
+          : [
+              `今晚花 15 分钟写下选「${breakdown.options[0] ?? "方案 A"}」最坏情况的兜底方案`,
+              `找一位真实走过「${breakdown.options[1] ?? "方案 B"}」的前辈或知乎高赞答主深读其复盘`,
+              "给自己定一个明确的 7 天决策截止日，避免无限期精神内耗",
+            ],
+        hostNote: isDebate
+          ? "热点讨论越喧嚣，越值得把正反两派一线亲历摆在同一张桌上对照看清。"
+          : "没有完美无缺的路，只有你愿意承担其代价、也享受其收获的路。把决定权握在自己手里。",
         zhidaPerspective,
         leaningShiftSummary,
         leaning,
@@ -1336,7 +1376,21 @@ export async function generateDecisionCard(params: {
         [
           {
             role: "system",
-            content: `你是刘看山，请根据刚刚的圆桌讨论、用户补充的个人处境（若有）和用户内心倾向变化，为用户生成一张清晰、克制、有温度的「个人决策卡」JSON。
+            content: isDebate
+              ? `你是刘看山，请根据刚刚围绕知乎热议议题的多视角圆桌讨论、用户关注视角（若有）与立场变化，生成一张清晰、克制、中立的「多方观点复盘卡」JSON（沿用决策卡字段结构）。
+若输入包含 userContext，请优先回应用户关心的视角（严禁把传闻写进原帖引用）。
+字段：
+- dilemmaTitle: string（≤24字中性议题标题）
+- topFactors: string[]（3-4个最关键争论焦点）
+- consensusPoints: string[]（1-2句正反两派都承认的事实共识底线，每条≤32字）
+- coreDivergence: string（1句话拆透核心分歧本质：哪些是已发生事实，哪些取决于判断前提，≤48字）
+- optionFits: Array<{ option: string, bestFor: string }>（每派观点成立的前提或最关注的视角，bestFor ≤32字）
+- futureLetters: Array<{ option: string, title: string, letter: string, groundedSeatLabel: string, sourceIds: string[] }>（恰好 2 条「一线亲历者代表性提醒」，分别对应前 2 个核心立场；70-105 字，严格忠实知乎原帖，绝不假扮“用户未来的选择”，绝不编造原帖未提及的数值，sourceIds 只能填 seatEvidence 中存在的 sourceId）
+- commonPitfalls: string[]（讨论该议题时最容易踩的 3 个认知误区，每条≤32字）
+- unverifiedGaps: string[]（1-2条坦诚说明“目前公开讨论仍缺口/待时间检验的盲区”，每条≤34字）
+- nextStepActions: string[]（2-3条低成本核查一手信源或延伸阅读的具体行动，每条≤32字，不要强行要求做人生选择）
+- hostNote: string（刘看山的一句理性思辨收尾，≤50字）`
+              : `你是刘看山，请根据刚刚的圆桌讨论、用户补充的个人处境（若有）和用户内心倾向变化，为用户生成一张清晰、克制、有温度的「个人决策卡」JSON。
 若输入包含 userContext，请让 optionFits、commonPitfalls、nextStepActions、hostNote 重点贴合用户补充的处境与顾虑（同时 futureLetters 仍须严格忠实对应知乎原帖，绝不编造原帖未提及的数值或细节）。
 字段：
 - dilemmaTitle: string（≤24字标题）

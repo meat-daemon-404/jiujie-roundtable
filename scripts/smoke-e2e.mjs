@@ -261,8 +261,30 @@ await runCheck("6. 席位防伪校验 + SSE 流式圆桌发言 (POST /api/roundt
   return `evil URL 400 ✓, bad sig 403 ✓, SSE streamed ${generatedTurns.length} turns`;
 });
 
-await runCheck("7. 个人决策卡生成完整性 (POST /api/roundtable/card)", async () => {
+await runCheck("7. 个人决策卡安全门禁 + 生成完整性 (POST /api/roundtable/card)", async () => {
   assert(convenedPayload && generatedTurns.length > 0, "Skipped because prior step failed");
+
+  // 7a. Crisis text inside userContext -> 400 safety block with 12356 helpline
+  const crisisCardRes = await fetch(`${BASE_URL}/api/roundtable/card`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      breakdown: convenedPayload.breakdown,
+      seats: convenedPayload.seats,
+      seatSignature: convenedPayload.seatSignature,
+      history: generatedTurns,
+      includeZhida: false,
+      userContext: "我现在撑不住了，好想重开不想活了",
+    }),
+  });
+  assert(crisisCardRes.status === 400, `Expected 400 for crisis userContext on /card, got ${crisisCardRes.status}`);
+  const crisisCardData = await crisisCardRes.json();
+  assert(
+    crisisCardData.safety?.safe === false && String(crisisCardData.safety?.guidance || "").includes("12356"),
+    "Missing 12356 safety guidance on /card crisis block"
+  );
+
+  // 7b. Valid card generation with userContext
   const res = await fetch(`${BASE_URL}/api/roundtable/card`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },

@@ -287,23 +287,25 @@ export function AgendaWarmupPanel({
               })}
             </div>
 
-            <input
-              type="text"
-              value={followUpNote}
-              onChange={(e) => onChangeFollowUpNote(e.target.value)}
-              placeholder={
-                isWarmup
-                  ? "顺手补充一句话背景，入座后自动标出最像你的过来人并同步进圆桌讨论…"
-                  : isDebate
+            {isWarmup ? (
+              <p className="mt-2 text-[11px] text-stone-500">
+                {isDebate
+                  ? "轻点上方标签即可聚焦关注点；入座后也可随时在顶部抽屉自由输入细节。"
+                  : "轻点上方标签即可生效，入座后自动标出最像你的过来人；也可入座后在顶部自由补充文字。"}
+              </p>
+            ) : (
+              <input
+                type="text"
+                value={followUpNote}
+                onChange={(e) => onChangeFollowUpNote(e.target.value)}
+                placeholder={
+                  isDebate
                     ? "也可以自由补充你最想追问的细节，留空直接开桌…"
                     : t.agendaFollowupPlaceholder
-              }
-              className={`mt-2.5 w-full rounded-xl border px-3 py-2 text-stone-900 outline-none focus:border-blue-400 ${
-                isWarmup
-                  ? "border-stone-200 bg-[#faf7f2] text-xs focus:bg-white"
-                  : "border-blue-200 bg-white text-sm"
-              }`}
-            />
+                }
+                className="mt-2.5 w-full rounded-xl border border-blue-200 bg-white px-3 py-2 text-sm text-stone-900 outline-none focus:border-blue-400"
+              />
+            )}
           </div>
 
           {isWarmup ? (

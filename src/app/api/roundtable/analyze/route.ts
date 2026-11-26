@@ -12,15 +12,23 @@ export async function POST(request: Request) {
       { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
     );
   }
-  let body: { rawInput?: unknown; questionUrl?: unknown };
+  let body: { rawInput?: unknown; questionUrl?: unknown; preferredTopicKind?: unknown };
   try {
-    body = (await request.json()) as { rawInput?: unknown; questionUrl?: unknown };
+    body = (await request.json()) as {
+      rawInput?: unknown;
+      questionUrl?: unknown;
+      preferredTopicKind?: unknown;
+    };
   } catch {
     return NextResponse.json({ error: "请求体格式无效（需要合法 JSON）。" }, { status: 400 });
   }
   try {
     const rawInput = typeof body.rawInput === "string" ? body.rawInput.trim() : "";
     const questionUrl = typeof body.questionUrl === "string" ? body.questionUrl.trim() : undefined;
+    const preferredTopicKind =
+      body.preferredTopicKind === "public_debate" || body.preferredTopicKind === "personal_choice"
+        ? body.preferredTopicKind
+        : undefined;
 
     if (rawInput.length < 4) {
       return NextResponse.json(
@@ -44,7 +52,7 @@ export async function POST(request: Request) {
       });
     }
 
-    const { breakdown, mode } = await analyzeDilemma(rawInput, questionUrl);
+    const { breakdown, mode } = await analyzeDilemma(rawInput, questionUrl, preferredTopicKind);
     return NextResponse.json({
       safe: true,
       mode,

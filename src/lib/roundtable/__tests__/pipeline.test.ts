@@ -7,6 +7,7 @@ import {
   generateRoundtableTurns,
   inferTopicKind,
   normalizeQuickContextChips,
+  sanitizeContextForEvidenceWhitelist,
 } from "../pipeline";
 import { FALLBACK_PRESET } from "../presets";
 import { signRoundtableSeats, verifyRoundtableSeatsSignature } from "../seat-token";
@@ -128,6 +129,35 @@ describe("roundtable graceful degradation without API keys", () => {
       expect(cardRes.card.sources.length).toBeGreaterThanOrEqual(3);
     } finally {
       if (prevZhihu !== undefined) process.env.ZHIHU_ACCESS_SECRET = prevZhihu;
+      if (prevLlm !== undefined) process.env.LLM_API_KEY = prevLlm;
+    }
+  });
+
+  it("strips hearsay rumor clauses from evidence whitelist while keeping personal constraints", () => {
+    const safe = sanitizeContextForEvidenceWhitelist(
+      "我目前存款只有 3 万，听说某大厂年薪 200 万且三年裁员 80%，希望先低成本试错"
+    );
+    expect(safe).toContain("3 万");
+    expect(safe).toContain("低成本试错");
+    expect(safe).not.toContain("200 万");
+    expect(safe).not.toContain("80%");
+  });
+
+  it("adapts decision card wording naturally for public_debate topics", async () => {
+    const prevLlm = process.env.LLM_API_KEY;
+    delete process.env.LLM_API_KEY;
+    try {
+      const a = await analyzeDilemma("如何评价谷歌 AI 逆袭？", undefined, "public_debate");
+      expect(a.breakdown.topicKind).toBe("public_debate");
+      const cardRes = await generateDecisionCard({
+        breakdown: a.breakdown,
+        seats: FALLBACK_PRESET.seats,
+        history: [],
+      });
+      expect(cardRes.card.futureLetters?.[0]?.title).toContain("核心判断提醒");
+      expect(cardRes.card.futureLetters?.[0]?.letter).not.toContain("做决定的那一晚");
+      expect(cardRes.card.hostNote).toContain("热点讨论");
+    } finally {
       if (prevLlm !== undefined) process.env.LLM_API_KEY = prevLlm;
     }
   });
