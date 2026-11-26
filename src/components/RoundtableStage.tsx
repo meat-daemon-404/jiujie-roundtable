@@ -433,35 +433,59 @@ export function RoundtableStage({
 
       {/* Expandable White-Box Evidence Funnel & Sentiment Distribution */}
       {showAuditDetails && evidenceAudit && (
-        <div className="stage-fade-in mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-stone-200/80 bg-white/90 px-3.5 py-2.5 text-xs tabular-nums text-stone-600">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="font-semibold text-stone-800">白盒漏斗：</span>
-            <span>实查知乎 {evidenceAudit.rawFetched} 帖</span>
-            <span className="text-stone-300">→</span>
-            <span>
-              去重/去噪 {evidenceAudit.dedupOrFiltered} 帖（候选 {evidenceAudit.candidatesKept} 篇）
-            </span>
-            <span className="text-stone-300">→</span>
-            <span className="font-semibold text-blue-700">
-              入座 {evidenceAudit.seatSourceCount} 篇原帖
-            </span>
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-            <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-medium text-emerald-800">
-              {t.positiveTag} {sentimentCounts.positive}
-            </span>
-            <span className="rounded-full bg-stone-100 px-2 py-0.5 font-medium text-stone-700">
-              {t.mixedTag} {sentimentCounts.mixed}
-            </span>
-            <span className="rounded-full bg-amber-50 px-2 py-0.5 font-medium text-amber-800">
-              {t.regretTag} {sentimentCounts.regret}
-            </span>
-            {modeLabel && (
-              <span className="rounded-full border border-stone-200 bg-white px-2 py-0.5 text-stone-600">
-                {modeLabel}
+        <div className="stage-fade-in mb-3 space-y-2 rounded-2xl border border-stone-200/80 bg-white/90 px-3.5 py-2.5 text-xs tabular-nums text-stone-600">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="font-semibold text-stone-800">白盒漏斗：</span>
+              <span>实查知乎 {evidenceAudit.rawFetched} 帖</span>
+              <span className="text-stone-300">→</span>
+              <span>
+                去重/去噪 {evidenceAudit.dedupOrFiltered} 帖（候选 {evidenceAudit.candidatesKept} 篇）
               </span>
-            )}
+              <span className="text-stone-300">→</span>
+              <span className="font-semibold text-blue-700">
+                入座 {evidenceAudit.seatSourceCount} 篇原帖
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+              <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-medium text-emerald-800">
+                {t.positiveTag} {sentimentCounts.positive}
+              </span>
+              <span className="rounded-full bg-stone-100 px-2 py-0.5 font-medium text-stone-700">
+                {t.mixedTag} {sentimentCounts.mixed}
+              </span>
+              <span className="rounded-full bg-amber-50 px-2 py-0.5 font-medium text-amber-800">
+                {t.regretTag} {sentimentCounts.regret}
+              </span>
+              {modeLabel && (
+                <span className="rounded-full border border-stone-200 bg-white px-2 py-0.5 text-stone-600">
+                  {modeLabel}
+                </span>
+              )}
+            </div>
           </div>
+
+          {(evidenceAudit.directSourceCount ?? 0) > 0 &&
+            (evidenceAudit.supplementSourceCount ?? 0) > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 border-t border-stone-100 pt-2 text-[11px] text-stone-600">
+                <span className="font-semibold text-stone-700">来源血统：</span>
+                <span>
+                  <span className="font-medium text-blue-700">
+                    原问题答主 {evidenceAudit.directSourceCount} 篇
+                  </span>
+                  {" + "}
+                  <span className="font-medium text-stone-700">
+                    站内延伸补充 {evidenceAudit.supplementSourceCount} 篇
+                  </span>
+                </span>
+              </div>
+            )}
+
+          {evidenceAudit.temporalWarning && (
+            <div className="rounded-xl border border-amber-300/80 bg-amber-50/85 px-3 py-1.5 text-[11px] leading-relaxed text-amber-950">
+              🕰️ {evidenceAudit.temporalWarning}
+            </div>
+          )}
         </div>
       )}
 

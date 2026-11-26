@@ -1,0 +1,458 @@
+import type { CategoryFilter, HotDilemmaItem } from "@/components/LandingView";
+import type { SourceModalPayload } from "@/components/SourceDialog";
+import { CITATION_SPLIT } from "./constants";
+import type { ActiveRoundtableSession } from "./session";
+import type {
+  DecisionCard,
+  DilemmaBreakdown,
+  EvidenceAudit,
+  ResonatedPoint,
+  RoundtableSeat,
+  RoundtableTurn,
+  SafetyCheckResult,
+  SourceReference,
+  UserLeaningSnapshot,
+} from "./types";
+
+export type RoundtableStageKey = "input" | "breakdown" | "roundtable" | "card";
+
+export interface RoundtableState {
+  // Persistent UI preferences / global shell state
+  demoMode: boolean;
+  categoryFilter: CategoryFilter;
+  hotDilemmas: HotDilemmaItem[];
+  authNotice: { ok: boolean; text: string } | null;
+
+  // Stage & session lifecycle
+  stage: RoundtableStageKey;
+  rawInput: string;
+  selectedStarterId?: string;
+  userContext: string;
+  breakdown: DilemmaBreakdown | null;
+  safetyBlock: SafetyCheckResult | null;
+
+  // Roundtable seats & evidence
+  seats: RoundtableSeat[];
+  seatSignature?: string;
+  sources: SourceReference[];
+  evidenceAudit: EvidenceAudit | null;
+  degradedReason: string | null;
+  runtimeMode: string;
+
+  // Conversation & streaming state
+  turns: RoundtableTurn[];
+  resonatedMap: Record<string, ResonatedPoint>;
+  streamingTurnId: string | null;
+  speakingSpeakerType: "host" | "seat" | null;
+  speakingSeatId: string | null;
+  roundIndex: number;
+
+  // Interactive controls
+  userFollowUp: string;
+  promptTab: "normal" | "stress";
+  targetSeatId: string;
+  includeZhida: boolean;
+  leaning?: UserLeaningSnapshot;
+  leaningTouched: boolean;
+  card: DecisionCard | null;
+
+  // Transient UI states
+  sourceModal: SourceModalPayload | null;
+  loadingText: string | null;
+  isConvening: boolean;
+  showContextDrawer: boolean;
+  errorMsg: string | null;
+  linkCopied: boolean;
+}
+
+export const INITIAL_ROUNDTABLE_STATE: RoundtableState = {
+  demoMode: false,
+  categoryFilter: "ALL",
+  hotDilemmas: [],
+  authNotice: null,
+
+  stage: "input",
+  rawInput: "",
+  selectedStarterId: undefined,
+  userContext: "",
+  breakdown: null,
+  safetyBlock: null,
+
+  seats: [],
+  seatSignature: undefined,
+  sources: [],
+  evidenceAudit: null,
+  degradedReason: null,
+  runtimeMode: "",
+
+  turns: [],
+  resonatedMap: {},
+  streamingTurnId: null,
+  speakingSpeakerType: null,
+  speakingSeatId: null,
+  roundIndex: 0,
+
+  userFollowUp: "",
+  promptTab: "normal",
+  targetSeatId: "",
+  includeZhida: false,
+  leaning: undefined,
+  leaningTouched: false,
+  card: null,
+
+  sourceModal: null,
+  loadingText: null,
+  isConvening: false,
+  showContextDrawer: false,
+  errorMsg: null,
+  linkCopied: false,
+};
+
+export type RoundtableAction =
+  | { type: "PATCH"; patch: Partial<RoundtableState> }
+  | { type: "CHANGE_RAW_INPUT"; value: string }
+  | { type: "START_ANALYZE"; rawInput: string; starterId?: string; loadingText: string }
+  | {
+      type: "ANALYZE_READY";
+      breakdown: DilemmaBreakdown;
+      leaning: UserLeaningSnapshot;
+      goToAgenda?: boolean;
+    }
+  | {
+      type: "PREPARE_STARTER_AGENDA";
+      rawInput: string;
+      starterId: string;
+      breakdown: DilemmaBreakdown;
+      leaning: UserLeaningSnapshot;
+    }
+  | {
+      type: "OPEN_STARTER_OPTIMISTIC";
+      rawInput: string;
+      starterId: string;
+      breakdown: DilemmaBreakdown;
+      leaning: UserLeaningSnapshot;
+      seats: RoundtableSeat[];
+      sources: SourceReference[];
+      evidenceAudit: EvidenceAudit;
+    }
+  | { type: "START_CONVENING" }
+  | {
+      type: "SEATS_READY";
+      seats: RoundtableSeat[];
+      seatSignature?: string;
+      sources?: SourceReference[];
+      evidenceAudit?: EvidenceAudit | null;
+      degradedReason?: string | null;
+      runtimeMode?: string;
+    }
+  | { type: "UPDATE_SEATS_LIVE"; seats: RoundtableSeat[] }
+  | { type: "CONVENE_FAILED"; error: string }
+  | { type: "SET_TURNS"; turns: RoundtableTurn[]; clearFollowUp?: boolean }
+  | {
+      type: "STREAM_TURN_START";
+      turn: RoundtableTurn;
+      turns: RoundtableTurn[];
+    }
+  | { type: "STREAM_TURNS_UPDATE"; turns: RoundtableTurn[] }
+  | { type: "STREAM_SAFETY_BLOCK"; safety: SafetyCheckResult }
+  | { type: "STREAM_END" }
+  | { type: "INCREMENT_ROUND"; clearTarget?: boolean }
+  | { type: "TOGGLE_RESONATE"; turn: RoundtableTurn }
+  | { type: "SET_INITIAL_LEANING"; value: number }
+  | { type: "SET_LIVE_LEANING"; value: number }
+  | { type: "TOGGLE_SELECT_SEAT"; seatId: string }
+  | { type: "CARD_READY"; card: DecisionCard }
+  | { type: "OPEN_SAVED_CARD"; card: DecisionCard }
+  | { type: "RESUME_SESSION"; session: ActiveRoundtableSession }
+  | { type: "EDIT_DILEMMA" }
+  | { type: "RESET_ALL" };
+
+/**
+ * Pure finite-state-machine reducer for 「纠结圆桌」.
+ * Guarantees atomic cross-stage transitions with zero ghost state leakage.
+ */
+export function roundtableReducer(
+  state: RoundtableState,
+  action: RoundtableAction
+): RoundtableState {
+  switch (action.type) {
+    case "PATCH":
+      return { ...state, ...action.patch };
+
+    case "CHANGE_RAW_INPUT":
+      return { ...state, rawInput: action.value, selectedStarterId: undefined };
+
+    case "START_ANALYZE":
+      return {
+        ...state,
+        rawInput: action.rawInput,
+        selectedStarterId: action.starterId,
+        userContext: "",
+        leaningTouched: false,
+        errorMsg: null,
+        safetyBlock: null,
+        resonatedMap: {},
+        loadingText: action.loadingText,
+      };
+
+    case "ANALYZE_READY":
+      return {
+        ...state,
+        breakdown: action.breakdown,
+        leaning: action.leaning,
+        ...(action.goToAgenda ? { stage: "breakdown" as const, loadingText: null } : {}),
+      };
+
+    case "PREPARE_STARTER_AGENDA":
+      return {
+        ...state,
+        rawInput: action.rawInput,
+        selectedStarterId: action.starterId,
+        userContext: "",
+        leaningTouched: false,
+        errorMsg: null,
+        safetyBlock: null,
+        resonatedMap: {},
+        breakdown: action.breakdown,
+        leaning: action.leaning,
+        stage: "breakdown",
+      };
+
+    case "OPEN_STARTER_OPTIMISTIC":
+      return {
+        ...state,
+        rawInput: action.rawInput,
+        selectedStarterId: action.starterId,
+        userContext: "",
+        leaningTouched: false,
+        errorMsg: null,
+        safetyBlock: null,
+        resonatedMap: {},
+        breakdown: action.breakdown,
+        leaning: action.leaning,
+        seats: action.seats,
+        seatSignature: undefined,
+        sources: action.sources,
+        evidenceAudit: action.evidenceAudit,
+        degradedReason: null,
+        runtimeMode: "preset_instant",
+        turns: [],
+        roundIndex: 0,
+        targetSeatId: "",
+        showContextDrawer: false,
+        isConvening: false,
+        stage: "roundtable",
+      };
+
+    case "START_CONVENING":
+      return {
+        ...state,
+        errorMsg: null,
+        resonatedMap: {},
+        seats: [],
+        seatSignature: undefined,
+        sources: [],
+        evidenceAudit: null,
+        degradedReason: null,
+        turns: [],
+        roundIndex: 0,
+        targetSeatId: "",
+        showContextDrawer: false,
+        isConvening: true,
+        stage: "roundtable",
+        loadingText: null,
+      };
+
+    case "SEATS_READY":
+      return {
+        ...state,
+        seats: action.seats,
+        seatSignature: action.seatSignature,
+        sources: action.sources ?? state.sources,
+        evidenceAudit: action.evidenceAudit !== undefined ? action.evidenceAudit : state.evidenceAudit,
+        degradedReason: action.degradedReason !== undefined ? action.degradedReason : state.degradedReason,
+        runtimeMode: action.runtimeMode ?? state.runtimeMode,
+        isConvening: false,
+      };
+
+    case "UPDATE_SEATS_LIVE":
+      return { ...state, seats: action.seats };
+
+    case "CONVENE_FAILED":
+      return {
+        ...state,
+        isConvening: false,
+        loadingText: null,
+        errorMsg: action.error,
+        stage: state.breakdown ? "breakdown" : "input",
+      };
+
+    case "SET_TURNS":
+      return {
+        ...state,
+        turns: action.turns,
+        ...(action.clearFollowUp ? { userFollowUp: "" } : {}),
+      };
+
+    case "STREAM_TURN_START":
+      return {
+        ...state,
+        streamingTurnId: action.turn.turnId,
+        speakingSpeakerType:
+          action.turn.speakerType === "user" ? null : action.turn.speakerType,
+        speakingSeatId: action.turn.seatId ?? null,
+        turns: action.turns,
+      };
+
+    case "STREAM_TURNS_UPDATE":
+      return { ...state, turns: action.turns };
+
+    case "STREAM_SAFETY_BLOCK":
+      return {
+        ...state,
+        safetyBlock: action.safety,
+        streamingTurnId: null,
+        speakingSpeakerType: null,
+        speakingSeatId: null,
+      };
+
+    case "STREAM_END":
+      return {
+        ...state,
+        streamingTurnId: null,
+        speakingSpeakerType: null,
+        speakingSeatId: null,
+      };
+
+    case "INCREMENT_ROUND":
+      return {
+        ...state,
+        roundIndex: state.roundIndex + 1,
+        ...(action.clearTarget ? { targetSeatId: "" } : {}),
+      };
+
+    case "TOGGLE_RESONATE": {
+      const { turn } = action;
+      if (state.resonatedMap[turn.turnId]) {
+        const next = { ...state.resonatedMap };
+        delete next[turn.turnId];
+        return { ...state, resonatedMap: next };
+      }
+      const clean = turn.content.replace(CITATION_SPLIT, "").trim();
+      return {
+        ...state,
+        resonatedMap: {
+          ...state.resonatedMap,
+          [turn.turnId]: {
+            turnId: turn.turnId,
+            speakerName: turn.speakerName,
+            excerpt: clean.length > 110 ? `${clean.slice(0, 110)}…` : clean,
+          },
+        },
+      };
+    }
+
+    case "SET_INITIAL_LEANING":
+      if (!state.leaning) return state;
+      return {
+        ...state,
+        leaningTouched: true,
+        leaning: {
+          ...state.leaning,
+          initialValue: action.value,
+          currentValue: action.value,
+          history: [{ label: "开桌前", value: action.value }],
+        },
+      };
+
+    case "SET_LIVE_LEANING": {
+      if (!state.leaning) return state;
+      const label = `第${Math.max(1, state.roundIndex)}轮`;
+      const base = state.leaning.history?.length
+        ? state.leaning.history
+        : [{ label: "开桌前", value: state.leaning.initialValue }];
+      const existingIdx = base.findIndex((m) => m.label === label);
+      const nextHistory =
+        existingIdx >= 0
+          ? base.map((m, i) => (i === existingIdx ? { label, value: action.value } : m))
+          : [...base, { label, value: action.value }];
+      return {
+        ...state,
+        leaningTouched: true,
+        leaning: {
+          ...state.leaning,
+          currentValue: action.value,
+          history: nextHistory,
+        },
+      };
+    }
+
+    case "TOGGLE_SELECT_SEAT":
+      return {
+        ...state,
+        targetSeatId: state.targetSeatId === action.seatId ? "" : action.seatId,
+      };
+
+    case "CARD_READY":
+      return {
+        ...state,
+        card: action.card,
+        stage: "card",
+        loadingText: null,
+      };
+
+    case "OPEN_SAVED_CARD":
+      return {
+        ...state,
+        card: action.card,
+        stage: "card",
+        errorMsg: null,
+      };
+
+    case "RESUME_SESSION": {
+      const s = action.session;
+      return {
+        ...INITIAL_ROUNDTABLE_STATE,
+        demoMode: state.demoMode,
+        categoryFilter: state.categoryFilter,
+        hotDilemmas: state.hotDilemmas,
+        authNotice: state.authNotice,
+        stage: s.stage,
+        rawInput: s.rawInput,
+        selectedStarterId: s.selectedStarterId,
+        userContext: s.followUpNote,
+        breakdown: s.breakdown,
+        seats: s.seats,
+        seatSignature: s.seatSignature,
+        sources: s.sources,
+        evidenceAudit: s.evidenceAudit,
+        runtimeMode: s.runtimeMode,
+        degradedReason: s.degradedReason,
+        turns: s.turns,
+        roundIndex: s.roundIndex,
+        leaning: s.leaning,
+        resonatedMap: s.resonatedMap,
+      };
+    }
+
+    case "EDIT_DILEMMA":
+      return {
+        ...INITIAL_ROUNDTABLE_STATE,
+        demoMode: state.demoMode,
+        categoryFilter: state.categoryFilter,
+        hotDilemmas: state.hotDilemmas,
+        authNotice: state.authNotice,
+        rawInput: state.rawInput,
+        stage: "input",
+      };
+
+    case "RESET_ALL":
+      return {
+        ...INITIAL_ROUNDTABLE_STATE,
+        demoMode: state.demoMode,
+        categoryFilter: state.categoryFilter,
+        hotDilemmas: state.hotDilemmas,
+        authNotice: state.authNotice,
+      };
+  }
+}

@@ -43,6 +43,7 @@ export function DecisionCardView({
   const [showExportMenu, setShowExportMenu] = useState(false);
   const [showInlineCheckIn, setShowInlineCheckIn] = useState(false);
   const [checkInVal, setCheckInVal] = useState(card.leaning?.currentValue ?? 50);
+  const [detailTab, setDetailTab] = useState<"insights" | "sources">("insights");
   const [checkedActions, setCheckedActions] = useState<Record<number, boolean>>(() =>
     Object.fromEntries(initialCompletedActions.map((i) => [i, true]))
   );
@@ -62,6 +63,14 @@ export function DecisionCardView({
 
   const formattedDate = formatCardDate(card.generatedAt);
   const isDebate = card.topicKind === "public_debate";
+  const insightsCount =
+    (card.futureLetters?.length ?? 0) +
+    card.optionFits.length +
+    (card.resonatedPoints?.length ?? 0) +
+    card.commonPitfalls.length +
+    (card.unverifiedGaps?.length ?? 0) +
+    (card.zhidaPerspective ? 1 : 0);
+  const relatedCount = card.relatedQuestions?.length ?? 0;
 
   const handleCopyShare = async () => {
     const text = [
@@ -434,71 +443,16 @@ export function DecisionCardView({
         </div>
       )}
 
-      <div className="mt-6 grid gap-3 sm:grid-cols-2">
-        {card.optionFits.map((item) => (
-          <div
-            key={item.option}
-            className="rounded-2xl border border-stone-200/90 bg-white/95 p-4"
-          >
-            <h3 className="text-sm font-bold text-stone-900">{item.option}</h3>
-            <p className="mt-1.5 text-sm leading-relaxed text-stone-600">{item.bestFor}</p>
-          </div>
-        ))}
-      </div>
-
-      {card.futureLetters && card.futureLetters.length > 0 && (
-        <TimeCapsuleSection
-          letters={card.futureLetters}
-          sources={card.sources}
-          topicKind={card.topicKind}
-        />
-      )}
-
-      {card.resonatedPoints && card.resonatedPoints.length > 0 && (
-        <div className="mt-6 rounded-2xl border border-emerald-200/80 bg-emerald-50/50 p-4">
-          <h3 className="text-sm font-bold text-emerald-900">{t.resonatedSectionTitle}</h3>
-          <ul className="mt-2 space-y-2 text-sm text-emerald-950/90">
-            {card.resonatedPoints.map((pt) => (
-              <li key={pt.turnId} className="rounded-xl bg-white/80 px-3 py-2 text-xs leading-relaxed">
-                <span className="font-bold text-stone-900">{pt.speakerName}：</span>
-                {pt.excerpt}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      <div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50/70 p-4">
-        <h3 className="text-sm font-bold text-amber-900">
-          {isDebate ? "⚠️ 讨论中最容易踩的 3 个认知误区" : t.pitfallsTitle}
-        </h3>
-        <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-sm text-amber-950/90">
-          {card.commonPitfalls.map((pit) => (
-            <li key={pit}>{pit}</li>
-          ))}
-        </ol>
-      </div>
-
-      {card.unverifiedGaps && card.unverifiedGaps.length > 0 && (
-        <div className="mt-4 rounded-2xl border border-stone-200/90 bg-stone-50/90 p-4">
-          <h3 className="text-xs font-bold text-stone-800">
-            {isDebate
-              ? "🔍 公开讨论尚待验证的盲区（诚实边界 · 需持续观察）"
-              : "❓ 过来人替你定不了的盲区（诚实边界 · 需亲自核实）"}
-          </h3>
-          <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-stone-600">
-            {card.unverifiedGaps.map((gap) => (
-              <li key={gap}>• {gap}</li>
-            ))}
-          </ul>
-        </div>
-      )}
-
       {card.nextStepActions && card.nextStepActions.length > 0 && (
-        <div className="mt-4 rounded-2xl border border-blue-200/80 bg-blue-50/50 p-4">
-          <h3 className="text-sm font-bold text-blue-950">
-            {isDebate ? "🧐 一手信源核查与延伸观察" : t.nextStepTitle}
-          </h3>
+        <div className="mt-5 rounded-2xl border border-blue-200/80 bg-blue-50/50 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-bold text-blue-950">
+              {isDebate ? "🧐 一手信源核查与延伸观察" : t.nextStepTitle}
+            </h3>
+            <span className="rounded-full bg-white/85 px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-blue-700">
+              {completedIndices.length}/{card.nextStepActions.length} 已完成
+            </span>
+          </div>
           <ul className="mt-2.5 space-y-2">
             {card.nextStepActions.map((act, idx) => {
               const done = Boolean(checkedActions[idx]);
@@ -527,62 +481,224 @@ export function DecisionCardView({
         </div>
       )}
 
-      {card.zhidaPerspective && (
-        <div className="mt-4 rounded-2xl border border-indigo-100 bg-indigo-50/60 p-4">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-indigo-700">
-            {t.zhidaTitle}
-          </h3>
-          <p className="mt-1.5 text-sm leading-relaxed text-stone-700">
-            {card.zhidaPerspective}
-          </p>
-        </div>
-      )}
-
-      <div className="mt-6 rounded-2xl bg-stone-900 px-5 py-4 text-stone-50">
+      <div className="mt-5 rounded-2xl bg-stone-900 px-5 py-4 text-stone-50">
         <p className="text-xs font-semibold text-amber-300">{t.hostNoteTitle}</p>
         <p className="mt-1 text-base font-medium leading-relaxed">{card.hostNote}</p>
       </div>
 
-      <div className="mt-6 border-t border-stone-200 pt-4">
-        <p className="text-xs font-semibold text-stone-500">
-          {t.sourcesTitle(card.sources.length)}
-        </p>
-        <ul className="mt-2 space-y-1.5">
-          {card.sources.map((src) => (
-            <li key={src.sourceId} className="break-words text-xs text-stone-600">
-              <a
-                href={src.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="underline decoration-stone-300 hover:text-blue-700"
-              >
-                《{src.title}》 — {src.authorName}（<span className="tabular-nums">{src.voteUpCount}</span> 赞）↗
-              </a>
-            </li>
-          ))}
-        </ul>
+      {/* Deep Review Archive Zone (progressive disclosure on screen, fully expanded in print) */}
+      <div className="mt-7 border-t border-[#e5d4ba]/85 pt-5">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h3 className="text-xs font-bold tracking-wide text-[#7c5828]">
+            📂 深度复盘档案
+          </h3>
+          <span className="print-hide text-[11px] text-stone-500">
+            按需切换深读 · 打印或存 PDF 时两栏将自动完整输出
+          </span>
+        </div>
 
-        {card.relatedQuestions && card.relatedQuestions.length > 0 && (
-          <div className="mt-5 rounded-2xl border border-stone-200/80 bg-white/80 p-4">
-            <p className="text-xs font-semibold text-stone-700">{t.relatedTitle}</p>
-            <ul className="mt-2 space-y-1.5">
-              {card.relatedQuestions.map((q) => (
-                <li key={q.url} className="break-words text-xs">
+        <div
+          role="tablist"
+          aria-label="深度复盘档案标签页"
+          className="print-hide mt-3 grid grid-cols-1 gap-1.5 rounded-2xl border border-[#e5d4ba]/85 bg-[#f6efe2]/90 p-1.5 sm:grid-cols-2"
+        >
+          <button
+            id="decision-tab-insights"
+            type="button"
+            role="tab"
+            aria-selected={detailTab === "insights"}
+            aria-controls="decision-tab-panel-insights"
+            onClick={() => setDetailTab("insights")}
+            className={`flex min-h-10 w-full min-w-0 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition ${
+              detailTab === "insights"
+                ? "bg-white text-stone-900 shadow-xs ring-1 ring-[#d6be9c]/80"
+                : "text-stone-600 hover:bg-white/60 hover:text-stone-900"
+            }`}
+          >
+            <span className="break-words">🕰️ 观点与避坑深读</span>
+            <span
+              className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
+                detailTab === "insights"
+                  ? "bg-amber-100/90 text-amber-900"
+                  : "bg-stone-200/80 text-stone-600"
+              }`}
+            >
+              {insightsCount}
+            </span>
+          </button>
+
+          <button
+            id="decision-tab-sources"
+            type="button"
+            role="tab"
+            aria-selected={detailTab === "sources"}
+            aria-controls="decision-tab-panel-sources"
+            onClick={() => setDetailTab("sources")}
+            className={`flex min-h-10 w-full min-w-0 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition ${
+              detailTab === "sources"
+                ? "bg-white text-stone-900 shadow-xs ring-1 ring-[#d6be9c]/80"
+                : "text-stone-600 hover:bg-white/60 hover:text-stone-900"
+            }`}
+          >
+            <span className="break-words tabular-nums">
+              📎 原帖溯源 ({card.sources.length}) 与延伸讨论
+            </span>
+            {relatedCount > 0 && (
+              <span
+                className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
+                  detailTab === "sources"
+                    ? "bg-blue-100/90 text-blue-800"
+                    : "bg-stone-200/80 text-stone-600"
+                }`}
+              >
+                +{relatedCount}
+              </span>
+            )}
+          </button>
+        </div>
+
+        <div
+          id="decision-tab-panel-insights"
+          role="tabpanel"
+          aria-labelledby="decision-tab-insights"
+          className={
+            detailTab === "insights"
+              ? "mt-4 space-y-4"
+              : "hidden print:mt-4 print:block print:space-y-4"
+          }
+        >
+          {card.futureLetters && card.futureLetters.length > 0 && (
+            <div className="[&>div]:mt-0">
+              <TimeCapsuleSection
+                letters={card.futureLetters}
+                sources={card.sources}
+                topicKind={card.topicKind}
+              />
+            </div>
+          )}
+
+          {card.optionFits.length > 0 && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              {card.optionFits.map((item) => (
+                <div
+                  key={item.option}
+                  className="rounded-2xl border border-stone-200/90 bg-white/95 p-4"
+                >
+                  <h3 className="text-sm font-bold text-stone-900">{item.option}</h3>
+                  <p className="mt-1.5 text-sm leading-relaxed text-stone-600">{item.bestFor}</p>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {card.resonatedPoints && card.resonatedPoints.length > 0 && (
+            <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/50 p-4">
+              <h3 className="text-sm font-bold text-emerald-900">{t.resonatedSectionTitle}</h3>
+              <ul className="mt-2 space-y-2 text-sm text-emerald-950/90">
+                {card.resonatedPoints.map((pt) => (
+                  <li
+                    key={pt.turnId}
+                    className="rounded-xl bg-white/80 px-3 py-2 text-xs leading-relaxed"
+                  >
+                    <span className="font-bold text-stone-900">{pt.speakerName}：</span>
+                    {pt.excerpt}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4">
+            <h3 className="text-sm font-bold text-amber-900">
+              {isDebate ? "⚠️ 讨论中最容易踩的 3 个认知误区" : t.pitfallsTitle}
+            </h3>
+            <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-sm text-amber-950/90">
+              {card.commonPitfalls.map((pit) => (
+                <li key={pit}>{pit}</li>
+              ))}
+            </ol>
+          </div>
+
+          {card.unverifiedGaps && card.unverifiedGaps.length > 0 && (
+            <div className="rounded-2xl border border-stone-200/90 bg-stone-50/90 p-4">
+              <h3 className="text-xs font-bold text-stone-800">
+                {isDebate
+                  ? "🔍 公开讨论尚待验证的盲区（诚实边界 · 需持续观察）"
+                  : "❓ 过来人替你定不了的盲区（诚实边界 · 需亲自核实）"}
+              </h3>
+              <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-stone-600">
+                {card.unverifiedGaps.map((gap) => (
+                  <li key={gap}>• {gap}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {card.zhidaPerspective && (
+            <div className="rounded-2xl border border-indigo-100 bg-indigo-50/60 p-4">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-indigo-700">
+                {t.zhidaTitle}
+              </h3>
+              <p className="mt-1.5 text-sm leading-relaxed text-stone-700">
+                {card.zhidaPerspective}
+              </p>
+            </div>
+          )}
+        </div>
+
+        <div
+          id="decision-tab-panel-sources"
+          role="tabpanel"
+          aria-labelledby="decision-tab-sources"
+          className={
+            detailTab === "sources"
+              ? "mt-4 print:mt-6 print:border-t print:border-stone-200 print:pt-4"
+              : "hidden print:mt-6 print:block print:border-t print:border-stone-200 print:pt-4"
+          }
+        >
+          <div className="rounded-2xl border border-stone-200/80 bg-white/85 p-4">
+            <p className="text-xs font-semibold text-stone-600">
+              {t.sourcesTitle(card.sources.length)}
+            </p>
+            <ul className="mt-2.5 space-y-2">
+              {card.sources.map((src) => (
+                <li key={src.sourceId} className="break-words text-xs leading-relaxed text-stone-600">
                   <a
-                    href={q.url}
+                    href={src.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="font-medium text-blue-700 hover:underline"
+                    className="underline decoration-stone-300 hover:text-blue-700"
                   >
-                    → {q.title} ↗
+                    《{src.title}》 — {src.authorName}（
+                    <span className="tabular-nums">{src.voteUpCount}</span> 赞）↗
                   </a>
                 </li>
               ))}
             </ul>
           </div>
-        )}
 
-        <p className="mt-4 text-[11px] text-stone-400">{t.disclaimer}</p>
+          {card.relatedQuestions && card.relatedQuestions.length > 0 && (
+            <div className="mt-4 rounded-2xl border border-stone-200/80 bg-white/85 p-4">
+              <p className="text-xs font-semibold text-stone-700">{t.relatedTitle}</p>
+              <ul className="mt-2 space-y-1.5">
+                {card.relatedQuestions.map((q) => (
+                  <li key={q.url} className="break-words text-xs leading-relaxed">
+                    <a
+                      href={q.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-medium text-blue-700 hover:underline"
+                    >
+                      → {q.title} ↗
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          <p className="mt-4 text-[11px] leading-relaxed text-stone-400">{t.disclaimer}</p>
+        </div>
       </div>
 
       {copied &&

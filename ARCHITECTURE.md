@@ -16,12 +16,12 @@
         ▼  自动进入圆桌舞台（4s 零键盘热身卡）+ POST /api/roundtable/convene
   pipeline/convene.ts  ──▶  知乎原问题直连 / zhihu_search(节流+LRU+singleflight)
         │                   ──▶ 聚出 4 席 + 签发不可变内容 HMAC (seatSignature)
-        ▼  POST /api/roundtable/turn (SSE 逐字流式)
-  pipeline/turn.ts     ──▶  首轮 2 席闪击交锋 / 接力 / 1v1 / 压力测试
+        ▼  POST /api/roundtable/turn (Broadcast-Delay SSE 零撤回流式)
+  pipeline/turn.ts     ──▶  主持真流式 + Seat 0 并行预取核校，100% 核校通过后再平滑吐字
         │                   ──▶ 强制验签 + 危机熔断 + 数值防洗白自修复(citation.ts)
         ▼  POST /api/roundtable/card
-  pipeline/card.ts     ──▶  决策卡 / 多方观点复盘卡 + 过来人时间胶囊 + 延伸知乎问题
-                            ──▶ 前端 2× Canvas 海报 / Markdown / .ics / 本地档案
+  pipeline/card.ts     ──▶  决策卡 / 多方观点复盘卡（首屏 30 秒核心结论 + 深度复盘双 Tab）
+                            ──▶ 前端 2× Canvas 海报 / Markdown / .ics / A4 全展开打印 / 本地档案
 ```
 
 ---
@@ -39,8 +39,10 @@
 | `src/lib/roundtable/session.ts` & `history.ts` | `sessionStorage` 4 小时未散场自动续聊 & `localStorage` 本地决策档案与回访打卡 |
 | `src/lib/zhihu/client.ts` & `oauth.ts` | 知乎开放平台客户端（650ms 有界节流 + `singleflight` + LRU + WAF 安全解析）与无状态 HMAC Cookie OAuth |
 | `src/lib/llm/client.ts` | OpenAI 兼容双模型客户端（支持 SSE 流式 + `LLM_FALLBACK_*` 双端点自动容灾） |
-| `src/lib/roundtable/useRoundtableController.ts` | 前端圆桌核心状态机、SSE 流消费、`AbortController` 生命周期与 0ms 处境相似度编排 Hook |
-| `src/components/` | `RoundtableWorkspace`（极简顶层壳）+ `LandingView` / `AgendaWarmupPanel` / `RoundtableStage` / `FocusLensPanel` / `MinutesPanel` / `DecisionCardView` / `TimeCapsuleSection` |
+| `src/lib/roundtable/credibility.ts` | 非模型客观可信度体检、词级证据高亮与跨周期年份提取（`extractMentionedYear`、`<= 2022` 温和衰减与提醒） |
+| `src/lib/roundtable/roundtable-reducer.ts` | 前端圆桌显式有限状态机纯 Reducer（`RESET_ALL`/`EDIT_DILEMMA`/`SEATS_READY` 等原子跃迁，彻底消灭残影状态） |
+| `src/lib/roundtable/useRoundtableController.ts` | 基于 `roundtableReducer` 的圆桌控制器 Hook（SSE 流消费、`AbortController` 生命周期与 0ms 处境相似度编排） |
+| `src/components/` | `RoundtableWorkspace`（极简顶层壳）+ `LandingView` / `AgendaWarmupPanel` / `RoundtableStage` / `FocusLensPanel` / `MinutesPanel` / `DecisionCardView`（两层渐进披露）/ `TimeCapsuleSection` |
 
 ---
 
@@ -64,7 +66,7 @@
 ## 四、改完代码后的标准验收口令
 
 ```bash
-pnpm test          # 17 组 / 67+ 项单元测试
+pnpm test          # 18 组 / 80 项单元测试
 pnpm typecheck     # next typegen + tsc --noEmit
 pnpm lint          # ESLint 0 警告
 pnpm check:submit  # 全仓库 Git 跟踪文件静态密钥零泄漏与合规门禁

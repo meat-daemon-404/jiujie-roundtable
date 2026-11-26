@@ -29,7 +29,13 @@ export async function conveneRoundtable(
   seatSignature: string;
   degraded: boolean;
   degradedReason?: string;
-  mode: "live_question_url" | "live_llm" | "live_heuristic" | "preset_instant" | "preset_fallback";
+  mode:
+    | "live_question_url"
+    | "live_question_hybrid"
+    | "live_llm"
+    | "live_heuristic"
+    | "preset_instant"
+    | "preset_fallback";
 }> {
   if (options?.preferPresetId) {
     const preset = findMatchingPreset(options.preferPresetId, breakdown.rawInput);
@@ -209,19 +215,28 @@ export async function conveneRoundtable(
               enrichedSeats.flatMap((s) => s.experiences.map((e) => [e.sourceId, e.source]))
             ).values()
           );
+          const evidenceAudit = buildEvidenceAudit(
+            enrichedSeats,
+            rawFetched,
+            dedupOrFiltered,
+            validCandidates.length,
+            validCandidates
+          );
+          const directCount = evidenceAudit.directSourceCount ?? 0;
+          const supplementCount = evidenceAudit.supplementSourceCount ?? 0;
+          const resolvedMode =
+            directCount > 0 && supplementCount > 0
+              ? "live_question_hybrid"
+              : directCount > 0
+                ? "live_question_url"
+                : "live_llm";
           return {
             seats: enrichedSeats,
             sources: allSources,
-            evidenceAudit: buildEvidenceAudit(
-              enrichedSeats,
-              rawFetched,
-              dedupOrFiltered,
-              validCandidates.length,
-              validCandidates
-            ),
+            evidenceAudit,
             seatSignature: signRoundtableSeats(enrichedSeats),
             degraded: false,
-            mode: usedDirectQuestionUrl ? "live_question_url" : "live_llm",
+            mode: resolvedMode,
           };
         }
       } catch {
@@ -237,19 +252,28 @@ export async function conveneRoundtable(
     const sources = Array.from(
       new Map(seats.flatMap((s) => s.experiences.map((e) => [e.sourceId, e.source]))).values()
     );
+    const evidenceAudit = buildEvidenceAudit(
+      seats,
+      rawFetched,
+      dedupOrFiltered,
+      validCandidates.length,
+      validCandidates
+    );
+    const directCount = evidenceAudit.directSourceCount ?? 0;
+    const supplementCount = evidenceAudit.supplementSourceCount ?? 0;
+    const resolvedMode =
+      directCount > 0 && supplementCount > 0
+        ? "live_question_hybrid"
+        : directCount > 0
+          ? "live_question_url"
+          : "live_heuristic";
     return {
       seats,
       sources,
-      evidenceAudit: buildEvidenceAudit(
-        seats,
-        rawFetched,
-        dedupOrFiltered,
-        validCandidates.length,
-        validCandidates
-      ),
+      evidenceAudit,
       seatSignature: signRoundtableSeats(seats),
       degraded: false,
-      mode: usedDirectQuestionUrl ? "live_question_url" : "live_heuristic",
+      mode: resolvedMode,
     };
   } catch (err) {
     const isRateLimit = err instanceof ZhihuApiError && err.isRateLimited;

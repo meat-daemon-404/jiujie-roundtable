@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { LlmClient } from "@/lib/llm/client";
 import { findUnsupportedQuantitativeClaims } from "../citation";
 import {
   analyzeDilemma,
@@ -7,7 +8,9 @@ import {
   generateRoundtableTurns,
   inferTopicKind,
   normalizeQuickContextChips,
+  type RoundtableStreamEvent,
   sanitizeContextForEvidenceWhitelist,
+  streamRoundtableTurns,
 } from "../pipeline";
 import { FALLBACK_PRESET } from "../presets";
 import { signRoundtableSeats, verifyRoundtableSeatsSignature } from "../seat-token";
@@ -160,6 +163,144 @@ describe("roundtable graceful degradation without API keys", () => {
       expect(cardRes.card.hostNote).toContain("热点讨论");
     } finally {
       if (prevLlm !== undefined) process.env.LLM_API_KEY = prevLlm;
+    }
+  });
+});
+
+describe("streamRoundtableTurns broadcast-delay pipeline", () => {
+  it("verifies and repairs seat drafts before emitting any turn_delta so streamed text 100% matches final turn_done", async () => {
+    const prevLlm = process.env.LLM_API_KEY;
+    process.env.LLM_API_KEY = "test-llm-key";
+
+    const seats = FALLBACK_PRESET.seats.slice(0, 2);
+    const seat0SourceId = seats[0].experiences[0].sourceId;
+    const seat1SourceId = seats[1].experiences[0].sourceId;
+
+    let seat0StartedBeforeHostEnded = false;
+    let hostFinished = false;
+    let completeCallCount = 0;
+
+    const streamSpy = vi
+      .spyOn(LlmClient.prototype, "streamComplete")
+      .mockImplementation(async function* () {
+        yield "欢迎来到纠结圆桌，";
+        await new Promise((resolve) => setTimeout(resolve, 15));
+        yield "先请两位过来人结合亲历聊一聊。";
+        hostFinished = true;
+      });
+
+    const completeSpy = vi
+      .spyOn(LlmClient.prototype, "complete")
+      .mockImplementation(async (messages, options) => {
+        completeCallCount += 1;
+        // Call 1: seat 0 draft (runs in parallel with host streaming) — intentionally contains fabricated figure
+        if (completeCallCount === 1) {
+          seat0StartedBeforeHostEnded = !hostFinished;
+          expect(options?.tier).toBe("main");
+          return `当年我选这条路直接拿到999万年薪，体验非常不错 [来源:${seat0SourceId}]`;
+        }
+        // Call 2: seat 0 self-repair — strips fabricated figure and keeps valid citation
+        if (completeCallCount === 2) {
+          expect(options?.tier).toBe("fast");
+          return `从我自己的亲历来看，这条路前期确实辛苦，但积累下来的真实体验和成长让我不后悔 [来源:${seat0SourceId}]`;
+        }
+        // Call 3: seat 1 draft — must see seat 0's repaired content (never the fabricated 999万 draft)
+        if (completeCallCount === 3) {
+          const userPrompt = messages.find((m) => m.role === "user")?.content ?? "";
+          expect(userPrompt).not.toContain("999万");
+          expect(userPrompt).toContain("积累下来的真实体验和成长让我不后悔");
+          return `我也结合自己的经历补充另一面，真实代价往往在于精力透支和试错周期，建议想清楚底线 [来源:${seat1SourceId}]`;
+        }
+        throw new Error(`Unexpected llm.complete call #${completeCallCount}`);
+      });
+
+    try {
+      const events: RoundtableStreamEvent[] = [];
+      for await (const ev of streamRoundtableTurns({
+        breakdown: FALLBACK_PRESET.breakdown,
+        seats,
+        history: [],
+        roundIndex: 0,
+      })) {
+        events.push(ev);
+      }
+
+      // 1. Parallel prefetch: seat 0 started while host was still streaming
+      expect(seat0StartedBeforeHostEnded).toBe(true);
+      expect(streamSpy).toHaveBeenCalledTimes(1);
+      expect(completeSpy).toHaveBeenCalledTimes(3);
+
+      // 2. Event order: [turn_start -> turn_delta+ -> turn_done] x 3, followed by done
+      const lastEvent = events.at(-1);
+      expect(lastEvent).toEqual({ type: "done", mode: "llm" });
+
+      const turnEvents = events.slice(0, -1);
+      let state: "idle" | "started" | "streaming" = "idle";
+      let currentTurnId = "";
+      let currentStart: Extract<RoundtableStreamEvent, { type: "turn_start" }> | null = null;
+      let deltaAcc = "";
+      const completedTurns: Array<{
+        start: Extract<RoundtableStreamEvent, { type: "turn_start" }>;
+        streamedContent: string;
+        doneTurn: Extract<RoundtableStreamEvent, { type: "turn_done" }>["turn"];
+      }> = [];
+
+      for (const ev of turnEvents) {
+        if (ev.type === "turn_start") {
+          expect(state).toBe("idle");
+          state = "started";
+          currentTurnId = ev.turnId;
+          currentStart = ev;
+          deltaAcc = "";
+        } else if (ev.type === "turn_delta") {
+          expect(state === "started" || state === "streaming").toBe(true);
+          expect(ev.turnId).toBe(currentTurnId);
+          // Fabricated number from seat 0's unverified draft must NEVER reach any turn_delta
+          expect(ev.delta).not.toContain("999万");
+          state = "streaming";
+          deltaAcc += ev.delta;
+        } else if (ev.type === "turn_done") {
+          expect(state).toBe("streaming");
+          expect(ev.turn.turnId).toBe(currentTurnId);
+          expect(currentStart).not.toBeNull();
+          completedTurns.push({
+            start: currentStart!,
+            streamedContent: deltaAcc,
+            doneTurn: ev.turn,
+          });
+          state = "idle";
+          currentTurnId = "";
+          currentStart = null;
+          deltaAcc = "";
+        } else {
+          throw new Error(`Unexpected event type before done: ${ev.type}`);
+        }
+      }
+
+      expect(state).toBe("idle");
+      expect(completedTurns).toHaveLength(3);
+
+      // 3. Every emitted turn's concatenated turn_delta is 100% identical to final verified turn_done.turn.content
+      for (const item of completedTurns) {
+        expect(item.streamedContent).toBe(item.doneTurn.content);
+        expect(item.start.speakerType).toBe(item.doneTurn.speakerType);
+        expect(item.start.speakerName).toBe(item.doneTurn.speakerName);
+      }
+
+      expect(completedTurns[0].doneTurn.speakerType).toBe("host");
+      expect(completedTurns[1].doneTurn.speakerType).toBe("seat");
+      expect(completedTurns[1].doneTurn.repairedFromDraft).toBe(true);
+      expect(completedTurns[1].doneTurn.downgradedToSpeculation).toBe(false);
+      expect(completedTurns[1].doneTurn.content).not.toContain("999万");
+      expect(completedTurns[2].doneTurn.speakerType).toBe("seat");
+      expect(completedTurns[2].doneTurn.downgradedToSpeculation).toBe(false);
+    } finally {
+      vi.restoreAllMocks();
+      if (prevLlm !== undefined) {
+        process.env.LLM_API_KEY = prevLlm;
+      } else {
+        delete process.env.LLM_API_KEY;
+      }
     }
   });
 });

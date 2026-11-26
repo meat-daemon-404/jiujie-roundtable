@@ -1,4 +1,5 @@
 import type { QuestionAnswerSummaryItem, ZhihuSearchItem } from "@/lib/zhihu/types";
+import { extractMentionedYear, OLDER_CYCLE_MAX_YEAR } from "../credibility";
 import type {
   DilemmaBreakdown,
   EvidenceAudit,
@@ -174,16 +175,21 @@ export function heuristicBreakdown(rawInput: string): DilemmaBreakdown {
 }
 
 export function toSourceReference(item: ZhihuSearchItem): SourceReference {
+  const title = item.Title.replace(/\s*-\s*知乎$/, "").trim();
+  const fullCleanText = cleanExcerpt(item.ContentText || "");
+  const mentionedYear = extractMentionedYear(`${title} ${fullCleanText}`);
   return {
     sourceId: `zh_${item.ContentID}`,
-    title: item.Title.replace(/\s*-\s*知乎$/, "").trim(),
+    title,
     url: item.Url,
     authorName: item.AuthorName || "知乎用户",
     voteUpCount: item.VoteUpCount || 0,
     commentCount: item.CommentCount || 0,
     authorityLevel: item.AuthorityLevel || "1",
     // Keep public-facing UI excerpt concise while full quote stays server-side for rich LLM grounding
-    excerpt: cleanExcerpt(item.ContentText || "").slice(0, 220),
+    excerpt: fullCleanText.slice(0, 220),
+    origin: "search_supplement",
+    ...(mentionedYear !== undefined ? { mentionedYear } : {}),
   };
 }
 
@@ -221,6 +227,10 @@ export function scoreAndClassifyHeuristic(
 
     const fullCleanText = cleanExcerpt(item.ContentText || "");
     const source = toSourceReference(item);
+    const temporalDecay =
+      source.mentionedYear !== undefined && source.mentionedYear <= OLDER_CYCLE_MAX_YEAR
+        ? -0.08
+        : 0;
     records.push({
       sourceId: source.sourceId,
       isFirstPerson,
@@ -231,7 +241,9 @@ export function scoreAndClassifyHeuristic(
       keyTakeaway: source.excerpt.slice(0, 90),
       // P1-8: retain up to 800 chars server-side so veterans capture full outcomes & trade-offs
       quote: fullCleanText.slice(0, 800),
-      credibilityScore: Number((voteBoost + commentBoost + fpBoost + answerBoost).toFixed(3)),
+      credibilityScore: Number(
+        Math.max(0, voteBoost + commentBoost + fpBoost + answerBoost + temporalDecay).toFixed(3)
+      ),
       source,
     });
   }
@@ -348,15 +360,19 @@ export function questionAnswersToRecords(
         return key.length >= 2 && excerpt.includes(key);
       }) || options[records.length % Math.max(1, options.length)] || "原题观点";
 
+    const title = questionTitle || `知乎问题 #${qid}`;
+    const mentionedYear = extractMentionedYear(`${title} ${excerpt}`);
     const source: SourceReference = {
       sourceId: `zh_ans_${token}`,
-      title: questionTitle || `知乎问题 #${qid}`,
+      title,
       url: item.Url || questionUrl,
       authorName: `原问题答主 #${records.length + 1}`,
       voteUpCount: 0,
       commentCount: 0,
       authorityLevel: "1",
       excerpt: excerpt.slice(0, 360),
+      origin: "direct_question",
+      ...(mentionedYear !== undefined ? { mentionedYear } : {}),
     };
 
     records.push({
@@ -407,6 +423,23 @@ export function buildEvidenceAudit(
   );
   const firstPersonCount = uniqueSources.filter((e) => e.isFirstPerson).length;
   const totalVotes = uniqueSources.reduce((sum, e) => sum + (e.source.voteUpCount || 0), 0);
+  const directSourceCount = uniqueSources.filter(
+    (e) => e.source.origin === "direct_question"
+  ).length;
+  const supplementSourceCount = uniqueSources.filter(
+    (e) => e.source.origin === "search_supplement"
+  ).length;
+  const olderCycleYears = uniqueSources
+    .map(
+      (e) =>
+        e.source.mentionedYear ??
+        extractMentionedYear(`${e.source.title} ${e.source.excerpt} ${e.quote}`)
+    )
+    .filter((y): y is number => y !== undefined && y <= OLDER_CYCLE_MAX_YEAR);
+  const temporalWarning =
+    olderCycleYears.length >= 2
+      ? `本场有 ${olderCycleYears.length} 篇原帖提及较早年份（如 ${Math.min(...olderCycleYears)} 年），就业与行业周期可能已变化，建议结合近一年经历交叉验证`
+      : undefined;
   const safeCandidates = Math.max(candidatesKept, uniqueSources.length);
   const sampleSkewWarning = detectSampleSkewWarning(candidates);
   return {
@@ -416,6 +449,9 @@ export function buildEvidenceAudit(
     firstPersonCount,
     seatSourceCount: uniqueSources.length,
     totalVotes,
+    directSourceCount,
+    supplementSourceCount,
     ...(sampleSkewWarning ? { sampleSkewWarning } : {}),
+    ...(temporalWarning ? { temporalWarning } : {}),
   };
 }

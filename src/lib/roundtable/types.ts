@@ -27,6 +27,10 @@ export interface SourceReference {
   commentCount: number;
   authorityLevel: string;
   excerpt: string;
+  /** Source lineage: direct answers under user's Zhihu question vs site-wide search supplement */
+  origin?: "direct_question" | "search_supplement";
+  /** Latest explicit year (2015..2026) mentioned in title or excerpt */
+  mentionedYear?: number;
 }
 
 export interface ExperienceRecord {
@@ -102,6 +106,12 @@ export interface EvidenceAudit {
   totalVotes: number;
   /** Honest warning when >=75% of retrieved Zhihu candidates skew strongly to one sentiment */
   sampleSkewWarning?: string;
+  /** Number of seated sources directly from the original Zhihu question */
+  directSourceCount?: number;
+  /** Number of seated sources supplemented via Zhihu site-wide search */
+  supplementSourceCount?: number;
+  /** Gentle cross-cycle warning when >=2 seated sources explicitly mention years <= 2022 */
+  temporalWarning?: string;
 }
 
 /**

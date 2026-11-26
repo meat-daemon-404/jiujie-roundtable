@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import {
   auditSourceCredibility,
+  OLDER_CYCLE_MAX_YEAR,
   segmentCredibilityExcerpt,
   type CredibilitySegment,
 } from "@/lib/roundtable/credibility";
@@ -43,6 +44,13 @@ export function SourceDialog({
   const safeIdx = activeIdx < sources.length ? activeIdx : 0;
   const current = sources[safeIdx] ?? null;
   const audit = current ? auditSourceCredibility(`${current.title} ${current.excerpt}`) : null;
+  const resolvedMentionedYear = current ? (current.mentionedYear ?? audit?.mentionedYear) : undefined;
+  const resolvedNotes =
+    audit && audit.notes.length > 0
+      ? audit.notes
+      : resolvedMentionedYear !== undefined && resolvedMentionedYear <= OLDER_CYCLE_MAX_YEAR
+        ? [`文中提及 ${resolvedMentionedYear} 年经历，请注意结合当前最新行情对照看`]
+        : [];
   const highlightedSegments = current ? segmentCredibilityExcerpt(current.excerpt) : [];
   const hasHighlights = highlightedSegments.some((s) => s.kind !== "plain");
 
@@ -101,6 +109,27 @@ export function SourceDialog({
                 <span className="inline-flex items-center rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-700">
                   知乎原帖溯源
                 </span>
+                {current.origin === "direct_question" && (
+                  <span className="inline-flex items-center rounded-full border border-blue-200/80 bg-blue-100/85 px-2.5 py-0.5 text-[11px] font-semibold text-blue-800">
+                    🔗 原问题答主
+                  </span>
+                )}
+                {current.origin === "search_supplement" && (
+                  <span className="inline-flex items-center rounded-full border border-stone-200 bg-stone-100 px-2.5 py-0.5 text-[11px] font-medium text-stone-700">
+                    🔍 站内延伸补充
+                  </span>
+                )}
+                {resolvedMentionedYear !== undefined && (
+                  <span
+                    className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium tabular-nums ${
+                      resolvedMentionedYear <= OLDER_CYCLE_MAX_YEAR
+                        ? "border border-amber-300/80 bg-amber-50 text-amber-900"
+                        : "bg-stone-100 text-stone-600"
+                    }`}
+                  >
+                    🕰️ 文中提及 {resolvedMentionedYear} 年
+                  </span>
+                )}
                 {payload?.seatLabel && (
                   <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-medium text-stone-700">
                     席位：{payload.seatLabel}
@@ -196,6 +225,18 @@ export function SourceDialog({
                   绝对化：<strong>{audit.absoluteCount}</strong>
                 </div>
               </div>
+              {resolvedNotes.length > 0 && (
+                <div className="mt-2 space-y-1">
+                  {resolvedNotes.map((note, idx) => (
+                    <p
+                      key={idx}
+                      className="rounded-lg border border-amber-200/80 bg-amber-50/80 px-2.5 py-1 text-[11px] leading-relaxed text-amber-900"
+                    >
+                      🕰️ {note}
+                    </p>
+                  ))}
+                </div>
+              )}
               {hasHighlights && (
                 <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-stone-500">
                   <span>摘录高亮图例：</span>
