@@ -41,8 +41,8 @@ export async function POST(request: Request) {
     if (!hasOnlyValidZhihuUrls(boundedSeats)) {
       return NextResponse.json({ error: "决策卡来源校验未通过（仅允许合法知乎链接）。" }, { status: 400 });
     }
-    if (body.seatSignature && !verifyRoundtableSeatsSignature(boundedSeats, body.seatSignature)) {
-      return NextResponse.json({ error: "席位签名校验失败，请重新召集圆桌。" }, { status: 403 });
+    if (!body.seatSignature || !verifyRoundtableSeatsSignature(boundedSeats, body.seatSignature)) {
+      return NextResponse.json({ error: "席位签名缺失或校验失败，请重新召集圆桌。" }, { status: 403 });
     }
 
     const result = await generateDecisionCard({

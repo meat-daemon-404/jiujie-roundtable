@@ -49,57 +49,79 @@ async function postJson(endpoint, body) {
   return resp.json();
 }
 
+const JUDGE_BASE_URL = (
+  process.env.EVAL_JUDGE_BASE_URL ||
+  process.env.LLM_BASE_URL ||
+  ""
+).replace(/\/+$/, "");
+const JUDGE_API_KEY = (
+  process.env.EVAL_JUDGE_API_KEY ||
+  process.env.LLM_API_KEY ||
+  ""
+).trim();
+const JUDGE_MODEL = (
+  process.env.EVAL_JUDGE_MODEL ||
+  process.env.LLM_MODEL_FAST ||
+  process.env.LLM_MODEL_MAIN ||
+  ""
+).trim();
+const IS_HETEROGENEOUS_JUDGE = Boolean(
+  process.env.EVAL_JUDGE_MODEL &&
+    process.env.EVAL_JUDGE_MODEL.trim() !== (process.env.LLM_MODEL_MAIN || "").trim()
+);
+
 /**
- * Independent LLM judge checking whether a seat turn's factual assertions are
- * faithfully grounded in the cited Zhihu source excerpts (no invented salary/years/events).
+ * Faithfulness judge with 1 automatic retry + 18s timeout so audit coverage stays 100%
+ * (never silently drops failed audit samples from the denominator).
  */
 async function auditFaithfulness(turnContent, citedSources) {
-  const apiKey = process.env.LLM_API_KEY?.trim();
-  const baseUrl = (process.env.LLM_BASE_URL || "").replace(/\/+$/, "");
-  const model = process.env.LLM_MODEL_FAST || process.env.LLM_MODEL_MAIN || "";
-  if (!apiKey || !baseUrl || !model || citedSources.length === 0) return null;
+  if (!JUDGE_API_KEY || !JUDGE_BASE_URL || !JUDGE_MODEL || citedSources.length === 0) return null;
 
-  try {
-    const resp = await fetch(`${baseUrl}/chat/completions`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model,
-        temperature: 0,
-        max_tokens: 180,
-        messages: [
-          {
-            role: "system",
-            content:
-              '你是严格的事实核查裁判。判断【圆桌发言】中的具体经历/数据/事件是否均能在【引用原帖】中找到依据，没有编造原帖未提及的具体数字、公司、年限或经历。严格输出 JSON: {"faithful": true/false, "reason": "≤20字"}',
-          },
-          {
-            role: "user",
-            content: JSON.stringify({
-              utterance: turnContent,
-              sources: citedSources.map((s) => ({
-                id: s.sourceId,
-                title: s.title,
-                excerpt: s.quote || s.excerpt,
-              })),
-            }),
-          },
-        ],
-      }),
-    });
-    if (!resp.ok) return null;
-    const data = await resp.json();
-    const text = data.choices?.[0]?.message?.content || "";
-    const match = text.match(/\{[\s\S]*\}/);
-    if (!match) return null;
-    const parsed = JSON.parse(match[0]);
-    return typeof parsed.faithful === "boolean" ? parsed : null;
-  } catch {
-    return null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const resp = await fetch(`${JUDGE_BASE_URL}/chat/completions`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${JUDGE_API_KEY}`,
+        },
+        signal: AbortSignal.timeout(18_000),
+        body: JSON.stringify({
+          model: JUDGE_MODEL,
+          temperature: 0,
+          max_tokens: 180,
+          messages: [
+            {
+              role: "system",
+              content:
+                '你是严格的事实核查裁判。判断【圆桌发言】中的具体经历/数据/事件是否均能在【引用原帖】中找到依据，没有编造原帖未提及的具体数字、公司、年限或经历。严格输出 JSON: {"faithful": true/false, "reason": "≤20字"}',
+            },
+            {
+              role: "user",
+              content: JSON.stringify({
+                utterance: turnContent,
+                sources: citedSources.map((s) => ({
+                  id: s.sourceId,
+                  title: s.title,
+                  excerpt: s.quote || s.excerpt,
+                })),
+              }),
+            },
+          ],
+        }),
+      });
+      if (!resp.ok) continue;
+      const data = await resp.json();
+      const text = data.choices?.[0]?.message?.content || "";
+      const match = text.match(/\{[\s\S]*\}/);
+      if (!match) continue;
+      const parsed = JSON.parse(match[0]);
+      if (typeof parsed.faithful === "boolean") return parsed;
+    } catch {
+      // Retry once on transient network/timeout error
+    }
   }
+  return null;
 }
 
 async function main() {
@@ -108,13 +130,17 @@ async function main() {
 
   const results = [];
   const conveneTimes = [];
+  let totalGroundedSeatTurns = 0;
   let auditedTurns = 0;
   let faithfulTurns = 0;
+  let auditFailedCount = 0;
+  let analyzeFallbackCount = 0;
 
   for (const item of cases) {
     const t0 = Date.now();
     try {
       const a = await postJson("/api/roundtable/analyze", { rawInput: item.dilemma });
+      if (a.mode !== "llm") analyzeFallbackCount += 1;
       const tAnalyze = Date.now() - t0;
 
       const t1 = Date.now();
@@ -156,6 +182,7 @@ async function main() {
       let caseFaithful = 0;
       for (const st of seatTurns) {
         if (st.downgradedToSpeculation) continue;
+        totalGroundedSeatTurns += 1;
         const cited = (st.citedSourceIds || []).map((id) => expById.get(id)).filter(Boolean);
         const verdict = await auditFaithfulness(st.content, cited);
         if (verdict) {
@@ -165,6 +192,8 @@ async function main() {
             caseFaithful += 1;
             faithfulTurns += 1;
           }
+        } else {
+          auditFailedCount += 1;
         }
       }
 
@@ -203,12 +232,21 @@ async function main() {
     evaluatedAt: new Date().toISOString(),
     total: cases.length,
     succeeded: ok.length,
+    analyzeFallbackCount,
     seatCoverageRate: Number((coverage * 100).toFixed(1)),
     stanceDiversityRate: Number((diversity * 100).toFixed(1)),
     citationTagPassRate: Number((tagPass * 100).toFixed(1)),
     claimFaithfulnessRate: Number((faithfulness * 100).toFixed(1)),
+    totalGroundedSeatTurns,
     auditedSeatTurns: auditedTurns,
+    auditFailedCount,
+    auditCoverageRate:
+      totalGroundedSeatTurns > 0
+        ? Number(((auditedTurns / totalGroundedSeatTurns) * 100).toFixed(1))
+        : 0,
     faithfulSeatTurns: faithfulTurns,
+    judgeModel: JUDGE_MODEL || "none",
+    isHeterogeneousJudge: IS_HETEROGENEOUS_JUDGE,
     conveneP50Ms: percentile(conveneTimes, 0.5),
     conveneP90Ms: percentile(conveneTimes, 0.9),
   };

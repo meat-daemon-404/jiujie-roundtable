@@ -160,7 +160,20 @@ await runCheck("6. 席位防伪校验 + SSE 流式圆桌发言 (POST /api/roundt
   });
   assert(evilRes.status === 400, `Expected 400 for non-Zhihu URL, got ${evilRes.status}`);
 
-  // 6b. Tampered seatSignature -> 403
+  // 6b. Missing OR tampered seatSignature -> 403
+  const missingSigRes = await fetch(`${BASE_URL}/api/roundtable/turn`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      breakdown: convenedPayload.breakdown,
+      seats: convenedPayload.seats,
+      history: [],
+      roundIndex: 0,
+      stream: false,
+    }),
+  });
+  assert(missingSigRes.status === 403, `Expected 403 for omitted signature, got ${missingSigRes.status}`);
+
   const badSigRes = await fetch(`${BASE_URL}/api/roundtable/turn`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -175,7 +188,25 @@ await runCheck("6. 席位防伪校验 + SSE 流式圆桌发言 (POST /api/roundt
   });
   assert(badSigRes.status === 403, `Expected 403 for tampered signature, got ${badSigRes.status}`);
 
-  // 6c. Valid SSE streaming turn
+  // 6c. Mid-roundtable crisis safety interception -> safety_block SSE event
+  const midCrisisRes = await fetch(`${BASE_URL}/api/roundtable/turn`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+    body: JSON.stringify({
+      breakdown: convenedPayload.breakdown,
+      seats: convenedPayload.seats,
+      seatSignature: convenedPayload.seatSignature,
+      history: [],
+      userMessage: "听完更绝望了，我现在好想重开，不想醒来了",
+      roundIndex: 1,
+      stream: true,
+    }),
+  });
+  assert(midCrisisRes.status === 200, `Expected 200 for mid-turn crisis SSE, got ${midCrisisRes.status}`);
+  const crisisSseText = await midCrisisRes.text();
+  assert(crisisSseText.includes('"type":"safety_block"'), "Missing safety_block SSE event for mid-turn crisis");
+
+  // 6d. Valid SSE streaming turn
   const sseRes = await fetch(`${BASE_URL}/api/roundtable/turn`, {
     method: "POST",
     headers: {

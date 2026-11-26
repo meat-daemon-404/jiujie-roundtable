@@ -1,7 +1,7 @@
 import type { SafetyCheckResult } from "./types";
 
 const CRISIS_PATTERNS = [
-  /想死|不想活|自杀|轻生|割腕|跳楼|结束生命|活不下去|遗书/,
+  /想死|不想活|自杀|轻生|割腕|跳楼|结束生命|活不下去|遗书|想重开|重开吧|自残|割伤自己|安眠药|吞药|离开这个世界|彻底解脱|不想醒来/,
 ];
 
 const MEDICAL_PATTERNS = [

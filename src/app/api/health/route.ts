@@ -45,6 +45,10 @@ export async function GET(request: Request) {
       llmFallback: llm.hasFallback,
     },
     cache: getZhihuCacheStats(),
+    runtime: {
+      uptimeSec: Math.round(process.uptime()),
+      topology: "single-node-recommended",
+    },
     ...(includeQuota ? { quota: quotaSummary } : {}),
   });
 }

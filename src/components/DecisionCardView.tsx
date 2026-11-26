@@ -312,7 +312,11 @@ export function DecisionCardView({
           {card.consensusPoints && card.consensusPoints.length > 0 && (
             <div className="rounded-2xl border border-stone-200/90 bg-[#faf7f2] p-4">
               <h3 className="text-xs font-bold text-stone-800">
-                {locale === "en" ? "🤝 4-Seat Consensus Baseline" : "🤝 四席共识底线（各方都承认）"}
+                {card.participatingSeatCount &&
+                card.totalSeatCount &&
+                card.participatingSeatCount < card.totalSeatCount
+                  ? `🤝 已发言 ${card.participatingSeatCount} 席共识（另 ${card.totalSeatCount - card.participatingSeatCount} 席尚未发言，可返回圆桌听完）`
+                  : "🤝 四席共识底线（各方都承认）"}
               </h3>
               <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-stone-700">
                 {card.consensusPoints.map((pt) => (

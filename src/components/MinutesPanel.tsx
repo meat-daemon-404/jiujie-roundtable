@@ -318,8 +318,18 @@ export function MinutesPanel({
                     🎙️ 主持串场
                   </span>
                 ) : turn.speakerType === "seat" && turn.citedSourceIds.length > 0 ? (
-                  <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-800">
-                    📎 依据 {turn.citedSourceIds.length} 篇原帖
+                  <span className="flex flex-wrap items-center gap-1">
+                    {turn.repairedFromDraft && (
+                      <span
+                        title="系统检测到草稿含未核实细节或缺少出处标签，已按原帖自动核校重写"
+                        className="rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700"
+                      >
+                        ✓ 已按原帖核校
+                      </span>
+                    )}
+                    <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-800">
+                      📎 依据 {turn.citedSourceIds.length} 篇原帖
+                    </span>
                   </span>
                 ) : null}
               </div>

@@ -18,6 +18,7 @@ import type {
   ResonatedPoint,
   RoundtableSeat,
   RoundtableTurn,
+  SafetyCheckResult,
   SourceReference,
   UserLeaningSnapshot,
 } from "./types";
@@ -38,8 +39,30 @@ export type RoundtableStreamEvent =
     }
   | { type: "turn_delta"; turnId: string; delta: string }
   | { type: "turn_done"; turn: RoundtableTurn }
+  | { type: "safety_block"; safety: SafetyCheckResult }
   | { type: "done"; mode: "llm" | "heuristic" }
   | { type: "error"; message: string };
+
+function extractCompleteSentenceExcerpt(raw: string, maxLen = 104): string {
+  const cleaned = cleanExcerpt(raw);
+  if (cleaned.length <= maxLen) return cleaned;
+  const candidate = cleaned.slice(0, maxLen);
+  const lastStop = Math.max(
+    candidate.lastIndexOf("。"),
+    candidate.lastIndexOf("！"),
+    candidate.lastIndexOf("？"),
+    candidate.lastIndexOf("!"),
+    candidate.lastIndexOf("?")
+  );
+  if (lastStop >= 26) {
+    return candidate.slice(0, lastStop + 1);
+  }
+  const lastPause = Math.max(candidate.lastIndexOf("，"), candidate.lastIndexOf("；"));
+  if (lastPause >= 36) {
+    return `${candidate.slice(0, lastPause)}……`;
+  }
+  return `${candidate}……`;
+}
 
 function cleanExcerpt(text: string): string {
   return text.replace(/<\/?em>/gi, "").replace(/\s+/g, " ").trim();
@@ -952,6 +975,8 @@ ${sourceContext}`,
       seatEvidenceQuotes,
       userEvidenceContext
     );
+    let remainingUnsupported = unsupportedClaims;
+    let repairedFromDraft = false;
 
     // Single fast self-repair pass if citation tag is missing OR ungrounded numbers/years/tiers were invented
     if (!initialCheck.isGrounded || unsupportedClaims.length > 0) {
@@ -985,9 +1010,11 @@ ${sourceContext}`,
           (!initialCheck.isGrounded || repairedUnsupported.length < unsupportedClaims.length)
         ) {
           finalSeatContent = repairedTrimmed;
+          remainingUnsupported = repairedUnsupported;
+          repairedFromDraft = true;
         }
       } catch {
-        // Keep original and let enforceTurnGrounding handle safely
+        // Keep original and let enforceTurnGrounding hard-downgrade if unsupported claims survive
       }
     }
 
@@ -999,8 +1026,10 @@ ${sourceContext}`,
         speakerName: seat.label,
         content: finalSeatContent,
         citedSourceIds: [],
+        ...(repairedFromDraft ? { repairedFromDraft: true } : {}),
       },
-      allowedIds
+      allowedIds,
+      { unsupportedClaims: remainingUnsupported }
     );
     emittedTurns.push(guarded);
     yield { type: "turn_done", turn: guarded };
@@ -1041,6 +1070,10 @@ export async function generateDecisionCard(params: {
   const sources = Array.from(
     new Map(seats.flatMap((s) => s.experiences.map((e) => [e.sourceId, e.source]))).values()
   );
+  const participatingSeatCount = new Set(
+    history.filter((h) => h.speakerType === "seat" && h.seatId).map((h) => h.seatId as string)
+  ).size;
+  const totalSeatCount = seats.length;
 
   const leaningShiftSummary = leaning
     ? leaning.currentValue === leaning.initialValue
@@ -1090,7 +1123,7 @@ export async function generateDecisionCard(params: {
       const seat = seats[idx] ?? seats[0];
       const exp = seat?.experiences[0];
       const verbatim = exp?.source.excerpt
-        ? exp.source.excerpt.slice(0, 88).replace(/[。！？…]+$/, "") + "……"
+        ? extractCompleteSentenceExcerpt(exp.source.excerpt, 104)
         : undefined;
       return {
         option: opt,
@@ -1141,7 +1174,7 @@ export async function generateDecisionCard(params: {
           option: item.option.trim(),
           title: item.title?.trim() || `走过「${item.option.trim()}」的知乎过来人 · 回望提醒`,
           verbatimQuote: primarySrc?.excerpt
-            ? primarySrc.excerpt.slice(0, 96)
+            ? extractCompleteSentenceExcerpt(primarySrc.excerpt, 104)
             : undefined,
           sourceAuthor: primarySrc?.authorName,
           sourceVotes: primarySrc?.voteUpCount,
@@ -1195,6 +1228,8 @@ export async function generateDecisionCard(params: {
         leaning,
         resonatedPoints,
         relatedQuestions,
+        participatingSeatCount,
+        totalSeatCount,
         sources,
         generatedAt: new Date().toISOString(),
       },
@@ -1285,6 +1320,8 @@ export async function generateDecisionCard(params: {
         leaning,
         resonatedPoints,
         relatedQuestions,
+        participatingSeatCount,
+        totalSeatCount,
         sources,
         generatedAt: new Date().toISOString(),
       },
@@ -1320,6 +1357,8 @@ export async function generateDecisionCard(params: {
         leaning,
         resonatedPoints,
         relatedQuestions,
+        participatingSeatCount,
+        totalSeatCount,
         sources,
         generatedAt: new Date().toISOString(),
       },

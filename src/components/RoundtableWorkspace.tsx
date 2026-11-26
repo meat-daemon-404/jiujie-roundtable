@@ -14,7 +14,6 @@ import {
 } from "@/lib/roundtable/history";
 import type { RoundtableStreamEvent } from "@/lib/roundtable/pipeline";
 import { getPresetById, STARTER_DILEMMAS, type StarterDilemmaMeta } from "@/lib/roundtable/presets";
-import { enrichSeatSimilarity } from "@/lib/roundtable/similarity";
 import type {
   DecisionCard,
   DilemmaBreakdown,
@@ -394,6 +393,13 @@ export function RoundtableWorkspace() {
                 text: event.turn.content,
               });
             }
+          } else if (event.type === "safety_block") {
+            voice.stop();
+            setSafetyBlock(event.safety);
+            setStreamingTurnId(null);
+            setSpeakingSpeakerType(null);
+            setSpeakingSeatId(null);
+            return;
           } else if (event.type === "error") {
             throw new Error(event.message);
           }
@@ -498,15 +504,13 @@ export function RoundtableWorkspace() {
       return;
     }
 
-    const enrichedPackSeats = enrichSeatSimilarity(pack.seats, pack.breakdown, {
-      hasUserBackground: false,
-    });
     const packSources = Array.from(
       new Map(
-        enrichedPackSeats.flatMap((s) => s.experiences.map((e) => [e.sourceId, e.source]))
+        pack.seats.flatMap((s) => s.experiences.map((e) => [e.sourceId, e.source]))
       ).values()
     );
-    setSeats(enrichedPackSeats);
+    // 0ms optimistic roundtable render, then ~30ms server convene to obtain valid HMAC seatSignature
+    setSeats(pack.seats);
     setSeatSignature(undefined);
     setSources(packSources);
     setEvidenceAudit(
@@ -514,7 +518,7 @@ export function RoundtableWorkspace() {
         rawFetched: packSources.length,
         dedupOrFiltered: 0,
         candidatesKept: packSources.length,
-        firstPersonCount: enrichedPackSeats
+        firstPersonCount: pack.seats
           .flatMap((s) => s.experiences)
           .filter((e) => e.isFirstPerson).length,
         seatSourceCount: packSources.length,
@@ -527,10 +531,29 @@ export function RoundtableWorkspace() {
     setStage("roundtable");
 
     try {
+      const conveneResp = await fetch("/api/roundtable/convene", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          breakdown: pack.breakdown,
+          preferPresetId: starterId,
+        }),
+      });
+      const convened = await conveneResp.json();
+      if (!conveneResp.ok) throw new Error(convened.error || "预置圆桌入座校验失败");
+
+      const signedSeats = (convened.seats as RoundtableSeat[] | undefined) ?? pack.seats;
+      const sig = convened.seatSignature as string | undefined;
+      setSeats(signedSeats);
+      setSeatSignature(sig);
+      if (Array.isArray(convened.sources)) setSources(convened.sources);
+      if (convened.evidenceAudit) setEvidenceAudit(convened.evidenceAudit);
+
       await consumeTurnStream(
         {
           breakdown: pack.breakdown,
-          seats: enrichedPackSeats,
+          seats: signedSeats,
+          seatSignature: sig,
           history: [],
           roundIndex: 0,
           leaning: initialLeaning,

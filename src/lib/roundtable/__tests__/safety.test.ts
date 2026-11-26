@@ -13,6 +13,13 @@ describe("checkDilemmaSafety", () => {
     expect(res.guidance).toContain("12356");
   });
 
+  it("blocks colloquial self-harm crisis expressions", () => {
+    const res = checkDilemmaSafety("听完更绝望了，我现在好想重开，不想醒来了");
+    expect(res.safe).toBe(false);
+    expect(res.category).toBe("mental_health_crisis");
+    expect(res.guidance).toContain("12356");
+  });
+
   it("blocks medical prescription decisions", () => {
     const res = checkDilemmaSafety("确诊抑郁症之后自己停药好不好");
     expect(res.safe).toBe(false);

@@ -59,6 +59,8 @@ export interface RoundtableTurn {
   content: string;
   citedSourceIds: string[];
   downgradedToSpeculation?: boolean;
+  /** True when backend grounding/numeric self-repair rewrote the streamed draft before turn_done */
+  repairedFromDraft?: boolean;
 }
 
 export interface LeaningMilestone {
@@ -137,6 +139,10 @@ export interface DecisionCard {
   leaning?: UserLeaningSnapshot;
   resonatedPoints?: ResonatedPoint[];
   relatedQuestions?: RelatedZhihuQuestion[];
+  /** Number of distinct veteran seats that actually spoke before generating this card */
+  participatingSeatCount?: number;
+  /** Total veteran seats seated at the table */
+  totalSeatCount?: number;
   sources: SourceReference[];
   generatedAt: string;
 }

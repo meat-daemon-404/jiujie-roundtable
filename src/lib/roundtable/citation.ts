@@ -37,18 +37,21 @@ export function verifyCitations(
 
 /**
  * Enforces the project's anti-fabrication rule:
- * - Seat utterances with invalid or missing citations are downgraded to host speculation.
+ * - Seat utterances with invalid/missing citations OR surviving unsupported quantitative claims
+ *   are downgraded to host speculation so unverified figures never wear a grounded badge.
  */
 export function enforceTurnGrounding(
   turn: RoundtableTurn,
-  allowedSourceIds: ReadonlySet<string>
+  allowedSourceIds: ReadonlySet<string>,
+  options?: { unsupportedClaims?: string[] }
 ): RoundtableTurn {
   if (turn.speakerType !== "seat") {
     return turn;
   }
 
   const check = verifyCitations(turn.content, allowedSourceIds);
-  if (check.isGrounded) {
+  const survivingUnsupported = options?.unsupportedClaims ?? [];
+  if (check.isGrounded && survivingUnsupported.length === 0) {
     return {
       ...turn,
       citedSourceIds: check.validSourceIds,
@@ -57,12 +60,16 @@ export function enforceTurnGrounding(
   }
 
   const cleanedContent = turn.content.replace(CITATION_REGEX, "").trim();
+  const reasonPrefix =
+    survivingUnsupported.length > 0
+      ? `（注：以下发言包含原帖未提及的量化细节「${survivingUnsupported.slice(0, 3).join("、")}」，已自动降级提醒，请以知乎原帖为准）`
+      : "（注：以下内容未匹配到对应知乎原帖出处，仅供参考）";
   return {
     ...turn,
     speakerType: "host",
     seatId: undefined,
     speakerName: "刘看山（补充提示）",
-    content: `（注：以下内容未匹配到对应知乎原帖出处，仅供参考）${cleanedContent}`,
+    content: `${reasonPrefix}${cleanedContent}`,
     citedSourceIds: check.validSourceIds,
     downgradedToSpeculation: true,
   };
@@ -70,8 +77,13 @@ export function enforceTurnGrounding(
 
 const STRIP_CITATION_REGEX = /\[(?:来源|SRC):[^\]]+\]/gi;
 
-const QUANTITATIVE_CLAIM_REGEX =
-  /(?:\d+(?:\.\d+)?\s*(?:万|亿|千|元|块|[wk](?![a-z]))|\d+(?:\.\d+)?%|\d+(?:\.\d+)?\s*(?:年|个月|小时|岁)|(?<![0-9])985(?:(?![0-9])|(?=211(?![0-9])))|(?<![0-9])211(?![0-9])|(?<=(?<![0-9])985)211(?![0-9])|(?<![a-z0-9])c9(?![a-z0-9]))/gi;
+const CN_NUM_UNIT_PART =
+  "(?:[二三四五六七八九]十[一二三四五六七八九]?|十[一二三四五六七八九]?|[一二两三四五六七八九]{1,2})";
+
+const QUANTITATIVE_CLAIM_REGEX = new RegExp(
+  `(?:\\d+(?:\\.\\d+)?\\s*(?:万|亿|千|元|块|[wk](?![a-z]))|\\d+(?:\\.\\d+)?%|百分之(?:${CN_NUM_UNIT_PART}|\\d+(?:\\.\\d+)?)|\\d+(?:\\.\\d+)?\\s*(?:年|个月|小时|岁)|(?<![一二两三四五六七八九十])${CN_NUM_UNIT_PART}(?:万|亿|千|元|块|年|个月|小时|岁)|(?<![0-9])985(?:(?![0-9])|(?=211(?![0-9])))|(?<![0-9])211(?![0-9])|(?<=(?<![0-9])985)211(?![0-9])|(?<![a-z0-9])c9(?![a-z0-9]))`,
+  "gi"
+);
 
 const CN_DIGIT_MAP: Readonly<Record<string, number>> = {
   一: 1,
@@ -180,13 +192,19 @@ export function findUnsupportedQuantitativeClaims(
 
   for (const match of cleanedContent.matchAll(QUANTITATIVE_CLAIM_REGEX)) {
     const rawClaim = match[0].replace(/\s+/g, "");
-    if (!rawClaim) continue;
+    if (!rawClaim || rawClaim === "一块") continue;
 
     const canonical = normalizeQuantitativeCorpus(rawClaim);
     if (seenCanonical.has(canonical)) continue;
     seenCanonical.add(canonical);
 
-    if (!isClaimSupportedInCorpus(canonical, evidenceCorpus)) {
+    const parts = canonical.split(/\s+/).filter(Boolean);
+    const supported =
+      parts.length > 1
+        ? parts.some((p) => isClaimSupportedInCorpus(p, evidenceCorpus))
+        : isClaimSupportedInCorpus(canonical, evidenceCorpus);
+
+    if (!supported) {
       unsupported.push(rawClaim);
     }
   }

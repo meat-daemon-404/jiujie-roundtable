@@ -100,4 +100,30 @@ describe("findUnsupportedQuantitativeClaims", () => {
       "C9",
     ]);
   });
+
+  it("catches fabricated Chinese numerals and enforces hard downgrade when claims survive", () => {
+    const content =
+      "我在大厂干了五年，年薪五十万、每天加班十二小时，淘汰率百分之八十 [来源:ans_101]。";
+    const quotes = ["我刚入职不久，平时工作节奏偏快。"];
+
+    const unsupported = findUnsupportedQuantitativeClaims(content, quotes);
+    expect(unsupported).toEqual(["五年", "五十万", "十二小时", "百分之八十"]);
+
+    const downgraded = enforceTurnGrounding(
+      {
+        turnId: "t_num_1",
+        speakerType: "seat",
+        seatId: "seat_1",
+        speakerName: "大厂席",
+        content,
+        citedSourceIds: [],
+      },
+      new Set(["ans_101"]),
+      { unsupportedClaims: unsupported }
+    );
+
+    expect(downgraded.downgradedToSpeculation).toBe(true);
+    expect(downgraded.speakerType).toBe("host");
+    expect(downgraded.content).toContain("未提及的量化细节");
+  });
 });

@@ -1,6 +1,7 @@
 import { connection, NextResponse } from "next/server";
 import { checkRequestRateLimit } from "@/lib/cache/rate-limit";
 import { generateRoundtableTurns, streamRoundtableTurns } from "@/lib/roundtable/pipeline";
+import { checkDilemmaSafety } from "@/lib/roundtable/safety";
 import {
   hasOnlyValidZhihuUrls,
   verifyRoundtableSeatsSignature,
@@ -44,13 +45,42 @@ export async function POST(request: Request) {
     if (!hasOnlyValidZhihuUrls(boundedSeats)) {
       return NextResponse.json({ error: "席位引用出处校验未通过（仅允许合法知乎链接）。" }, { status: 400 });
     }
-    if (body.seatSignature && !verifyRoundtableSeatsSignature(boundedSeats, body.seatSignature)) {
-      return NextResponse.json({ error: "席位签名校验失败，请重新召集圆桌。" }, { status: 403 });
+    if (!body.seatSignature || !verifyRoundtableSeatsSignature(boundedSeats, body.seatSignature)) {
+      return NextResponse.json({ error: "席位签名缺失或校验失败，请重新召集圆桌。" }, { status: 403 });
     }
 
     const wantsStream =
       body.stream !== false &&
       (body.stream === true || (request.headers.get("accept") || "").includes("text/event-stream"));
+
+    const cleanUserMessage = body.userMessage?.trim().slice(0, 500) || undefined;
+    if (cleanUserMessage) {
+      const safety = checkDilemmaSafety(cleanUserMessage);
+      if (!safety.safe) {
+        if (!wantsStream) {
+          return NextResponse.json({ safe: false, safety, turns: [], mode: "heuristic" });
+        }
+        const encoder = new TextEncoder();
+        const safeStream = new ReadableStream({
+          start(controller) {
+            controller.enqueue(
+              encoder.encode(`data: ${JSON.stringify({ type: "safety_block", safety })}\n\n`)
+            );
+            controller.enqueue(
+              encoder.encode(`data: ${JSON.stringify({ type: "done", mode: "heuristic" })}\n\n`)
+            );
+            controller.close();
+          },
+        });
+        return new Response(safeStream, {
+          headers: {
+            "Content-Type": "text/event-stream; charset=utf-8",
+            "Cache-Control": "no-cache, no-transform",
+            Connection: "keep-alive",
+          },
+        });
+      }
+    }
 
     const params = {
       breakdown: body.breakdown,
