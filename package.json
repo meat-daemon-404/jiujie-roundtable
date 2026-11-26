@@ -13,6 +13,7 @@
     "probe:zhihu": "node scripts/probe-zhihu.mjs",
     "build:presets": "node scripts/build-presets.mjs",
     "eval:roundtable": "node scripts/eval-roundtable.mjs",
+    "smoke:e2e": "node scripts/smoke-e2e.mjs",
     "check:submit": "node scripts/pre-submit-check.mjs"
   },
   "dependencies": {

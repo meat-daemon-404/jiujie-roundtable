@@ -208,3 +208,12 @@ export class ZhihuClient {
 export function createZhihuClient(): ZhihuClient {
   return new ZhihuClient();
 }
+
+export function getZhihuCacheStats() {
+  return {
+    searchEntries: searchCache.size,
+    hotListEntries: hotListCache.size,
+    answersEntries: answersCache.size,
+    recommendEntries: recommendCache.size,
+  };
+}

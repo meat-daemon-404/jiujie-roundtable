@@ -1,5 +1,6 @@
 import { connection, NextResponse } from "next/server";
-import { createZhihuClient } from "@/lib/zhihu/client";
+import { createLlmClient } from "@/lib/llm/client";
+import { createZhihuClient, getZhihuCacheStats } from "@/lib/zhihu/client";
 
 export async function GET(request: Request) {
   await connection();
@@ -7,6 +8,7 @@ export async function GET(request: Request) {
   const includeQuota = url.searchParams.get("quota") === "1";
 
   const zhihu = createZhihuClient();
+  const llm = createLlmClient();
   let quotaSummary: Array<{
     apiId: string;
     remaining: number;
@@ -39,8 +41,10 @@ export async function GET(request: Request) {
       zhihuOAuth: Boolean(
         process.env.ZHIHU_OAUTH_APP_ID?.trim() && process.env.ZHIHU_OAUTH_APP_KEY?.trim()
       ),
-      llmApi: Boolean(process.env.LLM_API_KEY?.trim()),
+      llmApi: llm.isConfigured,
+      llmFallback: llm.hasFallback,
     },
+    cache: getZhihuCacheStats(),
     ...(includeQuota ? { quota: quotaSummary } : {}),
   });
 }

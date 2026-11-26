@@ -173,6 +173,7 @@ const revokedSet =
 
 function getSessionSecret(): string {
   return (
+    process.env.SESSION_SECRET?.trim() ||
     process.env.ZHIHU_OAUTH_APP_KEY?.trim() ||
     process.env.ROUNDTABLE_SIGNING_SECRET?.trim() ||
     process.env.ZHIHU_ACCESS_SECRET?.trim() ||

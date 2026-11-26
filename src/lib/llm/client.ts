@@ -21,33 +21,65 @@ export class LlmClientError extends Error {
   }
 }
 
+export interface LlmEndpointConfig {
+  baseUrl: string;
+  apiKey: string;
+  mainModel: string;
+  fastModel: string;
+}
+
+export interface LlmClientOptions {
+  primary?: LlmEndpointConfig;
+  fallback?: LlmEndpointConfig | null;
+  fetchImpl?: typeof fetch;
+}
+
 /**
- * Server-only OpenAI-compatible dual-model LLM client (non-streaming + SSE streaming).
- * Works with DeepSeek, chatapi.weixin.qq.com (Deepseek-v4-flash), Aliyun DashScope, Zhipu, OpenAI, etc.
+ * Server-only OpenAI-compatible dual-model LLM client (non-streaming + SSE streaming)
+ * with automatic primary -> fallback endpoint failover for high-availability demos.
  */
 export class LlmClient {
-  private readonly baseUrl: string;
-  private readonly apiKey: string;
-  private readonly mainModel: string;
-  private readonly fastModel: string;
+  private readonly primary: LlmEndpointConfig;
+  private readonly fallback: LlmEndpointConfig | null;
+  private readonly fetchImpl: typeof fetch;
 
-  constructor() {
-    this.baseUrl = (process.env.LLM_BASE_URL || "https://api.deepseek.com/v1").replace(/\/+$/, "");
-    this.apiKey = (process.env.LLM_API_KEY || "").trim();
-    this.mainModel = (process.env.LLM_MODEL_MAIN || "deepseek-chat").trim();
-    this.fastModel = (process.env.LLM_MODEL_FAST || this.mainModel).trim();
+  constructor(options: LlmClientOptions = {}) {
+    this.fetchImpl = options.fetchImpl ?? fetch;
+    const primaryMain = (process.env.LLM_MODEL_MAIN || "deepseek-chat").trim();
+    this.primary = options.primary ?? {
+      baseUrl: (process.env.LLM_BASE_URL || "https://api.deepseek.com/v1").replace(/\/+$/, ""),
+      apiKey: (process.env.LLM_API_KEY || "").trim(),
+      mainModel: primaryMain,
+      fastModel: (process.env.LLM_MODEL_FAST || primaryMain).trim(),
+    };
+
+    if (options.fallback !== undefined) {
+      this.fallback = options.fallback;
+    } else {
+      const fbKey = (process.env.LLM_FALLBACK_API_KEY || "").trim();
+      const fbBase = (process.env.LLM_FALLBACK_BASE_URL || "").replace(/\/+$/, "").trim();
+      const fbModel = (process.env.LLM_FALLBACK_MODEL || this.primary.mainModel).trim();
+      this.fallback =
+        fbKey && fbBase
+          ? { baseUrl: fbBase, apiKey: fbKey, mainModel: fbModel, fastModel: fbModel }
+          : null;
+    }
   }
 
   get isConfigured(): boolean {
-    return this.apiKey.length > 0;
+    return this.primary.apiKey.length > 0 || Boolean(this.fallback?.apiKey.length);
+  }
+
+  get hasFallback(): boolean {
+    return Boolean(this.fallback?.apiKey.length);
   }
 
   get activeModels(): { main: string; fast: string } {
-    return { main: this.mainModel, fast: this.fastModel };
+    return { main: this.primary.mainModel, fast: this.primary.fastModel };
   }
 
-  private resolveModel(tier: "main" | "fast" = "main"): string {
-    return tier === "fast" ? this.fastModel : this.mainModel;
+  private resolveModel(ep: LlmEndpointConfig, tier: "main" | "fast" = "main"): string {
+    return tier === "fast" ? ep.fastModel : ep.mainModel;
   }
 
   private buildSignal(userSignal: AbortSignal | undefined, timeoutMs: number): AbortSignal {
@@ -55,13 +87,20 @@ export class LlmClient {
     return userSignal ? AbortSignal.any([userSignal, timeoutSignal]) : timeoutSignal;
   }
 
-  async complete(messages: LlmMessage[], options: LlmCompletionOptions = {}): Promise<string> {
-    if (!this.isConfigured) {
-      throw new LlmClientError("LLM_API_KEY is not configured", 503);
-    }
+  private getOrderedEndpoints(): LlmEndpointConfig[] {
+    const list: LlmEndpointConfig[] = [];
+    if (this.primary.apiKey.length > 0) list.push(this.primary);
+    if (this.fallback && this.fallback.apiKey.length > 0) list.push(this.fallback);
+    return list;
+  }
 
+  private async completeWithEndpoint(
+    ep: LlmEndpointConfig,
+    messages: LlmMessage[],
+    options: LlmCompletionOptions
+  ): Promise<string> {
     const body: Record<string, unknown> = {
-      model: this.resolveModel(options.tier),
+      model: this.resolveModel(ep, options.tier),
       messages,
       temperature: options.temperature ?? 0.6,
       max_tokens: options.maxTokens ?? 1600,
@@ -72,10 +111,10 @@ export class LlmClient {
       body.response_format = { type: "json_object" };
     }
 
-    const resp = await fetch(`${this.baseUrl}/chat/completions`, {
+    const resp = await this.fetchImpl(`${ep.baseUrl}/chat/completions`, {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${this.apiKey}`,
+        Authorization: `Bearer ${ep.apiKey}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify(body),
@@ -98,34 +137,70 @@ export class LlmClient {
     return content;
   }
 
+  async complete(messages: LlmMessage[], options: LlmCompletionOptions = {}): Promise<string> {
+    const endpoints = this.getOrderedEndpoints();
+    if (endpoints.length === 0) {
+      throw new LlmClientError("LLM_API_KEY is not configured", 503);
+    }
+
+    let lastErr: unknown;
+    for (let i = 0; i < endpoints.length; i++) {
+      try {
+        return await this.completeWithEndpoint(endpoints[i], messages, options);
+      } catch (err) {
+        if (options.signal?.aborted) throw err;
+        lastErr = err;
+      }
+    }
+    throw lastErr;
+  }
+
   async *streamComplete(
     messages: LlmMessage[],
     options: LlmCompletionOptions = {}
   ): AsyncGenerator<string, void, unknown> {
-    if (!this.isConfigured) {
+    const endpoints = this.getOrderedEndpoints();
+    if (endpoints.length === 0) {
       throw new LlmClientError("LLM_API_KEY is not configured", 503);
     }
 
-    const resp = await fetch(`${this.baseUrl}/chat/completions`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${this.apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: this.resolveModel(options.tier),
-        messages,
-        temperature: options.temperature ?? 0.6,
-        max_tokens: options.maxTokens ?? 1000,
-        stream: true,
-      }),
-      signal: this.buildSignal(options.signal, 35_000),
-      cache: "no-store",
-    });
+    let resp: Response | null = null;
+    let lastErr: unknown;
+    for (const ep of endpoints) {
+      try {
+        const candidate = await this.fetchImpl(`${ep.baseUrl}/chat/completions`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${ep.apiKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            model: this.resolveModel(ep, options.tier),
+            messages,
+            temperature: options.temperature ?? 0.6,
+            max_tokens: options.maxTokens ?? 1000,
+            stream: true,
+          }),
+          signal: this.buildSignal(options.signal, 35_000),
+          cache: "no-store",
+        });
+        if (!candidate.ok || !candidate.body) {
+          const errText = await candidate.text().catch(() => "");
+          throw new LlmClientError(
+            `LLM Stream HTTP ${candidate.status}: ${errText.slice(0, 200)}`,
+            candidate.status
+          );
+        }
+        resp = candidate;
+        break;
+      } catch (err) {
+        if (options.signal?.aborted) throw err;
+        lastErr = err;
+      }
+    }
 
-    if (!resp.ok || !resp.body) {
-      const errText = await resp.text().catch(() => "");
-      throw new LlmClientError(`LLM Stream HTTP ${resp.status}: ${errText.slice(0, 200)}`, resp.status);
+    if (!resp || !resp.body) {
+      throw lastErr instanceof Error ? lastErr : new LlmClientError("LLM stream failed", 502);
     }
 
     const reader = resp.body.getReader();

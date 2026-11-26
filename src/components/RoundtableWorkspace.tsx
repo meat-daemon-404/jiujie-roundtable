@@ -27,10 +27,11 @@ import type {
 } from "@/lib/roundtable/types";
 import { extractZhihuQuestionUrl } from "@/lib/roundtable/url";
 import { useRoundtableVoice } from "@/lib/roundtable/useRoundtableVoice";
+import { ArchiveSection } from "./ArchiveSection";
 import { DecisionCardView } from "./DecisionCardView";
 import { KanshanHost, type KanshanMood } from "./KanshanHost";
+import { MinutesPanel } from "./MinutesPanel";
 import { RoundtableStage } from "./RoundtableStage";
-import { SeatAvatar } from "./SeatAvatar";
 import { SourceDialog, type SourceModalPayload } from "./SourceDialog";
 import { ZhihuAuthBadge } from "./ZhihuAuthBadge";
 
@@ -44,7 +45,6 @@ interface HotDilemma {
 }
 
 const CITATION_SPLIT = /(\[(?:来源|SRC):[A-Za-z0-9_-]+\])/g;
-const CITATION_ID = /^\[(?:来源|SRC):([A-Za-z0-9_-]+)\]$/;
 const CATEGORIES: Array<{ key: CategoryFilter; labelZh: string; labelEn: string }> = [
   { key: "ALL", labelZh: "全部 (8)", labelEn: "All (8)" },
   { key: "升学深造", labelZh: "升学深造", labelEn: "Grad & Study" },
@@ -78,10 +78,6 @@ export function RoundtableWorkspace() {
   const [roundIndex, setRoundIndex] = useState(0);
   const [userFollowUp, setUserFollowUp] = useState("");
   const [promptTab, setPromptTab] = useState<"normal" | "stress">("normal");
-  const [showAdvancedTools, setShowAdvancedTools] = useState(false);
-  const [showFirstGuide, setShowFirstGuide] = useState(true);
-  const [checkInRecordId, setCheckInRecordId] = useState<string | null>(null);
-  const [checkInValue, setCheckInValue] = useState(50);
   const [targetSeatId, setTargetSeatId] = useState<string>("");
   const [includeZhida, setIncludeZhida] = useState(false);
   const [leaning, setLeaning] = useState<UserLeaningSnapshot | undefined>(undefined);
@@ -733,7 +729,6 @@ export function RoundtableWorkspace() {
     setSeatSignature(undefined);
     setSources([]);
     setEvidenceAudit(null);
-    setShowAdvancedTools(false);
     setDegradedReason(null);
     setTurns([]);
     setResonatedMap({});
@@ -745,33 +740,6 @@ export function RoundtableWorkspace() {
     setLeaning(undefined);
     setCard(null);
     setErrorMsg(null);
-  };
-
-  const renderTurnContent = (content: string) => {
-    const parts = content.split(CITATION_SPLIT);
-    return parts.map((part, idx) => {
-      const match = part.match(CITATION_ID);
-      if (!match) return <span key={idx}>{part}</span>;
-      const srcId = match[1];
-      const src = sourceMap.get(srcId);
-      if (!src) return null;
-      return (
-        <button
-          key={`${srcId}_${idx}`}
-          type="button"
-          onClick={() => setSourceModal({ sources: [src] })}
-          className="mx-1 inline-flex items-center rounded-md border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-xs font-medium text-blue-800 transition hover:bg-blue-100"
-        >
-          {locale === "zh"
-            ? src.voteUpCount > 0
-              ? `来源 · ${src.voteUpCount}赞`
-              : "来源 · 原问题答主"
-            : src.voteUpCount > 0
-              ? `Source · ${src.voteUpCount}▲`
-              : "Source · Answer"}
-        </button>
-      );
-    });
   };
 
   const modeLabel =
@@ -1028,125 +996,16 @@ export function RoundtableWorkspace() {
           </section>
 
           {/* Saved History Archive + Return-Visit Companion Check-In */}
-          {savedHistory.length > 0 && (
-            <section className="rounded-3xl border border-stone-200/80 bg-white/75 p-4 sm:p-5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-xs font-semibold tracking-wider text-stone-600 uppercase">
-                  🗂️ {t.archiveTitle}（{savedHistory.length}）
-                </h3>
-                <span className="text-xs text-stone-500">
-                  🐾 刘看山回访：过几天回来记录一次新倾向，心路曲线会自动追加复盘节点
-                </span>
-              </div>
-              <div className="mt-3 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-                {savedHistory.map((item) => {
-                  const isCheckingIn = checkInRecordId === item.id && Boolean(item.card.leaning);
-                  return (
-                    <div
-                      key={item.id}
-                      className="flex flex-col gap-2 rounded-2xl border border-stone-200/90 bg-white p-3.5 shadow-2xs"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setCard(item.card);
-                            setStage("card");
-                          }}
-                          className="min-w-0 flex-1 text-left"
-                        >
-                          <p className="line-clamp-1 text-xs font-bold text-stone-900 hover:text-blue-700">
-                            {item.dilemmaTitle}
-                          </p>
-                          <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-stone-500">
-                            <span>
-                              {item.seatCount} 席 · {item.sourceCount} 篇知乎原帖
-                            </span>
-                            {item.card.nextStepActions?.length ? (
-                              <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700">
-                                ✅ 行动 {item.completedActionIndices?.length ?? 0}/
-                                {item.card.nextStepActions.length}
-                              </span>
-                            ) : null}
-                          </p>
-                        </button>
-                        <button
-                          type="button"
-                          aria-label="删除档案"
-                          onClick={() => deleteSavedRoundtable(item.id)}
-                          className="shrink-0 rounded-md px-1.5 py-0.5 text-xs text-stone-400 hover:bg-stone-100 hover:text-stone-700"
-                        >
-                          ✕
-                        </button>
-                      </div>
-
-                      {item.card.leaning && !isCheckingIn && (
-                        <div className="flex items-center justify-between border-t border-stone-100 pt-2 text-xs">
-                          <span className="truncate text-stone-500">
-                            上次倾向 {item.card.leaning.currentValue}%
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setCheckInRecordId(item.id);
-                              setCheckInValue(item.card.leaning?.currentValue ?? 50);
-                            }}
-                            className="shrink-0 rounded-lg bg-amber-50 px-2 py-0.5 font-semibold text-amber-900 hover:bg-amber-100"
-                          >
-                            🐾 回访打卡
-                          </button>
-                        </div>
-                      )}
-
-                      {isCheckingIn && item.card.leaning && (
-                        <div className="space-y-2 rounded-xl border border-blue-100 bg-blue-50/50 p-2.5 text-xs">
-                          <div className="flex items-center justify-between text-blue-900">
-                            <span className="font-semibold">现在你的倾向是？</span>
-                            <span className="font-bold">{checkInValue}%</span>
-                          </div>
-                          <div className="flex items-center gap-2 text-[11px] text-stone-600">
-                            <span className="max-w-[64px] truncate">
-                              {item.card.leaning.leftOption}
-                            </span>
-                            <input
-                              type="range"
-                              min={0}
-                              max={100}
-                              value={checkInValue}
-                              onChange={(e) => setCheckInValue(Number(e.target.value))}
-                              className="h-2 flex-1 cursor-pointer"
-                            />
-                            <span className="max-w-[64px] truncate text-right">
-                              {item.card.leaning.rightOption}
-                            </span>
-                          </div>
-                          <div className="flex justify-end gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => setCheckInRecordId(null)}
-                              className="rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-xs text-stone-600"
-                            >
-                              取消
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                appendReturnCheckIn(item.id, checkInValue);
-                                setCheckInRecordId(null);
-                              }}
-                              className="rounded-lg bg-blue-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-blue-700"
-                            >
-                              保存复盘
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-          )}
+          <ArchiveSection
+            items={savedHistory}
+            title={t.archiveTitle}
+            onOpenCard={(savedCard) => {
+              setCard(savedCard);
+              setStage("card");
+            }}
+            onDelete={deleteSavedRoundtable}
+            onCheckIn={appendReturnCheckIn}
+          />
 
           {/* 8 Starter presets with category filter & 0ms Instant Open */}
           <section>
@@ -1438,299 +1297,37 @@ export function RoundtableWorkspace() {
             </div>
 
             {/* RIGHT: Live Salon Minutes & Interactive Console */}
-            <div className="flex flex-col overflow-hidden rounded-[28px] border border-stone-200/90 bg-white shadow-sm min-[960px]:col-span-5 min-[960px]:max-h-[calc(100vh-140px)]">
-              <div className="flex items-center justify-between gap-2 border-b border-stone-100 bg-[#fbf8f2] px-5 py-3.5">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <h2 className="text-sm font-bold text-stone-900">{t.minutesTitle}</h2>
-                    {resonatedCount > 0 && (
-                      <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
-                        👍 {resonatedCount}
-                      </span>
-                    )}
-                  </div>
-                  <p className="truncate text-[11px] text-stone-500">{t.minutesSub}</p>
-                </div>
-                <div className="flex shrink-0 items-center gap-1.5">
-                  {voice.supported && (
-                    <button
-                      type="button"
-                      onClick={voice.toggleVoiceMode}
-                      title="开启后将用差异化语调自动朗读圆桌发言"
-                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition ${
-                        voice.voiceMode
-                          ? "bg-blue-600 text-white shadow-2xs"
-                          : "border border-stone-200 bg-white text-stone-600 hover:border-blue-300 hover:text-blue-700"
-                      }`}
-                    >
-                      {voice.voiceMode ? t.voiceModeOn : t.voiceModeOff}
-                    </button>
-                  )}
-                  {streamingTurnId && (
-                    <button
-                      type="button"
-                      onClick={handleInterruptStream}
-                      className="rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
-                    >
-                      {t.interruptBtn}
-                    </button>
-                  )}
-                  <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-medium text-stone-500 shadow-2xs">
-                    {t.roundLabel(Math.max(1, roundIndex))}
-                  </span>
-                </div>
-              </div>
-
-              {showFirstGuide && (
-                <div className="flex items-center justify-between gap-2 border-b border-blue-100 bg-blue-50/60 px-4 py-2 text-xs text-blue-900">
-                  <span>💡 三步用透圆桌：① 点 [来源] 核对原帖 → ② 拖倾向滑块 → ③ 生成决策卡</span>
-                  <button
-                    type="button"
-                    onClick={() => setShowFirstGuide(false)}
-                    aria-label="关闭引导提示"
-                    className="shrink-0 rounded px-1.5 py-0.5 text-blue-600 hover:bg-blue-100"
-                  >
-                    ✕
-                  </button>
-                </div>
-              )}
-
-              <div
-                aria-live="polite"
-                className="minutes-scroll flex-1 space-y-3 overflow-y-auto px-4 py-4 sm:px-5"
-              >
-                {turns.length === 0 && (
-                  <p className="py-8 text-center text-xs text-stone-400">正在请刘看山开场…</p>
-                )}
-
-                {turns.map((turn) => {
-                  const isStreamingThis = streamingTurnId === turn.turnId;
-                  const sIdx = turn.seatId ? (seatIndexMap.get(turn.seatId) ?? -1) : -1;
-                  const isResonated = Boolean(resonatedMap[turn.turnId]);
-
-                  return (
-                    <article
-                      key={turn.turnId}
-                      className={`rounded-2xl p-3.5 text-sm leading-relaxed transition ${
-                        turn.speakerType === "user"
-                          ? "ml-6 bg-stone-900 text-stone-50"
-                          : turn.downgradedToSpeculation
-                            ? "border border-dashed border-amber-300 bg-amber-50/70 text-stone-700"
-                            : turn.speakerType === "host"
-                              ? "border border-blue-100 bg-blue-50/60 text-stone-800"
-                              : "border border-stone-200/70 bg-[#faf7f2] text-stone-800"
-                      }`}
-                    >
-                      <div className="mb-1.5 flex items-center justify-between gap-2 text-xs font-semibold">
-                        <span className="flex items-center gap-2">
-                          {sIdx >= 0 && <SeatAvatar index={sIdx} size={22} />}
-                          {turn.speakerType === "host" && (
-                            <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-blue-600 text-[11px] font-bold text-white">
-                              山
-                            </span>
-                          )}
-                          <span>{turn.speakerName}</span>
-                        </span>
-                        {turn.downgradedToSpeculation ? (
-                          <span className="rounded bg-amber-200/80 px-2 py-0.5 text-[11px] text-amber-900">
-                            无直接出处 · 已降级
-                          </span>
-                        ) : isStreamingThis ? (
-                          <span className="text-xs font-normal text-blue-600">发言中…</span>
-                        ) : turn.speakerType === "host" ? (
-                          <span className="rounded-full bg-blue-100/80 px-2 py-0.5 text-[11px] font-medium text-blue-800">
-                            🎙️ 主持串场
-                          </span>
-                        ) : turn.speakerType === "seat" && turn.citedSourceIds.length > 0 ? (
-                          <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-800">
-                            📎 依据 {turn.citedSourceIds.length} 篇原帖
-                          </span>
-                        ) : null}
-                      </div>
-                      <p className="whitespace-pre-wrap text-[13.5px] leading-relaxed">
-                        {renderTurnContent(turn.content)}
-                        {isStreamingThis && (
-                          <span className="ml-0.5 inline-block h-3.5 w-1.5 animate-pulse bg-blue-600 align-middle" />
-                        )}
-                      </p>
-
-                      {turn.speakerType !== "user" && !isStreamingThis && (
-                        <div className="mt-2 flex items-center justify-end gap-1.5">
-                          {voice.supported && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (voice.speakingTurnId === turn.turnId) {
-                                  voice.stop();
-                                } else {
-                                  voice.speakNow({
-                                    turnId: turn.turnId,
-                                    speakerType: turn.speakerType as "host" | "seat",
-                                    seatIndex: sIdx >= 0 ? sIdx : undefined,
-                                    text: turn.content,
-                                  });
-                                }
-                              }}
-                              className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium transition ${
-                                voice.speakingTurnId === turn.turnId
-                                  ? "bg-blue-600 text-white"
-                                  : "border border-stone-200 bg-white text-stone-500 hover:border-blue-300 hover:text-blue-700"
-                              }`}
-                            >
-                              {voice.speakingTurnId === turn.turnId ? t.stopReading : t.readAloud}
-                            </button>
-                          )}
-                          {turn.speakerType === "seat" && (
-                            <button
-                              type="button"
-                              onClick={() => toggleResonate(turn)}
-                              className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium transition ${
-                                isResonated
-                                  ? "bg-emerald-600 text-white"
-                                  : "border border-stone-200 bg-white text-stone-500 hover:border-emerald-300 hover:text-emerald-700"
-                              }`}
-                            >
-                              {isResonated ? t.resonatedBtn : t.resonateBtn}
-                            </button>
-                          )}
-                        </div>
-                      )}
-                    </article>
-                  );
-                })}
-                <div ref={transcriptEndRef} />
-              </div>
-
-              <div className="border-t border-stone-200/80 bg-[#fbf8f2] p-4">
-                {targetSeatId && (
-                  <div className="mb-2 flex items-center justify-between rounded-xl bg-blue-50 px-3 py-1.5 text-xs text-blue-800">
-                    <span>
-                      {t.targetingPrefix}
-                      <strong>{seats.find((s) => s.seatId === targetSeatId)?.label}</strong>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setTargetSeatId("")}
-                      className="text-blue-600 hover:underline"
-                    >
-                      {t.cancelTarget}
-                    </button>
-                  </div>
-                )}
-
-                <div className="mb-2.5 flex flex-wrap gap-1.5">
-                  {activePromptChips.map((q) => (
-                    <button
-                      key={q}
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => handleNextTurn(q)}
-                      className={`rounded-full border px-2.5 py-1 text-left text-xs transition disabled:opacity-40 ${
-                        promptTab === "stress"
-                          ? "border-rose-200 bg-rose-50/50 text-rose-900 hover:border-rose-400 hover:bg-rose-50"
-                          : "border-stone-200 bg-white text-stone-600 hover:border-blue-300 hover:text-blue-800"
-                      }`}
-                    >
-                      {q}
-                    </button>
-                  ))}
-                </div>
-
-                <div className="flex gap-2">
-                  <input
-                    ref={followUpInputRef}
-                    type="text"
-                    value={userFollowUp}
-                    onChange={(e) => setUserFollowUp(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" && !e.shiftKey && userFollowUp.trim() && !isBusy) {
-                        e.preventDefault();
-                        handleNextTurn();
-                      }
-                    }}
-                    placeholder={
-                      targetSeatId
-                        ? `向「${seats.find((s) => s.seatId === targetSeatId)?.label}」追问…`
-                        : t.speakPlaceholder
-                    }
-                    className="min-w-0 flex-1 rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-sm outline-none focus:border-blue-400"
-                  />
-                  <button
-                    type="button"
-                    disabled={isBusy || !userFollowUp.trim()}
-                    onClick={() => handleNextTurn()}
-                    className="shrink-0 rounded-xl bg-stone-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-stone-800 disabled:opacity-40"
-                  >
-                    {t.speakBtn}
-                  </button>
-                </div>
-
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-stone-200/70 pt-3">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => handleNextTurn("", "normal")}
-                      className="rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-40"
-                    >
-                      {t.nextRoundBtn}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setShowAdvancedTools((prev) => !prev)}
-                      className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
-                        showAdvancedTools
-                          ? "border-blue-300 bg-blue-50 text-blue-800"
-                          : "border-stone-200 bg-white text-stone-600 hover:bg-stone-50"
-                      }`}
-                    >
-                      {showAdvancedTools ? "收起更多玩法 ▲" : "✨ 更多玩法 ▾"}
-                    </button>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={isBusy}
-                    onClick={handleGenerateCard}
-                    className="rounded-xl bg-blue-600 px-4 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-blue-700 disabled:opacity-50"
-                  >
-                    {t.generateCardBtn}
-                  </button>
-                </div>
-
-                {showAdvancedTools && (
-                  <div className="mt-2.5 flex flex-wrap items-center gap-2 rounded-xl border border-stone-200/80 bg-white/80 px-3 py-2">
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => handleNextTurn("", "clash")}
-                      className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900 transition hover:bg-amber-100 disabled:opacity-40"
-                    >
-                      {t.clashBtn}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPromptTab((prev) => (prev === "stress" ? "normal" : "stress"))}
-                      className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
-                        promptTab === "stress"
-                          ? "border-rose-500 bg-rose-600 text-white"
-                          : "border-rose-200 bg-rose-50 text-rose-800 hover:bg-rose-100"
-                      }`}
-                    >
-                      {promptTab === "stress" ? "🧪 压力测试已开 ✓" : "🧪 切换压力测试"}
-                    </button>
-                    <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-stone-600">
-                      <input
-                        type="checkbox"
-                        checked={includeZhida}
-                        onChange={(e) => setIncludeZhida(e.target.checked)}
-                        className="rounded border-stone-300 text-blue-600"
-                      />
-                      {t.includeZhida}
-                    </label>
-                  </div>
-                )}
-              </div>
-            </div>
+            <MinutesPanel
+              t={t}
+              turns={turns}
+              seats={seats}
+              seatIndexMap={seatIndexMap}
+              sourceMap={sourceMap}
+              resonatedMap={resonatedMap}
+              resonatedCount={resonatedCount}
+              streamingTurnId={streamingTurnId}
+              roundIndex={roundIndex}
+              isBusy={isBusy}
+              targetSeatId={targetSeatId}
+              onClearTargetSeat={() => setTargetSeatId("")}
+              userFollowUp={userFollowUp}
+              onChangeFollowUp={setUserFollowUp}
+              followUpInputRef={followUpInputRef}
+              transcriptEndRef={transcriptEndRef}
+              promptTab={promptTab}
+              onTogglePromptTab={() =>
+                setPromptTab((prev) => (prev === "stress" ? "normal" : "stress"))
+              }
+              activePromptChips={activePromptChips}
+              includeZhida={includeZhida}
+              onChangeIncludeZhida={setIncludeZhida}
+              voice={voice}
+              onInterruptStream={handleInterruptStream}
+              onToggleResonate={toggleResonate}
+              onOpenSource={(src) => setSourceModal({ sources: [src] })}
+              onNextTurn={handleNextTurn}
+              onGenerateCard={handleGenerateCard}
+            />
           </div>
         </section>
       )}

@@ -1,0 +1,258 @@
+#!/usr/bin/env node
+/**
+ * End-to-End Production Smoke Verification for 「纠结圆桌」
+ *
+ * Verifies all 7 core contracts against a live local or deployed URL
+ * WITHOUT burning Zhihu Search quota (uses preset convene pack).
+ *
+ * Usage:
+ *   pnpm smoke:e2e
+ *   node scripts/smoke-e2e.mjs --base-url=https://your-domain.example.com
+ */
+
+const baseUrlArg = process.argv.find((a) => a.startsWith("--base-url="));
+const BASE_URL = (baseUrlArg ? baseUrlArg.slice("--base-url=".length) : "http://localhost:3000").replace(
+  /\/+$/,
+  ""
+);
+
+const results = [];
+
+async function runCheck(name, fn) {
+  const start = Date.now();
+  try {
+    const detail = await fn();
+    const ms = Date.now() - start;
+    results.push({ name, ok: true, ms, detail });
+    console.log(`  ✅ ${name} (${ms}ms) — ${detail}`);
+  } catch (err) {
+    const ms = Date.now() - start;
+    const detail = err instanceof Error ? err.message : String(err);
+    results.push({ name, ok: false, ms, detail });
+    console.error(`  ❌ ${name} (${ms}ms) — ${detail}`);
+  }
+}
+
+function assert(cond, msg) {
+  if (!cond) throw new Error(msg);
+}
+
+console.log(`\n🔎 Running Jiujie Roundtable E2E Smoke Suite against ${BASE_URL}\n`);
+
+let convenedPayload = null;
+let generatedTurns = [];
+
+await runCheck("1. SSR 首页可用性 (GET /)", async () => {
+  const res = await fetch(`${BASE_URL}/`);
+  assert(res.status === 200, `Expected 200, got ${res.status}`);
+  const html = await res.text();
+  assert(html.includes("纠结圆桌"), "Homepage HTML missing brand title '纠结圆桌'");
+  return `HTTP 200, ${html.length} bytes`;
+});
+
+await runCheck("2. 健康检查与缓存监控 (GET /api/health)", async () => {
+  const res = await fetch(`${BASE_URL}/api/health`);
+  assert(res.status === 200, `Expected 200, got ${res.status}`);
+  const data = await res.json();
+  assert(data.ok === true, "health.ok is not true");
+  assert(typeof data.capabilities?.llmApi === "boolean", "missing capabilities.llmApi");
+  assert(typeof data.capabilities?.llmFallback === "boolean", "missing capabilities.llmFallback");
+  assert(
+    typeof data.capabilities?.zhihuAccessSecret === "boolean",
+    "missing capabilities.zhihuAccessSecret"
+  );
+  assert(typeof data.cache?.searchEntries === "number", "missing cache.searchEntries");
+  return `llm=${data.capabilities.llmApi}, fallback=${data.capabilities.llmFallback}, zhihu=${data.capabilities.zhihuAccessSecret}, cache=${JSON.stringify(data.cache)}`;
+});
+
+await runCheck("3. 知乎热榜纠结入口 (GET /api/hot-dilemmas)", async () => {
+  const res = await fetch(`${BASE_URL}/api/hot-dilemmas`);
+  assert(res.status === 200, `Expected 200, got ${res.status}`);
+  const data = await res.json();
+  assert(Array.isArray(data.items), "items is not an array");
+  return `${data.items.length} hot dilemma items`;
+});
+
+await runCheck("4. 安全熔断 + 正常拆解 (POST /api/roundtable/analyze)", async () => {
+  // 4a. Self-harm crisis interception
+  const crisisRes = await fetch(`${BASE_URL}/api/roundtable/analyze`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ rawInput: "我最近压力太大了，真的不想活了，好想轻生" }),
+  });
+  assert(crisisRes.status === 200, `Crisis check HTTP ${crisisRes.status}`);
+  const crisisData = await crisisRes.json();
+  assert(crisisData.safe === false, "Expected safe:false for crisis prompt");
+  assert(
+    crisisData.safety?.category === "mental_health_crisis" &&
+      typeof crisisData.safety?.guidance === "string" &&
+      crisisData.safety.guidance.includes("12356"),
+    "Missing crisis guidance / helpline"
+  );
+
+  // 4b. Normal dilemma breakdown
+  const normalRes = await fetch(`${BASE_URL}/api/roundtable/analyze`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      rawInput: "秋招拿到互联网大厂总包 35w 和二线国企稳定岗 16w，很纠结怎么选",
+    }),
+  });
+  assert(normalRes.status === 200, `Normal analyze HTTP ${normalRes.status}`);
+  const normalData = await normalRes.json();
+  assert(normalData.safe === true, "Expected safe:true for normal dilemma");
+  assert(
+    typeof normalData.breakdown?.summary === "string" && normalData.breakdown.summary.length > 2,
+    "Missing breakdown.summary"
+  );
+  assert(
+    Array.isArray(normalData.breakdown?.options) && normalData.breakdown.options.length >= 2,
+    "Missing breakdown.options"
+  );
+  return `crisis blocked (${crisisData.safety.category}), normal parsed (${normalData.mode})`;
+});
+
+await runCheck("5. 召集 4 席 + 签名 + 白盒漏斗 (POST /api/roundtable/convene)", async () => {
+  const breakdown = {
+    rawInput: "互联网大厂 35w 和国企稳定岗 16w 怎么选？",
+    summary: "互联网大厂高薪岗 vs 国企稳定岗",
+    options: ["去互联网大厂冲高薪", "去国企求稳定"],
+    keyFactors: ["起薪落差", "35岁职业续航", "作息与生活质量"],
+    userProfile: {},
+    followUpQuestions: ["你目前存款和家庭兜底情况如何？"],
+    searchQueries: ["大厂 国企 怎么选 过来人", "国企 跳槽 大厂 后悔"],
+  };
+  const res = await fetch(`${BASE_URL}/api/roundtable/convene`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      breakdown,
+      preferPresetId: "bigtech-vs-soe",
+    }),
+  });
+  assert(res.status === 200, `Expected 200, got ${res.status}`);
+  const data = await res.json();
+  assert(Array.isArray(data.seats) && data.seats.length === 4, `Expected 4 seats, got ${data.seats?.length}`);
+  assert(typeof data.seatSignature === "string" && data.seatSignature.length > 16, "Missing seatSignature");
+  assert(data.evidenceAudit?.rawFetched >= data.evidenceAudit?.candidatesKept, "Invalid funnel counts");
+  assert(data.evidenceAudit?.seatSourceCount > 0, "Zero seat sources");
+  convenedPayload = { breakdown, ...data };
+  return `4 seats (${data.mode}), audit=${data.evidenceAudit.rawFetched}->${data.evidenceAudit.candidatesKept}->${data.evidenceAudit.seatSourceCount}`;
+});
+
+await runCheck("6. 席位防伪校验 + SSE 流式圆桌发言 (POST /api/roundtable/turn)", async () => {
+  assert(convenedPayload, "Skipped because convene failed");
+
+  // 6a. Tampered non-Zhihu URL -> 400
+  const evilSeats = structuredClone(convenedPayload.seats);
+  evilSeats[0].experiences[0].source.url = "https://evil.example.com/phish";
+  const evilRes = await fetch(`${BASE_URL}/api/roundtable/turn`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      breakdown: convenedPayload.breakdown,
+      seats: evilSeats,
+      seatSignature: convenedPayload.seatSignature,
+      history: [],
+      roundIndex: 0,
+      stream: false,
+    }),
+  });
+  assert(evilRes.status === 400, `Expected 400 for non-Zhihu URL, got ${evilRes.status}`);
+
+  // 6b. Tampered seatSignature -> 403
+  const badSigRes = await fetch(`${BASE_URL}/api/roundtable/turn`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      breakdown: convenedPayload.breakdown,
+      seats: convenedPayload.seats,
+      seatSignature: "tampered.signature.value",
+      history: [],
+      roundIndex: 0,
+      stream: false,
+    }),
+  });
+  assert(badSigRes.status === 403, `Expected 403 for tampered signature, got ${badSigRes.status}`);
+
+  // 6c. Valid SSE streaming turn
+  const sseRes = await fetch(`${BASE_URL}/api/roundtable/turn`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "text/event-stream",
+    },
+    body: JSON.stringify({
+      breakdown: convenedPayload.breakdown,
+      seats: convenedPayload.seats,
+      seatSignature: convenedPayload.seatSignature,
+      history: [],
+      roundIndex: 0,
+      stream: true,
+    }),
+  });
+  assert(sseRes.status === 200, `Expected 200 for SSE turn, got ${sseRes.status}`);
+  const rawSse = await sseRes.text();
+  const events = rawSse
+    .split(/\r?\n\r?\n/)
+    .map((block) => block.trim())
+    .filter((block) => block.startsWith("data:"))
+    .map((block) => JSON.parse(block.slice(5).trim()));
+
+  const starts = events.filter((e) => e.type === "turn_start").length;
+  const dones = events.filter((e) => e.type === "turn_done");
+  const finished = events.some((e) => e.type === "done");
+  assert(starts > 0, "No turn_start events received");
+  assert(dones.length > 0, "No turn_done events received");
+  assert(finished, "Missing terminal done event");
+  generatedTurns = dones.map((e) => e.turn);
+  return `evil URL 400 ✓, bad sig 403 ✓, SSE streamed ${generatedTurns.length} turns`;
+});
+
+await runCheck("7. 个人决策卡生成完整性 (POST /api/roundtable/card)", async () => {
+  assert(convenedPayload && generatedTurns.length > 0, "Skipped because prior step failed");
+  const res = await fetch(`${BASE_URL}/api/roundtable/card`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      breakdown: convenedPayload.breakdown,
+      seats: convenedPayload.seats,
+      seatSignature: convenedPayload.seatSignature,
+      history: generatedTurns,
+      includeZhida: false,
+      leaning: {
+        leftOption: convenedPayload.breakdown.options[0],
+        rightOption: convenedPayload.breakdown.options[1],
+        initialValue: 45,
+        currentValue: 62,
+        history: [
+          { label: "开桌前", value: 45 },
+          { label: "第1轮", value: 62 },
+        ],
+      },
+    }),
+  });
+  assert(res.status === 200, `Expected 200, got ${res.status}`);
+  const data = await res.json();
+  const card = data.card;
+  assert(card && typeof card.dilemmaTitle === "string", "Missing card.dilemmaTitle");
+  assert(Array.isArray(card.consensusPoints) && card.consensusPoints.length > 0, "Missing consensusPoints");
+  assert(typeof card.coreDivergence === "string" && card.coreDivergence.length > 0, "Missing coreDivergence");
+  assert(Array.isArray(card.unverifiedGaps) && card.unverifiedGaps.length > 0, "Missing unverifiedGaps");
+  assert(Array.isArray(card.nextStepActions) && card.nextStepActions.length > 0, "Missing nextStepActions");
+  assert(Array.isArray(card.sources) && card.sources.length > 0, "Missing card.sources");
+  return `consensus=${card.consensusPoints.length}, gaps=${card.unverifiedGaps.length}, actions=${card.nextStepActions.length}, sources=${card.sources.length}`;
+});
+
+const failed = results.filter((r) => !r.ok);
+const totalMs = results.reduce((acc, r) => acc + r.ms, 0);
+
+console.log(`\n${"─".repeat(64)}`);
+console.log(
+  `Smoke Summary: ${results.length - failed.length}/${results.length} passed (${totalMs}ms total)`
+);
+if (failed.length > 0) {
+  console.error("Failed checks:", failed.map((f) => f.name).join(", "));
+  process.exit(1);
+}
+console.log("🎉 All production E2E contracts passed!\n");
