@@ -13,12 +13,12 @@ export async function POST(request: Request) {
     );
   }
   try {
-    const body = (await request.json()) as { rawInput?: string };
+    const body = (await request.json()) as { rawInput?: string; questionUrl?: string };
     const rawInput = body.rawInput?.trim() ?? "";
 
     if (rawInput.length < 4) {
       return NextResponse.json(
-        { error: "请至少用 4 个字简单描述一下你的纠结。" },
+        { error: "请至少用 4 个字简单描述一下你的纠结，或直接粘贴一条知乎问题链接。" },
         { status: 400 }
       );
     }
@@ -38,7 +38,7 @@ export async function POST(request: Request) {
       });
     }
 
-    const { breakdown, mode } = await analyzeDilemma(rawInput);
+    const { breakdown, mode } = await analyzeDilemma(rawInput, body.questionUrl);
     return NextResponse.json({
       safe: true,
       mode,

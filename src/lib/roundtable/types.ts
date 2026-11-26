@@ -10,6 +10,8 @@ export interface DilemmaBreakdown {
   };
   searchQueries: string[];
   followUpQuestions: string[];
+  /** Canonical Zhihu question URL when user pasted a link or clicked a hot-list question */
+  sourceQuestionUrl?: string;
 }
 
 export interface SourceReference {
@@ -43,6 +45,10 @@ export interface RoundtableSeat {
   outcomeTag: string;
   personaSummary: string;
   experiences: ExperienceRecord[];
+  /** 0-100 background/situation similarity to the user ("谁最像我") */
+  matchScore?: number;
+  /** Short Chinese explanation of why this veteran's situation resembles the user */
+  matchReason?: string;
 }
 
 export interface RoundtableTurn {

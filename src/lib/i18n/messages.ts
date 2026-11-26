@@ -71,6 +71,13 @@ export const MESSAGES: Record<
     sourcesTitle: (n: number) => string;
     relatedTitle: string;
     disclaimer: string;
+    zhihuUrlHint: string;
+    zhihuUrlDetected: string;
+    bestMatchBadge: (score: number) => string;
+    voiceModeOn: string;
+    voiceModeOff: string;
+    readAloud: string;
+    stopReading: string;
   }
 > = {
   zh: {
@@ -84,7 +91,7 @@ export const MESSAGES: Record<
     heroTitle2: "听 4 位过来人当面聊",
     inputLabel: "抛出你最近反复权衡的选择",
     inputPlaceholder:
-      "例如：双非计算机大三，纠结考研还是直接找工作，家里希望我考公，目前有一段小厂前端实习，存款不多…",
+      "例如：双非计算机大三，纠结考研还是直接找工作… 或者直接粘贴任意知乎问题链接（zhihu.com/question/…）一键开桌！",
     shortcutHint: "按快捷键可快速提交",
     analyzeCta: "拟定圆桌议程 →",
     analyzingCta: "正在准备议程…",
@@ -143,6 +150,13 @@ export const MESSAGES: Record<
     sourcesTitle: (n) => `本场圆桌溯源的知乎原帖（共 ${n} 篇）`,
     relatedTitle: "延伸讨论 · 知乎上大家还在纠结的相关问题",
     disclaimer: "提示：内容基于知乎开放能力检索结果整理生成，仅供参考，不替代专业决策建议。",
+    zhihuUrlHint: "支持直接粘贴知乎问题链接",
+    zhihuUrlDetected: "🔗 已识别知乎问题链接 · 将直连拉取该问题下的真实答主入座圆桌",
+    bestMatchBadge: (score) => `🎯 最像你 ${score}%`,
+    voiceModeOn: "🔊 听会中",
+    voiceModeOff: "🔇 听会模式",
+    readAloud: "🔊 朗读",
+    stopReading: "⏹ 停止",
   },
   en: {
     brand: "Jiujie Roundtable",
@@ -156,7 +170,7 @@ export const MESSAGES: Record<
     heroTitle2: "hear 4 real veterans debate it",
     inputLabel: "What decision are you torn between?",
     inputPlaceholder:
-      "e.g., CS junior torn between grad school, entering the workforce, or civil service exams...",
+      "e.g., CS junior torn between grad school or working... or paste any Zhihu question URL (zhihu.com/question/...) directly!",
     shortcutHint: "Press shortcut to submit",
     analyzeCta: "Draft Roundtable Agenda →",
     analyzingCta: "Drafting agenda…",
@@ -216,5 +230,12 @@ export const MESSAGES: Record<
     relatedTitle: "Continue Reading · Related Discussions on Zhihu",
     disclaimer:
       "Note: Generated strictly from retrieved Zhihu posts for reference only; not professional advice.",
+    zhihuUrlHint: "Paste any Zhihu question URL directly",
+    zhihuUrlDetected: "🔗 Zhihu Question URL detected — will pull real answers directly from this question",
+    bestMatchBadge: (score) => `🎯 Closest Match ${score}%`,
+    voiceModeOn: "🔊 Audio On",
+    voiceModeOff: "🔇 Podcast Mode",
+    readAloud: "🔊 Listen",
+    stopReading: "⏹ Stop",
   },
 };

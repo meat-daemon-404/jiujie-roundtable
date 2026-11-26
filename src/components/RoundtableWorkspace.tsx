@@ -11,6 +11,7 @@ import {
 } from "@/lib/roundtable/history";
 import type { RoundtableStreamEvent } from "@/lib/roundtable/pipeline";
 import { getPresetById, STARTER_DILEMMAS, type StarterDilemmaMeta } from "@/lib/roundtable/presets";
+import { enrichSeatSimilarity } from "@/lib/roundtable/similarity";
 import type {
   DecisionCard,
   DilemmaBreakdown,
@@ -21,6 +22,8 @@ import type {
   SourceReference,
   UserLeaningSnapshot,
 } from "@/lib/roundtable/types";
+import { extractZhihuQuestionUrl } from "@/lib/roundtable/url";
+import { useRoundtableVoice } from "@/lib/roundtable/useRoundtableVoice";
 import { DecisionCardView } from "./DecisionCardView";
 import { KanshanHost, type KanshanMood } from "./KanshanHost";
 import { RoundtableStage } from "./RoundtableStage";
@@ -87,6 +90,14 @@ export function RoundtableWorkspace() {
   const followUpInputRef = useRef<HTMLInputElement>(null);
   const streamAbortRef = useRef<AbortController | null>(null);
   const userTurnSeqRef = useRef(0);
+  const voice = useRoundtableVoice();
+  const voiceModeRef = useRef(false);
+
+  useEffect(() => {
+    voiceModeRef.current = voice.voiceMode;
+  }, [voice.voiceMode]);
+
+  const detectedQuestionUrl = useMemo(() => extractZhihuQuestionUrl(rawInput), [rawInput]);
 
   useEffect(() => {
     const url = new URL(window.location.href);
@@ -213,6 +224,7 @@ export function RoundtableWorkspace() {
   const handleInterruptStream = () => {
     streamAbortRef.current?.abort();
     streamAbortRef.current = null;
+    voice.stop();
     setStreamingTurnId(null);
     setSpeakingSpeakerType(null);
     setSpeakingSeatId(null);
@@ -300,6 +312,17 @@ export function RoundtableWorkspace() {
             setTurns(workingTurns);
             setSpeakingSpeakerType(null);
             setSpeakingSeatId(null);
+            if (voiceModeRef.current && event.turn.speakerType !== "user") {
+              const sIdx = event.turn.seatId
+                ? payload.seats.findIndex((s) => s.seatId === event.turn.seatId)
+                : -1;
+              voice.enqueue({
+                turnId: event.turn.turnId,
+                speakerType: event.turn.speakerType,
+                seatIndex: sIdx >= 0 ? sIdx : undefined,
+                text: event.turn.content,
+              });
+            }
           } else if (event.type === "error") {
             throw new Error(event.message);
           }
@@ -349,10 +372,13 @@ export function RoundtableWorkspace() {
       return;
     }
 
+    const enrichedPackSeats = enrichSeatSimilarity(pack.seats, pack.breakdown);
     const packSources = Array.from(
-      new Map(pack.seats.flatMap((s) => s.experiences.map((e) => [e.sourceId, e.source]))).values()
+      new Map(
+        enrichedPackSeats.flatMap((s) => s.experiences.map((e) => [e.sourceId, e.source]))
+      ).values()
     );
-    setSeats(pack.seats);
+    setSeats(enrichedPackSeats);
     setSources(packSources);
     setDegradedReason(null);
     setRuntimeMode("preset_instant");
@@ -363,7 +389,7 @@ export function RoundtableWorkspace() {
       await consumeTurnStream(
         {
           breakdown: pack.breakdown,
-          seats: pack.seats,
+          seats: enrichedPackSeats,
           history: [],
           roundIndex: 0,
           leaning: initialLeaning,
@@ -376,10 +402,14 @@ export function RoundtableWorkspace() {
     }
   };
 
-  const handleAnalyze = async (inputOverride?: string, starterId?: string) => {
+  const handleAnalyze = async (
+    inputOverride?: string,
+    starterId?: string,
+    explicitQuestionUrl?: string
+  ) => {
     const text = (inputOverride ?? rawInput).trim();
     if (text.length < 4) {
-      setErrorMsg("请先写下你的纠结（至少 4 个字），或者直接点下方一个热门案例。");
+      setErrorMsg("请先写下你的纠结（至少 4 个字），或者直接粘贴一条知乎问题链接。");
       return;
     }
     setRawInput(text);
@@ -387,13 +417,18 @@ export function RoundtableWorkspace() {
     setErrorMsg(null);
     setSafetyBlock(null);
     setResonatedMap({});
-    setLoadingText("刘看山正在拆解你的纠结和关键权衡因素…");
+    const qUrl = explicitQuestionUrl || extractZhihuQuestionUrl(text) || undefined;
+    setLoadingText(
+      qUrl
+        ? "刘看山正在直连读取该知乎问题下的真实答主观点…"
+        : "刘看山正在拆解你的纠结和关键权衡因素…"
+    );
 
     try {
       const resp = await fetch("/api/roundtable/analyze", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ rawInput: text }),
+        body: JSON.stringify({ rawInput: text, questionUrl: qUrl }),
       });
       const data = await resp.json();
       if (!resp.ok) throw new Error(data.error || "拆解失败");
@@ -517,6 +552,7 @@ export function RoundtableWorkspace() {
 
   const handleGenerateCard = async () => {
     if (!breakdown || isBusy) return;
+    voice.stop();
     setErrorMsg(null);
     setLoadingText("刘看山正在把本场圆桌精华整理成你的个人决策卡…");
 
@@ -553,6 +589,7 @@ export function RoundtableWorkspace() {
 
   const handleRestart = () => {
     streamAbortRef.current?.abort();
+    voice.stop();
     setStage("input");
     setRawInput("");
     setSelectedStarterId(undefined);
@@ -589,28 +626,38 @@ export function RoundtableWorkspace() {
           onClick={() => setSourceModal({ sources: [src] })}
           className="mx-1 inline-flex items-center rounded-md border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-xs font-medium text-blue-800 transition hover:bg-blue-100"
         >
-          {locale === "zh" ? `来源 · ${src.voteUpCount}赞` : `Source · ${src.voteUpCount}▲`}
+          {locale === "zh"
+            ? src.voteUpCount > 0
+              ? `来源 · ${src.voteUpCount}赞`
+              : "来源 · 原问题答主"
+            : src.voteUpCount > 0
+              ? `Source · ${src.voteUpCount}▲`
+              : "Source · Answer"}
         </button>
       );
     });
   };
 
   const modeLabel =
-    runtimeMode === "live_llm"
+    runtimeMode === "live_question_url"
       ? locale === "zh"
-        ? "知乎实时检索 · 智能编排"
-        : "Live Zhihu + AI"
-      : runtimeMode === "preset_instant"
+        ? "🔗 知乎原问题直连 · 4 席"
+        : "🔗 Direct Zhihu Question"
+      : runtimeMode === "live_llm"
         ? locale === "zh"
-          ? "真实知乎原帖包 · 秒开"
-          : "Real Zhihu Pack · Instant"
-        : runtimeMode === "live_heuristic"
+          ? "知乎实时检索 · 智能编排"
+          : "Live Zhihu + AI"
+        : runtimeMode === "preset_instant"
           ? locale === "zh"
-            ? "知乎实时检索"
-            : "Live Zhihu"
-          : locale === "zh"
-            ? "预置真实示例降级"
-            : "Fallback Pack";
+            ? "真实知乎原帖包 · 秒开"
+            : "Real Zhihu Pack · Instant"
+          : runtimeMode === "live_heuristic"
+            ? locale === "zh"
+              ? "知乎实时检索"
+              : "Live Zhihu"
+            : locale === "zh"
+              ? "预置真实示例降级"
+              : "Fallback Pack";
 
   const containerWidth = stage === "roundtable" ? "max-w-7xl" : "max-w-5xl";
   const stageKeys: Stage[] = ["input", "breakdown", "roundtable", "card"];
@@ -756,12 +803,17 @@ export function RoundtableWorkspace() {
               </div>
 
               <div className="rounded-3xl border border-stone-200/90 bg-white p-5 shadow-sm">
-                <label
-                  htmlFor="dilemma-input"
-                  className="block text-sm font-semibold text-stone-800"
-                >
-                  {t.inputLabel}
-                </label>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label
+                    htmlFor="dilemma-input"
+                    className="block text-sm font-semibold text-stone-800"
+                  >
+                    {t.inputLabel}
+                  </label>
+                  <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-medium text-blue-700">
+                    🔗 {t.zhihuUrlHint}
+                  </span>
+                </div>
                 <textarea
                   id="dilemma-input"
                   rows={4}
@@ -780,6 +832,11 @@ export function RoundtableWorkspace() {
                   placeholder={t.inputPlaceholder}
                   className="mt-2.5 w-full resize-none rounded-2xl border border-stone-200 bg-[#faf7f2] p-4 text-sm leading-relaxed text-stone-900 outline-none focus:border-blue-400 focus:bg-white focus:ring-2 focus:ring-blue-100"
                 />
+                {detectedQuestionUrl && (
+                  <div className="mt-2.5 rounded-xl border border-blue-200 bg-blue-50/80 px-3 py-1.5 text-xs font-medium text-blue-800">
+                    {t.zhihuUrlDetected}
+                  </div>
+                )}
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
                   <span className="text-xs text-stone-400">
                     {loadingText || `${t.shortcutHint} · ${rawInput.length}/800`}
@@ -919,7 +976,7 @@ export function RoundtableWorkspace() {
                     type="button"
                     disabled={isBusy}
                     onClick={() =>
-                      handleAnalyze(`看到知乎热榜在讨论“${h.title}”，我很纠结该怎么选？`)
+                      handleAnalyze(`看到知乎热榜在讨论“${h.title}”，我很纠结该怎么选？`, undefined, h.url)
                     }
                     className="rounded-xl border border-amber-200/70 bg-amber-50/50 px-4 py-2.5 text-left text-xs font-medium text-stone-800 transition hover:border-amber-400 hover:bg-amber-50"
                   >
@@ -950,6 +1007,16 @@ export function RoundtableWorkspace() {
                   {t.agendaTitle}
                 </span>
                 <h2 className="mt-1 text-xl font-bold text-stone-900">{breakdown.summary}</h2>
+                {breakdown.sourceQuestionUrl && (
+                  <a
+                    href={breakdown.sourceQuestionUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-semibold text-blue-700 hover:bg-blue-100"
+                  >
+                    🔗 直连知乎原问题答主 ↗
+                  </a>
+                )}
               </div>
               <span className="hidden shrink-0 whitespace-nowrap rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-900 sm:inline-block">
                 {t.agendaWaiting}
@@ -1112,7 +1179,21 @@ export function RoundtableWorkspace() {
                   </div>
                   <p className="truncate text-[11px] text-stone-500">{t.minutesSub}</p>
                 </div>
-                <div className="flex shrink-0 items-center gap-2">
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {voice.supported && (
+                    <button
+                      type="button"
+                      onClick={voice.toggleVoiceMode}
+                      title="开启后将用差异化语调自动朗读圆桌发言"
+                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition ${
+                        voice.voiceMode
+                          ? "bg-blue-600 text-white shadow-2xs"
+                          : "border border-stone-200 bg-white text-stone-600 hover:border-blue-300 hover:text-blue-700"
+                      }`}
+                    >
+                      {voice.voiceMode ? t.voiceModeOn : t.voiceModeOff}
+                    </button>
+                  )}
                   {streamingTurnId && (
                     <button
                       type="button"
@@ -1180,19 +1261,45 @@ export function RoundtableWorkspace() {
                         )}
                       </p>
 
-                      {turn.speakerType === "seat" && !isStreamingThis && (
-                        <div className="mt-2 flex justify-end">
-                          <button
-                            type="button"
-                            onClick={() => toggleResonate(turn)}
-                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium transition ${
-                              isResonated
-                                ? "bg-emerald-600 text-white"
-                                : "border border-stone-200 bg-white text-stone-500 hover:border-emerald-300 hover:text-emerald-700"
-                            }`}
-                          >
-                            {isResonated ? t.resonatedBtn : t.resonateBtn}
-                          </button>
+                      {turn.speakerType !== "user" && !isStreamingThis && (
+                        <div className="mt-2 flex items-center justify-end gap-1.5">
+                          {voice.supported && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (voice.speakingTurnId === turn.turnId) {
+                                  voice.stop();
+                                } else {
+                                  voice.speakNow({
+                                    turnId: turn.turnId,
+                                    speakerType: turn.speakerType as "host" | "seat",
+                                    seatIndex: sIdx >= 0 ? sIdx : undefined,
+                                    text: turn.content,
+                                  });
+                                }
+                              }}
+                              className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium transition ${
+                                voice.speakingTurnId === turn.turnId
+                                  ? "bg-blue-600 text-white"
+                                  : "border border-stone-200 bg-white text-stone-500 hover:border-blue-300 hover:text-blue-700"
+                              }`}
+                            >
+                              {voice.speakingTurnId === turn.turnId ? t.stopReading : t.readAloud}
+                            </button>
+                          )}
+                          {turn.speakerType === "seat" && (
+                            <button
+                              type="button"
+                              onClick={() => toggleResonate(turn)}
+                              className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium transition ${
+                                isResonated
+                                  ? "bg-emerald-600 text-white"
+                                  : "border border-stone-200 bg-white text-stone-500 hover:border-emerald-300 hover:text-emerald-700"
+                              }`}
+                            >
+                              {isResonated ? t.resonatedBtn : t.resonateBtn}
+                            </button>
+                          )}
                         </div>
                       )}
                     </article>

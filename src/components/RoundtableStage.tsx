@@ -108,23 +108,28 @@ const PREVIEW_CHAIRS = [
 function SeatChairCard({
   seat,
   idx,
+  locale,
   isSpeaking,
   hasSpoken,
   isTargeted,
+  isBestMatch,
   isBusy,
   onSelectSeat,
   onOpenSources,
 }: {
   seat: RoundtableSeat;
   idx: number;
+  locale: Locale;
   isSpeaking: boolean;
   hasSpoken: boolean;
   isTargeted: boolean;
+  isBestMatch: boolean;
   isBusy: boolean;
   onSelectSeat?: (seatId: string) => void;
   onOpenSources?: (sources: SourceReference[], seatLabel?: string) => void;
 }) {
   const p = SEAT_PALETTE[idx % SEAT_PALETTE.length];
+  const t = MESSAGES[locale];
   const allSources = seat.experiences.map((e) => e.source);
   const firstSrc = allSources[0];
 
@@ -139,6 +144,19 @@ function SeatChairCard({
           aria-hidden="true"
           className={`seat-speaking-halo pointer-events-none absolute -inset-1 rounded-[18px] border-2 ${p.border}`}
         />
+      )}
+      {isBestMatch && typeof seat.matchScore === "number" && (
+        <div
+          title={seat.matchReason || "与你的当前处境最相近"}
+          className="mb-2 rounded-lg border border-rose-200/80 bg-rose-50/90 px-2 py-1 text-[10px] leading-tight text-rose-800"
+        >
+          <div className="font-semibold">{t.bestMatchBadge(seat.matchScore)}</div>
+          {seat.matchReason && (
+            <p className="mt-0.5 line-clamp-1 text-[9.5px] font-normal text-rose-700/90">
+              {seat.matchReason}
+            </p>
+          )}
+        </div>
       )}
       <div className="flex items-start gap-2.5">
         <SeatAvatar index={idx} size={32} />
@@ -179,8 +197,12 @@ function SeatChairCard({
             className="truncate text-[11px] font-medium text-blue-700 hover:underline"
           >
             {allSources.length > 1
-              ? `${allSources.length}篇原帖 · ${firstSrc.voteUpCount}赞 ↗`
-              : `原帖 · ${firstSrc.voteUpCount}赞 ↗`}
+              ? firstSrc.voteUpCount > 0
+                ? `${allSources.length}篇原帖 · ${firstSrc.voteUpCount}赞 ↗`
+                : `${allSources.length}篇原问题回答 ↗`
+              : firstSrc.voteUpCount > 0
+                ? `原帖 · ${firstSrc.voteUpCount}赞 ↗`
+                : "原问题回答 ↗"}
           </button>
         ) : (
           <span />
@@ -359,6 +381,13 @@ export function RoundtableStage({
 
   const leftSeats = [seats[0], seats[2]].filter((s): s is RoundtableSeat => Boolean(s));
   const rightSeats = [seats[1], seats[3]].filter((s): s is RoundtableSeat => Boolean(s));
+  const bestMatchSeatId = seats.reduce<{ id: string | null; score: number }>(
+    (best, s) => {
+      const sc = s.matchScore ?? 0;
+      return sc > best.score ? { id: s.seatId, score: sc } : best;
+    },
+    { id: null, score: 59 }
+  ).id;
 
   return (
     <div className="roundtable-arena-wrap rounded-[28px] border border-stone-200/90 bg-[#fbf8f2] p-4 shadow-sm sm:p-5">
@@ -467,9 +496,11 @@ export function RoundtableStage({
                     key={seat.seatId}
                     seat={seat}
                     idx={realIdx}
+                    locale={locale}
                     isSpeaking={speakingSeatId === seat.seatId}
                     hasSpoken={Boolean(spokenSeatIds?.has(seat.seatId))}
                     isTargeted={targetSeatId === seat.seatId}
+                    isBestMatch={bestMatchSeatId === seat.seatId}
                     isBusy={isBusy}
                     onSelectSeat={onSelectSeat}
                     onOpenSources={onOpenSources}
@@ -524,9 +555,11 @@ export function RoundtableStage({
                     key={seat.seatId}
                     seat={seat}
                     idx={realIdx}
+                    locale={locale}
                     isSpeaking={speakingSeatId === seat.seatId}
                     hasSpoken={Boolean(spokenSeatIds?.has(seat.seatId))}
                     isTargeted={targetSeatId === seat.seatId}
+                    isBestMatch={bestMatchSeatId === seat.seatId}
                     isBusy={isBusy}
                     onSelectSeat={onSelectSeat}
                     onOpenSources={onOpenSources}
@@ -582,9 +615,11 @@ export function RoundtableStage({
               key={seat.seatId}
               seat={seat}
               idx={idx}
+              locale={locale}
               isSpeaking={speakingSeatId === seat.seatId}
               hasSpoken={Boolean(spokenSeatIds?.has(seat.seatId))}
               isTargeted={targetSeatId === seat.seatId}
+              isBestMatch={bestMatchSeatId === seat.seatId}
               isBusy={isBusy}
               onSelectSeat={onSelectSeat}
               onOpenSources={onOpenSources}

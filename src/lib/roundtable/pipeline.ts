@@ -1,8 +1,9 @@
 import { createLlmClient } from "@/lib/llm/client";
 import { createZhihuClient, ZhihuApiError } from "@/lib/zhihu/client";
-import type { ZhihuSearchItem } from "@/lib/zhihu/types";
-import { enforceTurnGrounding } from "./citation";
+import type { QuestionAnswerSummaryItem, ZhihuSearchItem } from "@/lib/zhihu/types";
+import { enforceTurnGrounding, verifyCitations } from "./citation";
 import { findMatchingPreset } from "./presets";
+import { enrichSeatSimilarity } from "./similarity";
 import type {
   DecisionCard,
   DilemmaBreakdown,
@@ -13,7 +14,7 @@ import type {
   SourceReference,
   UserLeaningSnapshot,
 } from "./types";
-import { verifyCitations } from "./citation";
+import { extractZhihuQuestionId, extractZhihuQuestionUrl, stripZhihuUrls } from "./url";
 
 const MARKETING_NOISE = /(培训机构|保过班|私信领取|加微信|点击咨询|陪跑复盘|报班指南|留服代办)/;
 const FIRST_PERSON_SIGNAL = /(我当年|我毕业|我工作|我辞职|我考研|我读博|我裸辞|我上岸|亲身|过来人|后悔|庆幸|后来我|我自己|我花了|烧了|放弃了|三年后|五年后|两年后)/;
@@ -72,21 +73,64 @@ function heuristicBreakdown(rawInput: string): DilemmaBreakdown {
   };
 }
 
-export async function analyzeDilemma(rawInput: string): Promise<{
+export async function analyzeDilemma(
+  rawInput: string,
+  explicitQuestionUrl?: string
+): Promise<{
   breakdown: DilemmaBreakdown;
   mode: "llm" | "heuristic";
 }> {
+  const detectedUrl =
+    (explicitQuestionUrl ? extractZhihuQuestionUrl(explicitQuestionUrl) : null) ??
+    extractZhihuQuestionUrl(rawInput);
+  const noteWithoutUrl = stripZhihuUrls(rawInput);
+
+  let questionAnswerSnippets: string[] = [];
+  if (detectedUrl) {
+    const zhihu = createZhihuClient();
+    if (zhihu.isConfigured) {
+      try {
+        const qa = await zhihu.getQuestionAnswers(detectedUrl, 0, 15);
+        questionAnswerSnippets = (qa.Items || [])
+          .map((item) => cleanExcerpt(item.Summary || ""))
+          .filter((s) => s.length >= 40)
+          .slice(0, 6)
+          .map((s) => s.slice(0, 220));
+      } catch {
+        // Fallback smoothly to normal text / search breakdown
+      }
+    }
+  }
+
   const llm = createLlmClient();
+  const baseTextForFallback = noteWithoutUrl.length >= 4 ? noteWithoutUrl : rawInput;
   if (!llm.isConfigured) {
-    return { breakdown: heuristicBreakdown(rawInput), mode: "heuristic" };
+    const fb = heuristicBreakdown(baseTextForFallback);
+    return {
+      breakdown: {
+        ...fb,
+        rawInput: rawInput.trim(),
+        sourceQuestionUrl: detectedUrl ?? undefined,
+      },
+      mode: "heuristic",
+    };
   }
 
   try {
+    const userPrompt =
+      detectedUrl && questionAnswerSnippets.length > 0
+        ? JSON.stringify({
+            userInput: rawInput.trim(),
+            zhihuQuestionUrl: detectedUrl,
+            sampleRealAnswersFromThisQuestion: questionAnswerSnippets,
+          })
+        : rawInput.trim();
+
     const parsed = await llm.completeJson<Partial<DilemmaBreakdown>>(
       [
         {
           role: "system",
-          content: `你是「纠结圆桌」的主持人刘看山的拆解助手。请把用户的人生/职业/学业纠结拆解成 JSON，用于去知乎检索真实“过来人”回答。
+          content: `你是「纠结圆桌」的主持人刘看山的拆解助手。请把用户的人生/职业/学业纠结（或粘贴的知乎问题链接与该问题下的真实回答摘录）拆解成 JSON，用于去知乎召集真实“过来人”入座。
 严格输出 JSON 对象，包含字段：
 - summary: string（一句话概括纠结，≤45字）
 - options: string[]（2-3个明确备选路径，每个≤10字）
@@ -95,12 +139,12 @@ export async function analyzeDilemma(rawInput: string): Promise<{
 - searchQueries: string[]（恰好3条知乎站内检索词，偏向搜出真实亲历回答，多用“后悔吗/几年后/体验/感受”，避免“真实体验/攻略”等营销号热词）
 - followUpQuestions: string[]（1-2句温柔且切中要害的刘看山追问）`,
         },
-        { role: "user", content: rawInput.trim() },
+        { role: "user", content: userPrompt },
       ],
       { tier: "fast", temperature: 0.3, maxTokens: 700 }
     );
 
-    const fallback = heuristicBreakdown(rawInput);
+    const fallback = heuristicBreakdown(baseTextForFallback);
     return {
       mode: "llm",
       breakdown: {
@@ -115,10 +159,19 @@ export async function analyzeDilemma(rawInput: string): Promise<{
         followUpQuestions: parsed.followUpQuestions?.length
           ? parsed.followUpQuestions.slice(0, 2)
           : fallback.followUpQuestions,
+        sourceQuestionUrl: detectedUrl ?? undefined,
       },
     };
   } catch {
-    return { breakdown: heuristicBreakdown(rawInput), mode: "heuristic" };
+    const fb = heuristicBreakdown(baseTextForFallback);
+    return {
+      breakdown: {
+        ...fb,
+        rawInput: rawInput.trim(),
+        sourceQuestionUrl: detectedUrl ?? undefined,
+      },
+      mode: "heuristic",
+    };
   }
 }
 
@@ -262,6 +315,66 @@ function clusterIntoSeatsHeuristic(
   return seats.slice(0, 4);
 }
 
+function questionAnswersToRecords(
+  items: QuestionAnswerSummaryItem[],
+  questionUrl: string,
+  questionTitle: string,
+  options: string[]
+): ExperienceRecord[] {
+  const qid = extractZhihuQuestionId(questionUrl) || "topic";
+  const seen = new Set<string>();
+  const records: ExperienceRecord[] = [];
+
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    const token = item.ContentToken || `${qid}_${i + 1}`;
+    if (seen.has(token)) continue;
+    seen.add(token);
+
+    const excerpt = cleanExcerpt(item.Summary || "");
+    if (excerpt.length < 50) continue;
+    if (MARKETING_NOISE.test(excerpt)) continue;
+
+    const isFirstPerson = FIRST_PERSON_SIGNAL.test(excerpt);
+    const hasRegret = REGRET_SIGNAL.test(excerpt);
+    const hasPos = POSITIVE_SIGNAL.test(excerpt);
+    const sentiment: ExperienceRecord["outcomeSentiment"] =
+      hasRegret && !hasPos ? "regret" : hasPos && !hasRegret ? "positive" : "mixed";
+
+    const chosenOption =
+      options.find((opt) => {
+        const key = opt.slice(0, 2);
+        return key.length >= 2 && excerpt.includes(key);
+      }) || options[records.length % Math.max(1, options.length)] || "原题观点";
+
+    const source: SourceReference = {
+      sourceId: `zh_ans_${token}`,
+      title: questionTitle || `知乎问题 #${qid}`,
+      url: item.Url || questionUrl,
+      authorName: `原问题答主 #${records.length + 1}`,
+      voteUpCount: 0,
+      commentCount: 0,
+      authorityLevel: "1",
+      excerpt: excerpt.slice(0, 360),
+    };
+
+    records.push({
+      sourceId: source.sourceId,
+      isFirstPerson,
+      hasOutcome: hasRegret || hasPos,
+      chosenOption,
+      outcomeSentiment: sentiment,
+      backgroundTag: "原问题直连答主",
+      keyTakeaway: source.excerpt.slice(0, 90),
+      quote: source.excerpt,
+      credibilityScore: Number((0.72 + (isFirstPerson ? 0.18 : 0) + Math.max(0, 0.1 - i * 0.005)).toFixed(3)),
+      source,
+    });
+  }
+
+  return records;
+}
+
 export async function conveneRoundtable(
   breakdown: DilemmaBreakdown,
   followUpNote?: string,
@@ -271,14 +384,15 @@ export async function conveneRoundtable(
   sources: SourceReference[];
   degraded: boolean;
   degradedReason?: string;
-  mode: "live_llm" | "live_heuristic" | "preset_instant" | "preset_fallback";
+  mode: "live_question_url" | "live_llm" | "live_heuristic" | "preset_instant" | "preset_fallback";
 }> {
   if (options?.preferPresetId) {
     const preset = findMatchingPreset(options.preferPresetId, breakdown.rawInput);
     if (preset && preset.id === options.preferPresetId && preset.isRealZhihuPack) {
+      const enriched = enrichSeatSimilarity(preset.seats, breakdown, followUpNote);
       return {
-        seats: preset.seats,
-        sources: preset.seats.flatMap((s) => s.experiences.map((e) => e.source)),
+        seats: enriched,
+        sources: enriched.flatMap((s) => s.experiences.map((e) => e.source)),
         degraded: false,
         mode: "preset_instant",
       };
@@ -289,9 +403,10 @@ export async function conveneRoundtable(
 
   if (!zhihu.isConfigured) {
     const fallback = findMatchingPreset(undefined, breakdown.rawInput);
+    const enriched = enrichSeatSimilarity(fallback.seats, breakdown, followUpNote);
     return {
-      seats: fallback.seats,
-      sources: fallback.seats.flatMap((s) => s.experiences.map((e) => e.source)),
+      seats: enriched,
+      sources: enriched.flatMap((s) => s.experiences.map((e) => e.source)),
       degraded: true,
       degradedReason: "服务端尚未配置 ZHIHU_ACCESS_SECRET，当前展示预置知乎真实示例圆桌。",
       mode: "preset_fallback",
@@ -299,25 +414,50 @@ export async function conveneRoundtable(
   }
 
   try {
-    const queries = breakdown.searchQueries.slice(0, 3);
-    const allItems: ZhihuSearchItem[] = [];
-    for (const q of queries) {
-      const res = await zhihu.zhihuSearch(q, 10);
-      allItems.push(...(res.Items || []));
+    let directRecords: ExperienceRecord[] = [];
+    if (breakdown.sourceQuestionUrl) {
+      try {
+        const qa = await zhihu.getQuestionAnswers(breakdown.sourceQuestionUrl, 0, 20);
+        directRecords = questionAnswersToRecords(
+          qa.Items || [],
+          breakdown.sourceQuestionUrl,
+          breakdown.summary,
+          breakdown.options
+        );
+      } catch {
+        // Fall back smoothly to zhihu_search below
+      }
     }
 
-    if (allItems.length === 0) {
+    const usedDirectQuestionUrl = directRecords.length >= 4;
+    const allItems: ZhihuSearchItem[] = [];
+    if (directRecords.length < 8) {
+      const queries = breakdown.searchQueries.slice(0, usedDirectQuestionUrl ? 1 : 3);
+      for (const q of queries) {
+        const res = await zhihu.zhihuSearch(q, 10);
+        allItems.push(...(res.Items || []));
+      }
+    }
+
+    const searchRecords = scoreAndClassifyHeuristic(allItems, breakdown.options);
+    const mergedMap = new Map<string, ExperienceRecord>();
+    for (const r of [...directRecords, ...searchRecords]) {
+      if (!mergedMap.has(r.sourceId)) mergedMap.set(r.sourceId, r);
+    }
+    const ranked = Array.from(mergedMap.values()).slice(0, 14);
+
+    if (ranked.length === 0) {
       const fallback = findMatchingPreset(undefined, breakdown.rawInput);
+      const enriched = enrichSeatSimilarity(fallback.seats, breakdown, followUpNote);
       return {
-        seats: fallback.seats,
-        sources: fallback.seats.flatMap((s) => s.experiences.map((e) => e.source)),
+        seats: enriched,
+        sources: enriched.flatMap((s) => s.experiences.map((e) => e.source)),
         degraded: true,
         degradedReason: "当前检索词未命中足够的知乎回答，已切换预置真实示例供体验，建议换个更具体的说法再试。",
         mode: "preset_fallback",
       };
     }
 
-    const ranked = scoreAndClassifyHeuristic(allItems, breakdown.options).slice(0, 14);
     const llm = createLlmClient();
 
     if (llm.isConfigured && ranked.length >= 2) {
@@ -336,29 +476,32 @@ export async function conveneRoundtable(
             stanceTag: string;
             outcomeTag: string;
             personaSummary: string;
+            matchScore?: number;
+            matchReason?: string;
             sourceIds: string[];
           }>;
         }>(
           [
             {
               role: "system",
-              content: `你是「纠结圆桌」的席位聚类引擎。根据用户纠结和知乎真实回答摘要列表，选出 3-4 个观点/结局有明显差异的“过来人”席位。
+              content: `你是「纠结圆桌」的席位聚类引擎。根据用户纠结和知乎真实回答摘要列表，选出 3-4 个观点/结局有明显差异的“过来人”席位，并评估每个席位与用户自身处境的相似度。
 严格要求：
 1. 只能使用输入里真实存在的 sourceId，每个席位绑定 1-3 个 sourceId，尽量不重复分配。
 2. 优先选择亲历型、有结果交代、非营销号的回答。
-3. 输出 JSON: { "seats": [{ "label": "≤10字席位名", "stanceTag": "≤6字选择", "outcomeTag": "≤6字结局", "personaSummary": "≤28字简介", "sourceIds": ["zh_..."] }] }`,
+3. 输出 JSON: { "seats": [{ "label": "≤10字席位名", "stanceTag": "≤6字选择", "outcomeTag": "≤6字结局", "personaSummary": "≤28字简介", "matchScore": 60-96整数, "matchReason": "≤16字说明为何与用户处境契合", "sourceIds": ["zh_..."] }] }`,
             },
             {
               role: "user",
               content: JSON.stringify({
                 dilemma: breakdown.summary,
+                userProfile: breakdown.userProfile,
                 options: breakdown.options,
                 followUpNote: followUpNote || "",
                 candidates: compactList,
               }),
             },
           ],
-          { tier: "fast", temperature: 0.3, maxTokens: 900 }
+          { tier: "fast", temperature: 0.3, maxTokens: 1000 }
         );
 
         const byId = new Map(ranked.map((r) => [r.sourceId, r]));
@@ -375,21 +518,24 @@ export async function conveneRoundtable(
             stanceTag: s.stanceTag || exps[0].chosenOption,
             outcomeTag: s.outcomeTag || "亲历分享",
             personaSummary: s.personaSummary || exps[0].keyTakeaway.slice(0, 28),
+            matchScore: typeof s.matchScore === "number" ? Math.round(s.matchScore) : undefined,
+            matchReason: s.matchReason?.trim() || undefined,
             experiences: exps,
           });
         }
 
         if (llmSeats.length >= 2) {
+          const enrichedSeats = enrichSeatSimilarity(llmSeats.slice(0, 4), breakdown, followUpNote);
           const allSources = Array.from(
             new Map(
-              llmSeats.flatMap((s) => s.experiences.map((e) => [e.sourceId, e.source]))
+              enrichedSeats.flatMap((s) => s.experiences.map((e) => [e.sourceId, e.source]))
             ).values()
           );
           return {
-            seats: llmSeats.slice(0, 4),
+            seats: enrichedSeats,
             sources: allSources,
             degraded: false,
-            mode: "live_llm",
+            mode: usedDirectQuestionUrl ? "live_question_url" : "live_llm",
           };
         }
       } catch {
@@ -397,7 +543,11 @@ export async function conveneRoundtable(
       }
     }
 
-    const seats = clusterIntoSeatsHeuristic(ranked, breakdown.options);
+    const seats = enrichSeatSimilarity(
+      clusterIntoSeatsHeuristic(ranked, breakdown.options),
+      breakdown,
+      followUpNote
+    );
     const sources = Array.from(
       new Map(seats.flatMap((s) => s.experiences.map((e) => [e.sourceId, e.source]))).values()
     );
@@ -405,14 +555,15 @@ export async function conveneRoundtable(
       seats,
       sources,
       degraded: false,
-      mode: "live_heuristic",
+      mode: usedDirectQuestionUrl ? "live_question_url" : "live_heuristic",
     };
   } catch (err) {
     const isRateLimit = err instanceof ZhihuApiError && err.isRateLimited;
     const fallback = findMatchingPreset(undefined, breakdown.rawInput);
+    const enriched = enrichSeatSimilarity(fallback.seats, breakdown, followUpNote);
     return {
-      seats: fallback.seats,
-      sources: fallback.seats.flatMap((s) => s.experiences.map((e) => e.source)),
+      seats: enriched,
+      sources: enriched.flatMap((s) => s.experiences.map((e) => e.source)),
       degraded: true,
       degradedReason: isRateLimit
         ? "知乎开放平台当前触发限流或额度上限（30001），已切换预置真实示例供继续体验。"
