@@ -230,3 +230,40 @@ dialog::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
 }
+
+/* Subtle breathing highlight for active cobalt roundtable sight-line */
+@keyframes rayPulse {
+  0%,
+  100% {
+    opacity: 0.72;
+  }
+  50% {
+    opacity: 0.98;
+  }
+}
+
+.active-ray-line {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: rayPulse 1.8s ease-in-out infinite;
+  }
+}
+
+/* Clean A4 / PDF handout printing for Personal Decision Card */
+@media print {
+  body {
+    background: #ffffff !important;
+  }
+
+  header,
+  footer,
+  .print-hide {
+    display: none !important;
+  }
+
+  .decision-card-printable {
+    border: 1px solid #d6be9c !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    break-inside: avoid;
+  }
+}

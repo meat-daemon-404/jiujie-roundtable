@@ -92,7 +92,8 @@ export async function analyzeDilemma(
     const zhihu = createZhihuClient();
     if (zhihu.isConfigured) {
       try {
-        const qa = await zhihu.getQuestionAnswers(detectedUrl, 0, 15);
+        // Align limit=20 with conveneRoundtable so URL-direct flows hit the 30-min LRU cache in 0ms
+        const qa = await zhihu.getQuestionAnswers(detectedUrl, 0, 20);
         questionAnswerSnippets = (qa.Items || [])
           .map((item) => cleanExcerpt(item.Summary || ""))
           .filter((s) => s.length >= 40)
@@ -770,18 +771,33 @@ export async function* streamRoundtableTurns(params: {
   };
 
   let hostAcc = "";
-  for await (const delta of llm.streamComplete(
-    [
-      {
-        role: "system",
-        content: "你是知乎吉祥物刘看山，担任「纠结圆桌」主持人。语气真诚、有陪伴感、克制、不讲空洞鸡汤。",
-      },
-      { role: "user", content: hostPrompt },
-    ],
-    { tier: "main", temperature: 0.7, maxTokens: 220, signal }
-  )) {
-    hostAcc += delta;
-    yield { type: "turn_delta", turnId: hostId, delta };
+  try {
+    for await (const delta of llm.streamComplete(
+      [
+        {
+          role: "system",
+          content: "你是知乎吉祥物刘看山，担任「纠结圆桌」主持人。语气真诚、有陪伴感、克制、不讲空洞鸡汤。",
+        },
+        { role: "user", content: hostPrompt },
+      ],
+      { tier: "fast", temperature: 0.7, maxTokens: 220, timeoutMs: 12_000, signal }
+    )) {
+      hostAcc += delta;
+      yield { type: "turn_delta", turnId: hostId, delta };
+    }
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    if (!hostAcc.trim()) {
+      hostAcc =
+        mode === "clash" && targetSeats.length >= 2
+          ? `下面进入 1v1 交锋环节，请「${targetSeats[0].label}」与「${targetSeats[1].label}」各自亮出最核心的现实代价，不绕弯子直接碰撞！`
+          : userMessage
+            ? `收到你的追问，我请对应席位的过来人结合他们在知乎上的亲身经历直接回应你。`
+            : roundIndex === 0
+              ? `欢迎入座纠结圆桌！围绕「${breakdown.summary}」，我请来了 ${seats.length} 位走过不同路的知乎过来人，先听听他们各自的亲身经历。`
+              : `听完刚才的交锋，我们继续把分歧往深里聊，请下一组过来人亮出另一面的真实代价。`;
+      yield { type: "turn_delta", turnId: hostId, delta: hostAcc };
+    }
   }
 
   const hostTurn: RoundtableTurn = {
@@ -822,21 +838,24 @@ export async function* streamRoundtableTurns(params: {
       speakerName: seat.label,
     };
 
+    const isStressTest = Boolean(userMessage && userMessage.includes("压力测试"));
     const debateInstruction =
       mode === "clash"
         ? idx === 0
           ? `这是 1v1 锋芒交锋！请直接向对面席位「${targetSeats[1]?.label ?? "对手"}」抛出一个最现实、最扎心的质疑，并用你亲历的事实支撑。`
           : `这是 1v1 锋芒交锋！请直接点名反驳刚才「${targetSeats[0]?.label ?? "前一位"}」的说法，指出对方没看到的另一面现实代价，并用你的亲历举证。`
-        : priorSeatTurn
-          ? `请先自然呼应或温和反驳刚才「${priorSeatTurn.speakerName}」的一个具体观点，再切入你自己的亲历视角，让圆桌有真实的面对面交锋感。`
-          : "你是本轮首位发言的过来人，请直接抛出你最真实、最有冲击力的亲历感受。";
+        : isStressTest
+          ? "当前处于「压力测试」推演环节：请仅结合你原帖中真实出现过的风险、缓冲条件或代价来回应这个极端假设；若原帖未涉及该极端场景，请坦诚说明自己经历的边界，绝不编造未经验证的细节。"
+          : priorSeatTurn
+            ? `请先自然呼应或温和反驳刚才「${priorSeatTurn.speakerName}」的一个具体观点，再切入你自己的亲历视角，让圆桌有真实的面对面交锋感。`
+            : "你是本轮首位发言的过来人，请直接抛出你最真实、最有冲击力的亲历感受。";
 
     const seatMessages = [
       {
         role: "system" as const,
         content: `你在「纠结圆桌」中代表席位「${seat.label}」（${seat.stanceTag} / ${seat.outcomeTag}）。
 硬性规则（违反会直接被系统拦截降级）：
-1. 你只能转述或引用下方【可用知乎原帖】中真实出现的经历、细节和观点，严禁编造任何未出现的数据、年份、薪资或剧情。
+1. 你只能转述或引用下方【可用知乎原帖】中真实出现的经历、细节和观点；严禁编造原帖未提及的具体金额、年限、公司名、学历或结果，不确定的细节请用原帖原有表述带过。
 2. 发言中必须至少包含一次精确的引用标记，且只能从以下允许标记中选择：${allowedTagList}。请把标记紧跟在对应经历句末（例如：……${seat.experiences[0] ? `[来源:${seat.experiences[0].sourceId}]` : ""}）。
 3. ${debateInstruction}
 4. 语气像真实的知乎高赞答主围坐聊天，坦诚有温度、不打官腔，字数控制在 90-140 字。`,
@@ -859,6 +878,7 @@ ${sourceContext}`,
         tier: "main",
         temperature: 0.6,
         maxTokens: 360,
+        timeoutMs: 18_000,
         signal,
       })) {
         seatAcc += delta;

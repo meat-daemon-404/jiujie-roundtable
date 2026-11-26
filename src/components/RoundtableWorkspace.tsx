@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import { MESSAGES, type Locale } from "@/lib/i18n/messages";
 import {
   appendReturnCheckIn,
+  appendReturnCheckInByTitle,
   deleteSavedRoundtable,
   getRoundtableHistorySnapshot,
   getServerHistorySnapshot,
@@ -1218,6 +1219,24 @@ export function RoundtableWorkspace() {
                 placeholder={t.agendaFollowupPlaceholder}
                 className="mt-3 w-full rounded-xl border border-blue-200 bg-white px-3.5 py-2.5 text-sm text-stone-900 outline-none focus:border-blue-400"
               />
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] text-stone-500">快捷填入背景：</span>
+                {[
+                  "应届生无存款，最看重3年后的成长上限",
+                  "工作3年有家庭和现金流压力，更怕试错成本高",
+                  "想先用3-6个月低成本试错，再做长期决定",
+                  "打算长期在大湾区/一线城市扎根发展",
+                ].map((chip) => (
+                  <button
+                    key={chip}
+                    type="button"
+                    onClick={() => setFollowUpNote(chip)}
+                    className="rounded-full border border-blue-200/80 bg-white px-2.5 py-0.5 text-[11px] text-blue-800 transition hover:bg-blue-50"
+                  >
+                    + {chip.slice(0, 14)}…
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
@@ -1351,6 +1370,10 @@ export function RoundtableWorkspace() {
                 ?.completedActionIndices ?? []
             }
             onToggleAction={(indices) => updateSavedCardActions(card.dilemmaTitle, indices)}
+            onRecordReturnCheckIn={(val) => {
+              const updated = appendReturnCheckInByTitle(card.dilemmaTitle, val);
+              if (updated) setCard(updated);
+            }}
             onRestart={handleRestart}
             onBackToRoundtable={seats.length > 0 ? () => setStage("roundtable") : undefined}
           />

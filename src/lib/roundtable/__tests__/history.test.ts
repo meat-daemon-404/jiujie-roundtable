@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   appendReturnCheckIn,
+  appendReturnCheckInByTitle,
   deleteSavedRoundtable,
   getRoundtableHistorySnapshot,
   saveRoundtableCard,
@@ -78,6 +79,10 @@ describe("roundtable history persistence", () => {
     list = getRoundtableHistorySnapshot();
     expect(list[0].card.leaning?.currentValue).toBe(78);
     expect(list[0].card.leaning?.history?.at(-1)).toEqual({ label: "回访复盘", value: 78 });
+
+    const updated = appendReturnCheckInByTitle(SAMPLE_CARD.dilemmaTitle, 115);
+    expect(updated?.leaning?.currentValue).toBe(100);
+    expect(updated?.leaning?.history?.filter((h) => h.label === "回访复盘")).toHaveLength(1);
 
     deleteSavedRoundtable(list[0].id);
     expect(getRoundtableHistorySnapshot()).toHaveLength(0);

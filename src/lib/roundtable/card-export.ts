@@ -1,5 +1,5 @@
 import { buildDecisionReviewIcs } from "./ics";
-import type { DecisionCard, RoundtableTurn } from "./types";
+import type { DecisionCard, LeaningMilestone, RoundtableTurn } from "./types";
 
 function wrapCanvasText(
   ctx: CanvasRenderingContext2D,
@@ -34,12 +34,27 @@ function drawRoundedRect(
   ctx.closePath();
 }
 
-export function downloadDecisionCardPng(card: DecisionCard) {
+function sampleMilestones(rawPts: LeaningMilestone[]): LeaningMilestone[] {
+  if (rawPts.length <= 5) return rawPts;
+  return [
+    rawPts[0],
+    rawPts[Math.floor(rawPts.length * 0.25)],
+    rawPts[Math.floor(rawPts.length * 0.5)],
+    rawPts[Math.floor(rawPts.length * 0.75)],
+    rawPts[rawPts.length - 1],
+  ];
+}
+
+export function downloadDecisionCardPng(
+  card: DecisionCard,
+  completedActionIndices: number[] = []
+) {
   const scale = 2;
   const width = 900;
   const padding = 54;
   const contentWidth = width - padding * 2;
   const fontFamily = "'PingFang SC', 'Microsoft YaHei', sans-serif";
+  const completedSet = new Set(completedActionIndices);
 
   const measureCanvas = document.createElement("canvas");
   const mctx = measureCanvas.getContext("2d");
@@ -52,6 +67,11 @@ export function downloadDecisionCardPng(card: DecisionCard) {
   const leaningLines = card.leaningShiftSummary
     ? wrapCanvasText(mctx, `🧭 ${card.leaningShiftSummary}`, contentWidth - 32)
     : [];
+  const sparkPoints =
+    card.leaning?.history && card.leaning.history.length >= 2
+      ? sampleMilestones(card.leaning.history)
+      : [];
+  const sparkHeight = sparkPoints.length >= 2 ? 104 : 0;
 
   mctx.font = `500 20px ${fontFamily}`;
   const factorLines = wrapCanvasText(
@@ -109,20 +129,33 @@ export function downloadDecisionCardPng(card: DecisionCard) {
       : 0;
 
   mctx.font = `400 18px ${fontFamily}`;
-  const actionBlocks = (card.nextStepActions ?? []).slice(0, 3).map((act, idx) =>
-    wrapCanvasText(mctx, `[ ] ${idx + 1}. ${act}`, contentWidth - 36)
-  );
+  const actionBlocks = (card.nextStepActions ?? []).slice(0, 3).map((act, idx) => {
+    const isDone = completedSet.has(idx);
+    return {
+      isDone,
+      lines: wrapCanvasText(mctx, `${isDone ? "☑" : "☐"} ${idx + 1}. ${act}`, contentWidth - 36),
+    };
+  });
   const actionBoxH =
     actionBlocks.length > 0
-      ? 48 + actionBlocks.reduce((acc, lines) => acc + lines.length * 26 + 8, 0) + 12
+      ? 48 + actionBlocks.reduce((acc, item) => acc + item.lines.length * 26 + 8, 0) + 12
       : 0;
 
   mctx.font = `600 21px ${fontFamily}`;
   const hostNoteLines = wrapCanvasText(mctx, card.hostNote, contentWidth - 48);
   const noteBoxH = 58 + hostNoteLines.length * 32 + 24;
 
+  const topSourceLines = card.sources
+    .slice(0, 3)
+    .map((s) => `《${s.title.slice(0, 26)}${s.title.length > 26 ? "…" : ""}》— ${s.authorName}`);
+
   let calcY = 132 + titleLines.length * 44;
-  if (leaningLines.length > 0) calcY += 8 + (24 + leaningLines.length * 28) + 22;
+  if (leaningLines.length > 0 || sparkHeight > 0) {
+    const leaningH =
+      (leaningLines.length > 0 ? 22 + leaningLines.length * 28 : 16) +
+      (sparkHeight > 0 ? sparkHeight + 10 : 0);
+    calcY += 8 + leaningH + 18;
+  }
   calcY += 14 + 38 + factorLines.length * 32;
   if (insightBoxH > 0) calcY += 14 + insightBoxH + 8;
   calcY += 22 + 34 + fitBlocks.reduce((acc, b) => acc + b.boxH + 12, 0);
@@ -132,8 +165,9 @@ export function downloadDecisionCardPng(card: DecisionCard) {
   if (actionBoxH > 0) calcY += 14 + actionBoxH + 10;
 
   const noteY = Math.max(calcY + 24, 960);
-  const footerY = noteY + noteBoxH + 46;
-  const height = footerY + 52;
+  const sourcesFooterH = topSourceLines.length > 0 ? 28 + topSourceLines.length * 22 : 0;
+  const footerY = noteY + noteBoxH + 42;
+  const height = footerY + sourcesFooterH + 54;
 
   const canvas = document.createElement("canvas");
   canvas.width = width * scale;
@@ -167,20 +201,89 @@ export function downloadDecisionCardPng(card: DecisionCard) {
     y += 44;
   }
 
-  if (leaningLines.length > 0) {
+  if (leaningLines.length > 0 || sparkHeight > 0) {
     y += 8;
-    const leaningH = 24 + leaningLines.length * 28;
+    const leaningH =
+      (leaningLines.length > 0 ? 22 + leaningLines.length * 28 : 16) +
+      (sparkHeight > 0 ? sparkHeight + 10 : 0);
     ctx.fillStyle = "#eff6ff";
-    drawRoundedRect(ctx, padding, y - 20, contentWidth, leaningH, 12);
+    drawRoundedRect(ctx, padding, y - 20, contentWidth, leaningH, 16);
     ctx.fill();
-    ctx.fillStyle = "#1e40af";
-    ctx.font = `600 18px ${fontFamily}`;
-    let ly = y + 8;
-    for (const l of leaningLines) {
-      ctx.fillText(l, padding + 16, ly);
-      ly += 28;
+
+    let ly = y + 6;
+    if (leaningLines.length > 0) {
+      ctx.fillStyle = "#1e40af";
+      ctx.font = `600 18px ${fontFamily}`;
+      for (const l of leaningLines) {
+        ctx.fillText(l, padding + 16, ly);
+        ly += 28;
+      }
     }
-    y += leaningH + 14;
+
+    if (sparkPoints.length >= 2) {
+      const boxX = padding + 16;
+      const boxY = ly - 4;
+      const boxW = contentWidth - 32;
+      const boxH = 92;
+      ctx.fillStyle = "rgba(255,255,255,0.88)";
+      drawRoundedRect(ctx, boxX, boxY, boxW, boxH, 12);
+      ctx.fill();
+
+      const chartLeft = boxX + 54;
+      const chartRight = boxX + boxW - 54;
+      const chartTop = boxY + 16;
+      const chartBottom = boxY + 56;
+      const midY = (chartTop + chartBottom) / 2;
+
+      ctx.save();
+      ctx.strokeStyle = "#cbd5e1";
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath();
+      ctx.moveTo(chartLeft, midY);
+      ctx.lineTo(chartRight, midY);
+      ctx.stroke();
+      ctx.restore();
+
+      const coords = sparkPoints.map((pt, i) => {
+        const px =
+          sparkPoints.length === 1
+            ? (chartLeft + chartRight) / 2
+            : chartLeft + (i / (sparkPoints.length - 1)) * (chartRight - chartLeft);
+        const clamped = Math.max(0, Math.min(100, pt.value));
+        const py = chartBottom - (clamped / 100) * (chartBottom - chartTop);
+        return { x: px, y: py, label: pt.label, value: clamped };
+      });
+
+      ctx.strokeStyle = "#1763e8";
+      ctx.lineWidth = 3;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      coords.forEach((c, idx) => {
+        if (idx === 0) ctx.moveTo(c.x, c.y);
+        else ctx.lineTo(c.x, c.y);
+      });
+      ctx.stroke();
+
+      ctx.textAlign = "center";
+      for (const c of coords) {
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#1763e8";
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        ctx.fillStyle = "#475569";
+        ctx.font = `500 13px ${fontFamily}`;
+        ctx.fillText(`${c.label} ${c.value}%`, c.x, boxY + boxH - 12);
+      }
+      ctx.textAlign = "left";
+    }
+
+    y += leaningH + 10;
   }
 
   y += 14;
@@ -307,11 +410,11 @@ export function downloadDecisionCardPng(card: DecisionCard) {
     ctx.fillStyle = "#1d4ed8";
     ctx.font = `700 20px ${fontFamily}`;
     ctx.fillText("✅ 今晚 15 分钟最小验证行动", padding + 18, y + 32);
-    ctx.fillStyle = "#1e3a8a";
     ctx.font = `400 18px ${fontFamily}`;
     let ay = y + 60;
-    for (const lines of actionBlocks) {
-      for (const l of lines) {
+    for (const item of actionBlocks) {
+      ctx.fillStyle = item.isDone ? "#047857" : "#1e3a8a";
+      for (const l of item.lines) {
         ctx.fillText(l, padding + 18, ay);
         ay += 26;
       }
@@ -334,13 +437,22 @@ export function downloadDecisionCardPng(card: DecisionCard) {
     ny += 32;
   }
 
-  ctx.fillStyle = "#78716c";
-  ctx.font = `400 16px ${fontFamily}`;
+  ctx.fillStyle = "#57534e";
+  ctx.font = `600 15px ${fontFamily}`;
   ctx.fillText(
     `共溯源 ${card.sources.length} 篇知乎真实回答/文章 · 内容基于知乎开放能力整理，仅供参考`,
     padding,
     footerY
   );
+  if (topSourceLines.length > 0) {
+    ctx.fillStyle = "#78716c";
+    ctx.font = `400 14px ${fontFamily}`;
+    let sy = footerY + 26;
+    for (const srcLine of topSourceLines) {
+      ctx.fillText(`• ${srcLine}`, padding, sy);
+      sy += 22;
+    }
+  }
 
   const link = document.createElement("a");
   link.download = `纠结圆桌-决策卡-${Date.now()}.png`;
@@ -348,7 +460,12 @@ export function downloadDecisionCardPng(card: DecisionCard) {
   link.click();
 }
 
-export function downloadMinutesMarkdown(card: DecisionCard, turns: RoundtableTurn[] = []) {
+export function buildMinutesMarkdown(
+  card: DecisionCard,
+  turns: RoundtableTurn[] = [],
+  completedActionIndices: number[] = []
+): string {
+  const completedSet = new Set(completedActionIndices);
   const lines: string[] = [
     `# 纠结圆桌 · 个人决策纪要`,
     ``,
@@ -357,8 +474,16 @@ export function downloadMinutesMarkdown(card: DecisionCard, turns: RoundtableTur
     ``,
   ];
 
-  if (card.leaningShiftSummary) {
-    lines.push(`## 内心倾向轨迹`, ``, `- ${card.leaningShiftSummary}`, ``);
+  if (card.leaningShiftSummary || card.leaning?.history?.length) {
+    lines.push(`## 内心倾向轨迹`, ``);
+    if (card.leaningShiftSummary) {
+      lines.push(`- ${card.leaningShiftSummary}`);
+    }
+    if (card.leaning?.history && card.leaning.history.length >= 2) {
+      const chain = card.leaning.history.map((m) => `${m.label} ${m.value}%`).join(" → ");
+      lines.push(`- 心路节点：${chain}`);
+    }
+    lines.push(``);
   }
 
   if (card.consensusPoints?.length || card.coreDivergence) {
@@ -413,7 +538,7 @@ export function downloadMinutesMarkdown(card: DecisionCard, turns: RoundtableTur
     lines.push(
       `## 今晚 15 分钟最小验证行动`,
       ``,
-      ...card.nextStepActions.map((a) => `- [ ] ${a}`),
+      ...card.nextStepActions.map((a, idx) => `- [${completedSet.has(idx) ? "x" : " "}] ${a}`),
       ``
     );
   }
@@ -447,22 +572,31 @@ export function downloadMinutesMarkdown(card: DecisionCard, turns: RoundtableTur
     );
   }
 
-  const blob = new Blob([lines.join("\n")], { type: "text/markdown;charset=utf-8" });
+  return lines.join("\n");
+}
+
+export function downloadMinutesMarkdown(
+  card: DecisionCard,
+  turns: RoundtableTurn[] = [],
+  completedActionIndices: number[] = []
+) {
+  const md = buildMinutesMarkdown(card, turns, completedActionIndices);
+  const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
   const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `纠结圆桌-纪要-${Date.now()}.md`;
-  a.click();
-  URL.revokeObjectURL(url);
+  const link = document.createElement("a");
+  link.download = `纠结圆桌-会议纪要-${Date.now()}.md`;
+  link.href = url;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export function downloadReviewIcs(card: DecisionCard) {
   const ics = buildDecisionReviewIcs(card, { daysAhead: 7 });
   const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
   const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `纠结圆桌-7日复盘-${Date.now()}.ics`;
-  a.click();
-  URL.revokeObjectURL(url);
+  const link = document.createElement("a");
+  link.download = `纠结圆桌-7日复盘提醒.ics`;
+  link.href = url;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

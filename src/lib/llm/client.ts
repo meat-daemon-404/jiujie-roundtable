@@ -9,6 +9,7 @@ export interface LlmCompletionOptions {
   maxTokens?: number;
   jsonMode?: boolean;
   signal?: AbortSignal;
+  timeoutMs?: number;
 }
 
 export class LlmClientError extends Error {
@@ -118,7 +119,7 @@ export class LlmClient {
         "Content-Type": "application/json",
       },
       body: JSON.stringify(body),
-      signal: this.buildSignal(options.signal, 20_000),
+      signal: this.buildSignal(options.signal, options.timeoutMs ?? 22_000),
       cache: "no-store",
     });
 
@@ -166,37 +167,44 @@ export class LlmClient {
 
     let resp: Response | null = null;
     let lastErr: unknown;
+    const streamTimeoutMs = options.timeoutMs ?? 28_000;
     for (const ep of endpoints) {
-      try {
-        const candidate = await this.fetchImpl(`${ep.baseUrl}/chat/completions`, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${ep.apiKey}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            model: this.resolveModel(ep, options.tier),
-            messages,
-            temperature: options.temperature ?? 0.6,
-            max_tokens: options.maxTokens ?? 1000,
-            stream: true,
-          }),
-          signal: this.buildSignal(options.signal, 35_000),
-          cache: "no-store",
-        });
-        if (!candidate.ok || !candidate.body) {
-          const errText = await candidate.text().catch(() => "");
-          throw new LlmClientError(
-            `LLM Stream HTTP ${candidate.status}: ${errText.slice(0, 200)}`,
-            candidate.status
-          );
+      // Allow 1 fast retry on transient timeout/5xx before failing over
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const candidate = await this.fetchImpl(`${ep.baseUrl}/chat/completions`, {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${ep.apiKey}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              model: this.resolveModel(ep, options.tier),
+              messages,
+              temperature: options.temperature ?? 0.6,
+              max_tokens: options.maxTokens ?? 1000,
+              stream: true,
+            }),
+            signal: this.buildSignal(options.signal, streamTimeoutMs),
+            cache: "no-store",
+          });
+          if (!candidate.ok || !candidate.body) {
+            const errText = await candidate.text().catch(() => "");
+            throw new LlmClientError(
+              `LLM Stream HTTP ${candidate.status}: ${errText.slice(0, 200)}`,
+              candidate.status
+            );
+          }
+          resp = candidate;
+          break;
+        } catch (err) {
+          if (options.signal?.aborted) throw err;
+          lastErr = err;
+          const isClient4xx = err instanceof LlmClientError && err.status >= 400 && err.status < 500;
+          if (isClient4xx) break;
         }
-        resp = candidate;
-        break;
-      } catch (err) {
-        if (options.signal?.aborted) throw err;
-        lastErr = err;
       }
+      if (resp) break;
     }
 
     if (!resp || !resp.body) {

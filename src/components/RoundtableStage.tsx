@@ -398,6 +398,11 @@ export function RoundtableStage({
           <span className="text-xs font-semibold text-stone-700">
             {t.seatStageTitle(seats.length)}
           </span>
+          {spokenSeatIds && seats.length > 0 && (
+            <span className="rounded-full bg-stone-100 px-2 py-0.5 text-[11px] font-medium text-stone-600">
+              已发言 {Math.min(spokenSeatIds.size, seats.length)}/{seats.length}
+            </span>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
           <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-medium text-emerald-800">
@@ -644,7 +649,8 @@ export function RoundtableStage({
                     stroke={isActiveRay ? "#1763e8" : "#c89d66"}
                     strokeWidth={isActiveRay ? 2.4 : 1.2}
                     strokeDasharray={isActiveRay ? undefined : "4 4"}
-                    opacity={isActiveRay ? 0.85 : 0.45}
+                    opacity={isActiveRay ? 0.88 : 0.45}
+                    className={isActiveRay ? "active-ray-line" : undefined}
                   />
                 );
               })}
@@ -686,6 +692,14 @@ export function RoundtableStage({
                 />
                 <div className="pointer-events-none absolute inset-2.5 rounded-full border border-[#b69262]/45" />
                 <div className="pointer-events-none absolute inset-5 rounded-full border border-dashed border-[#b69262]/30" />
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-2 left-1/2 h-1.5 w-1.5 -translate-x-1/2 rounded-full bg-[#b69262]/75"
+                />
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute bottom-2 left-1/2 h-1.5 w-1.5 -translate-x-1/2 rounded-full bg-[#b69262]/75"
+                />
 
                 <div className="relative z-10 max-w-[148px]">
                   <span className="inline-block rounded-full border border-[#c89d66]/55 bg-[#fbf7ef]/95 px-2 py-0.5 text-[11px] font-semibold tracking-wider text-amber-900">

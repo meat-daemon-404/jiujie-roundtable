@@ -15,6 +15,7 @@ export function DecisionCardView({
   locale = "zh",
   initialCompletedActions = [],
   onToggleAction,
+  onRecordReturnCheckIn,
   onRestart,
   onBackToRoundtable,
 }: {
@@ -23,14 +24,22 @@ export function DecisionCardView({
   locale?: Locale;
   initialCompletedActions?: number[];
   onToggleAction?: (completedIndices: number[]) => void;
+  onRecordReturnCheckIn?: (newLeaningValue: number) => void;
   onRestart: () => void;
   onBackToRoundtable?: () => void;
 }) {
   const [copied, setCopied] = useState(false);
+  const [showInlineCheckIn, setShowInlineCheckIn] = useState(false);
+  const [checkInVal, setCheckInVal] = useState(card.leaning?.currentValue ?? 50);
   const [checkedActions, setCheckedActions] = useState<Record<number, boolean>>(() =>
     Object.fromEntries(initialCompletedActions.map((i) => [i, true]))
   );
   const t = MESSAGES[locale];
+
+  const completedIndices = Object.entries(checkedActions)
+    .filter(([, v]) => Boolean(v))
+    .map(([k]) => Number(k))
+    .sort((a, b) => a - b);
 
   const handleCopyShare = async () => {
     const text = [
@@ -50,22 +59,22 @@ export function DecisionCardView({
   };
 
   return (
-    <section className="rounded-[28px] border-2 border-[#d6be9c]/80 bg-gradient-to-br from-[#fbf8f2] via-white to-[#f6efe2] p-6 shadow-md sm:p-8">
+    <section className="decision-card-printable rounded-[28px] border-2 border-[#d6be9c]/80 bg-gradient-to-br from-[#fbf8f2] via-white to-[#f6efe2] p-6 shadow-md sm:p-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-600 px-3 py-1 text-xs font-semibold text-white">
           {t.cardBadge}
         </span>
-        <div className="flex flex-wrap gap-2">
+        <div className="print-hide flex flex-wrap gap-2">
           <button
             type="button"
-            onClick={() => downloadDecisionCardPng(card)}
+            onClick={() => downloadDecisionCardPng(card, completedIndices)}
             className="rounded-xl bg-stone-900 px-4 py-2 text-xs font-semibold text-white hover:bg-stone-800"
           >
             {t.savePng}
           </button>
           <button
             type="button"
-            onClick={() => downloadMinutesMarkdown(card, turns)}
+            onClick={() => downloadMinutesMarkdown(card, turns, completedIndices)}
             className="rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50"
           >
             {t.exportMd}
@@ -76,6 +85,13 @@ export function DecisionCardView({
             className="rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50"
           >
             {t.exportIcs}
+          </button>
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+          >
+            🖨️ 打印 / PDF
           </button>
           <button
             type="button"
@@ -119,12 +135,54 @@ export function DecisionCardView({
         <div className="mt-4 rounded-2xl border border-blue-100 bg-blue-50/70 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="font-semibold text-blue-900">{t.leaningTrajectory}</span>
-            <span className="text-blue-700">
-              {locale === "en"
-                ? `Start ${card.leaning.initialValue}% → End ${card.leaning.currentValue}%`
-                : `开桌 ${card.leaning.initialValue}% → 散会 ${card.leaning.currentValue}%`}
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-blue-700">
+                {`开桌 ${card.leaning.initialValue}% → 当前 ${card.leaning.currentValue}%`}
+              </span>
+              {onRecordReturnCheckIn && !showInlineCheckIn && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCheckInVal(card.leaning?.currentValue ?? 50);
+                    setShowInlineCheckIn(true);
+                  }}
+                  className="print-hide rounded-lg bg-amber-100/90 px-2 py-0.5 text-xs font-semibold text-amber-900 hover:bg-amber-200/80"
+                >
+                  🐾 记录复盘倾向
+                </button>
+              )}
+            </div>
           </div>
+          {showInlineCheckIn && onRecordReturnCheckIn && (
+            <div className="print-hide mt-2.5 flex flex-wrap items-center gap-2 rounded-xl border border-blue-200 bg-white/95 px-3 py-2 text-xs">
+              <span className="font-semibold text-blue-900">新倾向 {checkInVal}%：</span>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={checkInVal}
+                onChange={(e) => setCheckInVal(Number(e.target.value))}
+                className="h-2 min-w-[120px] flex-1 cursor-pointer"
+              />
+              <button
+                type="button"
+                onClick={() => setShowInlineCheckIn(false)}
+                className="rounded-lg border border-stone-200 px-2.5 py-1 text-xs text-stone-600 hover:bg-stone-50"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onRecordReturnCheckIn(checkInVal);
+                  setShowInlineCheckIn(false);
+                }}
+                className="rounded-lg bg-blue-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-blue-700"
+              >
+                更新心路曲线
+              </button>
+            </div>
+          )}
           <div className="mt-2.5 flex items-center gap-3 text-[11px] font-medium text-stone-600">
             <span className="truncate">{card.leaning.leftOption}</span>
             <div className="relative h-2 flex-1 rounded-full bg-stone-200">

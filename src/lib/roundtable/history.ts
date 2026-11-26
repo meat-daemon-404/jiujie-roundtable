@@ -101,28 +101,8 @@ export function appendReturnCheckIn(id: string, newLeaningValue: number): void {
   const clamped = Math.max(0, Math.min(100, Math.round(newLeaningValue)));
   const next = existing.map((rec) => {
     if (rec.id !== id) return rec;
-    const prevLeaning = rec.card.leaning;
-    if (!prevLeaning) return rec;
-    const baseHistory = prevLeaning.history?.length
-      ? prevLeaning.history
-      : [
-          { label: "开桌前", value: prevLeaning.initialValue },
-          { label: "散会", value: prevLeaning.currentValue },
-        ];
-    const withoutPrevReturn = baseHistory.filter((h) => h.label !== "回访复盘");
-    const updatedLeaning = {
-      ...prevLeaning,
-      currentValue: clamped,
-      history: [...withoutPrevReturn, { label: "回访复盘", value: clamped }],
-    };
-    return {
-      ...rec,
-      card: {
-        ...rec.card,
-        leaning: updatedLeaning,
-        leaningShiftSummary: `开桌 ${prevLeaning.initialValue}% → 回访复盘 ${clamped}%（更靠近「${clamped < 45 ? prevLeaning.leftOption : clamped > 55 ? prevLeaning.rightOption : "折中观察"}」）`,
-      },
-    };
+    const updatedCard = buildCardWithReturnCheckIn(rec.card, clamped);
+    return updatedCard ? { ...rec, card: updatedCard } : rec;
   });
   try {
     const serialized = JSON.stringify(next);
@@ -133,6 +113,57 @@ export function appendReturnCheckIn(id: string, newLeaningValue: number): void {
   } catch {
     // Ignore
   }
+}
+
+export function buildCardWithReturnCheckIn(
+  card: DecisionCard,
+  newLeaningValue: number
+): DecisionCard | null {
+  const prevLeaning = card.leaning;
+  if (!prevLeaning) return null;
+  const clamped = Math.max(0, Math.min(100, Math.round(newLeaningValue)));
+  const baseHistory = prevLeaning.history?.length
+    ? prevLeaning.history
+    : [
+        { label: "开桌前", value: prevLeaning.initialValue },
+        { label: "散会", value: prevLeaning.currentValue },
+      ];
+  const withoutPrevReturn = baseHistory.filter((h) => h.label !== "回访复盘");
+  const updatedLeaning = {
+    ...prevLeaning,
+    currentValue: clamped,
+    history: [...withoutPrevReturn, { label: "回访复盘", value: clamped }],
+  };
+  return {
+    ...card,
+    leaning: updatedLeaning,
+    leaningShiftSummary: `开桌 ${prevLeaning.initialValue}% → 回访复盘 ${clamped}%（更靠近「${clamped < 45 ? prevLeaning.leftOption : clamped > 55 ? prevLeaning.rightOption : "折中观察"}」）`,
+  };
+}
+
+export function appendReturnCheckInByTitle(
+  dilemmaTitle: string,
+  newLeaningValue: number
+): DecisionCard | null {
+  if (typeof window === "undefined") return null;
+  const existing = getRoundtableHistorySnapshot();
+  const target = existing.find((rec) => rec.dilemmaTitle === dilemmaTitle);
+  if (!target) return null;
+  const updatedCard = buildCardWithReturnCheckIn(target.card, newLeaningValue);
+  if (!updatedCard) return null;
+  const next = existing.map((rec) =>
+    rec.id === target.id ? { ...rec, card: updatedCard } : rec
+  );
+  try {
+    const serialized = JSON.stringify(next);
+    window.localStorage.setItem(STORAGE_KEY, serialized);
+    cachedRaw = serialized;
+    cachedParsed = next;
+    notify();
+  } catch {
+    // Ignore
+  }
+  return updatedCard;
 }
 
 export function updateSavedCardActions(dilemmaTitle: string, completedIndices: number[]): void {
