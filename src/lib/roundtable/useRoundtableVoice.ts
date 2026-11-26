@@ -9,13 +9,15 @@ interface VoiceProfile {
   rate: number;
 }
 
-const HOST_VOICE: VoiceProfile = { pitch: 1.08, rate: 1.06 };
+const HOST_VOICE: VoiceProfile = { pitch: 1.08, rate: 1.04 };
 const SEAT_VOICES: VoiceProfile[] = [
-  { pitch: 0.94, rate: 1.04 }, // Seat 0: calm, grounded
-  { pitch: 1.14, rate: 1.1 }, // Seat 1: sharp, energetic
-  { pitch: 0.86, rate: 1.0 }, // Seat 2: reflective, cautious
-  { pitch: 1.04, rate: 1.08 }, // Seat 3: analytical
+  { pitch: 0.94, rate: 1.02 }, // Seat 0: calm, grounded
+  { pitch: 1.14, rate: 1.08 }, // Seat 1: sharp, energetic
+  { pitch: 0.86, rate: 0.98 }, // Seat 2: reflective, cautious
+  { pitch: 1.04, rate: 1.06 }, // Seat 3: analytical
 ];
+
+export type PlaybackSpeed = 1 | 1.25 | 1.5;
 
 export interface VoiceQueueItem {
   turnId: string;
@@ -29,7 +31,6 @@ function pickChineseVoice(synth: SpeechSynthesis): SpeechSynthesisVoice | null {
   if (!voices.length) return null;
   const zhVoices = voices.filter((v) => /zh|cmn|chinese/i.test(v.lang));
   if (!zhVoices.length) return null;
-  // Prefer Microsoft Xiaoxiao / Yunxi / Natural / Google 普通话 voices if present
   return (
     zhVoices.find((v) => /natural|xiaoxiao|yunxi|google|tingting/i.test(v.name)) ?? zhVoices[0]
   );
@@ -48,6 +49,13 @@ export function useRoundtableVoice() {
   const [hasChineseVoice, setHasChineseVoice] = useState(true);
   const [voiceMode, setVoiceMode] = useState(false);
   const [speakingTurnId, setSpeakingTurnId] = useState<string | null>(null);
+  const [playbackRate, setPlaybackRate] = useState<PlaybackSpeed>(1);
+  const [queuedCount, setQueuedCount] = useState(0);
+
+  const playbackRateRef = useRef<PlaybackSpeed>(1);
+  useEffect(() => {
+    playbackRateRef.current = playbackRate;
+  }, [playbackRate]);
 
   useEffect(() => {
     if (!supported) return;
@@ -64,7 +72,6 @@ export function useRoundtableVoice() {
 
   const queueRef = useRef<VoiceQueueItem[]>([]);
   const isPlayingRef = useRef(false);
-
   const pumpQueueRef = useRef<() => void>(() => {});
 
   useEffect(() => {
@@ -73,6 +80,7 @@ export function useRoundtableVoice() {
       if (isPlayingRef.current) return;
 
       const next = queueRef.current.shift();
+      setQueuedCount(queueRef.current.length);
       if (!next) {
         setSpeakingTurnId(null);
         return;
@@ -93,7 +101,7 @@ export function useRoundtableVoice() {
           ? HOST_VOICE
           : SEAT_VOICES[(next.seatIndex ?? 0) % SEAT_VOICES.length];
       utterance.pitch = profile.pitch;
-      utterance.rate = profile.rate;
+      utterance.rate = Math.min(2, Number((profile.rate * playbackRateRef.current).toFixed(2)));
 
       const voice = pickChineseVoice(synth);
       if (voice) utterance.voice = voice;
@@ -119,6 +127,7 @@ export function useRoundtableVoice() {
   const stop = useCallback(() => {
     queueRef.current = [];
     isPlayingRef.current = false;
+    setQueuedCount(0);
     setSpeakingTurnId(null);
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
@@ -128,6 +137,7 @@ export function useRoundtableVoice() {
   const enqueue = useCallback((item: VoiceQueueItem) => {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
     queueRef.current.push(item);
+    setQueuedCount(queueRef.current.length);
     pumpQueueRef.current();
   }, []);
 
@@ -135,10 +145,35 @@ export function useRoundtableVoice() {
     (item: VoiceQueueItem) => {
       stop();
       queueRef.current.push(item);
+      setQueuedCount(queueRef.current.length);
       pumpQueueRef.current();
     },
     [stop]
   );
+
+  const playAll = useCallback(
+    (items: VoiceQueueItem[]) => {
+      if (typeof window === "undefined" || !("speechSynthesis" in window) || items.length === 0) {
+        return;
+      }
+      stop();
+      queueRef.current.push(...items);
+      setQueuedCount(queueRef.current.length);
+      pumpQueueRef.current();
+    },
+    [stop]
+  );
+
+  const skipNext = useCallback(() => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    isPlayingRef.current = false;
+    window.speechSynthesis.cancel();
+    pumpQueueRef.current();
+  }, []);
+
+  const cyclePlaybackRate = useCallback(() => {
+    setPlaybackRate((prev) => (prev === 1 ? 1.25 : prev === 1.25 ? 1.5 : 1));
+  }, []);
 
   const toggleVoiceMode = useCallback(() => {
     setVoiceMode((prev) => {
@@ -160,9 +195,14 @@ export function useRoundtableVoice() {
     supported: supported && hasChineseVoice,
     voiceMode,
     speakingTurnId,
+    playbackRate,
+    queuedCount,
     toggleVoiceMode,
+    cyclePlaybackRate,
     enqueue,
     speakNow,
+    playAll,
+    skipNext,
     stop,
   };
 }

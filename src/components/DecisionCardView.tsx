@@ -8,6 +8,7 @@ import {
   downloadReviewIcs,
 } from "@/lib/roundtable/card-export";
 import type { DecisionCard, RoundtableTurn } from "@/lib/roundtable/types";
+import { FutureLettersSection } from "./FutureLettersSection";
 
 export function DecisionCardView({
   card,
@@ -322,6 +323,10 @@ export function DecisionCardView({
           </div>
         ))}
       </div>
+
+      {card.futureLetters && card.futureLetters.length > 0 && (
+        <FutureLettersSection letters={card.futureLetters} sources={card.sources} />
+      )}
 
       {card.resonatedPoints && card.resonatedPoints.length > 0 && (
         <div className="mt-6 rounded-2xl border border-emerald-200/80 bg-emerald-50/50 p-4">

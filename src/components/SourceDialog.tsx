@@ -2,7 +2,11 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import type { Locale } from "@/lib/i18n/messages";
-import { auditSourceCredibility } from "@/lib/roundtable/credibility";
+import {
+  auditSourceCredibility,
+  segmentCredibilityExcerpt,
+  type CredibilitySegment,
+} from "@/lib/roundtable/credibility";
 import type { SourceReference } from "@/lib/roundtable/types";
 
 export interface SourceModalPayload {
@@ -15,6 +19,14 @@ const AUTHORITY_LABEL: Record<string, string> = {
   "3": "高权威",
   "2": "中权威",
   "1": "社区分享",
+};
+
+const SEGMENT_STYLE: Record<CredibilitySegment["kind"], string> = {
+  plain: "",
+  first_person: "rounded bg-emerald-100/90 px-1 py-0.5 font-medium text-emerald-950",
+  data: "rounded bg-blue-100/90 px-1 py-0.5 font-medium text-blue-950",
+  hedge: "rounded bg-stone-200/90 px-1 py-0.5 font-medium text-stone-800",
+  absolute: "rounded bg-amber-200/85 px-1 py-0.5 font-medium text-amber-950",
 };
 
 export function SourceDialog({
@@ -34,6 +46,8 @@ export function SourceDialog({
   const safeIdx = activeIdx < sources.length ? activeIdx : 0;
   const current = sources[safeIdx] ?? null;
   const audit = current ? auditSourceCredibility(`${current.title} ${current.excerpt}`) : null;
+  const highlightedSegments = current ? segmentCredibilityExcerpt(current.excerpt) : [];
+  const hasHighlights = highlightedSegments.some((s) => s.kind !== "plain");
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -46,7 +60,7 @@ export function SourceDialog({
     }
   }, [payload]);
 
-  // Mandatory light-dismiss fallback for browsers without native `closedby` support (e.g., Safari)
+  // Light-dismiss fallback for browsers without native `closedby` support
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
@@ -80,11 +94,11 @@ export function SourceDialog({
       {...({ closedby: "any" } as Record<string, string>)}
       aria-labelledby={titleId}
       onClose={handleClose}
-      className="m-auto w-[min(92vw,580px)] rounded-3xl border border-stone-200 bg-white p-0 text-stone-900 shadow-2xl"
+      className="m-auto max-h-[85dvh] w-[min(94vw,600px)] overflow-y-auto rounded-3xl border border-[#d6be9c]/70 bg-[#fffdf9] p-0 text-stone-900 shadow-2xl"
     >
       {current && (
-        <div className="p-6">
-          <div className="flex items-start justify-between gap-4">
+        <div className="p-4 sm:p-6">
+          <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="inline-flex items-center rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-700">
@@ -92,7 +106,7 @@ export function SourceDialog({
                 </span>
                 {payload?.seatLabel && (
                   <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-medium text-stone-700">
-                    {locale === "en" ? `Seat: ${payload.seatLabel}` : `席位：${payload.seatLabel}`}
+                    席位：{payload.seatLabel}
                   </span>
                 )}
                 {AUTHORITY_LABEL[current.authorityLevel] && (
@@ -109,21 +123,27 @@ export function SourceDialog({
               type="button"
               onClick={() => dialogRef.current?.close()}
               aria-label="关闭原帖窗口"
-              className="shrink-0 rounded-lg border border-stone-200 px-2.5 py-1 text-xs font-medium text-stone-600 hover:bg-stone-100"
+              className="min-h-9 shrink-0 rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-600 hover:bg-stone-100"
             >
-              {locale === "en" ? "Close" : "关闭"}
+              关闭
             </button>
           </div>
 
-          {/* Multi-source switcher when a seat cites 2+ Zhihu posts */}
+          {/* Multi-source switcher with accessible tablist semantics */}
           {sources.length > 1 && (
-            <div className="mt-3 flex flex-wrap gap-1.5 border-b border-stone-100 pb-3">
+            <div
+              role="tablist"
+              aria-label="切换支撑原帖"
+              className="mt-3 flex flex-wrap gap-1.5 border-b border-stone-100 pb-3"
+            >
               {sources.map((s, idx) => (
                 <button
                   key={s.sourceId}
                   type="button"
+                  role="tab"
+                  aria-selected={idx === safeIdx}
                   onClick={() => setActiveIdx(idx)}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                  className={`min-h-9 rounded-lg px-3 py-1.5 text-xs font-medium tabular-nums transition ${
                     idx === safeIdx
                       ? "bg-stone-900 text-white"
                       : "bg-stone-100 text-stone-600 hover:bg-stone-200"
@@ -135,7 +155,7 @@ export function SourceDialog({
             </div>
           )}
 
-          <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-stone-500">
+          <div className="mt-3 flex flex-wrap items-center gap-3 text-xs tabular-nums text-stone-500">
             <span>作者：{current.authorName}</span>
             <span>赞同：{current.voteUpCount}</span>
             <span>评论：{current.commentCount}</span>
@@ -143,12 +163,10 @@ export function SourceDialog({
           </div>
 
           {audit && (
-            <div className="mt-3 rounded-2xl border border-stone-200/80 bg-stone-50/90 p-3">
+            <div className="mt-3 rounded-2xl border border-stone-200/80 bg-[#faf7f2] p-3">
               <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
                 <span className="font-semibold text-stone-700">
-                  {locale === "en"
-                    ? "Objective Source Check (Non-LLM)"
-                    : "🔍 原帖客观体检（可数指标 · 非模型猜测）"}
+                  🔍 原帖客观体检（可数指标 · 非模型猜测）
                 </span>
                 <div className="flex items-center gap-1.5">
                   <span
@@ -160,49 +178,70 @@ export function SourceDialog({
                           : "bg-amber-100 text-amber-900"
                     }`}
                   >
-                    {locale === "en" ? audit.verdictEn : audit.verdict}
+                    {audit.verdict}
                   </span>
                   <span className="rounded-full bg-white px-2 py-0.5 text-stone-600 shadow-2xs">
-                    {locale === "en" ? audit.toneLabelEn : audit.toneLabel}
+                    {audit.toneLabel}
                   </span>
                 </div>
               </div>
-              <div className="mt-2 grid grid-cols-2 gap-1.5 text-[11px] sm:grid-cols-4">
+              <div className="mt-2 grid grid-cols-2 gap-1.5 text-[11px] tabular-nums sm:grid-cols-4">
                 <div className="rounded-lg bg-white px-2 py-1 text-stone-700">
-                  {locale === "en" ? "First-hand" : "第一人称"}：
-                  <strong>{audit.isFirstPerson ? "✓" : "—"}</strong>
+                  第一人称：<strong>{audit.isFirstPerson ? "✓" : "—"}</strong>
                 </div>
                 <div className="rounded-lg bg-white px-2 py-1 text-stone-700">
-                  {locale === "en" ? "Data/Time" : "数据/时间线"}：
-                  <strong>{audit.hasConcreteData ? "✓" : "—"}</strong>
+                  数据/时间线：<strong>{audit.hasConcreteData ? "✓" : "—"}</strong>
                 </div>
                 <div className="rounded-lg bg-white px-2 py-1 text-stone-700">
-                  {locale === "en" ? "Nuanced" : "留余地"}：<strong>{audit.hedgedCount}</strong>
+                  留余地：<strong>{audit.hedgedCount}</strong>
                 </div>
                 <div className="rounded-lg bg-white px-2 py-1 text-stone-700">
-                  {locale === "en" ? "Absolute" : "绝对化"}：<strong>{audit.absoluteCount}</strong>
+                  绝对化：<strong>{audit.absoluteCount}</strong>
                 </div>
               </div>
+              {hasHighlights && (
+                <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-stone-500">
+                  <span>摘录高亮图例：</span>
+                  <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-emerald-900">
+                    第一人称
+                  </span>
+                  <span className="rounded bg-blue-100 px-1.5 py-0.5 text-blue-900">
+                    数据/时间线
+                  </span>
+                  <span className="rounded bg-stone-200 px-1.5 py-0.5 text-stone-800">
+                    留余地
+                  </span>
+                  <span className="rounded bg-amber-200/85 px-1.5 py-0.5 text-amber-950">
+                    绝对化
+                  </span>
+                </div>
+              )}
             </div>
           )}
 
-          <blockquote className="mt-4 rounded-2xl border border-stone-200/70 bg-[#faf7f2] p-4 text-sm leading-relaxed text-stone-700">
-            {current.excerpt}
-          </blockquote>
+          <div className="mt-4 rounded-2xl border border-stone-200/80 bg-white p-4 text-sm leading-relaxed text-stone-700">
+            {highlightedSegments.map((seg, i) =>
+              seg.kind === "plain" ? (
+                <span key={i}>{seg.text}</span>
+              ) : (
+                <mark key={i} className={SEGMENT_STYLE[seg.kind]}>
+                  {seg.text}
+                </mark>
+              )
+            )}
+          </div>
 
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-            <p className="text-xs text-stone-400">
-              {locale === "en"
-                ? "Roundtable utterances are strictly grounded in the Zhihu excerpt above"
-                : "圆桌发言严格基于上述知乎原帖摘录生成"}
-            </p>
+            <span className="text-xs text-stone-400">
+              本段仅作摘录核对，完整语境请直达知乎原文
+            </span>
             <a
               href={current.url}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-blue-700"
             >
-              {locale === "en" ? "Read Full Post on Zhihu ↗" : "前往知乎看全文 ↗"}
+              前往知乎阅读原帖 ↗
             </a>
           </div>
         </div>

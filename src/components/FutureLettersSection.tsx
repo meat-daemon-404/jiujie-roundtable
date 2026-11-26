@@ -1,0 +1,126 @@
+"use client";
+
+import { useState } from "react";
+import type { FutureLetter, SourceReference } from "@/lib/roundtable/types";
+
+interface FutureLettersSectionProps {
+  letters: FutureLetter[];
+  sources: SourceReference[];
+}
+
+export function FutureLettersSection({ letters, sources }: FutureLettersSectionProps) {
+  const [openedMap, setOpenedMap] = useState<Record<number, boolean>>({});
+  if (!letters || letters.length === 0) return null;
+
+  const sourceMap = new Map(sources.map((s) => [s.sourceId, s]));
+
+  return (
+    <div className="mt-6 rounded-2xl border border-[#d6be9c]/80 bg-gradient-to-br from-[#fdf9f1] via-[#fbf6eb] to-[#f4ead8] p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 className="text-sm font-bold text-stone-900">
+            ✉️ 拆开两封来自 3 年后的时空回信
+          </h3>
+          <p className="mt-0.5 text-xs text-stone-600">
+            基于本场知乎过来人的真实经历与代价合成——点击火漆印，听听走上不同岔路的“未来自己”怎么说
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            const allOpen = letters.every((_, i) => openedMap[i]);
+            setOpenedMap(
+              allOpen ? {} : Object.fromEntries(letters.map((_, i) => [i, true]))
+            );
+          }}
+          className="print-hide rounded-lg border border-[#d6be9c] bg-white/85 px-2.5 py-1 text-xs font-semibold text-amber-950 transition hover:bg-white"
+        >
+          {letters.every((_, i) => openedMap[i]) ? "全部收起" : "一键全拆"}
+        </button>
+      </div>
+
+      <div className="mt-3.5 grid gap-3 sm:grid-cols-2">
+        {letters.map((item, idx) => {
+          const isOpen = Boolean(openedMap[idx]);
+          const linkedSources = item.sourceIds
+            .map((id) => sourceMap.get(id))
+            .filter((s): s is SourceReference => Boolean(s));
+
+          return (
+            <div
+              key={`${item.option}_${idx}`}
+              className={`rounded-2xl border transition-all ${
+                isOpen
+                  ? "border-amber-300/90 bg-white/95 shadow-sm"
+                  : "border-[#d6be9c]/80 bg-[#faf4e8]/90 hover:border-amber-400 hover:bg-white"
+              }`}
+            >
+              {!isOpen ? (
+                <button
+                  type="button"
+                  onClick={() => setOpenedMap((prev) => ({ ...prev, [idx]: true }))}
+                  className="flex w-full flex-col items-start gap-2.5 p-4 text-left"
+                >
+                  <div className="flex w-full items-center justify-between gap-2">
+                    <span className="rounded-full bg-amber-100/90 px-2.5 py-0.5 text-[11px] font-semibold text-amber-950">
+                      平行宇宙 {idx === 0 ? "A" : "B"} · {item.option}
+                    </span>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-rose-700 px-2.5 py-0.5 text-[11px] font-semibold text-amber-50 shadow-2xs">
+                      🔴 点击拆信
+                    </span>
+                  </div>
+                  <p className="text-sm font-bold leading-snug text-stone-900">{item.title}</p>
+                  <p className="text-xs text-stone-500">
+                    依据本场席位「{item.groundedSeatLabel}」真实知乎经历封缄
+                  </p>
+                </button>
+              ) : (
+                <div className="stage-fade-in p-4">
+                  <div className="flex items-start justify-between gap-2 border-b border-amber-100 pb-2.5">
+                    <div>
+                      <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-900">
+                        平行宇宙 {idx === 0 ? "A" : "B"} · {item.option}
+                      </span>
+                      <h4 className="mt-1.5 text-xs font-bold text-stone-900">{item.title}</h4>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setOpenedMap((prev) => ({ ...prev, [idx]: false }))}
+                      className="print-hide shrink-0 rounded-md px-2 py-0.5 text-xs text-stone-400 hover:bg-stone-100 hover:text-stone-700"
+                    >
+                      收起
+                    </button>
+                  </div>
+
+                  <p className="mt-3 whitespace-pre-wrap text-[13.5px] leading-relaxed text-stone-700">
+                    {item.letter}
+                  </p>
+
+                  <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-stone-100 pt-2.5 text-[11px] text-stone-500">
+                    <span>依据「{item.groundedSeatLabel}」：</span>
+                    {linkedSources.length > 0 ? (
+                      linkedSources.map((src) => (
+                        <a
+                          key={src.sourceId}
+                          href={src.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="rounded-md border border-blue-200 bg-blue-50 px-1.5 py-0.5 font-medium text-blue-700 hover:bg-blue-100"
+                        >
+                          {src.authorName}
+                          {src.voteUpCount > 0 ? ` · ${src.voteUpCount}赞` : ""} ↗
+                        </a>
+                      ))
+                    ) : (
+                      <span>本场知乎原帖</span>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

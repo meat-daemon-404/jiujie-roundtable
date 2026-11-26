@@ -96,6 +96,14 @@ export interface EvidenceAudit {
   totalVotes: number;
 }
 
+export interface FutureLetter {
+  option: string;
+  title: string;
+  letter: string;
+  groundedSeatLabel: string;
+  sourceIds: string[];
+}
+
 export interface DecisionCard {
   dilemmaTitle: string;
   topFactors: string[];
@@ -107,6 +115,8 @@ export interface DecisionCard {
     option: string;
     bestFor: string;
   }>;
+  /** 2 emotionally resonant "3 years later" letters grounded strictly in this table's Zhihu veterans */
+  futureLetters?: FutureLetter[];
   commonPitfalls: string[];
   /** 1-2 honest blind spots veterans' posts cannot verify for the user's unique situation */
   unverifiedGaps?: string[];

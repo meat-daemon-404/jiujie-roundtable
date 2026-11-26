@@ -8,7 +8,7 @@ import type {
   RoundtableTurn,
   SourceReference,
 } from "@/lib/roundtable/types";
-import type { VoiceQueueItem } from "@/lib/roundtable/useRoundtableVoice";
+import type { PlaybackSpeed, VoiceQueueItem } from "@/lib/roundtable/useRoundtableVoice";
 import { SeatAvatar } from "./SeatAvatar";
 
 const CITATION_SPLIT = /(\[(?:来源|SRC):[A-Za-z0-9_-]+\])/g;
@@ -18,9 +18,14 @@ interface MinutesVoiceControls {
   supported: boolean;
   voiceMode: boolean;
   speakingTurnId: string | null;
+  playbackRate: PlaybackSpeed;
+  queuedCount: number;
   toggleVoiceMode: () => void;
+  cyclePlaybackRate: () => void;
   stop: () => void;
+  skipNext: () => void;
   speakNow: (item: VoiceQueueItem) => void;
+  playAll: (items: VoiceQueueItem[]) => void;
 }
 
 interface MinutesPanelProps {
@@ -48,6 +53,7 @@ interface MinutesPanelProps {
   voice: MinutesVoiceControls;
   onInterruptStream: () => void;
   onToggleResonate: (turn: RoundtableTurn) => void;
+  onChallengeTurn: (turn: RoundtableTurn) => void;
   onOpenSource: (source: SourceReference) => void;
   onNextTurn: (customPrompt?: string, mode?: "normal" | "clash") => void;
   onGenerateCard: () => void;
@@ -78,12 +84,32 @@ export function MinutesPanel({
   voice,
   onInterruptStream,
   onToggleResonate,
+  onChallengeTurn,
   onOpenSource,
   onNextTurn,
   onGenerateCard,
 }: MinutesPanelProps) {
   const [showFirstGuide, setShowFirstGuide] = useState(true);
   const [showAdvancedTools, setShowAdvancedTools] = useState(false);
+
+  const playableTurns = turns.filter((item) => item.speakerType !== "user" && item.content.trim().length > 0);
+  const latestDoneTurn = !streamingTurnId ? turns.at(-1) : undefined;
+  const activeVoiceTurn = voice.speakingTurnId
+    ? turns.find((item) => item.turnId === voice.speakingTurnId)
+    : undefined;
+
+  const handlePlayAll = () => {
+    const queue: VoiceQueueItem[] = playableTurns.map((item) => {
+      const sIdx = item.seatId ? (seatIndexMap.get(item.seatId) ?? -1) : -1;
+      return {
+        turnId: item.turnId,
+        speakerType: item.speakerType as "host" | "seat",
+        seatIndex: sIdx >= 0 ? sIdx : undefined,
+        text: item.content,
+      };
+    });
+    voice.playAll(queue);
+  };
 
   const renderTurnContent = (content: string) => {
     const parts = content.split(CITATION_SPLIT);
@@ -108,25 +134,41 @@ export function MinutesPanel({
 
   return (
     <div className="flex flex-col overflow-hidden rounded-[28px] border border-stone-200/90 bg-white shadow-sm min-[960px]:col-span-5 min-[960px]:max-h-[calc(100vh-140px)]">
-      <div className="flex items-center justify-between gap-2 border-b border-stone-100 bg-[#fbf8f2] px-5 py-3.5">
+      {/* Screen-reader-only announcement once a turn completes (avoids per-token live-region spam) */}
+      <div className="sr-only" aria-live="polite" aria-atomic="true">
+        {latestDoneTurn ? `${latestDoneTurn.speakerName} 发言完毕。` : ""}
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 bg-[#fbf8f2] px-4 py-3 sm:px-5">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <h2 className="text-sm font-bold text-stone-900">{t.minutesTitle}</h2>
             {resonatedCount > 0 && (
-              <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+              <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-emerald-700">
                 👍 {resonatedCount}
               </span>
             )}
           </div>
           <p className="truncate text-[11px] text-stone-500">{t.minutesSub}</p>
         </div>
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {voice.supported && playableTurns.length > 0 && !voice.speakingTurnId && (
+            <button
+              type="button"
+              onClick={handlePlayAll}
+              title="一键像听播客一样连播本场圆桌全部发言"
+              className="rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-semibold text-blue-700 transition hover:bg-blue-100"
+            >
+              ▶ 连播本场
+            </button>
+          )}
           {voice.supported && (
             <button
               type="button"
+              aria-pressed={voice.voiceMode}
               onClick={voice.toggleVoiceMode}
               title="开启后将用差异化语调自动朗读圆桌发言"
-              className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition ${
+              className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
                 voice.voiceMode
                   ? "bg-blue-600 text-white shadow-2xs"
                   : "border border-stone-200 bg-white text-stone-600 hover:border-blue-300 hover:text-blue-700"
@@ -139,20 +181,72 @@ export function MinutesPanel({
             <button
               type="button"
               onClick={onInterruptStream}
-              className="rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
+              className="rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
             >
               {t.interruptBtn}
             </button>
           )}
-          <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-medium text-stone-500 shadow-2xs">
+          <span className="rounded-full bg-white px-2.5 py-1 text-[11px] font-medium tabular-nums text-stone-500 shadow-2xs">
             {t.roundLabel(Math.max(1, roundIndex))}
           </span>
         </div>
       </div>
 
-      {showFirstGuide && (
+      {/* Live Podcast Theater Bar when audio is playing */}
+      {voice.supported && activeVoiceTurn && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-blue-200/80 bg-gradient-to-r from-blue-600 to-blue-700 px-4 py-2 text-xs text-white">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="inline-flex h-3 items-end gap-[2px]" aria-hidden="true">
+              <span className="voice-bar voice-bar-active h-full w-[2.5px] rounded-full bg-amber-300" />
+              <span
+                className="voice-bar voice-bar-active h-full w-[2.5px] rounded-full bg-amber-300"
+                style={{ animationDelay: "160ms" }}
+              />
+              <span
+                className="voice-bar voice-bar-active h-full w-[2.5px] rounded-full bg-amber-300"
+                style={{ animationDelay: "320ms" }}
+              />
+            </span>
+            <span className="truncate font-semibold">
+              🎙️ 正在播报：{activeVoiceTurn.speakerName}
+            </span>
+            {voice.queuedCount > 0 && (
+              <span className="shrink-0 rounded-full bg-white/15 px-1.5 py-0.5 text-[11px]">
+                待播 {voice.queuedCount}
+              </span>
+            )}
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={voice.cyclePlaybackRate}
+              className="rounded-md bg-white/15 px-2 py-0.5 text-[11px] font-semibold hover:bg-white/25"
+            >
+              {voice.playbackRate}×
+            </button>
+            {voice.queuedCount > 0 && (
+              <button
+                type="button"
+                onClick={voice.skipNext}
+                className="rounded-md bg-white/15 px-2 py-0.5 text-[11px] font-semibold hover:bg-white/25"
+              >
+                ⏭ 下一位
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={voice.stop}
+              className="rounded-md bg-white/20 px-2 py-0.5 text-[11px] font-semibold hover:bg-white/30"
+            >
+              ⏹ 停止
+            </button>
+          </div>
+        </div>
+      )}
+
+      {showFirstGuide && turns.length <= 6 && (
         <div className="flex items-center justify-between gap-2 border-b border-blue-100 bg-blue-50/60 px-4 py-2 text-xs text-blue-900">
-          <span>💡 三步用透圆桌：① 点 [来源] 核对原帖 → ② 拖倾向滑块 → ③ 生成决策卡</span>
+          <span>💡 三步用透圆桌：① 点 [来源] 核对原帖 → ② 点「⚡ 找人反驳」或切权衡罗盘 → ③ 生成决策卡</span>
           <button
             type="button"
             onClick={() => setShowFirstGuide(false)}
@@ -165,7 +259,9 @@ export function MinutesPanel({
       )}
 
       <div
-        aria-live="polite"
+        role="log"
+        aria-busy={Boolean(streamingTurnId)}
+        aria-label="圆桌会议实时发言记录"
         className="minutes-scroll flex-1 space-y-3 overflow-y-auto px-4 py-4 sm:px-5"
       >
         {turns.length === 0 && (
@@ -180,7 +276,7 @@ export function MinutesPanel({
           return (
             <article
               key={turn.turnId}
-              className={`rounded-2xl p-3.5 text-sm leading-relaxed transition ${
+              className={`stage-fade-in rounded-2xl p-3.5 text-sm leading-relaxed transition ${
                 turn.speakerType === "user"
                   ? "ml-6 bg-stone-900 text-stone-50"
                   : turn.downgradedToSpeculation
@@ -194,9 +290,14 @@ export function MinutesPanel({
                 <span className="flex items-center gap-2">
                   {sIdx >= 0 && <SeatAvatar index={sIdx} size={22} />}
                   {turn.speakerType === "host" && (
-                    <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-blue-600 text-[11px] font-bold text-white">
-                      山
-                    </span>
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src="/assets/kanshan/sway.gif"
+                      alt="刘看山"
+                      width={22}
+                      height={22}
+                      className="h-[22px] w-[22px] shrink-0 rounded-full bg-white object-contain p-0.5 shadow-2xs"
+                    />
                   )}
                   <span>{turn.speakerName}</span>
                 </span>
@@ -219,15 +320,19 @@ export function MinutesPanel({
               <p className="whitespace-pre-wrap text-[13.5px] leading-relaxed">
                 {renderTurnContent(turn.content)}
                 {isStreamingThis && (
-                  <span className="ml-0.5 inline-block h-3.5 w-1.5 animate-pulse bg-blue-600 align-middle" />
+                  <span
+                    aria-hidden="true"
+                    className="ml-0.5 inline-block h-3.5 w-1.5 animate-pulse bg-blue-600 align-middle motion-reduce:animate-none"
+                  />
                 )}
               </p>
 
               {turn.speakerType !== "user" && !isStreamingThis && (
-                <div className="mt-2 flex items-center justify-end gap-1.5">
+                <div className="mt-2 flex flex-wrap items-center justify-end gap-1.5">
                   {voice.supported && (
                     <button
                       type="button"
+                      aria-pressed={voice.speakingTurnId === turn.turnId}
                       onClick={() => {
                         if (voice.speakingTurnId === turn.turnId) {
                           voice.stop();
@@ -240,7 +345,7 @@ export function MinutesPanel({
                           });
                         }
                       }}
-                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium transition ${
+                      className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
                         voice.speakingTurnId === turn.turnId
                           ? "bg-blue-600 text-white"
                           : "border border-stone-200 bg-white text-stone-500 hover:border-blue-300 hover:text-blue-700"
@@ -249,11 +354,23 @@ export function MinutesPanel({
                       {voice.speakingTurnId === turn.turnId ? t.stopReading : t.readAloud}
                     </button>
                   )}
+                  {turn.speakerType === "seat" && seats.length >= 2 && (
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => onChallengeTurn(turn)}
+                      title="让立场最对立的另一位知乎过来人直接反驳这句话"
+                      className="rounded-full border border-amber-200 bg-amber-50/80 px-2.5 py-1 text-[11px] font-medium text-amber-900 transition hover:bg-amber-100 disabled:opacity-40"
+                    >
+                      ⚡ 找人反驳
+                    </button>
+                  )}
                   {turn.speakerType === "seat" && (
                     <button
                       type="button"
+                      aria-pressed={isResonated}
                       onClick={() => onToggleResonate(turn)}
-                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium transition ${
+                      className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
                         isResonated
                           ? "bg-emerald-600 text-white"
                           : "border border-stone-200 bg-white text-stone-500 hover:border-emerald-300 hover:text-emerald-700"
@@ -287,28 +404,33 @@ export function MinutesPanel({
           </div>
         )}
 
-        <div className="mb-2.5 flex flex-wrap gap-1.5">
-          {activePromptChips.map((q) => (
-            <button
-              key={q}
-              type="button"
-              disabled={isBusy}
-              onClick={() => onNextTurn(q)}
-              className={`rounded-full border px-2.5 py-1 text-left text-xs transition disabled:opacity-40 ${
-                promptTab === "stress"
-                  ? "border-rose-200 bg-rose-50/50 text-rose-900 hover:border-rose-400 hover:bg-rose-50"
-                  : "border-stone-200 bg-white text-stone-600 hover:border-blue-300 hover:text-blue-800"
-              }`}
-            >
-              {q}
-            </button>
-          ))}
+        <div className="mb-2 flex gap-1.5 overflow-x-auto pb-1">
+          {activePromptChips.map((q) => {
+            const shortLabel = q.length > 18 ? `${q.slice(0, 17)}…` : q;
+            return (
+              <button
+                key={q}
+                type="button"
+                title={q}
+                disabled={isBusy}
+                onClick={() => onNextTurn(q)}
+                className={`shrink-0 rounded-full border px-2.5 py-1 text-left text-xs transition disabled:opacity-40 ${
+                  promptTab === "stress"
+                    ? "border-rose-200 bg-rose-50/60 text-rose-900 hover:border-rose-400 hover:bg-rose-50"
+                    : "border-stone-200 bg-white text-stone-600 hover:border-blue-300 hover:text-blue-800"
+                }`}
+              >
+                {shortLabel}
+              </button>
+            );
+          })}
         </div>
 
         <div className="flex gap-2">
           <input
             ref={followUpInputRef}
             type="text"
+            aria-label="向圆桌插话或点名追问"
             value={userFollowUp}
             onChange={(e) => onChangeFollowUp(e.target.value)}
             onKeyDown={(e) => {
@@ -322,13 +444,13 @@ export function MinutesPanel({
                 ? `向「${seats.find((s) => s.seatId === targetSeatId)?.label}」追问…`
                 : t.speakPlaceholder
             }
-            className="min-w-0 flex-1 rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-sm outline-none focus:border-blue-400"
+            className="min-w-0 flex-1 rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-sm focus:border-blue-400"
           />
           <button
             type="button"
             disabled={isBusy || !userFollowUp.trim()}
             onClick={() => onNextTurn()}
-            className="shrink-0 rounded-xl bg-stone-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-stone-800 disabled:opacity-40"
+            className="min-h-9 shrink-0 rounded-xl bg-stone-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-stone-800 disabled:opacity-40"
           >
             {t.speakBtn}
           </button>
@@ -340,14 +462,15 @@ export function MinutesPanel({
               type="button"
               disabled={isBusy}
               onClick={() => onNextTurn("", "normal")}
-              className="rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-40"
+              className="min-h-9 rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-40"
             >
               {t.nextRoundBtn}
             </button>
             <button
               type="button"
+              aria-expanded={showAdvancedTools}
               onClick={() => setShowAdvancedTools((prev) => !prev)}
-              className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
+              className={`min-h-9 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
                 showAdvancedTools
                   ? "border-blue-300 bg-blue-50 text-blue-800"
                   : "border-stone-200 bg-white text-stone-600 hover:bg-stone-50"
@@ -360,7 +483,7 @@ export function MinutesPanel({
             type="button"
             disabled={isBusy}
             onClick={onGenerateCard}
-            className="rounded-xl bg-blue-600 px-4 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-blue-700 disabled:opacity-50"
+            className="min-h-9 rounded-xl bg-blue-600 px-4 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-blue-700 disabled:opacity-50"
           >
             {t.generateCardBtn}
           </button>

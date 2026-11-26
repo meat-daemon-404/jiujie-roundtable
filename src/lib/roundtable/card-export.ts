@@ -516,6 +516,19 @@ export function buildMinutesMarkdown(
     lines.push(`## 知乎直答 · 理性补充视角`, ``, card.zhidaPerspective, ``);
   }
 
+  if (card.futureLetters?.length) {
+    lines.push(
+      `## 来自 3 年后的两封时空回信（基于知乎过来人亲历）`,
+      ``,
+      ...card.futureLetters.flatMap((l) => [
+        `### ${l.title}（依据：${l.groundedSeatLabel}）`,
+        ``,
+        l.letter,
+        ``,
+      ])
+    );
+  }
+
   if (card.resonatedPoints?.length) {
     lines.push(
       `## 最戳中你的过来人原话`,

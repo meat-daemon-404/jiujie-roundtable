@@ -4,6 +4,7 @@ import { useState } from "react";
 import { MESSAGES, type Locale } from "@/lib/i18n/messages";
 import { auditSourceCredibility } from "@/lib/roundtable/credibility";
 import type {
+  DilemmaBreakdown,
   EvidenceAudit,
   RoundtableSeat,
   SourceReference,
@@ -11,6 +12,7 @@ import type {
 } from "@/lib/roundtable/types";
 import type { KanshanMood } from "./KanshanHost";
 import { SeatAvatar } from "./SeatAvatar";
+import { WeightCompassPanel } from "./WeightCompassPanel";
 
 const MOOD_GIF: Record<KanshanMood, string> = {
   wave: "/assets/kanshan/wave.gif",
@@ -85,6 +87,7 @@ function VoiceBars({ colorClass }: { colorClass: string }) {
 interface RoundtableStageProps {
   mode: "preview" | "live";
   locale?: Locale;
+  breakdown?: DilemmaBreakdown | null;
   topicSummary?: string;
   seats?: RoundtableSeat[];
   spokenSeatIds?: ReadonlySet<string>;
@@ -100,6 +103,7 @@ interface RoundtableStageProps {
   onChangeLeaning?: (val: number) => void;
   onSelectSeat?: (seatId: string) => void;
   onOpenSources?: (sources: SourceReference[], seatLabel?: string) => void;
+  onAskWithWeights?: (prompt: string, topSeatId?: string) => void;
 }
 
 const PREVIEW_CHAIRS = [
@@ -231,6 +235,7 @@ function SeatChairCard({
 export function RoundtableStage({
   mode,
   locale = "zh",
+  breakdown = null,
   topicSummary,
   seats = [],
   spokenSeatIds,
@@ -246,8 +251,9 @@ export function RoundtableStage({
   onChangeLeaning,
   onSelectSeat,
   onOpenSources,
+  onAskWithWeights,
 }: RoundtableStageProps) {
-  const [viewMode, setViewMode] = useState<"spatial" | "matrix">("spatial");
+  const [viewMode, setViewMode] = useState<"spatial" | "matrix" | "compass">("spatial");
   const t = MESSAGES[locale];
   const activeSeatIdx = seats.findIndex((s) => s.seatId === speakingSeatId);
   const targetSeatIdx = seats.findIndex((s) => s.seatId === targetSeatId);
@@ -419,9 +425,15 @@ export function RoundtableStage({
               {modeLabel}
             </span>
           )}
-          <div className="inline-flex rounded-full border border-stone-200 bg-white p-0.5 text-xs">
+          <div
+            role="tablist"
+            aria-label="圆桌视图切换"
+            className="inline-flex rounded-full border border-stone-200 bg-white p-0.5 text-xs"
+          >
             <button
               type="button"
+              role="tab"
+              aria-selected={viewMode === "spatial"}
               onClick={() => setViewMode("spatial")}
               className={`rounded-full px-2.5 py-0.5 font-semibold transition ${
                 viewMode === "spatial"
@@ -433,6 +445,8 @@ export function RoundtableStage({
             </button>
             <button
               type="button"
+              role="tab"
+              aria-selected={viewMode === "matrix"}
               onClick={() => setViewMode("matrix")}
               className={`rounded-full px-2.5 py-0.5 font-semibold transition ${
                 viewMode === "matrix"
@@ -442,13 +456,28 @@ export function RoundtableStage({
             >
               📊 对照表
             </button>
+            {breakdown && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={viewMode === "compass"}
+                onClick={() => setViewMode("compass")}
+                className={`rounded-full px-2.5 py-0.5 font-semibold transition ${
+                  viewMode === "compass"
+                    ? "bg-amber-600 text-white"
+                    : "text-stone-600 hover:text-stone-900"
+                }`}
+              >
+                ⚖️ 权衡罗盘
+              </button>
+            )}
           </div>
         </div>
       </div>
 
       {/* White-box evidence funnel bar (100% real pipeline stats) */}
       {evidenceAudit && (
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-stone-200/80 bg-white/85 px-3.5 py-2 text-xs text-stone-600">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-stone-200/80 bg-white/85 px-3.5 py-2 text-xs tabular-nums text-stone-600">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="font-semibold text-stone-800">🔍 白盒证据：</span>
             <span>实查知乎 {evidenceAudit.rawFetched} 帖</span>
@@ -469,8 +498,18 @@ export function RoundtableStage({
         </div>
       )}
 
-      {/* === 4-SEAT SIDE-BY-SIDE COMPARISON MATRIX VIEW === */}
-      {viewMode === "matrix" ? (
+      {/* === WEIGHT COMPASS LAB VIEW === */}
+      {viewMode === "compass" && breakdown ? (
+        <WeightCompassPanel
+          breakdown={breakdown}
+          seats={seats}
+          isBusy={isBusy}
+          onAskWithWeights={(prompt, topSeatId) => {
+            setViewMode("spatial");
+            onAskWithWeights?.(prompt, topSeatId);
+          }}
+        />
+      ) : viewMode === "matrix" ? (
         <div className="grid gap-3 sm:grid-cols-2">
           {seats.map((seat, idx) => {
             const p = SEAT_PALETTE[idx % SEAT_PALETTE.length];
@@ -827,10 +866,15 @@ export function RoundtableStage({
               {leaning.currentValue}%
             </span>
           </div>
-          <div className="mt-2 flex items-center gap-3">
-            <span className="max-w-[96px] truncate text-[11px] font-medium text-stone-600">
-              {leaning.leftOption}
-            </span>
+          <div className="mt-2 flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
+            <div className="flex items-center justify-between text-[11px] font-medium text-stone-600 sm:contents">
+              <span className="max-w-[46%] truncate sm:max-w-[96px]">
+                {leaning.leftOption}
+              </span>
+              <span className="max-w-[46%] truncate text-right sm:order-3 sm:max-w-[96px]">
+                {leaning.rightOption}
+              </span>
+            </div>
             <input
               id="leaning-meter"
               type="range"
@@ -839,11 +883,8 @@ export function RoundtableStage({
               value={leaning.currentValue}
               onChange={(e) => onChangeLeaning(Number(e.target.value))}
               style={{ "--progress": `${leaning.currentValue}%` } as React.CSSProperties}
-              className="leaning-slider h-2 flex-1 cursor-pointer"
+              className="leaning-slider h-2 w-full cursor-pointer sm:order-2 sm:flex-1"
             />
-            <span className="max-w-[96px] truncate text-right text-[11px] font-medium text-stone-600">
-              {leaning.rightOption}
-            </span>
           </div>
         </div>
       )}

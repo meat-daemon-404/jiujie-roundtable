@@ -240,8 +240,9 @@ await runCheck("7. 个人决策卡生成完整性 (POST /api/roundtable/card)", 
   assert(typeof card.coreDivergence === "string" && card.coreDivergence.length > 0, "Missing coreDivergence");
   assert(Array.isArray(card.unverifiedGaps) && card.unverifiedGaps.length > 0, "Missing unverifiedGaps");
   assert(Array.isArray(card.nextStepActions) && card.nextStepActions.length > 0, "Missing nextStepActions");
+  assert(Array.isArray(card.futureLetters) && card.futureLetters.length >= 1, "Missing futureLetters");
   assert(Array.isArray(card.sources) && card.sources.length > 0, "Missing card.sources");
-  return `consensus=${card.consensusPoints.length}, gaps=${card.unverifiedGaps.length}, actions=${card.nextStepActions.length}, sources=${card.sources.length}`;
+  return `consensus=${card.consensusPoints.length}, letters=${card.futureLetters.length}, gaps=${card.unverifiedGaps.length}, actions=${card.nextStepActions.length}, sources=${card.sources.length}`;
 });
 
 const failed = results.filter((r) => !r.ok);

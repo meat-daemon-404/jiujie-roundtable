@@ -24,7 +24,13 @@ body {
     var(--background);
   color: var(--foreground);
   accent-color: var(--zhihu-blue);
-  font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", var(--font-geist-sans), sans-serif;
+  font-family: var(--font-geist-sans), "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+}
+
+/* Accessible warm cobalt focus ring across keyboard navigation */
+:where(button, a, input, textarea, select, [tabindex]):focus-visible {
+  outline: 2px solid var(--zhihu-blue);
+  outline-offset: 2px;
 }
 
 /* Fallback for browsers without native accent-color support (modern-web-guidance) */
@@ -106,7 +112,7 @@ body {
   }
 }
 
-@container (min-width: 340px) {
+@container (min-width: 420px) {
   .preview-spatial {
     display: block;
   }
@@ -219,9 +225,26 @@ body {
   font-size: 1.45rem;
 }
 
-/* Modal dialog scroll containment (modern-web-guidance) */
+/* Modal dialog scroll containment + gentle open entrance (modern-web-guidance) */
 dialog:modal {
   overscroll-behavior: contain;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog[open] {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    transition:
+      opacity 180ms ease-out,
+      transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  @starting-style {
+    dialog[open] {
+      opacity: 0;
+      transform: translateY(8px) scale(0.98);
+    }
+  }
 }
 
 dialog::backdrop {

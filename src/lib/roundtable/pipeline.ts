@@ -10,6 +10,7 @@ import type {
   DilemmaBreakdown,
   EvidenceAudit,
   ExperienceRecord,
+  FutureLetter,
   ResonatedPoint,
   RoundtableSeat,
   RoundtableTurn,
@@ -1012,6 +1013,51 @@ export async function generateDecisionCard(params: {
         })()
       : Promise.resolve(undefined);
 
+  const buildFallbackFutureLetters = (): FutureLetter[] => {
+    const opts = breakdown.options.slice(0, 2);
+    if (opts.length < 2) return [];
+    return opts.map((opt, idx) => {
+      const seat = seats[idx] ?? seats[0];
+      const exp = seat?.experiences[0];
+      const snippet = exp?.quote
+        ? exp.quote.slice(0, 56).replace(/[。！？…]+$/, "")
+        : "真正走过来才发现，最难的从来不是做决定的那一晚，而是之后每天的取舍";
+      return {
+        option: opt,
+        title: `如果今天选了「${opt}」，三年后的你写来一封信`,
+        letter: `三年前的你，我知道你今晚在反复权衡「${breakdown.keyFactors[0] ?? "眼前代价与长远发展"}」。走上「${opt}」这条路后，确实遇到过过来人提醒过的坎——就像知乎答主「${exp?.source.authorName ?? "前辈"}」说过的：“${snippet}”。但也正因为提前看清了代价，你没有盲目内耗，而是把精力放回了能掌控的每一步。`,
+        groundedSeatLabel: seat?.label || `过来人席位 ${idx + 1}`,
+        sourceIds: seat ? seat.experiences.map((e) => e.sourceId).slice(0, 2) : [],
+      };
+    });
+  };
+
+  const validSourceIdSet = new Set(sources.map((s) => s.sourceId));
+  const normalizeFutureLetters = (raw?: FutureLetter[]): FutureLetter[] => {
+    const fallbackLetters = buildFallbackFutureLetters();
+    if (!Array.isArray(raw) || raw.length === 0) return fallbackLetters;
+    const cleaned = raw
+      .filter((item) => item && typeof item.option === "string" && typeof item.letter === "string" && item.letter.trim().length >= 30)
+      .slice(0, 2)
+      .map((item, idx) => {
+        const safeIds = (Array.isArray(item.sourceIds) ? item.sourceIds : []).filter((id) =>
+          validSourceIdSet.has(id)
+        );
+        const fallbackSeat = seats[idx] ?? seats[0];
+        return {
+          option: item.option.trim(),
+          title: item.title?.trim() || `如果今天选了「${item.option.trim()}」，三年后的回信`,
+          letter: item.letter.trim(),
+          groundedSeatLabel: item.groundedSeatLabel?.trim() || fallbackSeat?.label || "知乎过来人",
+          sourceIds:
+            safeIds.length > 0
+              ? safeIds
+              : (fallbackSeat?.experiences.map((e) => e.sourceId).slice(0, 2) ?? []),
+        };
+      });
+    return cleaned.length > 0 ? cleaned : fallbackLetters;
+  };
+
   if (!llm.isConfigured) {
     const [relatedQuestions, zhidaPerspective] = await Promise.all([
       relatedPromise,
@@ -1033,6 +1079,7 @@ export async function generateDecisionCard(params: {
             seats[idx]?.personaSummary ||
             `更看重「${breakdown.keyFactors[idx % breakdown.keyFactors.length] ?? "长期成长"}」并能承受对应代价的人`,
         })),
+        futureLetters: buildFallbackFutureLetters(),
         commonPitfalls: [
           "只看单一高赞成功案例，忽略幸存者偏差与自身约束条件",
           "为了逃避当下的焦虑匆忙做决定，没有提前设好时间/财务止损线",
@@ -1072,6 +1119,7 @@ export async function generateDecisionCard(params: {
 - consensusPoints: string[]（1-2句无论哪一派过来人都承认的底线共识，每条≤32字）
 - coreDivergence: string（1句话拆透核心分歧本质：哪些是可查证的客观事实，哪些其实取决于个人风险/价值取舍，≤48字）
 - optionFits: Array<{ option: string, bestFor: string }>（每条备选路分别适合什么样的人，bestFor ≤32字）
+- futureLetters: Array<{ option: string, title: string, letter: string, groundedSeatLabel: string, sourceIds: string[] }>（恰好 2 封「三年后的自己写给今天纠结的你」的时空回信，分别对应前 2 个备选路径。硬性要求：每封 letter 95-135 字，必须基于本场对应席位知乎过来人的真实经历与代价，既写收获也坦诚写走这条路真实遇到的难处，严禁鸡汤空话或编造未出现的具体数字；sourceIds 只能填输入 seatEvidence 里真实存在的 sourceId）
 - commonPitfalls: string[]（过来人最常提到的3个坑，每条≤32字）
 - unverifiedGaps: string[]（1-2条坦诚说明“过来人经历和 AI 都替你核实不了的个人盲区”，体现克制与诚实，每条≤34字）
 - nextStepActions: string[]（2-3条今晚花15分钟就能立刻做的低成本验证行动，每条≤32字，具体可执行）
@@ -1085,11 +1133,21 @@ export async function generateDecisionCard(params: {
               factors: breakdown.keyFactors,
               leaningShiftSummary,
               resonatedPoints: resonatedPoints.map((r) => `${r.speakerName}: ${r.excerpt}`),
+              seatEvidence: seats.map((s) => ({
+                label: s.label,
+                stanceTag: s.stanceTag,
+                outcomeTag: s.outcomeTag,
+                sources: s.experiences.map((e) => ({
+                  sourceId: e.sourceId,
+                  author: e.source.authorName,
+                  excerpt: e.quote.slice(0, 140),
+                })),
+              })),
               transcript: history.slice(-10).map((t) => `${t.speakerName}: ${t.content}`),
             }),
           },
         ],
-        { tier: "main", temperature: 0.5, maxTokens: 800 }
+        { tier: "main", temperature: 0.55, maxTokens: 1450 }
       ),
       relatedPromise,
       zhidaPromise,
@@ -1109,6 +1167,7 @@ export async function generateDecisionCard(params: {
         optionFits: parsed.optionFits?.length
           ? parsed.optionFits
           : breakdown.options.map((o) => ({ option: o, bestFor: "适合与该路径长期收益匹配的人" })),
+        futureLetters: normalizeFutureLetters(parsed.futureLetters),
         commonPitfalls: parsed.commonPitfalls?.length
           ? parsed.commonPitfalls.slice(0, 3)
           : ["忽略隐性时间成本", "盲目跟风缺乏止损线", "只听单一立场"],
@@ -1151,6 +1210,7 @@ export async function generateDecisionCard(params: {
           option,
           bestFor: "适合明确知道这条路的核心收益与代价的人",
         })),
+        futureLetters: buildFallbackFutureLetters(),
         commonPitfalls: ["忽略时间与机会成本", "未设置清晰止损线", "过度依赖单一视角"],
         unverifiedGaps: [
           "你个人的真实风险承受边界与家庭支持情况，任何历史回答都无法替代你本人核实",
