@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import type { Locale } from "@/lib/i18n/messages";
 import type { SourceReference } from "@/lib/roundtable/types";
 
 export interface SourceModalPayload {
@@ -17,9 +18,11 @@ const AUTHORITY_LABEL: Record<string, string> = {
 
 export function SourceDialog({
   payload,
+  locale = "zh",
   onClose,
 }: {
   payload: SourceModalPayload | null;
+  locale?: Locale;
   onClose: () => void;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -83,11 +86,11 @@ export function SourceDialog({
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="inline-flex items-center rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-700">
-                  知乎原帖溯源
+                  {locale === "en" ? "Verified Zhihu Source" : "知乎原帖溯源"}
                 </span>
                 {payload?.seatLabel && (
                   <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-medium text-stone-700">
-                    席位：{payload.seatLabel}
+                    {locale === "en" ? `Seat: ${payload.seatLabel}` : `席位：${payload.seatLabel}`}
                   </span>
                 )}
                 {AUTHORITY_LABEL[current.authorityLevel] && (
@@ -106,7 +109,7 @@ export function SourceDialog({
               aria-label="关闭原帖窗口"
               className="shrink-0 rounded-lg border border-stone-200 px-2.5 py-1 text-xs font-medium text-stone-600 hover:bg-stone-100"
             >
-              关闭
+              {locale === "en" ? "Close" : "关闭"}
             </button>
           </div>
 
@@ -142,14 +145,18 @@ export function SourceDialog({
           </blockquote>
 
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-            <p className="text-xs text-stone-400">圆桌发言严格基于上述知乎原帖摘录生成</p>
+            <p className="text-xs text-stone-400">
+              {locale === "en"
+                ? "Roundtable utterances are strictly grounded in the Zhihu excerpt above"
+                : "圆桌发言严格基于上述知乎原帖摘录生成"}
+            </p>
             <a
               href={current.url}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
             >
-              前往知乎看全文 ↗
+              {locale === "en" ? "Read Full Post on Zhihu ↗" : "前往知乎看全文 ↗"}
             </a>
           </div>
         </div>

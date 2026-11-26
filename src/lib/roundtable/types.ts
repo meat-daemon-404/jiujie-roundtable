@@ -88,6 +88,8 @@ export interface DecisionCard {
     bestFor: string;
   }>;
   commonPitfalls: string[];
+  /** 2-3 concrete 15-minute low-risk validation actions to take tonight */
+  nextStepActions?: string[];
   hostNote: string;
   zhidaPerspective?: string;
   leaningShiftSummary?: string;

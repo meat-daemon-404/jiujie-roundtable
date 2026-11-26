@@ -78,6 +78,15 @@ export const MESSAGES: Record<
     voiceModeOff: string;
     readAloud: string;
     stopReading: string;
+    nextStepTitle: string;
+    exportIcs: string;
+    normalFollowUpTab: string;
+    stressTestTab: string;
+    chairActionCall: string;
+    chairActionCalled: string;
+    userSeatTitle: string;
+    userSeatIdle: string;
+    topicBadge: string;
   }
 > = {
   zh: {
@@ -157,6 +166,15 @@ export const MESSAGES: Record<
     voiceModeOff: "🔇 听会模式",
     readAloud: "🔊 朗读",
     stopReading: "⏹ 停止",
+    nextStepTitle: "✅ 今晚 15 分钟最小验证行动（可勾选）",
+    exportIcs: "📅 7日复盘日历",
+    normalFollowUpTab: "💬 常规追问",
+    stressTestTab: "🧪 压力测试",
+    chairActionCall: "点名",
+    chairActionCalled: "已点名 ✓",
+    userSeatTitle: "当事者席位",
+    userSeatIdle: "面向全桌倾听，可随时插话",
+    topicBadge: "本场议题",
   },
   en: {
     brand: "Jiujie Roundtable",
@@ -237,5 +255,14 @@ export const MESSAGES: Record<
     voiceModeOff: "🔇 Podcast Mode",
     readAloud: "🔊 Listen",
     stopReading: "⏹ Stop",
+    nextStepTitle: "✅ Tonight's 15-Min Low-Risk Actions",
+    exportIcs: "📅 7-Day Review (.ics)",
+    normalFollowUpTab: "💬 Follow-ups",
+    stressTestTab: "🧪 Stress Test",
+    chairActionCall: "Ask",
+    chairActionCalled: "Selected ✓",
+    userSeatTitle: "Your Seat",
+    userSeatIdle: "Listening in — interrupt anytime",
+    topicBadge: "Topic",
   },
 };

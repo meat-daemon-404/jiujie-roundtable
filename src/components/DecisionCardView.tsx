@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { MESSAGES, type Locale } from "@/lib/i18n/messages";
+import { buildDecisionReviewIcs } from "@/lib/roundtable/ics";
 import type { DecisionCard, RoundtableTurn } from "@/lib/roundtable/types";
 
 function wrapCanvasText(
@@ -88,6 +89,15 @@ function downloadDecisionCardPng(card: DecisionCard) {
       ? 48 + resonatedBlocks.reduce((acc, lines) => acc + lines.length * 26 + 8, 0) + 12
       : 0;
 
+  mctx.font = `400 18px ${fontFamily}`;
+  const actionBlocks = (card.nextStepActions ?? []).slice(0, 3).map((act, idx) =>
+    wrapCanvasText(mctx, `[ ] ${idx + 1}. ${act}`, contentWidth - 36)
+  );
+  const actionBoxH =
+    actionBlocks.length > 0
+      ? 48 + actionBlocks.reduce((acc, lines) => acc + lines.length * 26 + 8, 0) + 12
+      : 0;
+
   mctx.font = `600 21px ${fontFamily}`;
   const hostNoteLines = wrapCanvasText(mctx, card.hostNote, contentWidth - 48);
   const noteBoxH = 58 + hostNoteLines.length * 32 + 24;
@@ -98,6 +108,7 @@ function downloadDecisionCardPng(card: DecisionCard) {
   calcY += 22 + 34 + fitBlocks.reduce((acc, b) => acc + b.boxH + 12, 0);
   if (resonatedBoxH > 0) calcY += 14 + resonatedBoxH + 10;
   calcY += 14 + 36 + pitfallBlocks.reduce((acc, lines) => acc + lines.length * 30 + 6, 0);
+  if (actionBoxH > 0) calcY += 14 + actionBoxH + 10;
 
   const noteY = Math.max(calcY + 24, 960);
   const footerY = noteY + noteBoxH + 46;
@@ -222,6 +233,27 @@ function downloadDecisionCardPng(card: DecisionCard) {
     y += 6;
   }
 
+  if (actionBlocks.length > 0) {
+    y += 14;
+    ctx.fillStyle = "#eff6ff";
+    drawRoundedRect(ctx, padding, y, contentWidth, actionBoxH, 16);
+    ctx.fill();
+    ctx.fillStyle = "#1d4ed8";
+    ctx.font = `700 20px ${fontFamily}`;
+    ctx.fillText("✅ 今晚 15 分钟最小验证行动", padding + 18, y + 32);
+    ctx.fillStyle = "#1e3a8a";
+    ctx.font = `400 18px ${fontFamily}`;
+    let ay = y + 60;
+    for (const lines of actionBlocks) {
+      for (const l of lines) {
+        ctx.fillText(l, padding + 18, ay);
+        ay += 26;
+      }
+      ay += 8;
+    }
+    y += actionBoxH + 10;
+  }
+
   // Host Note Banner (guaranteed below content, above footer)
   ctx.fillStyle = "#1c1917";
   drawRoundedRect(ctx, padding, noteY, contentWidth, noteBoxH, 20);
@@ -292,6 +324,15 @@ function downloadMinutesMarkdown(card: DecisionCard, turns: RoundtableTurn[] = [
     );
   }
 
+  if (card.nextStepActions?.length) {
+    lines.push(
+      `## 今晚 15 分钟最小验证行动`,
+      ``,
+      ...card.nextStepActions.map((a) => `- [ ] ${a}`),
+      ``
+    );
+  }
+
   lines.push(`## 刘看山对你说`, ``, `> ${card.hostNote}`, ``);
 
   if (turns.length > 0) {
@@ -330,6 +371,17 @@ function downloadMinutesMarkdown(card: DecisionCard, turns: RoundtableTurn[] = [
   URL.revokeObjectURL(url);
 }
 
+function downloadReviewIcs(card: DecisionCard) {
+  const ics = buildDecisionReviewIcs(card, { daysAhead: 7 });
+  const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `纠结圆桌-7日复盘-${Date.now()}.ics`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 export function DecisionCardView({
   card,
   turns = [],
@@ -344,6 +396,7 @@ export function DecisionCardView({
   onBackToRoundtable?: () => void;
 }) {
   const [copied, setCopied] = useState(false);
+  const [checkedActions, setCheckedActions] = useState<Record<number, boolean>>({});
   const t = MESSAGES[locale];
 
   const handleCopyShare = async () => {
@@ -383,6 +436,13 @@ export function DecisionCardView({
             className="rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50"
           >
             {t.exportMd}
+          </button>
+          <button
+            type="button"
+            onClick={() => downloadReviewIcs(card)}
+            className="rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+          >
+            {t.exportIcs}
           </button>
           <button
             type="button"
@@ -480,6 +540,32 @@ export function DecisionCardView({
           ))}
         </ol>
       </div>
+
+      {card.nextStepActions && card.nextStepActions.length > 0 && (
+        <div className="mt-4 rounded-2xl border border-blue-200/80 bg-blue-50/50 p-4">
+          <h3 className="text-sm font-bold text-blue-950">{t.nextStepTitle}</h3>
+          <ul className="mt-2.5 space-y-2">
+            {card.nextStepActions.map((act, idx) => {
+              const done = Boolean(checkedActions[idx]);
+              return (
+                <li key={act}>
+                  <label className="flex cursor-pointer items-start gap-2.5 rounded-xl bg-white/85 px-3 py-2 text-xs leading-relaxed text-stone-800 transition hover:bg-white">
+                    <input
+                      type="checkbox"
+                      checked={done}
+                      onChange={() =>
+                        setCheckedActions((prev) => ({ ...prev, [idx]: !prev[idx] }))
+                      }
+                      className="mt-0.5 rounded border-stone-300 text-blue-600"
+                    />
+                    <span className={done ? "text-stone-400 line-through" : ""}>{act}</span>
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
 
       {card.zhidaPerspective && (
         <div className="mt-4 rounded-2xl border border-indigo-100 bg-indigo-50/60 p-4">

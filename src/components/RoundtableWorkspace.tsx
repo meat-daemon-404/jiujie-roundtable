@@ -71,6 +71,7 @@ export function RoundtableWorkspace() {
   const [speakingSeatId, setSpeakingSeatId] = useState<string | null>(null);
   const [roundIndex, setRoundIndex] = useState(0);
   const [userFollowUp, setUserFollowUp] = useState("");
+  const [promptTab, setPromptTab] = useState<"normal" | "stress">("normal");
   const [targetSeatId, setTargetSeatId] = useState<string>("");
   const [includeZhida, setIncludeZhida] = useState(false);
   const [leaning, setLeaning] = useState<UserLeaningSnapshot | undefined>(undefined);
@@ -160,6 +161,31 @@ export function RoundtableWorkspace() {
       "如果时光倒流，你会给自己设什么止损线？",
     ];
   }, [breakdown]);
+
+  const stressTestPrompts = useMemo(() => {
+    const opt0 = breakdown?.options[0] || "方案 A";
+    const opt1 = breakdown?.options[1] || "方案 B";
+    return [
+      `【压力测试】假设选了「${opt0}」一年后发现不适合，最现实的止损退路是什么？`,
+      `【压力测试】假设存款或家庭支持突然砍半，「${opt0}」和「${opt1}」谁更抗风险？`,
+      `【压力测试】假设先用 3 个月做低成本试错，第一步具体怎么验证？`,
+    ];
+  }, [breakdown]);
+
+  const activePromptChips = promptTab === "stress" ? stressTestPrompts : dynamicFollowUps;
+
+  const voiceActiveTurn = useMemo(
+    () => (voice.speakingTurnId ? turns.find((item) => item.turnId === voice.speakingTurnId) : undefined),
+    [voice.speakingTurnId, turns]
+  );
+
+  const effectiveSpeakingSpeakerType: "host" | "seat" | null =
+    speakingSpeakerType ??
+    (voiceActiveTurn && voiceActiveTurn.speakerType !== "user"
+      ? voiceActiveTurn.speakerType
+      : null);
+
+  const effectiveSpeakingSeatId: string | null = speakingSeatId ?? voiceActiveTurn?.seatId ?? null;
 
   const filteredStarters = useMemo(
     () =>
@@ -695,7 +721,7 @@ export function RoundtableWorkspace() {
             >
               {locale === "zh" ? "中 / EN" : "EN / 中"}
             </button>
-            <ZhihuAuthBadge />
+            <ZhihuAuthBadge locale={locale} />
             {stage !== "input" && (
               <button
                 type="button"
@@ -994,6 +1020,7 @@ export function RoundtableWorkspace() {
         <section className="mx-auto w-full max-w-3xl space-y-5">
           <KanshanHost
             mood={kanshanMood}
+            locale={locale}
             message={
               loadingText ||
               "圆桌议程已拟好！你可以顺手标一下现在内心的初步倾向，或者直接摇铃请 4 位知乎过来人入座。"
@@ -1150,8 +1177,8 @@ export function RoundtableWorkspace() {
                 seats={seats}
                 spokenSeatIds={spokenSeatIds}
                 kanshanMood={kanshanMood}
-                speakingSpeakerType={speakingSpeakerType}
-                speakingSeatId={speakingSeatId}
+                speakingSpeakerType={effectiveSpeakingSpeakerType}
+                speakingSeatId={effectiveSpeakingSeatId}
                 targetSeatId={targetSeatId}
                 activeQuote={activeQuote}
                 modeLabel={modeLabel}
@@ -1325,14 +1352,43 @@ export function RoundtableWorkspace() {
                   </div>
                 )}
 
+                <div className="mb-2 flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setPromptTab("normal")}
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition ${
+                      promptTab === "normal"
+                        ? "bg-stone-900 text-white"
+                        : "bg-stone-100 text-stone-600 hover:bg-stone-200"
+                    }`}
+                  >
+                    {t.normalFollowUpTab}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPromptTab("stress")}
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition ${
+                      promptTab === "stress"
+                        ? "bg-rose-600 text-white"
+                        : "border border-rose-200 bg-rose-50/70 text-rose-800 hover:bg-rose-100"
+                    }`}
+                  >
+                    {t.stressTestTab}
+                  </button>
+                </div>
+
                 <div className="mb-2.5 flex flex-wrap gap-1.5">
-                  {dynamicFollowUps.map((q) => (
+                  {activePromptChips.map((q) => (
                     <button
                       key={q}
                       type="button"
                       disabled={isBusy}
                       onClick={() => handleNextTurn(q)}
-                      className="rounded-full border border-stone-200 bg-white px-2.5 py-1 text-[11px] text-stone-600 transition hover:border-blue-300 hover:text-blue-800 disabled:opacity-40"
+                      className={`rounded-full border px-2.5 py-1 text-left text-[11px] transition disabled:opacity-40 ${
+                        promptTab === "stress"
+                          ? "border-rose-200 bg-rose-50/50 text-rose-900 hover:border-rose-400 hover:bg-rose-50"
+                          : "border-stone-200 bg-white text-stone-600 hover:border-blue-300 hover:text-blue-800"
+                      }`}
                     >
                       {q}
                     </button>
@@ -1416,7 +1472,8 @@ export function RoundtableWorkspace() {
         <div className="mx-auto w-full max-w-3xl space-y-4">
           <KanshanHost
             mood="dribble"
-            message="本场圆桌已经帮你浓缩成一张个人决策卡，并自动收进了你的本地圆桌档案。你可以保存高清图片、导出文字纪要，或回到圆桌继续追问。"
+            locale={locale}
+            message="本场圆桌已经帮你浓缩成一张个人决策卡，并自动收进了你的本地圆桌档案。你可以保存高清图片、导出文字纪要、加入 7 日复盘日历，或回到圆桌继续追问。"
             compact
           />
           <DecisionCardView
@@ -1429,7 +1486,7 @@ export function RoundtableWorkspace() {
         </div>
       )}
 
-      <SourceDialog payload={sourceModal} onClose={() => setSourceModal(null)} />
+      <SourceDialog payload={sourceModal} locale={locale} onClose={() => setSourceModal(null)} />
     </div>
   );
 }

@@ -217,7 +217,7 @@ function SeatChairCard({
               : "bg-stone-100 text-stone-700 hover:bg-stone-200"
           }`}
         >
-          {isTargeted ? "已点名 ✓" : "点名"}
+          {isTargeted ? t.chairActionCalled : t.chairActionCall}
         </button>
       </div>
     </div>
@@ -438,9 +438,11 @@ export function RoundtableStage({
             />
             <div>
               <div className="flex items-center gap-2">
-                <span className="text-xs font-bold text-stone-900">刘看山</span>
+                <span className="text-xs font-bold text-stone-900">
+                  {locale === "en" ? "Liu Kanshan" : "刘看山"}
+                </span>
                 <span className="whitespace-nowrap rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-700">
-                  圆桌主持
+                  {t.hostRole}
                 </span>
                 {isHostSpeaking && <VoiceBars colorClass="bg-blue-600" />}
               </div>
@@ -528,10 +530,14 @@ export function RoundtableStage({
                 <div className="relative z-10 max-w-[144px]">
                   <span className="inline-block rounded-full border border-[#c89d66]/55 bg-[#fbf7ef]/95 px-2 py-0.5 text-[9.5px] font-semibold tracking-wider text-amber-900">
                     {speakingSeat
-                      ? `发言中 · ${speakingSeat.label}`
+                      ? locale === "en"
+                        ? `Speaking · ${speakingSeat.label}`
+                        : `发言中 · ${speakingSeat.label}`
                       : isHostSpeaking
-                        ? "刘看山主持中"
-                        : "本场议题"}
+                        ? locale === "en"
+                          ? "Host Speaking"
+                          : "刘看山主持中"
+                        : t.topicBadge}
                   </span>
                   <p className="mt-1 line-clamp-2 text-[11px] font-bold leading-snug text-stone-800">
                     {topicSummary || "正在讨论中"}
@@ -574,15 +580,19 @@ export function RoundtableStage({
             <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-stone-900 text-[10px] font-bold text-white">
               你
             </span>
-            <span className="whitespace-nowrap font-semibold text-stone-800">当事者席位</span>
+            <span className="whitespace-nowrap font-semibold text-stone-800">
+              {t.userSeatTitle}
+            </span>
             <span className="text-stone-400">·</span>
             <span className="text-stone-600">
               {targetSeat ? (
                 <>
-                  正准备向 <strong className="text-blue-700">「{targetSeat.label}」</strong> 追问
+                  {locale === "en" ? "Addressing " : "正准备向 "}
+                  <strong className="text-blue-700">「{targetSeat.label}」</strong>
+                  {locale === "en" ? "" : " 追问"}
                 </>
               ) : (
-                "面向全桌倾听，可随时插话"
+                t.userSeatIdle
               )}
             </span>
           </div>

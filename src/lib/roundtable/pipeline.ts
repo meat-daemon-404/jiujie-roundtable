@@ -935,6 +935,11 @@ export async function generateDecisionCard(params: {
           "为了逃避当下的焦虑匆忙做决定，没有提前设好时间/财务止损线",
           "把家人或他人的期待当成自己的目标，事后容易产生怨气",
         ],
+        nextStepActions: [
+          `今晚花 15 分钟写下选「${breakdown.options[0] ?? "方案 A"}」最坏情况的兜底方案`,
+          `找一位真实走过「${breakdown.options[1] ?? "方案 B"}」的前辈或知乎高赞答主深读其复盘`,
+          "给自己定一个明确的 7 天决策截止日，避免无限期精神内耗",
+        ],
         hostNote: "没有完美无缺的路，只有你愿意承担其代价、也享受其收获的路。把决定权握在自己手里。",
         zhidaPerspective,
         leaningShiftSummary,
@@ -959,6 +964,7 @@ export async function generateDecisionCard(params: {
 - topFactors: string[]（3-4个最关键考量因素，按重要性排序）
 - optionFits: Array<{ option: string, bestFor: string }>（每条备选路分别适合什么样的人，bestFor ≤32字）
 - commonPitfalls: string[]（过来人最常提到的3个坑，每条≤32字）
+- nextStepActions: string[]（2-3条今晚花15分钟就能立刻做的低成本验证行动，每条≤32字，具体可执行）
 - hostNote: string（刘看山写给用户的一句暖心收尾，结合用户此刻的内心倾向，≤50字）`,
           },
           {
@@ -990,6 +996,13 @@ export async function generateDecisionCard(params: {
         commonPitfalls: parsed.commonPitfalls?.length
           ? parsed.commonPitfalls.slice(0, 3)
           : ["忽略隐性时间成本", "盲目跟风缺乏止损线", "只听单一立场"],
+        nextStepActions: parsed.nextStepActions?.length
+          ? parsed.nextStepActions.slice(0, 3)
+          : [
+              `今晚花 15 分钟写下「${breakdown.options[0] ?? "首选路径"}」的最坏情况兜底线`,
+              "核对 3 条真实行业数据或前辈复盘，校验最核心的顾虑",
+              "约定 7 天后复盘当前心态，不做情绪化冲动决定",
+            ],
         hostNote: parsed.hostNote || "听完过来人的故事，最终的罗盘依然在你手里。",
         zhidaPerspective,
         leaningShiftSummary,
@@ -1015,6 +1028,10 @@ export async function generateDecisionCard(params: {
           bestFor: "适合明确知道这条路的核心收益与代价的人",
         })),
         commonPitfalls: ["忽略时间与机会成本", "未设置清晰止损线", "过度依赖单一视角"],
+        nextStepActions: [
+          `今晚花 15 分钟写下「${breakdown.options[0] ?? "首选路径"}」的最坏情况止损线`,
+          "深读本场溯源的 2 篇高赞知乎原帖，对照自身约束条件",
+        ],
         hostNote: "听完不同路径的过来人，愿你做出让自己心安的选择。",
         zhidaPerspective,
         leaningShiftSummary,
