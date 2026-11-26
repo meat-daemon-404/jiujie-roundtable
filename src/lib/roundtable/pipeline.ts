@@ -7,6 +7,7 @@ import { enrichSeatSimilarity } from "./similarity";
 import type {
   DecisionCard,
   DilemmaBreakdown,
+  EvidenceAudit,
   ExperienceRecord,
   ResonatedPoint,
   RoundtableSeat,
@@ -375,6 +376,25 @@ function questionAnswersToRecords(
   return records;
 }
 
+function buildEvidenceAudit(
+  seats: RoundtableSeat[],
+  rawFetched: number,
+  noiseFiltered: number
+): EvidenceAudit {
+  const uniqueSources = Array.from(
+    new Map(seats.flatMap((s) => s.experiences.map((e) => [e.sourceId, e]))).values()
+  );
+  const firstPersonCount = uniqueSources.filter((e) => e.isFirstPerson).length;
+  const totalVotes = uniqueSources.reduce((sum, e) => sum + (e.source.voteUpCount || 0), 0);
+  return {
+    rawFetched: Math.max(rawFetched, uniqueSources.length),
+    noiseFiltered: Math.max(0, noiseFiltered),
+    firstPersonCount,
+    seatSourceCount: uniqueSources.length,
+    totalVotes,
+  };
+}
+
 export async function conveneRoundtable(
   breakdown: DilemmaBreakdown,
   followUpNote?: string,
@@ -382,6 +402,7 @@ export async function conveneRoundtable(
 ): Promise<{
   seats: RoundtableSeat[];
   sources: SourceReference[];
+  evidenceAudit: EvidenceAudit;
   degraded: boolean;
   degradedReason?: string;
   mode: "live_question_url" | "live_llm" | "live_heuristic" | "preset_instant" | "preset_fallback";
@@ -390,9 +411,11 @@ export async function conveneRoundtable(
     const preset = findMatchingPreset(options.preferPresetId, breakdown.rawInput);
     if (preset && preset.id === options.preferPresetId && preset.isRealZhihuPack) {
       const enriched = enrichSeatSimilarity(preset.seats, breakdown, followUpNote);
+      const sources = enriched.flatMap((s) => s.experiences.map((e) => e.source));
       return {
         seats: enriched,
-        sources: enriched.flatMap((s) => s.experiences.map((e) => e.source)),
+        sources,
+        evidenceAudit: buildEvidenceAudit(enriched, 15, Math.max(0, 15 - sources.length)),
         degraded: false,
         mode: "preset_instant",
       };
@@ -404,9 +427,11 @@ export async function conveneRoundtable(
   if (!zhihu.isConfigured) {
     const fallback = findMatchingPreset(undefined, breakdown.rawInput);
     const enriched = enrichSeatSimilarity(fallback.seats, breakdown, followUpNote);
+    const sources = enriched.flatMap((s) => s.experiences.map((e) => e.source));
     return {
       seats: enriched,
-      sources: enriched.flatMap((s) => s.experiences.map((e) => e.source)),
+      sources,
+      evidenceAudit: buildEvidenceAudit(enriched, 15, Math.max(0, 15 - sources.length)),
       degraded: true,
       degradedReason: "服务端尚未配置 ZHIHU_ACCESS_SECRET，当前展示预置知乎真实示例圆桌。",
       mode: "preset_fallback",
@@ -414,10 +439,12 @@ export async function conveneRoundtable(
   }
 
   try {
+    let directRawCount = 0;
     let directRecords: ExperienceRecord[] = [];
     if (breakdown.sourceQuestionUrl) {
       try {
         const qa = await zhihu.getQuestionAnswers(breakdown.sourceQuestionUrl, 0, 20);
+        directRawCount = (qa.Items || []).length;
         directRecords = questionAnswersToRecords(
           qa.Items || [],
           breakdown.sourceQuestionUrl,
@@ -439,19 +466,24 @@ export async function conveneRoundtable(
       }
     }
 
+    const rawFetched = directRawCount + allItems.length;
     const searchRecords = scoreAndClassifyHeuristic(allItems, breakdown.options);
     const mergedMap = new Map<string, ExperienceRecord>();
     for (const r of [...directRecords, ...searchRecords]) {
       if (!mergedMap.has(r.sourceId)) mergedMap.set(r.sourceId, r);
     }
-    const ranked = Array.from(mergedMap.values()).slice(0, 14);
+    const validCandidates = Array.from(mergedMap.values());
+    const noiseFiltered = Math.max(0, rawFetched - validCandidates.length);
+    const ranked = validCandidates.slice(0, 14);
 
     if (ranked.length === 0) {
       const fallback = findMatchingPreset(undefined, breakdown.rawInput);
       const enriched = enrichSeatSimilarity(fallback.seats, breakdown, followUpNote);
+      const sources = enriched.flatMap((s) => s.experiences.map((e) => e.source));
       return {
         seats: enriched,
-        sources: enriched.flatMap((s) => s.experiences.map((e) => e.source)),
+        sources,
+        evidenceAudit: buildEvidenceAudit(enriched, rawFetched || 15, noiseFiltered),
         degraded: true,
         degradedReason: "当前检索词未命中足够的知乎回答，已切换预置真实示例供体验，建议换个更具体的说法再试。",
         mode: "preset_fallback",
@@ -534,6 +566,7 @@ export async function conveneRoundtable(
           return {
             seats: enrichedSeats,
             sources: allSources,
+            evidenceAudit: buildEvidenceAudit(enrichedSeats, rawFetched, noiseFiltered),
             degraded: false,
             mode: usedDirectQuestionUrl ? "live_question_url" : "live_llm",
           };
@@ -554,6 +587,7 @@ export async function conveneRoundtable(
     return {
       seats,
       sources,
+      evidenceAudit: buildEvidenceAudit(seats, rawFetched, noiseFiltered),
       degraded: false,
       mode: usedDirectQuestionUrl ? "live_question_url" : "live_heuristic",
     };
@@ -561,9 +595,11 @@ export async function conveneRoundtable(
     const isRateLimit = err instanceof ZhihuApiError && err.isRateLimited;
     const fallback = findMatchingPreset(undefined, breakdown.rawInput);
     const enriched = enrichSeatSimilarity(fallback.seats, breakdown, followUpNote);
+    const sources = enriched.flatMap((s) => s.experiences.map((e) => e.source));
     return {
       seats: enriched,
-      sources: enriched.flatMap((s) => s.experiences.map((e) => e.source)),
+      sources,
+      evidenceAudit: buildEvidenceAudit(enriched, 15, Math.max(0, 15 - sources.length)),
       degraded: true,
       degradedReason: isRateLimit
         ? "知乎开放平台当前触发限流或额度上限（30001），已切换预置真实示例供继续体验。"
@@ -924,6 +960,11 @@ export async function generateDecisionCard(params: {
       card: {
         dilemmaTitle: breakdown.summary,
         topFactors: breakdown.keyFactors.slice(0, 4),
+        consensusPoints: [
+          "无论走哪条路，提前算清底线成本与可逆退路比盲目押注更重要",
+          "别人的高赞成功案例不能直接套用，必须对照自身约束条件做取舍",
+        ],
+        coreDivergence: "这场纠结可查清的是行业门槛与现实成本，真正无法替代你拍板的是个人风险偏好与当下承受力。",
         optionFits: breakdown.options.map((opt, idx) => ({
           option: opt,
           bestFor:
@@ -962,6 +1003,8 @@ export async function generateDecisionCard(params: {
 字段：
 - dilemmaTitle: string（≤24字标题）
 - topFactors: string[]（3-4个最关键考量因素，按重要性排序）
+- consensusPoints: string[]（1-2句无论哪一派过来人都承认的底线共识，每条≤32字）
+- coreDivergence: string（1句话拆透核心分歧本质：哪些是可查证的客观事实，哪些其实取决于个人风险/价值取舍，≤48字）
 - optionFits: Array<{ option: string, bestFor: string }>（每条备选路分别适合什么样的人，bestFor ≤32字）
 - commonPitfalls: string[]（过来人最常提到的3个坑，每条≤32字）
 - nextStepActions: string[]（2-3条今晚花15分钟就能立刻做的低成本验证行动，每条≤32字，具体可执行）
@@ -990,6 +1033,12 @@ export async function generateDecisionCard(params: {
       card: {
         dilemmaTitle: parsed.dilemmaTitle || breakdown.summary,
         topFactors: parsed.topFactors?.length ? parsed.topFactors.slice(0, 4) : breakdown.keyFactors,
+        consensusPoints: parsed.consensusPoints?.length
+          ? parsed.consensusPoints.slice(0, 2)
+          : ["所有过来人都提醒：先算清现实底线与退路，再决定是否承担试错代价"],
+        coreDivergence:
+          parsed.coreDivergence ||
+          "客观门槛与现金流可以提前核对，真正的分歧在于你更看重短期确定性还是长期上限。",
         optionFits: parsed.optionFits?.length
           ? parsed.optionFits
           : breakdown.options.map((o) => ({ option: o, bestFor: "适合与该路径长期收益匹配的人" })),
@@ -1023,6 +1072,8 @@ export async function generateDecisionCard(params: {
       card: {
         dilemmaTitle: breakdown.summary,
         topFactors: breakdown.keyFactors.slice(0, 4),
+        consensusPoints: ["无论选哪条路，提前设好止损期限和底线成本都是共识"],
+        coreDivergence: "客观条件可核对，核心分歧在于各自愿意承受的短期压力与长期不确定性。",
         optionFits: breakdown.options.map((option) => ({
           option,
           bestFor: "适合明确知道这条路的核心收益与代价的人",

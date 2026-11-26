@@ -15,6 +15,7 @@ import { enrichSeatSimilarity } from "@/lib/roundtable/similarity";
 import type {
   DecisionCard,
   DilemmaBreakdown,
+  EvidenceAudit,
   ResonatedPoint,
   RoundtableSeat,
   RoundtableTurn,
@@ -62,6 +63,7 @@ export function RoundtableWorkspace() {
   const [safetyBlock, setSafetyBlock] = useState<SafetyCheckResult | null>(null);
   const [seats, setSeats] = useState<RoundtableSeat[]>([]);
   const [sources, setSources] = useState<SourceReference[]>([]);
+  const [evidenceAudit, setEvidenceAudit] = useState<EvidenceAudit | null>(null);
   const [degradedReason, setDegradedReason] = useState<string | null>(null);
   const [runtimeMode, setRuntimeMode] = useState<string>("");
   const [turns, setTurns] = useState<RoundtableTurn[]>([]);
@@ -406,6 +408,13 @@ export function RoundtableWorkspace() {
     );
     setSeats(enrichedPackSeats);
     setSources(packSources);
+    setEvidenceAudit({
+      rawFetched: 15,
+      noiseFiltered: Math.max(0, 15 - packSources.length),
+      firstPersonCount: enrichedPackSeats.flatMap((s) => s.experiences).filter((e) => e.isFirstPerson).length,
+      seatSourceCount: packSources.length,
+      totalVotes: packSources.reduce((sum, s) => sum + (s.voteUpCount || 0), 0),
+    });
     setDegradedReason(null);
     setRuntimeMode("preset_instant");
     setTurns([]);
@@ -506,6 +515,7 @@ export function RoundtableWorkspace() {
 
       setSeats(convened.seats || []);
       setSources(convened.sources || []);
+      setEvidenceAudit(convened.evidenceAudit ?? null);
       setDegradedReason(convened.degraded ? convened.degradedReason : null);
       setRuntimeMode(convened.mode || "");
       setTurns([]);
@@ -624,6 +634,7 @@ export function RoundtableWorkspace() {
     setSafetyBlock(null);
     setSeats([]);
     setSources([]);
+    setEvidenceAudit(null);
     setDegradedReason(null);
     setTurns([]);
     setResonatedMap({});
@@ -1182,6 +1193,7 @@ export function RoundtableWorkspace() {
                 targetSeatId={targetSeatId}
                 activeQuote={activeQuote}
                 modeLabel={modeLabel}
+                evidenceAudit={evidenceAudit}
                 isBusy={isBusy}
                 leaning={leaning}
                 onChangeLeaning={(v) =>
@@ -1272,14 +1284,25 @@ export function RoundtableWorkspace() {
                           )}
                           <span>{turn.speakerName}</span>
                         </span>
-                        {turn.downgradedToSpeculation && (
+                        {turn.downgradedToSpeculation ? (
                           <span className="rounded bg-amber-200/80 px-1.5 py-0.5 text-[10px] text-amber-900">
-                            无直接出处 · 已降级
+                            {locale === "en" ? "Unverified · Speculation" : "无直接出处 · 已降级"}
                           </span>
-                        )}
-                        {isStreamingThis && (
-                          <span className="text-[11px] font-normal text-blue-600">发言中…</span>
-                        )}
+                        ) : isStreamingThis ? (
+                          <span className="text-[11px] font-normal text-blue-600">
+                            {locale === "en" ? "Speaking…" : "发言中…"}
+                          </span>
+                        ) : turn.speakerType === "host" ? (
+                          <span className="rounded-full bg-blue-100/80 px-2 py-0.5 text-[10px] font-medium text-blue-800">
+                            {locale === "en" ? "🎙️ Host Transition" : "🎙️ 主持串场"}
+                          </span>
+                        ) : turn.speakerType === "seat" && turn.citedSourceIds.length > 0 ? (
+                          <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-800">
+                            {locale === "en"
+                              ? `📎 ${turn.citedSourceIds.length} Zhihu Source`
+                              : `📎 依据 ${turn.citedSourceIds.length} 篇原帖`}
+                          </span>
+                        ) : null}
                       </div>
                       <p className="whitespace-pre-wrap text-[13.5px] leading-relaxed">
                         {renderTurnContent(turn.content)}

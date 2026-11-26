@@ -80,9 +80,21 @@ export interface ResonatedPoint {
   excerpt: string;
 }
 
+export interface EvidenceAudit {
+  rawFetched: number;
+  noiseFiltered: number;
+  firstPersonCount: number;
+  seatSourceCount: number;
+  totalVotes: number;
+}
+
 export interface DecisionCard {
   dilemmaTitle: string;
   topFactors: string[];
+  /** 1-2 baseline truths all 4 veterans agree on ("四席共识带") */
+  consensusPoints?: string[];
+  /** What the clash is truly about: verifiable facts vs personal risk/value trade-off */
+  coreDivergence?: string;
   optionFits: Array<{
     option: string;
     bestFor: string;

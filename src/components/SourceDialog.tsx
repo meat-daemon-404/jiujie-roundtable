@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import type { Locale } from "@/lib/i18n/messages";
+import { auditSourceCredibility } from "@/lib/roundtable/credibility";
 import type { SourceReference } from "@/lib/roundtable/types";
 
 export interface SourceModalPayload {
@@ -32,6 +33,7 @@ export function SourceDialog({
   const sources = payload?.sources ?? [];
   const safeIdx = activeIdx < sources.length ? activeIdx : 0;
   const current = sources[safeIdx] ?? null;
+  const audit = current ? auditSourceCredibility(`${current.title} ${current.excerpt}`) : null;
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -139,6 +141,50 @@ export function SourceDialog({
             <span>评论：{current.commentCount}</span>
             <span className="font-mono text-[11px] text-stone-400">{current.sourceId}</span>
           </div>
+
+          {audit && (
+            <div className="mt-3 rounded-2xl border border-stone-200/80 bg-stone-50/90 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <span className="font-semibold text-stone-700">
+                  {locale === "en"
+                    ? "Objective Source Check (Non-LLM)"
+                    : "🔍 原帖客观体检（可数指标 · 非模型猜测）"}
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <span
+                    className={`rounded-full px-2 py-0.5 font-semibold ${
+                      audit.verdict === "亲历扎实"
+                        ? "bg-emerald-100 text-emerald-800"
+                        : audit.verdict === "亲历参考 · 留意前提"
+                          ? "bg-blue-100 text-blue-800"
+                          : "bg-amber-100 text-amber-900"
+                    }`}
+                  >
+                    {locale === "en" ? audit.verdictEn : audit.verdict}
+                  </span>
+                  <span className="rounded-full bg-white px-2 py-0.5 text-stone-600 shadow-2xs">
+                    {locale === "en" ? audit.toneLabelEn : audit.toneLabel}
+                  </span>
+                </div>
+              </div>
+              <div className="mt-2 grid grid-cols-2 gap-1.5 text-[11px] sm:grid-cols-4">
+                <div className="rounded-lg bg-white px-2 py-1 text-stone-700">
+                  {locale === "en" ? "First-hand" : "第一人称"}：
+                  <strong>{audit.isFirstPerson ? "✓" : "—"}</strong>
+                </div>
+                <div className="rounded-lg bg-white px-2 py-1 text-stone-700">
+                  {locale === "en" ? "Data/Time" : "数据/时间线"}：
+                  <strong>{audit.hasConcreteData ? "✓" : "—"}</strong>
+                </div>
+                <div className="rounded-lg bg-white px-2 py-1 text-stone-700">
+                  {locale === "en" ? "Nuanced" : "留余地"}：<strong>{audit.hedgedCount}</strong>
+                </div>
+                <div className="rounded-lg bg-white px-2 py-1 text-stone-700">
+                  {locale === "en" ? "Absolute" : "绝对化"}：<strong>{audit.absoluteCount}</strong>
+                </div>
+              </div>
+            </div>
+          )}
 
           <blockquote className="mt-4 rounded-2xl border border-stone-200/70 bg-[#faf7f2] p-4 text-sm leading-relaxed text-stone-700">
             {current.excerpt}

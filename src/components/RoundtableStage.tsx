@@ -2,6 +2,7 @@
 
 import { MESSAGES, type Locale } from "@/lib/i18n/messages";
 import type {
+  EvidenceAudit,
   RoundtableSeat,
   SourceReference,
   UserLeaningSnapshot,
@@ -91,6 +92,7 @@ interface RoundtableStageProps {
   targetSeatId?: string;
   activeQuote?: string;
   modeLabel?: string;
+  evidenceAudit?: EvidenceAudit | null;
   isBusy?: boolean;
   leaning?: UserLeaningSnapshot;
   onChangeLeaning?: (val: number) => void;
@@ -236,6 +238,7 @@ export function RoundtableStage({
   targetSeatId = "",
   activeQuote,
   modeLabel,
+  evidenceAudit,
   isBusy = false,
   leaning,
   onChangeLeaning,
@@ -416,6 +419,41 @@ export function RoundtableStage({
           )}
         </div>
       </div>
+
+      {/* White-box evidence funnel bar */}
+      {evidenceAudit && (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-stone-200/80 bg-white/85 px-3 py-1.5 text-[11px] text-stone-600">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="font-semibold text-stone-800">
+              {locale === "en" ? "🔍 Evidence Funnel:" : "🔍 白盒证据构成："}
+            </span>
+            <span>
+              {locale === "en"
+                ? `Scanned ${evidenceAudit.rawFetched} Zhihu posts`
+                : `实查知乎 ${evidenceAudit.rawFetched} 帖`}
+            </span>
+            <span className="text-stone-300">→</span>
+            <span>
+              {locale === "en"
+                ? `Filtered ${evidenceAudit.noiseFiltered} noisy`
+                : `过滤营销/水贴 ${evidenceAudit.noiseFiltered} 帖`}
+            </span>
+            <span className="text-stone-300">→</span>
+            <span className="font-semibold text-blue-700">
+              {locale === "en"
+                ? `Seated ${evidenceAudit.seatSourceCount} real accounts`
+                : `入座 ${evidenceAudit.seatSourceCount} 篇真实原帖`}
+            </span>
+          </div>
+          {evidenceAudit.totalVotes > 0 && (
+            <span className="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-900">
+              {locale === "en"
+                ? `${evidenceAudit.totalVotes.toLocaleString()} total upvotes`
+                : `累计 ${evidenceAudit.totalVotes.toLocaleString()} 赞`}
+            </span>
+          )}
+        </div>
+      )}
 
       {/* === SPATIAL CIRCULAR ROUNDTABLE (@container >= 500px) === */}
       <div className="roundtable-spatial">

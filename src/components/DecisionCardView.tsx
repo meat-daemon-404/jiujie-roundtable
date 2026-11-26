@@ -296,6 +296,17 @@ function downloadMinutesMarkdown(card: DecisionCard, turns: RoundtableTurn[] = [
     lines.push(`## 内心倾向轨迹`, ``, `- ${card.leaningShiftSummary}`, ``);
   }
 
+  if (card.consensusPoints?.length || card.coreDivergence) {
+    lines.push(`## 共识底线与核心分歧本质`, ``);
+    if (card.consensusPoints?.length) {
+      lines.push(...card.consensusPoints.map((c) => `- **四席共识**：${c}`));
+    }
+    if (card.coreDivergence) {
+      lines.push(`- **分歧本质**：${card.coreDivergence}`);
+    }
+    lines.push(``);
+  }
+
   lines.push(
     `## 一、最关键的考量维度`,
     ``,
@@ -451,6 +462,16 @@ export function DecisionCardView({
           >
             {copied ? t.copiedIdea : t.copyIdea}
           </button>
+          {copied && (
+            <a
+              href="https://www.zhihu.com/pin"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+            >
+              {locale === "en" ? "Post on Zhihu ↗" : "去知乎发想法 ↗"}
+            </a>
+          )}
           {onBackToRoundtable && (
             <button
               type="button"
@@ -505,6 +526,35 @@ export function DecisionCardView({
           </span>
         ))}
       </div>
+
+      {(card.consensusPoints?.length || card.coreDivergence) && (
+        <div className="mt-5 grid gap-3 sm:grid-cols-2">
+          {card.consensusPoints && card.consensusPoints.length > 0 && (
+            <div className="rounded-2xl border border-stone-200/90 bg-[#faf7f2] p-4">
+              <h3 className="text-xs font-bold text-stone-800">
+                {locale === "en" ? "🤝 4-Seat Consensus Baseline" : "🤝 四席共识底线（各方都承认）"}
+              </h3>
+              <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-stone-700">
+                {card.consensusPoints.map((pt) => (
+                  <li key={pt}>• {pt}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {card.coreDivergence && (
+            <div className="rounded-2xl border border-violet-200/80 bg-violet-50/50 p-4">
+              <h3 className="text-xs font-bold text-violet-900">
+                {locale === "en"
+                  ? "⚡ Core Divergence (Facts vs. Value Choice)"
+                  : "⚡ 真正吵在哪一层（事实 vs 取舍）"}
+              </h3>
+              <p className="mt-2 text-xs leading-relaxed text-violet-950/90">
+                {card.coreDivergence}
+              </p>
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="mt-6 grid gap-3 sm:grid-cols-2">
         {card.optionFits.map((item) => (
