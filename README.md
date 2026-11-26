@@ -48,6 +48,7 @@ pnpm check:submit       # 提交前合规与静态密钥零泄漏门禁检查
 
 ## 相关文档
 
+- 工程师交接与架构不变量手册：[ARCHITECTURE.md](./ARCHITECTURE.md)
 - 提交版产品说明计划书：[docs/plan.md](./docs/plan.md)
 - 全周期项目规划与排期：[docs/roadmap.md](./docs/roadmap.md)
 - 3 分钟演示视频脚本 & 5 分钟决赛路演手册：[docs/demo-and-pitch.md](./docs/demo-and-pitch.md)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { evaluateFocusLens } from "../compass";
+import { evaluateFocusLens } from "../focus-lens";
 import type { DilemmaBreakdown, RoundtableSeat } from "../types";
 
 const SAMPLE_BREAKDOWN: DilemmaBreakdown = {

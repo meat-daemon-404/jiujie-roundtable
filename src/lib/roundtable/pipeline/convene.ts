@@ -1,0 +1,276 @@
+import { createLlmClient } from "@/lib/llm/client";
+import { createZhihuClient, ZhihuApiError } from "@/lib/zhihu/client";
+import type { ZhihuSearchItem } from "@/lib/zhihu/types";
+import { findMatchingPreset } from "../presets";
+import { signRoundtableSeats } from "../seat-token";
+import { enrichSeatSimilarity } from "../similarity";
+import type {
+  DilemmaBreakdown,
+  EvidenceAudit,
+  ExperienceRecord,
+  RoundtableSeat,
+  SourceReference,
+} from "../types";
+import {
+  buildEvidenceAudit,
+  clusterIntoSeatsHeuristic,
+  questionAnswersToRecords,
+  scoreAndClassifyHeuristic,
+} from "./shared";
+
+export async function conveneRoundtable(
+  breakdown: DilemmaBreakdown,
+  followUpNote?: string,
+  options?: { preferPresetId?: string }
+): Promise<{
+  seats: RoundtableSeat[];
+  sources: SourceReference[];
+  evidenceAudit: EvidenceAudit;
+  seatSignature: string;
+  degraded: boolean;
+  degradedReason?: string;
+  mode: "live_question_url" | "live_llm" | "live_heuristic" | "preset_instant" | "preset_fallback";
+}> {
+  if (options?.preferPresetId) {
+    const preset = findMatchingPreset(options.preferPresetId, breakdown.rawInput);
+    if (preset && preset.id === options.preferPresetId && preset.isRealZhihuPack) {
+      const enriched = enrichSeatSimilarity(preset.seats, breakdown, {
+        followUpNote,
+        hasUserBackground: false,
+      });
+      const sources = enriched.flatMap((s) => s.experiences.map((e) => e.source));
+      const audit =
+        preset.evidenceAudit ?? buildEvidenceAudit(enriched, sources.length, 0, sources.length);
+      return {
+        seats: enriched,
+        sources,
+        evidenceAudit: audit,
+        seatSignature: signRoundtableSeats(enriched),
+        degraded: false,
+        mode: "preset_instant",
+      };
+    }
+  }
+
+  const zhihu = createZhihuClient();
+
+  if (!zhihu.isConfigured) {
+    const fallback = findMatchingPreset(undefined, breakdown.rawInput);
+    const enriched = enrichSeatSimilarity(fallback.seats, breakdown, {
+      followUpNote,
+      hasUserBackground: Boolean(followUpNote?.trim()),
+    });
+    const sources = enriched.flatMap((s) => s.experiences.map((e) => e.source));
+    const audit =
+      fallback.evidenceAudit ?? buildEvidenceAudit(enriched, sources.length, 0, sources.length);
+    return {
+      seats: enriched,
+      sources,
+      evidenceAudit: audit,
+      seatSignature: signRoundtableSeats(enriched),
+      degraded: true,
+      degradedReason: "当前为离线示例模式，展示预置真实知乎原帖圆桌供体验。",
+      mode: "preset_fallback",
+    };
+  }
+
+  try {
+    let directRawCount = 0;
+    let directRecords: ExperienceRecord[] = [];
+    if (breakdown.sourceQuestionUrl) {
+      try {
+        const qa = await zhihu.getQuestionAnswers(breakdown.sourceQuestionUrl, 0, 20);
+        directRawCount = (qa.Items || []).length;
+        directRecords = questionAnswersToRecords(
+          qa.Items || [],
+          breakdown.sourceQuestionUrl,
+          breakdown.summary,
+          breakdown.options
+        );
+      } catch {
+        // Fall back smoothly to zhihu_search below
+      }
+    }
+
+    const usedDirectQuestionUrl = directRecords.length >= 4;
+    const allItems: ZhihuSearchItem[] = [];
+    if (directRecords.length < 8) {
+      // 2 high-signal search queries yield ~20 real Zhihu posts — 33% faster & lower quota burn
+      const queries = breakdown.searchQueries.slice(0, usedDirectQuestionUrl ? 1 : 2);
+      for (const q of queries) {
+        const res = await zhihu.zhihuSearch(q, 10);
+        allItems.push(...(res.Items || []));
+      }
+    }
+
+    const rawFetched = directRawCount + allItems.length;
+    const searchRecords = scoreAndClassifyHeuristic(allItems, breakdown.options);
+    const mergedMap = new Map<string, ExperienceRecord>();
+    for (const r of [...directRecords, ...searchRecords]) {
+      if (!mergedMap.has(r.sourceId)) mergedMap.set(r.sourceId, r);
+    }
+    const validCandidates = Array.from(mergedMap.values());
+    const dedupOrFiltered = Math.max(0, rawFetched - validCandidates.length);
+    const ranked = validCandidates.slice(0, 14);
+
+    if (ranked.length === 0) {
+      const fallback = findMatchingPreset(undefined, breakdown.rawInput);
+      const enriched = enrichSeatSimilarity(fallback.seats, breakdown, {
+        followUpNote,
+        hasUserBackground: false,
+      });
+      const sources = enriched.flatMap((s) => s.experiences.map((e) => e.source));
+      const audit =
+        fallback.evidenceAudit ?? buildEvidenceAudit(enriched, sources.length, 0, sources.length);
+      return {
+        seats: enriched,
+        sources,
+        evidenceAudit: audit,
+        seatSignature: signRoundtableSeats(enriched),
+        degraded: true,
+        degradedReason: "当前检索词未命中足够的知乎回答，已切换预置真实示例供体验，建议换个更具体的说法再试。",
+        mode: "preset_fallback",
+      };
+    }
+
+    const llm = createLlmClient();
+
+    if (llm.isConfigured && ranked.length >= 2) {
+      try {
+        const compactList = ranked.map((r) => ({
+          sourceId: r.sourceId,
+          title: r.source.title,
+          votes: r.source.voteUpCount,
+          author: r.source.authorName,
+          excerpt: r.quote.slice(0, 320),
+        }));
+
+        const clustered = await llm.completeJson<{
+          seats: Array<{
+            label: string;
+            stanceTag: string;
+            outcomeTag: string;
+            hasOutcome?: boolean;
+            personaSummary: string;
+            matchReason?: string;
+            sourceIds: string[];
+          }>;
+        }>(
+          [
+            {
+              role: "system",
+              content: `你是「纠结圆桌」的席位聚类引擎。根据用户纠结和知乎真实回答摘要列表，选出 3-4 个观点/结局有明显差异的“过来人”席位。
+严格要求：
+1. 只能使用输入里真实存在的 sourceId，每个席位绑定 1-3 个 sourceId，尽量不重复分配。
+2. 优先选择亲历型、有结果交代、非营销号的回答；如果原帖未明确交代最终结局，hasOutcome 填 false 且 outcomeTag 诚实标为“过程分享”，严禁编造结局。
+3. 输出 JSON: { "seats": [{ "label": "≤10字席位名", "stanceTag": "≤6字选择", "outcomeTag": "≤6字结局或过程分享", "hasOutcome": true/false, "personaSummary": "≤28字简介", "matchReason": "≤16字说明与用户背景的契合点（无明显契合则留空）", "sourceIds": ["zh_..."] }] }`,
+            },
+            {
+              role: "user",
+              content: JSON.stringify({
+                dilemma: breakdown.summary,
+                userProfile: breakdown.userProfile,
+                options: breakdown.options,
+                followUpNote: followUpNote || "",
+                candidates: compactList,
+              }),
+            },
+          ],
+          { tier: "fast", temperature: 0.3, maxTokens: 1000 }
+        );
+
+        const byId = new Map(ranked.map((r) => [r.sourceId, r]));
+        const llmSeats: RoundtableSeat[] = [];
+
+        for (const s of clustered.seats || []) {
+          const exps = (s.sourceIds || [])
+            .map((id) => byId.get(id))
+            .filter((x): x is ExperienceRecord => Boolean(x));
+          if (exps.length === 0) continue;
+          const honestOutcome = s.hasOutcome === false ? "过程分享" : s.outcomeTag || "过程分享";
+          llmSeats.push({
+            seatId: `seat_${llmSeats.length + 1}`,
+            label: s.label || `过来人 ${llmSeats.length + 1}`,
+            stanceTag: s.stanceTag || exps[0].chosenOption,
+            outcomeTag: honestOutcome,
+            personaSummary: s.personaSummary || exps[0].keyTakeaway.slice(0, 28),
+            matchReason: s.matchReason?.trim() || undefined,
+            experiences: exps,
+          });
+        }
+
+        if (llmSeats.length >= 2) {
+          const enrichedSeats = enrichSeatSimilarity(llmSeats.slice(0, 4), breakdown, {
+            followUpNote,
+            hasUserBackground: true,
+          });
+          const allSources = Array.from(
+            new Map(
+              enrichedSeats.flatMap((s) => s.experiences.map((e) => [e.sourceId, e.source]))
+            ).values()
+          );
+          return {
+            seats: enrichedSeats,
+            sources: allSources,
+            evidenceAudit: buildEvidenceAudit(
+              enrichedSeats,
+              rawFetched,
+              dedupOrFiltered,
+              validCandidates.length,
+              validCandidates
+            ),
+            seatSignature: signRoundtableSeats(enrichedSeats),
+            degraded: false,
+            mode: usedDirectQuestionUrl ? "live_question_url" : "live_llm",
+          };
+        }
+      } catch {
+        // Fall through cleanly to heuristic clustering on live Zhihu results
+      }
+    }
+
+    const seats = enrichSeatSimilarity(
+      clusterIntoSeatsHeuristic(ranked, breakdown.options),
+      breakdown,
+      { followUpNote, hasUserBackground: true }
+    );
+    const sources = Array.from(
+      new Map(seats.flatMap((s) => s.experiences.map((e) => [e.sourceId, e.source]))).values()
+    );
+    return {
+      seats,
+      sources,
+      evidenceAudit: buildEvidenceAudit(
+        seats,
+        rawFetched,
+        dedupOrFiltered,
+        validCandidates.length,
+        validCandidates
+      ),
+      seatSignature: signRoundtableSeats(seats),
+      degraded: false,
+      mode: usedDirectQuestionUrl ? "live_question_url" : "live_heuristic",
+    };
+  } catch (err) {
+    const isRateLimit = err instanceof ZhihuApiError && err.isRateLimited;
+    const fallback = findMatchingPreset(undefined, breakdown.rawInput);
+    const enriched = enrichSeatSimilarity(fallback.seats, breakdown, {
+      followUpNote,
+      hasUserBackground: false,
+    });
+    const sources = enriched.flatMap((s) => s.experiences.map((e) => e.source));
+    const audit =
+      fallback.evidenceAudit ?? buildEvidenceAudit(enriched, sources.length, 0, sources.length);
+    return {
+      seats: enriched,
+      sources,
+      evidenceAudit: audit,
+      seatSignature: signRoundtableSeats(enriched),
+      degraded: true,
+      degradedReason: isRateLimit
+        ? "知乎开放平台当前触发限流或额度上限（30001），已切换预置真实示例供继续体验。"
+        : "知乎接口暂时超时或不可用，已切换预置示例，稍后可重试实时召集。",
+      mode: "preset_fallback",
+    };
+  }
+}

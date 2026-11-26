@@ -104,6 +104,10 @@ export interface EvidenceAudit {
   sampleSkewWarning?: string;
 }
 
+/**
+ * 过来人时间胶囊（保留历史持久化键名 `FutureLetter` / `futureLetters` 向后兼容）。
+ * 不假扮“未来的用户本人”，而是以对应席位知乎过来人的真实原帖为依据留下的回望提醒。
+ */
 export interface FutureLetter {
   option: string;
   title: string;
@@ -119,6 +123,9 @@ export interface FutureLetter {
   sourceIds: string[];
 }
 
+/** 语义化别名：过来人时间胶囊（与 `FutureLetter` 完全等价） */
+export type VeteranTimeCapsule = FutureLetter;
+
 export interface DecisionCard {
   dilemmaTitle: string;
   topFactors: string[];
@@ -130,7 +137,10 @@ export interface DecisionCard {
     option: string;
     bestFor: string;
   }>;
-  /** 2 emotionally resonant "3 years later" letters grounded strictly in this table's Zhihu veterans */
+  /**
+   * 过来人时间胶囊（保留历史持久化键名向后兼容）：
+   * 2 条严格立足本场知乎过来人原帖的回望提醒，分别对应前 2 个备选路径。
+   */
   futureLetters?: FutureLetter[];
   commonPitfalls: string[];
   /** 1-2 honest blind spots veterans' posts cannot verify for the user's unique situation */

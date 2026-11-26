@@ -1,50 +1,41 @@
 "use client";
 
-import type { Locale } from "@/lib/i18n/messages";
-
 export type KanshanMood = "wave" | "laptop" | "idle" | "sway" | "dribble";
 
-const MOOD_META: Record<KanshanMood, { src: string; badgeZh: string; badgeEn: string }> = {
+const MOOD_META: Record<KanshanMood, { src: string; badge: string }> = {
   wave: {
     src: "/assets/kanshan/wave.gif",
-    badgeZh: "刘看山 · 欢迎入座",
-    badgeEn: "Liu Kanshan · Welcome",
+    badge: "刘看山 · 欢迎入座",
   },
   laptop: {
     src: "/assets/kanshan/laptop.gif",
-    badgeZh: "刘看山 · 正在翻知乎找过来人",
-    badgeEn: "Liu Kanshan · Searching Zhihu",
+    badge: "刘看山 · 正在翻知乎找过来人",
   },
   idle: {
     src: "/assets/kanshan/idle.gif",
-    badgeZh: "刘看山 · 认真倾听中",
-    badgeEn: "Liu Kanshan · Listening",
+    badge: "刘看山 · 认真倾听中",
   },
   sway: {
     src: "/assets/kanshan/sway.gif",
-    badgeZh: "刘看山 · 圆桌主持中",
-    badgeEn: "Liu Kanshan · Hosting",
+    badge: "刘看山 · 圆桌主持中",
   },
   dribble: {
     src: "/assets/kanshan/dribble.gif",
-    badgeZh: "刘看山 · 整理决策卡",
-    badgeEn: "Liu Kanshan · Decision Card",
+    badge: "刘看山 · 整理决策卡",
   },
 };
 
 export function KanshanHost({
   mood,
   message,
-  locale = "zh",
   compact = false,
 }: {
   mood: KanshanMood;
   message: string;
-  locale?: Locale;
   compact?: boolean;
 }) {
   const meta = MOOD_META[mood];
-  const badge = locale === "en" ? meta.badgeEn : meta.badgeZh;
+  const badge = meta.badge;
 
   return (
     <div

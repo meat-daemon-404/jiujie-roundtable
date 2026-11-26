@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import type { Locale } from "@/lib/i18n/messages";
 import {
   auditSourceCredibility,
   segmentCredibilityExcerpt,
@@ -31,11 +30,9 @@ const SEGMENT_STYLE: Record<CredibilitySegment["kind"], string> = {
 
 export function SourceDialog({
   payload,
-  locale = "zh",
   onClose,
 }: {
   payload: SourceModalPayload | null;
-  locale?: Locale;
   onClose: () => void;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -102,7 +99,7 @@ export function SourceDialog({
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="inline-flex items-center rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-700">
-                  {locale === "en" ? "Verified Zhihu Source" : "知乎原帖溯源"}
+                  知乎原帖溯源
                 </span>
                 {payload?.seatLabel && (
                   <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-medium text-stone-700">

@@ -14,7 +14,7 @@ export interface FactorCoverage {
   isBlindSpot: boolean;
 }
 
-export interface CompassSeatScore {
+export interface FocusLensSeatScore {
   seatId: string;
   label: string;
   stanceTag: string;
@@ -26,10 +26,13 @@ export interface CompassSeatScore {
   relevanceScore: number;
 }
 
+/** @deprecated Renamed to FocusLensSeatScore; retained as alias for backwards compatibility */
+export type CompassSeatScore = FocusLensSeatScore;
+
 export interface FocusLensEvaluation {
   factorCoverages: FactorCoverage[];
   blindSpotFactors: string[];
-  seatScores: CompassSeatScore[];
+  seatScores: FocusLensSeatScore[];
   topSeatIds: string[];
   summaryText: string;
   suggestedPrompt: string;
@@ -396,7 +399,7 @@ export function evaluateFocusLens(params: {
     return { seat, seatIdx, metaText, quoteText };
   });
 
-  // Precompute factor x seat match matrix so FactorCoverage and CompassSeatScore
+  // Precompute factor x seat match matrix so FactorCoverage and FocusLensSeatScore
   // stay 100% consistent.
   const matchMatrix: number[][] = normalizedWeights.map((fw) =>
     seatTexts.map((st) => computeFactorSeatMatch(fw.factor, st.metaText, st.quoteText))
@@ -502,7 +505,7 @@ export function evaluateFocusLens(params: {
         matchedFactors: item.matchedFactors,
         coverageRatio: item.coverageRatio,
         relevanceScore,
-      } satisfies CompassSeatScore,
+      } satisfies FocusLensSeatScore,
     };
   });
 

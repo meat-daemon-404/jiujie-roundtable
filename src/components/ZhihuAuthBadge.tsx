@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { Locale } from "@/lib/i18n/messages";
 import type { ZhihuUserProfile } from "@/lib/zhihu/oauth";
 
 interface AuthState {
@@ -11,7 +10,7 @@ interface AuthState {
   user: ZhihuUserProfile | null;
 }
 
-export function ZhihuAuthBadge({ locale = "zh" }: { locale?: Locale }) {
+export function ZhihuAuthBadge() {
   const [auth, setAuth] = useState<AuthState>({
     loaded: false,
     configured: false,
@@ -61,7 +60,7 @@ export function ZhihuAuthBadge({ locale = "zh" }: { locale?: Locale }) {
           onClick={handleLogout}
           className="text-slate-400 hover:text-slate-700"
         >
-          {locale === "en" ? "Sign out" : "退出"}
+          退出
         </button>
       </div>
     );
@@ -73,21 +72,17 @@ export function ZhihuAuthBadge({ locale = "zh" }: { locale?: Locale }) {
         href="/api/auth/zhihu/login"
         className="inline-flex items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 px-3.5 py-1.5 text-xs font-medium text-sky-700 transition hover:bg-sky-100"
       >
-        {locale === "en" ? "Sign in with Zhihu" : "知乎账号登录"}
+        知乎账号登录
       </a>
     );
   }
 
   return (
     <span
-      title={
-        locale === "en"
-          ? "Unlocks on Dec 5 when Hackathon OAuth credentials open"
-          : "12 月 5 日创建黑客松项目领取 OAuth App ID / Key 后自动启用"
-      }
+      title="12 月 5 日创建黑客松项目领取 OAuth App ID / Key 后自动启用"
       className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px] text-slate-500"
     >
-      {locale === "en" ? "Zhihu OAuth (Opens 12/5)" : "知乎登录（12/5 开放）"}
+      知乎登录（12/5 开放）
     </span>
   );
 }

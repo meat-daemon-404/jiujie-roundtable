@@ -1,0 +1,122 @@
+import { createLlmClient } from "@/lib/llm/client";
+import { createZhihuClient } from "@/lib/zhihu/client";
+import type { DilemmaBreakdown } from "../types";
+import { extractZhihuQuestionUrl, stripZhihuUrls } from "../url";
+import { cleanExcerpt, heuristicBreakdown, normalizeQuickContextChips } from "./shared";
+
+export async function analyzeDilemma(
+  rawInput: string,
+  explicitQuestionUrl?: string,
+  preferredTopicKind?: "personal_choice" | "public_debate"
+): Promise<{
+  breakdown: DilemmaBreakdown;
+  mode: "llm" | "heuristic";
+}> {
+  const detectedUrl =
+    (explicitQuestionUrl ? extractZhihuQuestionUrl(explicitQuestionUrl) : null) ??
+    extractZhihuQuestionUrl(rawInput);
+  const noteWithoutUrl = stripZhihuUrls(rawInput);
+
+  let questionAnswerSnippets: string[] = [];
+  if (detectedUrl) {
+    const zhihu = createZhihuClient();
+    if (zhihu.isConfigured) {
+      try {
+        // Align limit=20 with conveneRoundtable so URL-direct flows hit the 30-min LRU cache in 0ms
+        const qa = await zhihu.getQuestionAnswers(detectedUrl, 0, 20);
+        questionAnswerSnippets = (qa.Items || [])
+          .map((item) => cleanExcerpt(item.Summary || ""))
+          .filter((s) => s.length >= 40)
+          .slice(0, 6)
+          .map((s) => s.slice(0, 220));
+      } catch {
+        // Fallback smoothly to normal text / search breakdown
+      }
+    }
+  }
+
+  const llm = createLlmClient();
+  const baseTextForFallback = noteWithoutUrl.length >= 4 ? noteWithoutUrl : rawInput;
+  if (!llm.isConfigured) {
+    const fb = heuristicBreakdown(baseTextForFallback);
+    const finalKind = preferredTopicKind ?? fb.topicKind ?? "personal_choice";
+    return {
+      breakdown: {
+        ...fb,
+        rawInput: rawInput.trim(),
+        sourceQuestionUrl: detectedUrl ?? undefined,
+        topicKind: finalKind,
+        quickContextChips: normalizeQuickContextChips(fb.quickContextChips, fb.keyFactors, finalKind),
+      },
+      mode: "heuristic",
+    };
+  }
+
+  try {
+    const userPrompt =
+      detectedUrl && questionAnswerSnippets.length > 0
+        ? JSON.stringify({
+            userInput: rawInput.trim(),
+            zhihuQuestionUrl: detectedUrl,
+            sampleRealAnswersFromThisQuestion: questionAnswerSnippets,
+          })
+        : rawInput.trim();
+
+    const parsed = await llm.completeJson<Partial<DilemmaBreakdown>>(
+      [
+        {
+          role: "system",
+          content: `你是「纠结圆桌」的主持人刘看山的拆解助手。请把用户输入（个人选择纠结，或粘贴的知乎问题链接与真实回答摘录）拆解成 JSON，用于去知乎召集真实“过来人/一线亲历者”入座。
+严格输出 JSON 对象，包含字段：
+- topicKind: "personal_choice" | "public_debate"（用户面临个人选择时填 "personal_choice"；若输入是行业现象/热点事件/“如何评价”类公共讨论，绝不强行编造个人纠结，填 "public_debate"）
+- summary: string（一句话自然概括本场圆桌议题，≤42字；public_debate 用中性探讨口吻，严禁生硬拼凑“纠结押注未来”）
+- options: string[]（优先输出 2 个最核心的对立路径/观点阵营，仅当确有三难/中间折中路线时才放第 3 个作为折中项；每个 ≤10字，必须具体可感知，禁止“押注组织资源博弈”等空泛宏观词）
+- keyFactors: string[]（3-4个核心权衡维度/焦点，每个≤10字）
+- userProfile: { stage?: string, background?: string, constraints?: string[] }
+- searchQueries: string[]（恰好 2 条精准知乎站内检索词，偏向搜出真实亲历回答与一线复盘，避免营销号热词）
+- followUpQuestions: string[]（1-2句温柔且贴合当前 topicKind 的刘看山追问）
+- quickContextChips: string[]（3-4个高度贴合当前议题的完整短标签，每个 6-14 字，不要带省略号，方便用户一键点击补充自身处境或最关心的视角）`,
+        },
+        { role: "user", content: userPrompt },
+      ],
+      { tier: "fast", temperature: 0.3, maxTokens: 760 }
+    );
+
+    const fallback = heuristicBreakdown(baseTextForFallback);
+    const topicKind: "personal_choice" | "public_debate" =
+      preferredTopicKind ??
+      (parsed.topicKind === "public_debate" || parsed.topicKind === "personal_choice"
+        ? parsed.topicKind
+        : fallback.topicKind ?? "personal_choice");
+    const keyFactors = parsed.keyFactors?.length ? parsed.keyFactors.slice(0, 4) : fallback.keyFactors;
+    return {
+      mode: "llm",
+      breakdown: {
+        rawInput: rawInput.trim(),
+        summary: parsed.summary || fallback.summary,
+        options: parsed.options?.length ? parsed.options.slice(0, 3) : fallback.options,
+        keyFactors,
+        userProfile: parsed.userProfile || fallback.userProfile,
+        searchQueries: parsed.searchQueries?.length
+          ? parsed.searchQueries.slice(0, 2)
+          : fallback.searchQueries.slice(0, 2),
+        followUpQuestions: parsed.followUpQuestions?.length
+          ? parsed.followUpQuestions.slice(0, 2)
+          : fallback.followUpQuestions,
+        sourceQuestionUrl: detectedUrl ?? undefined,
+        topicKind,
+        quickContextChips: normalizeQuickContextChips(parsed.quickContextChips, keyFactors, topicKind),
+      },
+    };
+  } catch {
+    const fb = heuristicBreakdown(baseTextForFallback);
+    return {
+      breakdown: {
+        ...fb,
+        rawInput: rawInput.trim(),
+        sourceQuestionUrl: detectedUrl ?? undefined,
+      },
+      mode: "heuristic",
+    };
+  }
+}

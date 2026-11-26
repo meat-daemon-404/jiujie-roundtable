@@ -2,25 +2,18 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { MESSAGES, type Locale } from "@/lib/i18n/messages";
+import { MESSAGES } from "@/lib/i18n/messages";
 import {
   downloadDecisionCardPng,
   downloadMinutesMarkdown,
   downloadReviewIcs,
 } from "@/lib/roundtable/card-export";
 import type { DecisionCard, RoundtableTurn } from "@/lib/roundtable/types";
-import { FutureLettersSection } from "./FutureLettersSection";
+import { TimeCapsuleSection } from "./TimeCapsuleSection";
 
-function formatCardDate(iso: string, locale: Locale): string {
+function formatCardDate(iso: string): string {
   const parsed = new Date(iso);
   if (Number.isNaN(parsed.getTime())) return iso;
-  if (locale === "en") {
-    return parsed.toLocaleDateString("en-US", {
-      year: "numeric",
-      month: "short",
-      day: "2-digit",
-    });
-  }
   const y = parsed.getFullYear();
   const m = String(parsed.getMonth() + 1).padStart(2, "0");
   const d = String(parsed.getDate()).padStart(2, "0");
@@ -30,7 +23,6 @@ function formatCardDate(iso: string, locale: Locale): string {
 export function DecisionCardView({
   card,
   turns = [],
-  locale = "zh",
   initialCompletedActions = [],
   onToggleAction,
   onRecordReturnCheckIn,
@@ -40,7 +32,6 @@ export function DecisionCardView({
 }: {
   card: DecisionCard;
   turns?: RoundtableTurn[];
-  locale?: Locale;
   initialCompletedActions?: number[];
   onToggleAction?: (completedIndices: number[]) => void;
   onRecordReturnCheckIn?: (newLeaningValue: number) => void;
@@ -56,7 +47,7 @@ export function DecisionCardView({
     Object.fromEntries(initialCompletedActions.map((i) => [i, true]))
   );
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const t = MESSAGES[locale];
+  const t = MESSAGES;
 
   useEffect(() => {
     return () => {
@@ -69,7 +60,7 @@ export function DecisionCardView({
     .map(([k]) => Number(k))
     .sort((a, b) => a - b);
 
-  const formattedDate = formatCardDate(card.generatedAt, locale);
+  const formattedDate = formatCardDate(card.generatedAt);
 
   const handleCopyShare = async () => {
     const text = [
@@ -151,17 +142,8 @@ export function DecisionCardView({
               ·
             </span>
             <span>
-              {locale === "en" ? (
-                <>
-                  <strong className="font-semibold tabular-nums">{card.sources.length}</strong>{" "}
-                  Zhihu sources
-                </>
-              ) : (
-                <>
-                  溯源 <strong className="font-semibold tabular-nums">{card.sources.length}</strong>{" "}
-                  篇原帖
-                </>
-              )}
+              溯源 <strong className="font-semibold tabular-nums">{card.sources.length}</strong>{" "}
+              篇原帖
             </span>
           </span>
         </div>
@@ -244,7 +226,7 @@ export function DecisionCardView({
               onClick={() => onReopenTopic(card.dilemmaTitle)}
               className="min-h-9 rounded-xl border border-amber-300/90 bg-amber-50/90 px-3 py-2 text-xs font-semibold text-amber-950 transition hover:bg-amber-100 sm:px-3.5"
             >
-              {locale === "en" ? "🔄 Reopen This Topic" : "🔄 以此议题新开一桌"}
+              🔄 以此议题新开一桌
             </button>
           )}
           <button
@@ -435,9 +417,7 @@ export function DecisionCardView({
           {card.coreDivergence && (
             <div className="rounded-2xl border border-violet-200/80 bg-violet-50/50 p-4">
               <h3 className="text-xs font-bold text-violet-900">
-                {locale === "en"
-                  ? "⚡ Core Divergence (Facts vs. Value Choice)"
-                  : "⚡ 真正吵在哪一层（事实 vs 取舍）"}
+                ⚡ 真正吵在哪一层（事实 vs 取舍）
               </h3>
               <p className="mt-2 text-xs leading-relaxed text-violet-950/90">
                 {card.coreDivergence}
@@ -460,7 +440,7 @@ export function DecisionCardView({
       </div>
 
       {card.futureLetters && card.futureLetters.length > 0 && (
-        <FutureLettersSection letters={card.futureLetters} sources={card.sources} />
+        <TimeCapsuleSection letters={card.futureLetters} sources={card.sources} />
       )}
 
       {card.resonatedPoints && card.resonatedPoints.length > 0 && (
@@ -489,9 +469,7 @@ export function DecisionCardView({
       {card.unverifiedGaps && card.unverifiedGaps.length > 0 && (
         <div className="mt-4 rounded-2xl border border-stone-200/90 bg-stone-50/90 p-4">
           <h3 className="text-xs font-bold text-stone-800">
-            {locale === "en"
-              ? "❓ Honest Blind Spots (What Neither Veterans Nor AI Can Verify For You)"
-              : "❓ 过来人替你定不了的盲区（诚实边界 · 需亲自核实）"}
+            ❓ 过来人替你定不了的盲区（诚实边界 · 需亲自核实）
           </h3>
           <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-stone-600">
             {card.unverifiedGaps.map((gap) => (
@@ -599,9 +577,7 @@ export function DecisionCardView({
             className="print-hide fixed bottom-5 left-1/2 z-50 flex w-[min(92vw,520px)] -translate-x-1/2 flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-emerald-300/90 bg-emerald-50/95 px-4 py-2.5 text-xs text-emerald-950 shadow-xl shadow-emerald-950/15 backdrop-blur-md"
           >
             <span className="min-w-0 flex-1 font-medium leading-relaxed">
-              {locale === "en"
-                ? "✓ Zhihu Idea copy saved to clipboard — ready to paste and share."
-                : "✓ 知乎想法文案已复制到剪贴板，可直接粘贴发布给同样纠结的朋友"}
+              ✓ 知乎想法文案已复制到剪贴板，可直接粘贴发布给同样纠结的朋友
             </span>
             <div className="flex shrink-0 items-center gap-1.5">
               <a
@@ -610,11 +586,11 @@ export function DecisionCardView({
                 rel="noopener noreferrer"
                 className="inline-flex min-h-7 items-center rounded-lg bg-blue-600 px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-blue-700"
               >
-                {locale === "en" ? "Post on Zhihu ↗" : "去知乎发想法 ↗"}
+                去知乎发想法 ↗
               </a>
               <button
                 type="button"
-                aria-label={locale === "en" ? "Dismiss notice" : "关闭提示"}
+                aria-label="关闭提示"
                 onClick={() => {
                   if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
                   setCopied(false);

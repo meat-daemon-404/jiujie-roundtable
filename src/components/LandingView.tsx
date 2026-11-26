@@ -1,0 +1,344 @@
+"use client";
+
+import type { AppMessages } from "@/lib/i18n/messages";
+import type { StarterDilemmaMeta } from "@/lib/roundtable/presets";
+import type { ActiveRoundtableSession } from "@/lib/roundtable/session";
+import type { DecisionCard, SavedRoundtableRecord } from "@/lib/roundtable/types";
+import { ArchiveSection } from "./ArchiveSection";
+import { KanshanHost, type KanshanMood } from "./KanshanHost";
+import { RoundtableStage } from "./RoundtableStage";
+import { SalonAmbientHero } from "./SalonAmbientHero";
+
+export type CategoryFilter = "ALL" | StarterDilemmaMeta["category"];
+
+export interface HotDilemmaItem {
+  title: string;
+  url: string;
+  summary: string;
+  kind?: "choice" | "debate";
+}
+
+const CATEGORIES: Array<{ key: CategoryFilter; label: string }> = [
+  { key: "ALL", label: "全部 (8)" },
+  { key: "升学深造", label: "升学深造" },
+  { key: "求职职场", label: "求职职场" },
+  { key: "湾区与生活", label: "湾区与生活" },
+];
+
+interface LandingViewProps {
+  t: AppMessages;
+  kanshanMood: KanshanMood;
+  rawInput: string;
+  detectedQuestionUrl: string | null;
+  loadingText: string | null;
+  isBusy: boolean;
+  activeSession: ActiveRoundtableSession | null;
+  savedHistory: SavedRoundtableRecord[];
+  categoryFilter: CategoryFilter;
+  filteredStarters: StarterDilemmaMeta[];
+  hotDilemmas: HotDilemmaItem[];
+  onChangeRawInput: (value: string) => void;
+  onAnalyze: (
+    inputOverride?: string,
+    starterId?: string,
+    explicitQuestionUrl?: string,
+    preferredTopicKind?: "personal_choice" | "public_debate"
+  ) => void;
+  onRandomStarter: () => void;
+  onResumeActiveSession: () => void;
+  onClearActiveSession: () => void;
+  onOpenSavedCard: (card: DecisionCard) => void;
+  onDeleteSavedCard: (id: string) => void;
+  onCheckInSavedCard: (id: string, value: number) => void;
+  onChangeCategoryFilter: (category: CategoryFilter) => void;
+  onOpenStarter: (starterId: string, directConvene: boolean) => void;
+}
+
+/**
+ * Stage 1 homepage landing view: active-session resume banner, hero input + preview stage,
+ * editorial capability showcase, saved archive, 8 categorized presets, and stratified Zhihu hot list.
+ */
+export function LandingView({
+  t,
+  kanshanMood,
+  rawInput,
+  detectedQuestionUrl,
+  loadingText,
+  isBusy,
+  activeSession,
+  savedHistory,
+  categoryFilter,
+  filteredStarters,
+  hotDilemmas,
+  onChangeRawInput,
+  onAnalyze,
+  onRandomStarter,
+  onResumeActiveSession,
+  onClearActiveSession,
+  onOpenSavedCard,
+  onDeleteSavedCard,
+  onCheckInSavedCard,
+  onChangeCategoryFilter,
+  onOpenStarter,
+}: LandingViewProps) {
+  return (
+    <div className="stage-fade-in space-y-7">
+      {activeSession && activeSession.seats.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-blue-200/90 bg-gradient-to-r from-blue-50/90 via-[#fdfbf7] to-amber-50/60 px-4 py-3 shadow-xs">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-sm text-white shadow-2xs">
+              🔄
+            </span>
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-stone-900">
+                发现上次未散场的圆桌 · 已聊{" "}
+                <span className="tabular-nums text-blue-700">{activeSession.turns.length}</span> 条
+              </p>
+              <p className="truncate text-xs text-stone-600">
+                「{activeSession.breakdown.summary}」
+              </p>
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={onResumeActiveSession}
+              className="min-h-8 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white shadow-2xs transition hover:bg-blue-700 disabled:opacity-40"
+            >
+              一键续聊
+            </button>
+            <button
+              type="button"
+              onClick={onClearActiveSession}
+              className="min-h-8 rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-medium text-stone-600 transition hover:bg-stone-50"
+            >
+              忽略
+            </button>
+          </div>
+        </div>
+      )}
+
+      <section className="grid items-center gap-6 lg:grid-cols-12">
+        <div className="space-y-4 lg:col-span-7">
+          <div>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100/80 px-3 py-1 text-xs font-semibold text-amber-900">
+              不用一个人反复内耗 · 4 位知乎过来人围桌陪你聊
+            </span>
+            <h2 className="mt-3 text-3xl font-bold leading-tight tracking-tight text-stone-900 sm:text-4xl">
+              {t.heroTitle1}
+              <span className="text-blue-700">{t.heroTitle2}</span>
+            </h2>
+          </div>
+
+          <KanshanHost
+            mood={kanshanMood}
+            compact
+            message="说出你的纠结，或直接贴一条知乎问题链接。我会把真正走过每条路的过来人请到圆桌前，陪你交锋权衡，最后还能拆开附带真实知乎原话的「过来人时间胶囊」。"
+          />
+
+          <div className="rounded-3xl border border-stone-200/90 bg-white p-5 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label
+                htmlFor="dilemma-input"
+                className="block text-sm font-semibold text-stone-800"
+              >
+                {t.inputLabel}
+              </label>
+              <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-medium text-blue-700">
+                🔗 {t.zhihuUrlHint}
+              </span>
+            </div>
+            <textarea
+              id="dilemma-input"
+              rows={4}
+              maxLength={800}
+              value={rawInput}
+              onChange={(e) => onChangeRawInput(e.target.value)}
+              onKeyDown={(e) => {
+                if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && !isBusy) {
+                  e.preventDefault();
+                  onAnalyze();
+                }
+              }}
+              placeholder={t.inputPlaceholder}
+              className="mt-2.5 w-full resize-none rounded-2xl border border-stone-200 bg-[#faf7f2] p-4 text-sm leading-relaxed text-stone-900 focus:border-blue-400 focus:bg-white focus:ring-2 focus:ring-blue-100"
+            />
+            {detectedQuestionUrl && (
+              <div className="mt-2.5 rounded-xl border border-blue-200 bg-blue-50/80 px-3 py-1.5 text-xs font-medium text-blue-800">
+                {t.zhihuUrlDetected}
+              </div>
+            )}
+            <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() =>
+                    onChangeRawInput("我也在纠结这个问题 https://www.zhihu.com/question/275359100")
+                  }
+                  className="min-h-9 rounded-lg border border-blue-200/80 bg-blue-50/60 px-2.5 py-1 text-xs font-medium text-blue-700 transition hover:bg-blue-100 disabled:opacity-40"
+                >
+                  🔗 试用知乎原问题链接
+                </button>
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={onRandomStarter}
+                  className="min-h-9 rounded-lg border border-stone-200 bg-stone-50 px-2.5 py-1 text-xs font-medium text-stone-700 transition hover:bg-stone-100 disabled:opacity-40"
+                >
+                  🎲 随机秒开一桌
+                </button>
+                <span className="hidden text-xs tabular-nums text-stone-400 sm:inline">
+                  {loadingText || `${t.shortcutHint} · ${rawInput.length}/800`}
+                </span>
+              </div>
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => onAnalyze()}
+                className="w-full rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:opacity-50 sm:w-auto"
+              >
+                {loadingText ? t.analyzingCta : t.analyzeCta}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="lg:col-span-5">
+          <RoundtableStage mode="preview" kanshanMood={kanshanMood} />
+        </div>
+      </section>
+
+      <SalonAmbientHero
+        disabled={isBusy}
+        onTryZhihuUrl={() => {
+          onChangeRawInput("我也在纠结这个问题 https://www.zhihu.com/question/275359100");
+          document.getElementById("dilemma-input")?.focus();
+        }}
+        onTryRandom={onRandomStarter}
+      />
+
+      <ArchiveSection
+        items={savedHistory}
+        title={t.archiveTitle}
+        onOpenCard={onOpenSavedCard}
+        onDelete={onDeleteSavedCard}
+        onCheckIn={onCheckInSavedCard}
+      />
+
+      <section>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h3 className="text-xs font-semibold tracking-wider text-stone-500 uppercase">
+            {t.startersTitle}
+          </h3>
+          <div className="flex flex-wrap gap-1.5">
+            {CATEGORIES.map((cat) => (
+              <button
+                key={cat.key}
+                type="button"
+                aria-pressed={categoryFilter === cat.key}
+                onClick={() => onChangeCategoryFilter(cat.key)}
+                className={`min-h-8 rounded-full px-3 py-1 text-xs font-medium transition ${
+                  categoryFilter === cat.key
+                    ? "bg-stone-900 text-white"
+                    : "border border-stone-200 bg-white text-stone-600 hover:bg-stone-50"
+                }`}
+              >
+                {cat.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {filteredStarters.map((item) => (
+            <div
+              key={item.id}
+              className="flex flex-col justify-between rounded-2xl border border-stone-200/90 bg-white/90 p-4 transition hover:border-blue-300 hover:bg-white hover:shadow-sm"
+            >
+              <div>
+                <span className="inline-block rounded-md bg-stone-100 px-2 py-0.5 text-[11px] font-medium text-stone-600">
+                  {item.tag}
+                </span>
+                <p className="mt-2 text-sm font-bold leading-snug text-stone-900">{item.title}</p>
+                <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-stone-500">
+                  {item.prompt}
+                </p>
+              </div>
+              <div className="mt-3 flex items-center gap-2 border-t border-stone-100 pt-2.5">
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => onOpenStarter(item.id, true)}
+                  className="min-h-9 flex-1 rounded-lg bg-stone-900 px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-blue-700 disabled:opacity-40"
+                >
+                  {t.instantJoin}
+                </button>
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => onOpenStarter(item.id, false)}
+                  className="min-h-9 rounded-lg px-2 py-1.5 text-xs font-medium text-stone-500 transition hover:bg-stone-100 hover:text-stone-800 disabled:opacity-40"
+                >
+                  {t.viewAgenda}
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {hotDilemmas.length > 0 && (
+        <section>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-xs font-semibold tracking-wider text-stone-500 uppercase">
+              今日知乎热榜 · 直连原问题答主入座
+            </h3>
+            <span className="text-[11px] text-stone-400">
+              自动区分个人抉择与公共观点交锋
+            </span>
+          </div>
+          <div className="mt-2.5 grid gap-2.5 sm:grid-cols-2">
+            {hotDilemmas.map((h) => {
+              const isDebateHot = h.kind === "debate";
+              return (
+                <button
+                  key={h.url}
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() =>
+                    onAnalyze(
+                      isDebateHot
+                        ? `如何看待知乎热议话题「${h.title}」？想听听不同立场亲历者的真实观点。`
+                        : `知乎热榜热议「${h.title}」，想听听真正亲历过不同路径的知乎过来人怎么看、怎么权衡。`,
+                      undefined,
+                      h.url,
+                      isDebateHot ? "public_debate" : "personal_choice"
+                    )
+                  }
+                  className={`flex items-start gap-2 rounded-xl border px-3.5 py-2.5 text-left text-xs font-medium text-stone-800 transition ${
+                    isDebateHot
+                      ? "border-blue-200/80 bg-blue-50/40 hover:border-blue-400 hover:bg-blue-50/80"
+                      : "border-amber-200/70 bg-amber-50/50 hover:border-amber-400 hover:bg-amber-50"
+                  }`}
+                >
+                  <span
+                    className={`mt-0.5 shrink-0 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${
+                      isDebateHot
+                        ? "bg-blue-100/90 text-blue-800"
+                        : "bg-amber-100/90 text-amber-900"
+                    }`}
+                  >
+                    {isDebateHot ? "💬 观点圆桌" : "⚖️ 热门抉择"}
+                  </span>
+                  <span className="line-clamp-2 leading-snug">{h.title}</span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}

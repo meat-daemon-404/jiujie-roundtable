@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, type RefObject } from "react";
-import type { MESSAGES } from "@/lib/i18n/messages";
+import type { AppMessages } from "@/lib/i18n/messages";
+import { CITATION_ID, CITATION_SPLIT, SEAT_PALETTE } from "@/lib/roundtable/constants";
 import type {
   ResonatedPoint,
   RoundtableSeat,
@@ -10,9 +11,6 @@ import type {
 } from "@/lib/roundtable/types";
 import type { PlaybackSpeed, VoiceQueueItem } from "@/lib/roundtable/useRoundtableVoice";
 import { SeatAvatar } from "./SeatAvatar";
-
-const CITATION_SPLIT = /(\[(?:来源|SRC):[A-Za-z0-9_-]+\])/g;
-const CITATION_ID = /^\[(?:来源|SRC):([A-Za-z0-9_-]+)\]$/;
 
 interface MinutesVoiceControls {
   supported: boolean;
@@ -29,7 +27,7 @@ interface MinutesVoiceControls {
 }
 
 interface MinutesPanelProps {
-  t: (typeof MESSAGES)["zh"];
+  t: AppMessages;
   turns: RoundtableTurn[];
   seats: RoundtableSeat[];
   seatIndexMap: Map<string, number>;
@@ -123,12 +121,6 @@ export function MinutesPanel({
             (item) =>
               item.speakerType === "seat" && `seat:${item.seatId}` === effectiveFilter
           );
-  const seatFilterDotColors = [
-    "bg-blue-500",
-    "bg-amber-500",
-    "bg-emerald-500",
-    "bg-violet-500",
-  ];
   const latestDoneTurn = !streamingTurnId ? turns.at(-1) : undefined;
   const activeVoiceTurn = voice.speakingTurnId
     ? turns.find((item) => item.turnId === voice.speakingTurnId)
@@ -357,7 +349,7 @@ export function MinutesPanel({
                   className={`h-1.5 w-1.5 shrink-0 rounded-full ${
                     active
                       ? "bg-amber-300"
-                      : seatFilterDotColors[sIdx % seatFilterDotColors.length]
+                      : SEAT_PALETTE[sIdx % SEAT_PALETTE.length].dot
                   }`}
                 />
                 <span>{shortName}</span>

@@ -1,26 +1,25 @@
 "use client";
 
 import type { CSSProperties } from "react";
-import type { Locale, MESSAGES } from "@/lib/i18n/messages";
+import type { AppMessages } from "@/lib/i18n/messages";
 import type { DilemmaBreakdown, UserLeaningSnapshot } from "@/lib/roundtable/types";
 import { KanshanHost, type KanshanMood } from "./KanshanHost";
 
 interface AgendaWarmupPanelProps {
   mode: "agenda" | "warmup";
-  locale: Locale;
-  t: (typeof MESSAGES)["zh"];
+  t: AppMessages;
   kanshanMood: KanshanMood;
   breakdown: DilemmaBreakdown;
   leaning?: UserLeaningSnapshot;
   contextChips: string[];
   selectedContextParts: string[];
-  followUpNote: string;
+  userContext: string;
   isBusy: boolean;
   loadingText: string | null;
   selectedStarterId?: string;
   onChangeInitialLeaning: (val: number) => void;
   onToggleContextChip: (chip: string) => void;
-  onChangeFollowUpNote: (val: string) => void;
+  onChangeUserContext: (val: string) => void;
   onBackToInput: () => void;
   onCancelWarmup?: () => void;
   onConvene?: (forceLive: boolean) => void;
@@ -33,20 +32,19 @@ interface AgendaWarmupPanelProps {
  */
 export function AgendaWarmupPanel({
   mode,
-  locale,
   t,
   kanshanMood,
   breakdown,
   leaning,
   contextChips,
   selectedContextParts,
-  followUpNote,
+  userContext,
   isBusy,
   loadingText,
   selectedStarterId,
   onChangeInitialLeaning,
   onToggleContextChip,
-  onChangeFollowUpNote,
+  onChangeUserContext,
   onBackToInput,
   onCancelWarmup,
   onConvene,
@@ -60,7 +58,6 @@ export function AgendaWarmupPanel({
       {!isWarmup && (
         <KanshanHost
           mood={kanshanMood}
-          locale={locale}
           message={
             loadingText ||
             (isDebate
@@ -296,8 +293,8 @@ export function AgendaWarmupPanel({
             ) : (
               <input
                 type="text"
-                value={followUpNote}
-                onChange={(e) => onChangeFollowUpNote(e.target.value)}
+                value={userContext}
+                onChange={(e) => onChangeUserContext(e.target.value)}
                 placeholder={
                   isDebate
                     ? "也可以自由补充你最想追问的细节，留空直接开桌…"

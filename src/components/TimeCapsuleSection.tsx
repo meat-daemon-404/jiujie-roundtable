@@ -3,12 +3,12 @@
 import { useState } from "react";
 import type { FutureLetter, SourceReference } from "@/lib/roundtable/types";
 
-interface FutureLettersSectionProps {
+interface TimeCapsuleSectionProps {
   letters: FutureLetter[];
   sources: SourceReference[];
 }
 
-export function FutureLettersSection({ letters, sources }: FutureLettersSectionProps) {
+export function TimeCapsuleSection({ letters, sources }: TimeCapsuleSectionProps) {
   const [openedMap, setOpenedMap] = useState<Record<number, boolean>>({});
   if (!letters || letters.length === 0) return null;
 

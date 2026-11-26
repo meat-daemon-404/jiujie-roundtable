@@ -1,0 +1,365 @@
+import { createLlmClient } from "@/lib/llm/client";
+import { createZhihuClient } from "@/lib/zhihu/client";
+import { findUnsupportedQuantitativeClaims } from "../citation";
+import type {
+  DecisionCard,
+  DilemmaBreakdown,
+  FutureLetter,
+  ResonatedPoint,
+  RoundtableSeat,
+  RoundtableTurn,
+  UserLeaningSnapshot,
+} from "../types";
+import {
+  extractCompleteSentenceExcerpt,
+  sanitizeContextForEvidenceWhitelist,
+} from "./shared";
+
+export async function generateDecisionCard(params: {
+  breakdown: DilemmaBreakdown;
+  seats: RoundtableSeat[];
+  history: RoundtableTurn[];
+  includeZhida?: boolean;
+  leaning?: UserLeaningSnapshot;
+  resonatedPoints?: ResonatedPoint[];
+  userContext?: string;
+}): Promise<{ card: DecisionCard; mode: "llm" | "heuristic" }> {
+  const {
+    breakdown,
+    seats,
+    history,
+    includeZhida,
+    leaning,
+    resonatedPoints = [],
+    userContext,
+  } = params;
+  const cleanUserContext = userContext?.trim() || undefined;
+  const sources = Array.from(
+    new Map(seats.flatMap((s) => s.experiences.map((e) => [e.sourceId, e.source]))).values()
+  );
+  const participatingSeatCount = new Set(
+    history.filter((h) => h.speakerType === "seat" && h.seatId).map((h) => h.seatId as string)
+  ).size;
+  const totalSeatCount = seats.length;
+
+  const leaningShiftSummary = leaning
+    ? leaning.currentValue === leaning.initialValue
+      ? `听完圆桌前后，你对「${leaning.leftOption}」与「${leaning.rightOption}」的倾斜停留在 ${leaning.currentValue}%`
+      : `你的内心指针从 ${leaning.initialValue}% 移动到了 ${leaning.currentValue}%（更靠近「${leaning.currentValue < 45 ? leaning.leftOption : leaning.currentValue > 55 ? leaning.rightOption : "折中观察"}」）`
+    : undefined;
+
+  const zhihu = createZhihuClient();
+  const llm = createLlmClient();
+
+  const relatedPromise: Promise<Array<{ title: string; url: string }>> = zhihu.isConfigured
+    ? (async () => {
+        try {
+          const recQuery = breakdown.options.slice(0, 2).join(" ") || breakdown.summary.slice(0, 16);
+          const rec = await zhihu.recommendQuestions(recQuery, 3);
+          return (rec.Items || [])
+            .filter((it) => it.Title && it.Url)
+            .slice(0, 3)
+            .map((it) => ({ title: it.Title, url: it.Url }));
+        } catch {
+          return [];
+        }
+      })()
+    : Promise.resolve([]);
+
+  const zhidaPromise: Promise<string | undefined> =
+    includeZhida && zhihu.isConfigured
+      ? (async () => {
+          try {
+            const resp = await zhihu.askZhida("zhida-fast-1p5", [
+              {
+                role: "user",
+                content: `请用 100 字以内客观概括这个纠结最关键的权衡点：${breakdown.summary}`,
+              },
+            ]);
+            return resp.choices?.[0]?.message?.content?.trim();
+          } catch {
+            return undefined;
+          }
+        })()
+      : Promise.resolve(undefined);
+
+  const isDebate = breakdown.topicKind === "public_debate";
+  const safeContextWhitelist = sanitizeContextForEvidenceWhitelist(cleanUserContext);
+
+  const buildFallbackFutureLetters = (): FutureLetter[] => {
+    const opts = breakdown.options.slice(0, 2);
+    if (opts.length < 2) return [];
+    return opts.map((opt, idx) => {
+      const seat = seats[idx] ?? seats[0];
+      const exp = seat?.experiences[0];
+      const verbatim = exp?.source.excerpt
+        ? extractCompleteSentenceExcerpt(exp.source.excerpt, 104)
+        : undefined;
+      return {
+        option: opt,
+        title: isDebate
+          ? `「${opt}」一线答主 · 核心判断提醒`
+          : `走过「${opt}」的知乎过来人 · 回望提醒`,
+        verbatimQuote: verbatim,
+        sourceAuthor: exp?.source.authorName,
+        sourceVotes: exp?.source.voteUpCount,
+        letter: isDebate
+          ? `围绕「${opt}」这一派视角，真正值得持续跟踪的不是一时情绪，而是「${breakdown.keyFactors[0] ?? "一线真实体感与长期兑现度"}」能否经受时间检验。把一手信源和反方质疑摆在一起看，判断才不会轻易被热搜带偏。`
+          : `如果回到当年做决定的那一晚，最想提醒你的不是“选这条路一定会赢”，而是提前看清「${breakdown.keyFactors[0] ?? "眼前代价与长远发展"}」的真实消耗。把最坏情况的兜底线写下来，你走上「${opt}」时心里才不会一直发慌。`,
+        groundedSeatLabel: seat?.label || `过来人席位 ${idx + 1}`,
+        sourceIds: seat ? seat.experiences.map((e) => e.sourceId).slice(0, 2) : [],
+      };
+    });
+  };
+
+  const sourceById = new Map(sources.map((s) => [s.sourceId, s]));
+  const quoteById = new Map(
+    seats.flatMap((s) => s.experiences.map((e) => [e.sourceId, `${e.source.title} ${e.quote}`]))
+  );
+  const normalizeFutureLetters = (raw?: FutureLetter[]): FutureLetter[] => {
+    const fallbackLetters = buildFallbackFutureLetters();
+    if (!Array.isArray(raw) || raw.length === 0) return fallbackLetters;
+    const cleaned = raw
+      .filter((item) => item && typeof item.option === "string" && typeof item.letter === "string" && item.letter.trim().length >= 24)
+      .slice(0, 2)
+      .map((item, idx) => {
+        const safeIds = (Array.isArray(item.sourceIds) ? item.sourceIds : []).filter((id) =>
+          sourceById.has(id)
+        );
+        const fallbackSeat = seats[idx] ?? seats[0];
+        const finalIds =
+          safeIds.length > 0
+            ? safeIds
+            : (fallbackSeat?.experiences.map((e) => e.sourceId).slice(0, 2) ?? []);
+        const primarySrc = finalIds[0] ? sourceById.get(finalIds[0]) : fallbackSeat?.experiences[0]?.source;
+        const backingQuotes = finalIds
+          .map((id) => quoteById.get(id) ?? sourceById.get(id)?.excerpt ?? "")
+          .filter(Boolean);
+        const unsupported = findUnsupportedQuantitativeClaims(
+          item.letter,
+          backingQuotes,
+          `${breakdown.rawInput} ${breakdown.summary} ${safeContextWhitelist}`
+        );
+        const safeLetter =
+          unsupported.length > 0 && fallbackLetters[idx]
+            ? fallbackLetters[idx].letter
+            : item.letter.trim();
+        return {
+          option: item.option.trim(),
+          title: item.title?.trim() || `走过「${item.option.trim()}」的知乎过来人 · 回望提醒`,
+          verbatimQuote: primarySrc?.excerpt
+            ? extractCompleteSentenceExcerpt(primarySrc.excerpt, 104)
+            : undefined,
+          sourceAuthor: primarySrc?.authorName,
+          sourceVotes: primarySrc?.voteUpCount,
+          letter: safeLetter,
+          groundedSeatLabel: item.groundedSeatLabel?.trim() || fallbackSeat?.label || "知乎过来人",
+          sourceIds: finalIds,
+        };
+      });
+    return cleaned.length > 0 ? cleaned : fallbackLetters;
+  };
+
+  if (!llm.isConfigured) {
+    const [relatedQuestions, zhidaPerspective] = await Promise.all([
+      relatedPromise,
+      zhidaPromise,
+    ]);
+    return {
+      mode: "heuristic",
+      card: {
+        dilemmaTitle: breakdown.summary,
+        topFactors: breakdown.keyFactors.slice(0, 4),
+        consensusPoints: [
+          "无论走哪条路，提前算清底线成本与可逆退路比盲目押注更重要",
+          "别人的高赞成功案例不能直接套用，必须对照自身约束条件做取舍",
+        ],
+        coreDivergence: "这场纠结可查清的是行业门槛与现实成本，真正无法替代你拍板的是个人风险偏好与当下承受力。",
+        optionFits: breakdown.options.map((opt, idx) => ({
+          option: opt,
+          bestFor:
+            seats[idx]?.personaSummary ||
+            `更看重「${breakdown.keyFactors[idx % breakdown.keyFactors.length] ?? "长期成长"}」并能承受对应代价的人`,
+        })),
+        futureLetters: buildFallbackFutureLetters(),
+        commonPitfalls: [
+          "只看单一高赞成功案例，忽略幸存者偏差与自身约束条件",
+          "为了逃避当下的焦虑匆忙做决定，没有提前设好时间/财务止损线",
+          "把家人或他人的期待当成自己的目标，事后容易产生怨气",
+        ],
+        unverifiedGaps: [
+          "你自身真实的情绪承压极限与家庭底线支持度，任何过来人原帖都无法替你核实",
+          "目标行业/岗位未来 1–2 年的动态变化，建议结合最新一线招聘数据再做一次交叉验证",
+        ],
+        nextStepActions: isDebate
+          ? [
+              `点开上方 1–2 篇高赞原帖，对照核验「${breakdown.options[0] ?? "主派观点"}」的一手论据`,
+              `再深读一篇反方席位原帖，标出最让你意外的 1 个盲区事实`,
+              "用 7 天时间观察后续一手进展，不被单一热搜情绪带节奏",
+            ]
+          : [
+              `今晚花 15 分钟写下选「${breakdown.options[0] ?? "方案 A"}」最坏情况的兜底方案`,
+              `找一位真实走过「${breakdown.options[1] ?? "方案 B"}」的前辈或知乎高赞答主深读其复盘`,
+              "给自己定一个明确的 7 天决策截止日，避免无限期精神内耗",
+            ],
+        hostNote: isDebate
+          ? "热点讨论越喧嚣，越值得把正反两派一线亲历摆在同一张桌上对照看清。"
+          : "没有完美无缺的路，只有你愿意承担其代价、也享受其收获的路。把决定权握在自己手里。",
+        zhidaPerspective,
+        leaningShiftSummary,
+        leaning,
+        resonatedPoints,
+        relatedQuestions,
+        participatingSeatCount,
+        totalSeatCount,
+        sources,
+        generatedAt: new Date().toISOString(),
+      },
+    };
+  }
+
+  try {
+    const [parsed, relatedQuestions, zhidaPerspective] = await Promise.all([
+      llm.completeJson<Partial<DecisionCard>>(
+        [
+          {
+            role: "system",
+            content: isDebate
+              ? `你是刘看山，请根据刚刚围绕知乎热议议题的多视角圆桌讨论、用户关注视角（若有）与立场变化，生成一张清晰、克制、中立的「多方观点复盘卡」JSON（沿用决策卡字段结构）。
+若输入包含 userContext，请优先回应用户关心的视角（严禁把传闻写进原帖引用）。
+字段：
+- dilemmaTitle: string（≤24字中性议题标题）
+- topFactors: string[]（3-4个最关键争论焦点）
+- consensusPoints: string[]（1-2句正反两派都承认的事实共识底线，每条≤32字）
+- coreDivergence: string（1句话拆透核心分歧本质：哪些是已发生事实，哪些取决于判断前提，≤48字）
+- optionFits: Array<{ option: string, bestFor: string }>（每派观点成立的前提或最关注的视角，bestFor ≤32字）
+- futureLetters: Array<{ option: string, title: string, letter: string, groundedSeatLabel: string, sourceIds: string[] }>（恰好 2 条「一线亲历者代表性提醒」，分别对应前 2 个核心立场；70-105 字，严格忠实知乎原帖，绝不假扮“用户未来的选择”，绝不编造原帖未提及的数值，sourceIds 只能填 seatEvidence 中存在的 sourceId）
+- commonPitfalls: string[]（讨论该议题时最容易踩的 3 个认知误区，每条≤32字）
+- unverifiedGaps: string[]（1-2条坦诚说明“目前公开讨论仍缺口/待时间检验的盲区”，每条≤34字）
+- nextStepActions: string[]（2-3条低成本核查一手信源或延伸阅读的具体行动，每条≤32字，不要强行要求做人生选择）
+- hostNote: string（刘看山的一句理性思辨收尾，≤50字）`
+              : `你是刘看山，请根据刚刚的圆桌讨论、用户补充的个人处境（若有）和用户内心倾向变化，为用户生成一张清晰、克制、有温度的「个人决策卡」JSON。
+若输入包含 userContext，请让 optionFits、commonPitfalls、nextStepActions、hostNote 重点贴合用户补充的处境与顾虑（同时 futureLetters 仍须严格忠实对应知乎原帖，绝不编造原帖未提及的数值或细节）。
+字段：
+- dilemmaTitle: string（≤24字标题）
+- topFactors: string[]（3-4个最关键考量因素，按重要性排序）
+- consensusPoints: string[]（1-2句无论哪一派过来人都承认的底线共识，每条≤32字）
+- coreDivergence: string（1句话拆透核心分歧本质：哪些是可查证的客观事实，哪些其实取决于个人风险/价值取舍，≤48字）
+- optionFits: Array<{ option: string, bestFor: string }>（每条备选路分别适合什么样的人，bestFor ≤32字）
+- futureLetters: Array<{ option: string, title: string, letter: string, groundedSeatLabel: string, sourceIds: string[] }>（恰好 2 条「过来人时间胶囊 · 回望提醒」，分别对应前 2 个备选路径。硬性要求：严禁假扮“未来的用户本人”做抒情诱导！请以对应席位知乎过来人的坦诚口吻写 70-105 字，交代“如果回到当年做决定的那一晚，结合自己的亲历代价最想提醒后来者的 1 件事”；绝不能编造原帖未提及的具体金额/年限/学校，sourceIds 只能填输入 seatEvidence 里真实存在的 sourceId）
+- commonPitfalls: string[]（过来人最常提到的3个坑，每条≤32字）
+- unverifiedGaps: string[]（1-2条坦诚说明“过来人经历和 AI 都替你核实不了的个人盲区”，体现克制与诚实，每条≤34字）
+- nextStepActions: string[]（2-3条今晚花15分钟就能立刻做的低成本验证行动，每条≤32字，具体可执行）
+- hostNote: string（刘看山写给用户的一句暖心收尾，结合用户此刻的内心倾向，≤50字）`,
+          },
+          {
+            role: "user",
+            content: JSON.stringify({
+              dilemma: breakdown.summary,
+              options: breakdown.options,
+              factors: breakdown.keyFactors,
+              ...(cleanUserContext ? { userContext: cleanUserContext } : {}),
+              leaningShiftSummary,
+              resonatedPoints: resonatedPoints.map((r) => `${r.speakerName}: ${r.excerpt}`),
+              seatEvidence: seats.map((s) => ({
+                label: s.label,
+                stanceTag: s.stanceTag,
+                outcomeTag: s.outcomeTag,
+                sources: s.experiences.map((e) => ({
+                  sourceId: e.sourceId,
+                  author: e.source.authorName,
+                  excerpt: e.quote.slice(0, 140),
+                })),
+              })),
+              transcript: history.slice(-10).map((t) => `${t.speakerName}: ${t.content}`),
+            }),
+          },
+        ],
+        { tier: "main", temperature: 0.55, maxTokens: 1450 }
+      ),
+      relatedPromise,
+      zhidaPromise,
+    ]);
+
+    return {
+      mode: "llm",
+      card: {
+        dilemmaTitle: parsed.dilemmaTitle || breakdown.summary,
+        topFactors: parsed.topFactors?.length ? parsed.topFactors.slice(0, 4) : breakdown.keyFactors,
+        consensusPoints: parsed.consensusPoints?.length
+          ? parsed.consensusPoints.slice(0, 2)
+          : ["所有过来人都提醒：先算清现实底线与退路，再决定是否承担试错代价"],
+        coreDivergence:
+          parsed.coreDivergence ||
+          "客观门槛与现金流可以提前核对，真正的分歧在于你更看重短期确定性还是长期上限。",
+        optionFits: parsed.optionFits?.length
+          ? parsed.optionFits
+          : breakdown.options.map((o) => ({ option: o, bestFor: "适合与该路径长期收益匹配的人" })),
+        futureLetters: normalizeFutureLetters(parsed.futureLetters),
+        commonPitfalls: parsed.commonPitfalls?.length
+          ? parsed.commonPitfalls.slice(0, 3)
+          : ["忽略隐性时间成本", "盲目跟风缺乏止损线", "只听单一立场"],
+        unverifiedGaps: parsed.unverifiedGaps?.length
+          ? parsed.unverifiedGaps.slice(0, 2)
+          : [
+              "你自身真实的抗压底线与家庭隐性支持度，需结合自身情况坦诚评估",
+              "具体团队/导师/岗位的当下真实氛围，无法仅凭往年帖子替代一线打听",
+            ],
+        nextStepActions: parsed.nextStepActions?.length
+          ? parsed.nextStepActions.slice(0, 3)
+          : [
+              `今晚花 15 分钟写下「${breakdown.options[0] ?? "首选路径"}」的最坏情况兜底线`,
+              "核对 3 条真实行业数据或前辈复盘，校验最核心的顾虑",
+              "约定 7 天后复盘当前心态，不做情绪化冲动决定",
+            ],
+        hostNote: parsed.hostNote || "听完过来人的故事，最终的罗盘依然在你手里。",
+        zhidaPerspective,
+        leaningShiftSummary,
+        leaning,
+        resonatedPoints,
+        relatedQuestions,
+        participatingSeatCount,
+        totalSeatCount,
+        sources,
+        generatedAt: new Date().toISOString(),
+      },
+    };
+  } catch {
+    const [relatedQuestions, zhidaPerspective] = await Promise.all([
+      relatedPromise,
+      zhidaPromise,
+    ]);
+    return {
+      mode: "heuristic",
+      card: {
+        dilemmaTitle: breakdown.summary,
+        topFactors: breakdown.keyFactors.slice(0, 4),
+        consensusPoints: ["无论选哪条路，提前设好止损期限和底线成本都是共识"],
+        coreDivergence: "客观条件可核对，核心分歧在于各自愿意承受的短期压力与长期不确定性。",
+        optionFits: breakdown.options.map((option) => ({
+          option,
+          bestFor: "适合明确知道这条路的核心收益与代价的人",
+        })),
+        futureLetters: buildFallbackFutureLetters(),
+        commonPitfalls: ["忽略时间与机会成本", "未设置清晰止损线", "过度依赖单一视角"],
+        unverifiedGaps: [
+          "你个人的真实风险承受边界与家庭支持情况，任何历史回答都无法替代你本人核实",
+        ],
+        nextStepActions: [
+          `今晚花 15 分钟写下「${breakdown.options[0] ?? "首选路径"}」的最坏情况止损线`,
+          "深读本场溯源的 2 篇高赞知乎原帖，对照自身约束条件",
+        ],
+        hostNote: "听完不同路径的过来人，愿你做出让自己心安的选择。",
+        zhidaPerspective,
+        leaningShiftSummary,
+        leaning,
+        resonatedPoints,
+        relatedQuestions,
+        participatingSeatCount,
+        totalSeatCount,
+        sources,
+        generatedAt: new Date().toISOString(),
+      },
+    };
+  }
+}

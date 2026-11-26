@@ -56,6 +56,7 @@ if (fs.existsSync(path.join(ROOT, "src", "app", "icon.svg"))) {
 // 3. Check required docs & Docker hygiene
 for (const doc of [
   "README.md",
+  "ARCHITECTURE.md",
   "LICENSE",
   "docs/plan.md",
   "docs/roadmap.md",

@@ -1,8 +1,9 @@
 "use client";
 
 import { useMemo, useState, type CSSProperties } from "react";
-import { evaluateFocusLens, type FactorWeight } from "@/lib/roundtable/compass";
+import { SEAT_PALETTE } from "@/lib/roundtable/constants";
 import { auditSourceCredibility } from "@/lib/roundtable/credibility";
+import { evaluateFocusLens, type FactorWeight } from "@/lib/roundtable/focus-lens";
 import type {
   DilemmaBreakdown,
   RoundtableSeat,
@@ -18,30 +19,7 @@ const WEIGHT_LABELS: Record<number, string> = {
   5: "核心底线",
 };
 
-const CARD_ACCENTS = [
-  {
-    border: "border-blue-300/90",
-    pill: "bg-blue-50 text-blue-800 border-blue-200/80",
-    ring: "ring-2 ring-blue-500 shadow-lg shadow-blue-500/15",
-  },
-  {
-    border: "border-amber-300/90",
-    pill: "bg-amber-50 text-amber-900 border-amber-200/80",
-    ring: "ring-2 ring-amber-500 shadow-lg shadow-amber-500/15",
-  },
-  {
-    border: "border-emerald-300/90",
-    pill: "bg-emerald-50 text-emerald-900 border-emerald-200/80",
-    ring: "ring-2 ring-emerald-500 shadow-lg shadow-emerald-500/15",
-  },
-  {
-    border: "border-violet-300/90",
-    pill: "bg-violet-50 text-violet-900 border-violet-200/80",
-    ring: "ring-2 ring-violet-500 shadow-lg shadow-violet-500/15",
-  },
-];
-
-interface WeightCompassPanelProps {
+interface FocusLensPanelProps {
   breakdown: DilemmaBreakdown;
   seats: RoundtableSeat[];
   targetSeatId: string;
@@ -51,7 +29,7 @@ interface WeightCompassPanelProps {
   onAskWithWeights: (prompt: string, topSeatId?: string) => void;
 }
 
-export function WeightCompassPanel({
+export function FocusLensPanel({
   breakdown,
   seats,
   targetSeatId,
@@ -59,7 +37,7 @@ export function WeightCompassPanel({
   onSelectSeat,
   onOpenSources,
   onAskWithWeights,
-}: WeightCompassPanelProps) {
+}: FocusLensPanelProps) {
   const [showSliders, setShowSliders] = useState(false);
 
   const factors = useMemo(
@@ -220,7 +198,7 @@ export function WeightCompassPanel({
           const entry = seatById.get(score.seatId);
           if (!entry) return null;
           const { seat, idx } = entry;
-          const p = CARD_ACCENTS[idx % CARD_ACCENTS.length];
+          const p = SEAT_PALETTE[idx % SEAT_PALETTE.length];
           const firstExp = seat.experiences[0];
           const allSources = seat.experiences.map((e) => e.source);
           const audit = firstExp

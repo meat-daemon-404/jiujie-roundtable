@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { MESSAGES, type Locale } from "@/lib/i18n/messages";
+import { MESSAGES } from "@/lib/i18n/messages";
+import { SEAT_PALETTE } from "@/lib/roundtable/constants";
 import type {
   DilemmaBreakdown,
   EvidenceAudit,
@@ -9,10 +10,10 @@ import type {
   SourceReference,
   UserLeaningSnapshot,
 } from "@/lib/roundtable/types";
+import { FocusLensPanel } from "./FocusLensPanel";
 import type { KanshanMood } from "./KanshanHost";
 import { SeatAvatar } from "./SeatAvatar";
 import { TabletopArt } from "./TabletopArt";
-import { WeightCompassPanel } from "./WeightCompassPanel";
 
 const MOOD_GIF: Record<KanshanMood, string> = {
   wave: "/assets/kanshan/wave.gif",
@@ -21,49 +22,6 @@ const MOOD_GIF: Record<KanshanMood, string> = {
   sway: "/assets/kanshan/sway.gif",
   dribble: "/assets/kanshan/dribble.gif",
 };
-
-export const SEAT_PALETTE = [
-  {
-    name: "cobalt",
-    badge: "bg-blue-600 text-white",
-    border: "border-blue-300/90",
-    bg: "bg-white/95",
-    pill: "bg-blue-50 text-blue-800 border-blue-200/80",
-    ring: "ring-2 ring-blue-500 shadow-lg shadow-blue-500/15",
-    dot: "bg-blue-500",
-    angle: -55, // 10 o'clock
-  },
-  {
-    name: "amber",
-    badge: "bg-amber-600 text-white",
-    border: "border-amber-300/90",
-    bg: "bg-white/95",
-    pill: "bg-amber-50 text-amber-900 border-amber-200/80",
-    ring: "ring-2 ring-amber-500 shadow-lg shadow-amber-500/15",
-    dot: "bg-amber-500",
-    angle: 55, // 2 o'clock
-  },
-  {
-    name: "emerald",
-    badge: "bg-emerald-600 text-white",
-    border: "border-emerald-300/90",
-    bg: "bg-white/95",
-    pill: "bg-emerald-50 text-emerald-900 border-emerald-200/80",
-    ring: "ring-2 ring-emerald-500 shadow-lg shadow-emerald-500/15",
-    dot: "bg-emerald-500",
-    angle: -125, // 8 o'clock
-  },
-  {
-    name: "violet",
-    badge: "bg-violet-600 text-white",
-    border: "border-violet-300/90",
-    bg: "bg-white/95",
-    pill: "bg-violet-50 text-violet-900 border-violet-200/80",
-    ring: "ring-2 ring-violet-500 shadow-lg shadow-violet-500/15",
-    dot: "bg-violet-500",
-    angle: 125, // 4 o'clock
-  },
-];
 
 function VoiceBars({ colorClass }: { colorClass: string }) {
   return (
@@ -86,7 +44,6 @@ function VoiceBars({ colorClass }: { colorClass: string }) {
 
 interface RoundtableStageProps {
   mode: "preview" | "live";
-  locale?: Locale;
   breakdown?: DilemmaBreakdown | null;
   topicSummary?: string;
   seats?: RoundtableSeat[];
@@ -117,7 +74,6 @@ const PREVIEW_CHAIRS = [
 function SeatChairCard({
   seat,
   idx,
-  locale,
   isSpeaking,
   hasSpoken,
   isTargeted,
@@ -128,7 +84,6 @@ function SeatChairCard({
 }: {
   seat: RoundtableSeat;
   idx: number;
-  locale: Locale;
   isSpeaking: boolean;
   hasSpoken: boolean;
   isTargeted: boolean;
@@ -138,7 +93,7 @@ function SeatChairCard({
   onOpenSources?: (sources: SourceReference[], seatLabel?: string) => void;
 }) {
   const p = SEAT_PALETTE[idx % SEAT_PALETTE.length];
-  const t = MESSAGES[locale];
+  const t = MESSAGES;
   const allSources = seat.experiences.map((e) => e.source);
   const firstSrc = allSources[0];
 
@@ -248,7 +203,6 @@ function SeatChairCard({
 
 export function RoundtableStage({
   mode,
-  locale = "zh",
   breakdown = null,
   topicSummary,
   seats = [],
@@ -270,7 +224,7 @@ export function RoundtableStage({
 }: RoundtableStageProps) {
   const [viewMode, setViewMode] = useState<"spatial" | "compare">("spatial");
   const [showAuditDetails, setShowAuditDetails] = useState(false);
-  const t = MESSAGES[locale];
+  const t = MESSAGES;
   const activeSeatIdx = seats.findIndex((s) => s.seatId === speakingSeatId);
   const targetSeatIdx = seats.findIndex((s) => s.seatId === targetSeatId);
   const spotlightAngle =
@@ -520,7 +474,7 @@ export function RoundtableStage({
 
       {/* === UNIFIED RATIONAL COMPARISON VIEW (Focus Lens + Ranked 4-Seat Matrix) === */}
       {viewMode === "compare" && breakdown ? (
-        <WeightCompassPanel
+        <FocusLensPanel
           breakdown={breakdown}
           seats={seats}
           targetSeatId={targetSeatId}
@@ -558,9 +512,7 @@ export function RoundtableStage({
             />
             <div>
               <div className="flex items-center gap-2">
-                <span className="text-xs font-bold text-stone-900">
-                  {locale === "en" ? "Liu Kanshan" : "刘看山"}
-                </span>
+                <span className="text-xs font-bold text-stone-900">刘看山</span>
                 <span className="whitespace-nowrap rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700">
                   {t.hostRole}
                 </span>
@@ -619,7 +571,6 @@ export function RoundtableStage({
                     key={seat.seatId}
                     seat={seat}
                     idx={realIdx}
-                    locale={locale}
                     isSpeaking={speakingSeatId === seat.seatId}
                     hasSpoken={Boolean(spokenSeatIds?.has(seat.seatId))}
                     isTargeted={targetSeatId === seat.seatId}
@@ -654,7 +605,6 @@ export function RoundtableStage({
                     key={seat.seatId}
                     seat={seat}
                     idx={realIdx}
-                    locale={locale}
                     isSpeaking={speakingSeatId === seat.seatId}
                     hasSpoken={Boolean(spokenSeatIds?.has(seat.seatId))}
                     isTargeted={targetSeatId === seat.seatId}
@@ -680,9 +630,8 @@ export function RoundtableStage({
             <span className="text-stone-600">
               {targetSeat ? (
                 <>
-                  {locale === "en" ? "Addressing " : "正准备向 "}
-                  <strong className="text-blue-700">「{targetSeat.label}」</strong>
-                  {locale === "en" ? "" : " 追问"}
+                  正准备向{" "}
+                  <strong className="text-blue-700">「{targetSeat.label}」</strong> 追问
                 </>
               ) : (
                 t.userSeatIdle
@@ -718,7 +667,6 @@ export function RoundtableStage({
               key={seat.seatId}
               seat={seat}
               idx={idx}
-              locale={locale}
               isSpeaking={speakingSeatId === seat.seatId}
               hasSpoken={Boolean(spokenSeatIds?.has(seat.seatId))}
               isTargeted={targetSeatId === seat.seatId}
