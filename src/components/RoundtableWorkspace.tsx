@@ -8,6 +8,7 @@ import {
   getServerHistorySnapshot,
   saveRoundtableCard,
   subscribeRoundtableHistory,
+  updateSavedCardActions,
 } from "@/lib/roundtable/history";
 import type { RoundtableStreamEvent } from "@/lib/roundtable/pipeline";
 import { getPresetById, STARTER_DILEMMAS, type StarterDilemmaMeta } from "@/lib/roundtable/presets";
@@ -218,6 +219,17 @@ export function RoundtableWorkspace() {
         : STARTER_DILEMMAS.filter((s) => s.category === categoryFilter),
     [categoryFilter]
   );
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (sourceModal) return;
+      if (targetSeatId) setTargetSeatId("");
+      if (voice.speakingTurnId) voice.stop();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [sourceModal, targetSeatId, voice]);
 
   useEffect(() => {
     fetch("/api/hot-dilemmas")
@@ -1015,8 +1027,16 @@ export function RoundtableWorkspace() {
                       <p className="line-clamp-1 text-xs font-bold text-stone-900 hover:text-blue-700">
                         {item.dilemmaTitle}
                       </p>
-                      <p className="mt-1 text-[11px] text-stone-500">
-                        {item.seatCount} 席 · {item.sourceCount} 篇知乎原帖
+                      <p className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-stone-500">
+                        <span>
+                          {item.seatCount} 席 · {item.sourceCount} 篇知乎原帖
+                        </span>
+                        {item.card.nextStepActions?.length ? (
+                          <span className="rounded-full bg-blue-50 px-1.5 py-0.2 text-[10px] font-medium text-blue-700">
+                            ✅ 行动 {item.completedActionIndices?.length ?? 0}/
+                            {item.card.nextStepActions.length}
+                          </span>
+                        ) : null}
                       </p>
                     </button>
                     <button
@@ -1616,9 +1636,15 @@ export function RoundtableWorkspace() {
             compact
           />
           <DecisionCardView
+            key={card.generatedAt}
             card={card}
             turns={turns}
             locale={locale}
+            initialCompletedActions={
+              savedHistory.find((h) => h.dilemmaTitle === card.dilemmaTitle)
+                ?.completedActionIndices ?? []
+            }
+            onToggleAction={(indices) => updateSavedCardActions(card.dilemmaTitle, indices)}
             onRestart={handleRestart}
             onBackToRoundtable={seats.length > 0 ? () => setStage("roundtable") : undefined}
           />

@@ -105,6 +105,15 @@ function downloadDecisionCardPng(card: DecisionCard) {
       : 0;
 
   mctx.font = `400 18px ${fontFamily}`;
+  const gapBlocks = (card.unverifiedGaps ?? []).slice(0, 2).map((gap) =>
+    wrapCanvasText(mctx, `• ${gap}`, contentWidth - 36)
+  );
+  const gapBoxH =
+    gapBlocks.length > 0
+      ? 44 + gapBlocks.reduce((acc, lines) => acc + lines.length * 26 + 6, 0) + 12
+      : 0;
+
+  mctx.font = `400 18px ${fontFamily}`;
   const actionBlocks = (card.nextStepActions ?? []).slice(0, 3).map((act, idx) =>
     wrapCanvasText(mctx, `[ ] ${idx + 1}. ${act}`, contentWidth - 36)
   );
@@ -124,6 +133,7 @@ function downloadDecisionCardPng(card: DecisionCard) {
   calcY += 22 + 34 + fitBlocks.reduce((acc, b) => acc + b.boxH + 12, 0);
   if (resonatedBoxH > 0) calcY += 14 + resonatedBoxH + 10;
   calcY += 14 + 36 + pitfallBlocks.reduce((acc, lines) => acc + lines.length * 30 + 6, 0);
+  if (gapBoxH > 0) calcY += 14 + gapBoxH + 10;
   if (actionBoxH > 0) calcY += 14 + actionBoxH + 10;
 
   const noteY = Math.max(calcY + 24, 960);
@@ -272,6 +282,27 @@ function downloadDecisionCardPng(card: DecisionCard) {
       y += 30;
     }
     y += 6;
+  }
+
+  if (gapBlocks.length > 0) {
+    y += 14;
+    ctx.fillStyle = "#f5f5f4";
+    drawRoundedRect(ctx, padding, y, contentWidth, gapBoxH, 16);
+    ctx.fill();
+    ctx.fillStyle = "#44403c";
+    ctx.font = `700 19px ${fontFamily}`;
+    ctx.fillText("❓ 过来人替你定不了的盲区（诚实边界）", padding + 18, y + 30);
+    ctx.fillStyle = "#57534e";
+    ctx.font = `400 18px ${fontFamily}`;
+    let gy = y + 58;
+    for (const lines of gapBlocks) {
+      for (const l of lines) {
+        ctx.fillText(l, padding + 18, gy);
+        gy += 26;
+      }
+      gy += 6;
+    }
+    y += gapBoxH + 10;
   }
 
   if (actionBlocks.length > 0) {
@@ -447,17 +478,23 @@ export function DecisionCardView({
   card,
   turns = [],
   locale = "zh",
+  initialCompletedActions = [],
+  onToggleAction,
   onRestart,
   onBackToRoundtable,
 }: {
   card: DecisionCard;
   turns?: RoundtableTurn[];
   locale?: Locale;
+  initialCompletedActions?: number[];
+  onToggleAction?: (completedIndices: number[]) => void;
   onRestart: () => void;
   onBackToRoundtable?: () => void;
 }) {
   const [copied, setCopied] = useState(false);
-  const [checkedActions, setCheckedActions] = useState<Record<number, boolean>>({});
+  const [checkedActions, setCheckedActions] = useState<Record<number, boolean>>(() =>
+    Object.fromEntries(initialCompletedActions.map((i) => [i, true]))
+  );
   const t = MESSAGES[locale];
 
   const handleCopyShare = async () => {
@@ -581,7 +618,17 @@ export function DecisionCardView({
                   strokeWidth="1"
                 />
                 {(() => {
-                  const pts = card.leaning.history!;
+                  const rawPts = card.leaning.history!;
+                  const pts =
+                    rawPts.length <= 5
+                      ? rawPts
+                      : [
+                          rawPts[0],
+                          rawPts[Math.floor(rawPts.length * 0.25)],
+                          rawPts[Math.floor(rawPts.length * 0.5)],
+                          rawPts[Math.floor(rawPts.length * 0.75)],
+                          rawPts[rawPts.length - 1],
+                        ];
                   const coords = pts.map((pt, i) => {
                     const x =
                       pts.length === 1
@@ -733,9 +780,14 @@ export function DecisionCardView({
                     <input
                       type="checkbox"
                       checked={done}
-                      onChange={() =>
-                        setCheckedActions((prev) => ({ ...prev, [idx]: !prev[idx] }))
-                      }
+                      onChange={() => {
+                        const next = { ...checkedActions, [idx]: !checkedActions[idx] };
+                        setCheckedActions(next);
+                        const completed = Object.entries(next)
+                          .filter(([, v]) => Boolean(v))
+                          .map(([k]) => Number(k));
+                        onToggleAction?.(completed);
+                      }}
                       className="mt-0.5 rounded border-stone-300 text-blue-600"
                     />
                     <span className={done ? "text-stone-400 line-through" : ""}>{act}</span>

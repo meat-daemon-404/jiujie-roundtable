@@ -94,3 +94,24 @@ export function deleteSavedRoundtable(id: string): void {
     // Ignore
   }
 }
+
+export function updateSavedCardActions(dilemmaTitle: string, completedIndices: number[]): void {
+  if (typeof window === "undefined") return;
+  const existing = getRoundtableHistorySnapshot();
+  if (!existing.some((x) => x.dilemmaTitle === dilemmaTitle)) return;
+  const clean = Array.from(new Set(completedIndices.filter((n) => Number.isInteger(n) && n >= 0))).sort(
+    (a, b) => a - b
+  );
+  const next = existing.map((x) =>
+    x.dilemmaTitle === dilemmaTitle ? { ...x, completedActionIndices: clean } : x
+  );
+  try {
+    const serialized = JSON.stringify(next);
+    window.localStorage.setItem(STORAGE_KEY, serialized);
+    cachedRaw = serialized;
+    cachedParsed = next;
+    notify();
+  } catch {
+    // Ignore
+  }
+}

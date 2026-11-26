@@ -134,5 +134,6 @@ export interface SavedRoundtableRecord {
   options: string[];
   seatCount: number;
   sourceCount: number;
+  completedActionIndices?: number[];
   card: DecisionCard;
 }

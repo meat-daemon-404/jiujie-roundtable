@@ -17,7 +17,7 @@ function fail(msg) {
   failures++;
 }
 
-// 1. Check presets pack has 5 real Zhihu starters
+// 1. Check presets pack has 8 real Zhihu starters
 const presetsPath = path.join(ROOT, "data", "presets", "starters.json");
 if (!fs.existsSync(presetsPath)) {
   fail("缺少 data/presets/starters.json");
@@ -25,7 +25,7 @@ if (!fs.existsSync(presetsPath)) {
   const packs = JSON.parse(fs.readFileSync(presetsPath, "utf8"));
   const valid =
     Array.isArray(packs) &&
-    packs.length >= 5 &&
+    packs.length >= 8 &&
     packs.every(
       (p) =>
         p.isRealZhihuPack &&
@@ -39,13 +39,26 @@ if (!fs.existsSync(presetsPath)) {
   else fail("data/presets/starters.json 存在不完整或非知乎原帖链接的项");
 }
 
-// 2. Check Liu Kanshan IP NOTICE & assets
+// 2. Check Liu Kanshan IP NOTICE & custom app icon
 const noticePath = path.join(ROOT, "public", "assets", "kanshan", "NOTICE.md");
 if (fs.existsSync(noticePath)) pass("刘看山 IP 合规声明 NOTICE.md 已就位");
 else fail("缺少 public/assets/kanshan/NOTICE.md");
 
+if (fs.existsSync(path.join(ROOT, "src", "app", "icon.svg"))) {
+  pass("自定义品牌图标 src/app/icon.svg 已就位");
+} else {
+  fail("缺少自定义图标 src/app/icon.svg");
+}
+
 // 3. Check required docs
-for (const doc of ["README.md", "LICENSE", "docs/plan.md", "docs/roadmap.md", ".env.example"]) {
+for (const doc of [
+  "README.md",
+  "LICENSE",
+  "docs/plan.md",
+  "docs/roadmap.md",
+  "docs/demo-and-pitch.md",
+  ".env.example",
+]) {
   if (fs.existsSync(path.join(ROOT, doc))) pass(`文档存在：${doc}`);
   else fail(`缺少必需文档：${doc}`);
 }

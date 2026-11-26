@@ -559,8 +559,8 @@ export function RoundtableStage({
                     {seat.personaSummary}
                   </p>
                   {firstExp && (
-                    <blockquote className="mt-2 line-clamp-3 rounded-xl bg-[#faf7f2] px-2.5 py-2 text-[11px] leading-relaxed text-stone-600">
-                      “{firstExp.quote}”
+                    <blockquote className="mt-2 rounded-xl bg-[#faf7f2] px-2.5 py-2 text-[11px] leading-relaxed text-stone-600">
+                      <p className="line-clamp-3">“{firstExp.quote}”</p>
                     </blockquote>
                   )}
                 </div>

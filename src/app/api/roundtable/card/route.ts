@@ -34,8 +34,8 @@ export async function POST(request: Request) {
 
     const result = await generateDecisionCard({
       breakdown: body.breakdown,
-      seats: body.seats,
-      history: body.history ?? [],
+      seats: body.seats.slice(0, 6),
+      history: (body.history ?? []).slice(-30),
       includeZhida: Boolean(body.includeZhida),
       leaning: body.leaning,
       resonatedPoints: Array.isArray(body.resonatedPoints) ? body.resonatedPoints.slice(0, 6) : [],

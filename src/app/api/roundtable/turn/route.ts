@@ -40,11 +40,11 @@ export async function POST(request: Request) {
 
     const params = {
       breakdown: body.breakdown,
-      seats: body.seats,
-      history: body.history ?? [],
-      userMessage: body.userMessage?.trim() || undefined,
+      seats: body.seats.slice(0, 6),
+      history: (body.history ?? []).slice(-30),
+      userMessage: body.userMessage?.trim().slice(0, 500) || undefined,
       targetSeatId: body.targetSeatId || undefined,
-      roundIndex: body.roundIndex ?? 0,
+      roundIndex: Math.max(0, Math.min(20, Number(body.roundIndex) || 0)),
       mode: body.mode === "clash" ? ("clash" as const) : ("normal" as const),
       leaning: body.leaning,
     };
@@ -62,15 +62,26 @@ export async function POST(request: Request) {
             ...params,
             signal: request.signal,
           })) {
+            if (request.signal.aborted) break;
             controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
           }
         } catch (err) {
-          const message = err instanceof Error ? err.message : "流式生成异常";
-          controller.enqueue(
-            encoder.encode(`data: ${JSON.stringify({ type: "error", message })}\n\n`)
-          );
+          if (!request.signal.aborted) {
+            const message = err instanceof Error ? err.message : "流式生成异常";
+            try {
+              controller.enqueue(
+                encoder.encode(`data: ${JSON.stringify({ type: "error", message })}\n\n`)
+              );
+            } catch {
+              // Ignore if client already disconnected
+            }
+          }
         } finally {
-          controller.close();
+          try {
+            controller.close();
+          } catch {
+            // Already closed
+          }
         }
       },
     });
