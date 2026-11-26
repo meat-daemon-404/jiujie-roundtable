@@ -88,11 +88,14 @@ export function RoundtableWorkspace() {
   const [loadingText, setLoadingText] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [authNotice, setAuthNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const [linkCopied, setLinkCopied] = useState(false);
 
   const transcriptEndRef = useRef<HTMLDivElement>(null);
   const followUpInputRef = useRef<HTMLInputElement>(null);
   const streamAbortRef = useRef<AbortController | null>(null);
   const userTurnSeqRef = useRef(0);
+  const deepLinkAppliedRef = useRef(false);
+  const openStarterRef = useRef<(starterId: string, directConvene: boolean) => void>(() => {});
   const voice = useRoundtableVoice();
   const voiceModeRef = useRef(false);
 
@@ -124,6 +127,25 @@ export function RoundtableWorkspace() {
         : { ok: false, text: map[err ?? ""] || "知乎登录未完成，你可以继续免登录体验。" };
 
     queueMicrotask(() => setAuthNotice(nextNotice));
+  }, []);
+
+  useEffect(() => {
+    if (deepLinkAppliedRef.current) return;
+    deepLinkAppliedRef.current = true;
+    const url = new URL(window.location.href);
+    const starterParam = url.searchParams.get("starter")?.trim();
+    const queryParam = url.searchParams.get("q")?.trim();
+    if (!starterParam && !queryParam) return;
+
+    url.searchParams.delete("starter");
+    url.searchParams.delete("q");
+    window.history.replaceState({}, "", url.pathname + url.search);
+
+    if (starterParam && getPresetById(starterParam)) {
+      queueMicrotask(() => openStarterRef.current(starterParam, true));
+    } else if (queryParam) {
+      queueMicrotask(() => setRawInput(queryParam.slice(0, 800)));
+    }
   }, []);
 
   const sourceMap = useMemo(
@@ -372,6 +394,59 @@ export function RoundtableWorkspace() {
     }
   };
 
+  const handleAnalyze = async (
+    inputOverride?: string,
+    starterId?: string,
+    explicitQuestionUrl?: string
+  ) => {
+    const text = (inputOverride ?? rawInput).trim();
+    if (text.length < 4) {
+      setErrorMsg("请先写下你的纠结（至少 4 个字），或者直接粘贴一条知乎问题链接。");
+      return;
+    }
+    setRawInput(text);
+    setSelectedStarterId(starterId);
+    setErrorMsg(null);
+    setSafetyBlock(null);
+    setResonatedMap({});
+    const qUrl = explicitQuestionUrl || extractZhihuQuestionUrl(text) || undefined;
+    setLoadingText(
+      qUrl
+        ? "刘看山正在直连读取该知乎问题下的真实答主观点…"
+        : "刘看山正在拆解你的纠结和关键权衡因素…"
+    );
+
+    try {
+      const resp = await fetch("/api/roundtable/analyze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rawInput: text, questionUrl: qUrl }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.error || "拆解失败");
+
+      if (data.safe === false) {
+        setSafetyBlock(data.safety);
+        setLoadingText(null);
+        return;
+      }
+
+      const bd = data.breakdown as DilemmaBreakdown;
+      setBreakdown(bd);
+      setLeaning({
+        initialValue: 50,
+        currentValue: 50,
+        leftOption: bd.options[0] || "路径 A",
+        rightOption: bd.options[1] || "路径 B",
+      });
+      setStage("breakdown");
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "请求失败");
+    } finally {
+      setLoadingText(null);
+    }
+  };
+
   const handleOpenStarter = async (starterId: string, directConvene: boolean) => {
     const pack = getPresetById(starterId);
     const starter = STARTER_DILEMMAS.find((s) => s.id === starterId);
@@ -437,57 +512,30 @@ export function RoundtableWorkspace() {
     }
   };
 
-  const handleAnalyze = async (
-    inputOverride?: string,
-    starterId?: string,
-    explicitQuestionUrl?: string
-  ) => {
-    const text = (inputOverride ?? rawInput).trim();
-    if (text.length < 4) {
-      setErrorMsg("请先写下你的纠结（至少 4 个字），或者直接粘贴一条知乎问题链接。");
-      return;
+  useEffect(() => {
+    openStarterRef.current = (starterId: string, directConvene: boolean) => {
+      void handleOpenStarter(starterId, directConvene);
+    };
+  });
+
+  const handleCopyInviteLink = async () => {
+    const shareUrl = new URL(window.location.origin);
+    if (selectedStarterId) {
+      shareUrl.searchParams.set("starter", selectedStarterId);
+    } else if (breakdown?.sourceQuestionUrl) {
+      shareUrl.searchParams.set("q", breakdown.sourceQuestionUrl);
+    } else if (breakdown?.summary) {
+      shareUrl.searchParams.set("q", breakdown.summary);
     }
-    setRawInput(text);
-    setSelectedStarterId(starterId);
-    setErrorMsg(null);
-    setSafetyBlock(null);
-    setResonatedMap({});
-    const qUrl = explicitQuestionUrl || extractZhihuQuestionUrl(text) || undefined;
-    setLoadingText(
-      qUrl
-        ? "刘看山正在直连读取该知乎问题下的真实答主观点…"
-        : "刘看山正在拆解你的纠结和关键权衡因素…"
-    );
+    await navigator.clipboard.writeText(shareUrl.toString());
+    setLinkCopied(true);
+    setTimeout(() => setLinkCopied(false), 2000);
+  };
 
-    try {
-      const resp = await fetch("/api/roundtable/analyze", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ rawInput: text, questionUrl: qUrl }),
-      });
-      const data = await resp.json();
-      if (!resp.ok) throw new Error(data.error || "拆解失败");
-
-      if (data.safe === false) {
-        setSafetyBlock(data.safety);
-        setLoadingText(null);
-        return;
-      }
-
-      const bd = data.breakdown as DilemmaBreakdown;
-      setBreakdown(bd);
-      setLeaning({
-        initialValue: 50,
-        currentValue: 50,
-        leftOption: bd.options[0] || "路径 A",
-        rightOption: bd.options[1] || "路径 B",
-      });
-      setStage("breakdown");
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "请求失败");
-    } finally {
-      setLoadingText(null);
-    }
+  const handleRandomStarter = () => {
+    if (isBusy || STARTER_DILEMMAS.length === 0) return;
+    const pick = STARTER_DILEMMAS[Math.floor(Math.random() * STARTER_DILEMMAS.length)];
+    void handleOpenStarter(pick.id, true);
   };
 
   const handleConvene = async (forceLive = false) => {
@@ -733,6 +781,21 @@ export function RoundtableWorkspace() {
               {locale === "zh" ? "中 / EN" : "EN / 中"}
             </button>
             <ZhihuAuthBadge locale={locale} />
+            {stage === "roundtable" && (
+              <button
+                type="button"
+                onClick={handleCopyInviteLink}
+                className="rounded-xl border border-blue-200 bg-blue-50/70 px-3 py-1.5 text-xs font-medium text-blue-800 transition hover:bg-blue-100"
+              >
+                {linkCopied
+                  ? locale === "en"
+                    ? "Link Copied ✓"
+                    : "已复制链接 ✓"
+                  : locale === "en"
+                    ? "🔗 Share Table"
+                    : "🔗 分享本场"}
+              </button>
+            )}
             {stage !== "input" && (
               <button
                 type="button"
@@ -826,7 +889,7 @@ export function RoundtableWorkspace() {
 
       {/* === STAGE 1: SALON INVITATION LANDING === */}
       {stage === "input" && (
-        <div className="space-y-7">
+        <div className="stage-fade-in space-y-7">
           <section className="grid items-center gap-6 lg:grid-cols-12">
             <div className="space-y-4 lg:col-span-7">
               <div>
@@ -875,9 +938,30 @@ export function RoundtableWorkspace() {
                   </div>
                 )}
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-                  <span className="text-xs text-stone-400">
-                    {loadingText || `${t.shortcutHint} · ${rawInput.length}/800`}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => {
+                        setRawInput("我也在纠结这个问题 https://www.zhihu.com/question/275359100");
+                        setSelectedStarterId(undefined);
+                      }}
+                      className="rounded-lg border border-blue-200/80 bg-blue-50/60 px-2.5 py-1 text-[11px] font-medium text-blue-700 transition hover:bg-blue-100 disabled:opacity-40"
+                    >
+                      {locale === "en" ? "🔗 Try Zhihu URL" : "🔗 试用知乎原问题链接"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={handleRandomStarter}
+                      className="rounded-lg border border-stone-200 bg-stone-50 px-2.5 py-1 text-[11px] font-medium text-stone-700 transition hover:bg-stone-100 disabled:opacity-40"
+                    >
+                      {locale === "en" ? "🎲 Random Table" : "🎲 随机秒开一桌"}
+                    </button>
+                    <span className="text-xs text-stone-400">
+                      {loadingText || `${t.shortcutHint} · ${rawInput.length}/800`}
+                    </span>
+                  </div>
                   <button
                     type="button"
                     disabled={isBusy}
@@ -1028,7 +1112,7 @@ export function RoundtableWorkspace() {
 
       {/* === STAGE 2: MEETING AGENDA BRIEF === */}
       {stage === "breakdown" && breakdown && (
-        <section className="mx-auto w-full max-w-3xl space-y-5">
+        <section className="stage-fade-in mx-auto w-full max-w-3xl space-y-5">
           <KanshanHost
             mood={kanshanMood}
             locale={locale}
@@ -1171,7 +1255,7 @@ export function RoundtableWorkspace() {
 
       {/* === STAGE 3: SPATIAL ROUNDTABLE STUDIO === */}
       {stage === "roundtable" && (
-        <section className="space-y-4">
+        <section className="stage-fade-in space-y-4">
           {degradedReason && (
             <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
               ⚠️ {degradedReason}
@@ -1250,7 +1334,7 @@ export function RoundtableWorkspace() {
 
               <div
                 aria-live="polite"
-                className="flex-1 space-y-3 overflow-y-auto px-4 py-4 sm:px-5"
+                className="minutes-scroll flex-1 space-y-3 overflow-y-auto px-4 py-4 sm:px-5"
               >
                 {turns.length === 0 && (
                   <p className="py-8 text-center text-xs text-stone-400">正在请刘看山开场…</p>
@@ -1492,7 +1576,7 @@ export function RoundtableWorkspace() {
 
       {/* === STAGE 4: DECISION CARD === */}
       {stage === "card" && card && (
-        <div className="mx-auto w-full max-w-3xl space-y-4">
+        <div className="stage-fade-in mx-auto w-full max-w-3xl space-y-4">
           <KanshanHost
             mood="dribble"
             locale={locale}

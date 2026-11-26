@@ -66,6 +66,21 @@ function downloadDecisionCardPng(card: DecisionCard) {
   );
 
   mctx.font = `400 18px ${fontFamily}`;
+  const consensusLines = (card.consensusPoints ?? [])
+    .slice(0, 2)
+    .flatMap((c) => wrapCanvasText(mctx, `• ${c}`, contentWidth - 36));
+  const divergenceLines = card.coreDivergence
+    ? wrapCanvasText(mctx, `⚡ 分歧本质：${card.coreDivergence}`, contentWidth - 36)
+    : [];
+  const insightBoxH =
+    consensusLines.length > 0 || divergenceLines.length > 0
+      ? 44 +
+        consensusLines.length * 26 +
+        (divergenceLines.length > 0 ? 10 + divergenceLines.length * 26 : 0) +
+        14
+      : 0;
+
+  mctx.font = `400 18px ${fontFamily}`;
   const fitBlocks = card.optionFits.map((fit) => {
     const descLines = wrapCanvasText(mctx, fit.bestFor, contentWidth - 40);
     return {
@@ -105,6 +120,7 @@ function downloadDecisionCardPng(card: DecisionCard) {
   let calcY = 132 + titleLines.length * 44;
   if (leaningLines.length > 0) calcY += 8 + (24 + leaningLines.length * 28) + 22;
   calcY += 14 + 38 + factorLines.length * 32;
+  if (insightBoxH > 0) calcY += 14 + insightBoxH + 8;
   calcY += 22 + 34 + fitBlocks.reduce((acc, b) => acc + b.boxH + 12, 0);
   if (resonatedBoxH > 0) calcY += 14 + resonatedBoxH + 10;
   calcY += 14 + 36 + pitfallBlocks.reduce((acc, lines) => acc + lines.length * 30 + 6, 0);
@@ -173,6 +189,31 @@ function downloadDecisionCardPng(card: DecisionCard) {
   for (const l of factorLines) {
     ctx.fillText(l, padding, y);
     y += 32;
+  }
+
+  if (insightBoxH > 0) {
+    y += 14;
+    ctx.fillStyle = "#f5f3ff";
+    drawRoundedRect(ctx, padding, y, contentWidth, insightBoxH, 16);
+    ctx.fill();
+    ctx.fillStyle = "#5b21b6";
+    ctx.font = `700 19px ${fontFamily}`;
+    ctx.fillText("🤝 四席共识底线 & 核心分歧本质", padding + 18, y + 30);
+    ctx.fillStyle = "#3b0764";
+    ctx.font = `400 18px ${fontFamily}`;
+    let iy = y + 58;
+    for (const l of consensusLines) {
+      ctx.fillText(l, padding + 18, iy);
+      iy += 26;
+    }
+    if (divergenceLines.length > 0) {
+      iy += 10;
+      for (const l of divergenceLines) {
+        ctx.fillText(l, padding + 18, iy);
+        iy += 26;
+      }
+    }
+    y += insightBoxH + 8;
   }
 
   y += 22;
