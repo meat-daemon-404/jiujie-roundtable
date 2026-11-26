@@ -11,16 +11,57 @@ function getSigningSecret(): string {
   );
 }
 
+function compareCanonical(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
 function canonicalSeatDigest(seats: RoundtableSeat[]): string {
-  const compact = seats.map((s) => ({
-    seatId: s.seatId,
-    label: s.label,
-    sources: s.experiences.map((e) => ({
-      sourceId: e.sourceId,
-      url: e.source.url,
-    })),
-  }));
-  return JSON.stringify(compact);
+  const canonicalSeats = seats
+    .map((s) => {
+      const experiences = (Array.isArray(s.experiences) ? s.experiences : [])
+        .map((e) => ({
+          sourceId: String(e?.sourceId ?? ""),
+          url: String(e?.source?.url ?? ""),
+          title: String(e?.source?.title ?? ""),
+          authorName: String(e?.source?.authorName ?? ""),
+          voteUpCount:
+            typeof e?.source?.voteUpCount === "number" && Number.isFinite(e.source.voteUpCount)
+              ? e.source.voteUpCount
+              : String(e?.source?.voteUpCount ?? ""),
+          excerpt: String(e?.source?.excerpt ?? ""),
+          quote: String(e?.quote ?? ""),
+        }))
+        .sort(
+          (a, b) =>
+            compareCanonical(a.sourceId, b.sourceId) ||
+            compareCanonical(a.url, b.url) ||
+            compareCanonical(a.title, b.title) ||
+            compareCanonical(a.authorName, b.authorName) ||
+            compareCanonical(String(a.voteUpCount), String(b.voteUpCount)) ||
+            compareCanonical(a.excerpt, b.excerpt) ||
+            compareCanonical(a.quote, b.quote)
+        );
+
+      return {
+        seatId: String(s?.seatId ?? ""),
+        label: String(s?.label ?? ""),
+        stanceTag: String(s?.stanceTag ?? ""),
+        outcomeTag: String(s?.outcomeTag ?? ""),
+        experiences,
+      };
+    })
+    .sort(
+      (a, b) =>
+        compareCanonical(a.seatId, b.seatId) ||
+        compareCanonical(a.label, b.label) ||
+        compareCanonical(a.stanceTag, b.stanceTag) ||
+        compareCanonical(a.outcomeTag, b.outcomeTag)
+    );
+
+  return crypto
+    .createHash("sha256")
+    .update(JSON.stringify(canonicalSeats), "utf8")
+    .digest("hex");
 }
 
 /**

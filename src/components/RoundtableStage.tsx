@@ -11,6 +11,7 @@ import type {
 } from "@/lib/roundtable/types";
 import type { KanshanMood } from "./KanshanHost";
 import { SeatAvatar } from "./SeatAvatar";
+import { TabletopArt } from "./TabletopArt";
 import { WeightCompassPanel } from "./WeightCompassPanel";
 
 const MOOD_GIF: Record<KanshanMood, string> = {
@@ -166,7 +167,7 @@ function SeatChairCard({
         </div>
       )}
       <div className="flex items-start gap-2.5">
-        <SeatAvatar index={idx} size={32} />
+        <SeatAvatar index={idx} size={32} speaking={isSpeaking} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
             <span className="truncate text-xs font-bold text-stone-900">{seat.label}</span>
@@ -568,7 +569,7 @@ export function RoundtableStage({
           </div>
 
           {/* 3-Column Spatial Ring with active speaking / targeting sight-lines */}
-          <div className="relative grid w-full grid-cols-[minmax(0,1fr)_196px_minmax(0,1fr)] items-center gap-2.5">
+          <div className="relative grid w-full grid-cols-[minmax(0,1fr)_208px_minmax(0,1fr)] items-center gap-2.5">
             <svg
               aria-hidden="true"
               viewBox="0 0 600 300"
@@ -623,50 +624,18 @@ export function RoundtableStage({
               })}
             </div>
 
-            {/* Center: Circular Oak Tabletop */}
+            {/* Center: Flagship 3D Warm Oak & Brass Editorial Tabletop */}
             <div className="relative z-10 flex items-center justify-center">
-              <div className="salon-tabletop relative flex h-[196px] w-[196px] flex-col items-center justify-center overflow-hidden rounded-full border-[5px] border-[#d6be9c] px-4 text-center">
-                <div
-                  aria-hidden="true"
-                  className="salon-spotlight pointer-events-none absolute inset-0 rounded-full"
-                  style={{
-                    opacity: spotlightAngle !== null ? 0.92 : 0,
-                    transform: `rotate(${spotlightAngle ?? 0}deg)`,
-                    background:
-                      "conic-gradient(from -26deg at 50% 50%, rgba(23,99,232,0.22) 0deg, rgba(23,99,232,0.03) 52deg, transparent 60deg)",
-                  }}
-                />
-                <div className="pointer-events-none absolute inset-2.5 rounded-full border border-[#b69262]/45" />
-                <div className="pointer-events-none absolute inset-5 rounded-full border border-dashed border-[#b69262]/30" />
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute top-2 left-1/2 h-1.5 w-1.5 -translate-x-1/2 rounded-full bg-[#b69262]/75"
-                />
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute bottom-2 left-1/2 h-1.5 w-1.5 -translate-x-1/2 rounded-full bg-[#b69262]/75"
-                />
-
-                <div className="relative z-10 max-w-[148px]">
-                  <span className="inline-block rounded-full border border-[#c89d66]/55 bg-[#fbf7ef]/95 px-2 py-0.5 text-[11px] font-semibold tracking-wider text-amber-900">
-                    {speakingSeat
-                      ? `发言中 · ${speakingSeat.label}`
-                      : isHostSpeaking
-                        ? "刘看山主持中"
-                        : t.topicBadge}
-                  </span>
-                  <p className="mt-1 line-clamp-2 text-xs font-bold leading-snug text-stone-800">
-                    {topicSummary || "正在讨论中"}
-                  </p>
-                  {activeQuote ? (
-                    <p className="mt-1.5 line-clamp-2 rounded-lg bg-white/85 px-2 py-1 text-[11px] leading-snug text-stone-600 shadow-2xs">
-                      “{activeQuote}”
-                    </p>
-                  ) : (
-                    <p className="mt-1.5 text-[11px] text-stone-500">基于知乎真实原帖</p>
-                  )}
-                </div>
-              </div>
+              <TabletopArt
+                topicSummary={topicSummary}
+                activeQuote={activeQuote}
+                speakingSeatLabel={speakingSeat?.label}
+                isHostSpeaking={isHostSpeaking}
+                spotlightAngle={spotlightAngle}
+                topicBadge={t.topicBadge}
+                spokenCount={spokenSeatIds ? spokenSeatIds.size : 0}
+                totalSeats={seats.length}
+              />
             </div>
 
             <div className="relative z-10 flex flex-col gap-3">

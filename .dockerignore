@@ -1,0 +1,12 @@
+node_modules
+.next
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+devlog/probe-*.json
+devlog/eval-*.json
+*.log
+README.md
+docs

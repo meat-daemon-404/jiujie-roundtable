@@ -67,8 +67,46 @@ describe("buildMinutesMarkdown", () => {
     expect(md).toContain("- [x] 列出未来 2 年刚性支出表");
     expect(md).toContain("- [ ] 联系两位在职学长深聊 15 分钟");
     expect(md).toContain("仍待你亲自核实的盲区（诚实边界）");
+    expect(md).toContain("## 四席共识底线与核心分歧本质");
     expect(md).toContain("四席共识");
     expect(md).toContain("https://www.zhihu.com/question/12345/answer/67890");
     expect(md).toContain("刘看山（圆桌主持）");
+  });
+
+  it("uses honest partial-seat consensus heading when only 2 of 4 seats have spoken", () => {
+    const partialCard: DecisionCard = {
+      ...SAMPLE_CARD,
+      participatingSeatCount: 2,
+      totalSeatCount: 4,
+    };
+    const md = buildMinutesMarkdown(partialCard, SAMPLE_TURNS, []);
+    expect(md).toContain("## 已发言 2 席共识与核心分歧本质");
+    expect(md).toContain("- **已发言 2 席共识**：无论怎么选都要先留足 6 个月备用金");
+    expect(md).not.toContain("四席共识");
+  });
+
+  it("exports futureLetters time capsule with verbatimQuote and sourceAuthor", () => {
+    const capsuleCard: DecisionCard = {
+      ...SAMPLE_CARD,
+      futureLetters: [
+        {
+          option: "去大厂",
+          title: "走过「去大厂」的人 3 年后的回望",
+          verbatimQuote: "当年拿了双倍总包，第三年才明白健康和可迁移能力才是护城河。",
+          sourceAuthor: "前大厂架构师",
+          sourceVotes: 842,
+          letter: "如果你选择高薪冲刺，请在前两年就给自己留好体检与技能沉淀的红线。",
+          groundedSeatLabel: "大厂冲刺派",
+          sourceIds: ["zh_1"],
+        },
+      ],
+    };
+    const md = buildMinutesMarkdown(capsuleCard, SAMPLE_TURNS, []);
+    expect(md).toContain("## 过来人时间胶囊 · 回望提醒（基于本场知乎原帖实录）");
+    expect(md).toContain("### 走过「去大厂」的人 3 年后的回望（依据：大厂冲刺派 · 前大厂架构师）");
+    expect(md).toContain(
+      "> 知乎原话摘录：“当年拿了双倍总包，第三年才明白健康和可迁移能力才是护城河。”"
+    );
+    expect(md).toContain("如果你选择高薪冲刺，请在前两年就给自己留好体检与技能沉淀的红线。");
   });
 });

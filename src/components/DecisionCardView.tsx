@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MESSAGES, type Locale } from "@/lib/i18n/messages";
 import {
   downloadDecisionCardPng,
@@ -9,6 +9,22 @@ import {
 } from "@/lib/roundtable/card-export";
 import type { DecisionCard, RoundtableTurn } from "@/lib/roundtable/types";
 import { FutureLettersSection } from "./FutureLettersSection";
+
+function formatCardDate(iso: string, locale: Locale): string {
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return iso;
+  if (locale === "en") {
+    return parsed.toLocaleDateString("en-US", {
+      year: "numeric",
+      month: "short",
+      day: "2-digit",
+    });
+  }
+  const y = parsed.getFullYear();
+  const m = String(parsed.getMonth() + 1).padStart(2, "0");
+  const d = String(parsed.getDate()).padStart(2, "0");
+  return `${y}.${m}.${d}`;
+}
 
 export function DecisionCardView({
   card,
@@ -19,6 +35,7 @@ export function DecisionCardView({
   onRecordReturnCheckIn,
   onRestart,
   onBackToRoundtable,
+  onReopenTopic,
 }: {
   card: DecisionCard;
   turns?: RoundtableTurn[];
@@ -28,6 +45,7 @@ export function DecisionCardView({
   onRecordReturnCheckIn?: (newLeaningValue: number) => void;
   onRestart: () => void;
   onBackToRoundtable?: () => void;
+  onReopenTopic?: (title: string) => void;
 }) {
   const [copied, setCopied] = useState(false);
   const [showExportMenu, setShowExportMenu] = useState(false);
@@ -36,12 +54,21 @@ export function DecisionCardView({
   const [checkedActions, setCheckedActions] = useState<Record<number, boolean>>(() =>
     Object.fromEntries(initialCompletedActions.map((i) => [i, true]))
   );
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const t = MESSAGES[locale];
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   const completedIndices = Object.entries(checkedActions)
     .filter(([, v]) => Boolean(v))
     .map(([k]) => Number(k))
     .sort((a, b) => a - b);
+
+  const formattedDate = formatCardDate(card.generatedAt, locale);
 
   const handleCopyShare = async () => {
     const text = [
@@ -55,53 +82,119 @@ export function DecisionCardView({
     ]
       .filter(Boolean)
       .join("\n");
-    await navigator.clipboard.writeText(text);
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      // Fallback for restricted clipboard contexts
+      const area = document.createElement("textarea");
+      area.value = text;
+      area.style.position = "fixed";
+      area.style.opacity = "0";
+      document.body.appendChild(area);
+      area.select();
+      document.execCommand("copy");
+      document.body.removeChild(area);
+    }
     setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = setTimeout(() => setCopied(false), 4500);
   };
 
   return (
-    <section className="decision-card-printable rounded-[28px] border-2 border-[#d6be9c]/80 bg-gradient-to-br from-[#fbf8f2] via-white to-[#f6efe2] p-6 shadow-md sm:p-8">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-600 px-3 py-1 text-xs font-semibold text-white">
-          {t.cardBadge}
-        </span>
-        <div className="print-hide flex flex-wrap items-center gap-2">
+    <section className="decision-card-printable relative rounded-[28px] border-2 border-[#d6be9c]/85 bg-gradient-to-br from-[#fbf8f2] via-white to-[#f6efe2] p-4 shadow-md sm:p-8">
+      {/* Subtle vintage brass corner flourishes matching the HD poster */}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute top-3 left-3 h-3.5 w-3.5 rounded-tl-md border-t border-l border-[#c8a675]/75"
+      />
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute top-3 right-3 h-3.5 w-3.5 rounded-tr-md border-t border-r border-[#c8a675]/75"
+      />
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute bottom-3 left-3 h-3.5 w-3.5 rounded-bl-md border-b border-l border-[#c8a675]/75"
+      />
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute right-3 bottom-3 h-3.5 w-3.5 rounded-br-md border-r border-b border-[#c8a675]/75"
+      />
+
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-blue-600 px-3 py-1 text-xs font-semibold text-white shadow-2xs">
+            {t.cardBadge}
+          </span>
+          <span className="inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-full border border-[#d6be9c]/90 bg-gradient-to-r from-[#fbf5e8] via-[#fdfaf3] to-[#f6ebd7] px-2.5 py-1 text-[11px] font-medium text-[#7c5828]">
+            <svg
+              width="13"
+              height="13"
+              viewBox="0 0 16 16"
+              fill="none"
+              aria-hidden="true"
+              className="shrink-0"
+            >
+              <circle cx="8" cy="8" r="6.75" stroke="#b3884d" strokeWidth="1.2" />
+              <circle
+                cx="8"
+                cy="8"
+                r="4.2"
+                stroke="#cfa96e"
+                strokeWidth="0.9"
+                strokeDasharray="1.8 1.4"
+              />
+              <circle cx="8" cy="8" r="1.3" fill="#9c7138" />
+            </svg>
+            <span className="tabular-nums">{formattedDate}</span>
+            <span aria-hidden="true" className="text-[#c8a675]">
+              ·
+            </span>
+            <span>
+              {locale === "en" ? (
+                <>
+                  <strong className="font-semibold tabular-nums">{card.sources.length}</strong>{" "}
+                  Zhihu sources
+                </>
+              ) : (
+                <>
+                  溯源 <strong className="font-semibold tabular-nums">{card.sources.length}</strong>{" "}
+                  篇原帖
+                </>
+              )}
+            </span>
+          </span>
+        </div>
+
+        <div className="print-hide flex max-w-full flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => downloadDecisionCardPng(card, completedIndices)}
-            className="min-h-9 rounded-xl bg-stone-900 px-4 py-2 text-xs font-semibold text-white hover:bg-stone-800"
+            className="min-h-9 rounded-xl bg-stone-900 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-stone-800 sm:px-4"
           >
             {t.savePng}
           </button>
           <button
             type="button"
             onClick={handleCopyShare}
-            className="min-h-9 rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+            className={`min-h-9 rounded-xl border px-3 py-2 text-xs font-semibold transition sm:px-3.5 ${
+              copied
+                ? "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100/80"
+                : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
+            }`}
           >
             {copied ? t.copiedIdea : t.copyIdea}
           </button>
-          {copied && (
-            <a
-              href="https://www.zhihu.com/pin"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="min-h-9 inline-flex items-center rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-700"
-            >
-              去知乎发想法 ↗
-            </a>
-          )}
           <div className="relative">
             <button
               type="button"
               aria-expanded={showExportMenu}
               onClick={() => setShowExportMenu((prev) => !prev)}
-              className="min-h-9 rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+              className="min-h-9 rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs font-semibold text-stone-700 transition hover:bg-stone-50"
             >
               更多导出 ▾
             </button>
             {showExportMenu && (
-              <div className="absolute right-0 z-20 mt-1.5 flex w-44 flex-col gap-1 rounded-2xl border border-stone-200 bg-white p-1.5 shadow-lg">
+              <div className="absolute left-0 z-20 mt-1.5 flex w-44 flex-col gap-1 rounded-2xl border border-stone-200 bg-white p-1.5 shadow-lg sm:right-0 sm:left-auto">
                 <button
                   type="button"
                   onClick={() => {
@@ -139,29 +232,74 @@ export function DecisionCardView({
             <button
               type="button"
               onClick={onBackToRoundtable}
-              className="min-h-9 rounded-xl px-2.5 py-2 text-xs font-medium text-stone-600 hover:bg-stone-100 hover:text-stone-900"
+              className="min-h-9 rounded-xl px-2.5 py-2 text-xs font-medium text-stone-600 transition hover:bg-stone-100 hover:text-stone-900"
             >
               {t.backToTable}
+            </button>
+          )}
+          {!onBackToRoundtable && onReopenTopic && (
+            <button
+              type="button"
+              onClick={() => onReopenTopic(card.dilemmaTitle)}
+              className="min-h-9 rounded-xl border border-amber-300/90 bg-amber-50/90 px-3 py-2 text-xs font-semibold text-amber-950 transition hover:bg-amber-100 sm:px-3.5"
+            >
+              {locale === "en" ? "🔄 Reopen This Topic" : "🔄 以此议题新开一桌"}
             </button>
           )}
           <button
             type="button"
             onClick={onRestart}
-            className="min-h-9 rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100"
+            className="min-h-9 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 transition hover:bg-blue-100 sm:px-3.5"
           >
             {t.newDilemma}
           </button>
         </div>
       </div>
 
-      <h2 className="mt-4 text-2xl font-bold text-stone-900">{card.dilemmaTitle}</h2>
+      {copied && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="print-hide mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200/90 bg-emerald-50/90 px-3.5 py-2 text-xs text-emerald-900 shadow-2xs"
+        >
+          <span className="min-w-0 flex-1 leading-relaxed">
+            {locale === "en"
+              ? "✓ Zhihu Idea copy saved to clipboard — ready to paste and share."
+              : "✓ 知乎想法文案已复制到剪贴板，可直接粘贴发布给同样纠结的朋友"}
+          </span>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <a
+              href="https://www.zhihu.com/pin"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-7 items-center rounded-lg bg-blue-600 px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-blue-700"
+            >
+              {locale === "en" ? "Post on Zhihu ↗" : "去知乎发想法 ↗"}
+            </a>
+            <button
+              type="button"
+              aria-label={locale === "en" ? "Dismiss notice" : "关闭提示"}
+              onClick={() => setCopied(false)}
+              className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-emerald-700/80 transition hover:bg-emerald-100 hover:text-emerald-950"
+            >
+              ×
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="mt-4 border-t border-[#e5d4ba]/75 pt-4">
+        <h2 className="break-words text-xl font-bold leading-snug text-stone-900 sm:text-2xl">
+          {card.dilemmaTitle}
+        </h2>
+      </div>
 
       {card.leaning && (
         <div className="mt-4 rounded-2xl border border-blue-100 bg-blue-50/70 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="font-semibold text-blue-900">{t.leaningTrajectory}</span>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-blue-700">
+              <span className="tabular-nums text-blue-700">
                 {`开桌 ${card.leaning.initialValue}% → 当前 ${card.leaning.currentValue}%`}
               </span>
               {onRecordReturnCheckIn && !showInlineCheckIn && (
@@ -209,14 +347,14 @@ export function DecisionCardView({
             </div>
           )}
           <div className="mt-2.5 flex items-center gap-3 text-[11px] font-medium text-stone-600">
-            <span className="truncate">{card.leaning.leftOption}</span>
-            <div className="relative h-2 flex-1 rounded-full bg-stone-200">
+            <span className="max-w-[36%] truncate">{card.leaning.leftOption}</span>
+            <div className="relative h-2 min-w-[60px] flex-1 rounded-full bg-stone-200">
               <div
                 className="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-blue-600 shadow-xs"
                 style={{ left: `${card.leaning.currentValue}%` }}
               />
             </div>
-            <span className="truncate text-right">{card.leaning.rightOption}</span>
+            <span className="max-w-[36%] truncate text-right">{card.leaning.rightOption}</span>
           </div>
           {card.leaning.history && card.leaning.history.length >= 2 && (
             <div className="mt-3 rounded-xl bg-white/80 px-3 py-2">
@@ -447,14 +585,14 @@ export function DecisionCardView({
         </p>
         <ul className="mt-2 space-y-1.5">
           {card.sources.map((src) => (
-            <li key={src.sourceId} className="text-xs text-stone-600">
+            <li key={src.sourceId} className="break-words text-xs text-stone-600">
               <a
                 href={src.url}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="underline decoration-stone-300 hover:text-blue-700"
               >
-                《{src.title}》 — {src.authorName}（{src.voteUpCount} 赞）↗
+                《{src.title}》 — {src.authorName}（<span className="tabular-nums">{src.voteUpCount}</span> 赞）↗
               </a>
             </li>
           ))}
@@ -465,7 +603,7 @@ export function DecisionCardView({
             <p className="text-xs font-semibold text-stone-700">{t.relatedTitle}</p>
             <ul className="mt-2 space-y-1.5">
               {card.relatedQuestions.map((q) => (
-                <li key={q.url} className="text-xs">
+                <li key={q.url} className="break-words text-xs">
                   <a
                     href={q.url}
                     target="_blank"

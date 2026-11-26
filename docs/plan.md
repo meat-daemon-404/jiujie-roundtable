@@ -52,11 +52,11 @@
 | 模块 | 技术选型与实现要点 |
 |---|---|
 | 前端框架 | Next.js 16（App Router + Turbopack）+ React 19 + Tailwind CSS 4 + TypeScript |
-| 空间圆桌 UI | CSS Container Queries（`@container` 驱动 3 列零重叠空间圆桌网格）+ Compositor-only `transform/opacity` 聚光灯与声波动画（尊重 `prefers-reduced-motion`）+ 原生 `<dialog closedby="any">` 溯源弹窗 |
-| 服务端编排 | Next.js Route Handlers（10 个动态 API 路由），密钥严格仅留存服务端 |
+| 空间圆桌 UI | CSS Container Queries（`@container` 驱动 3 列零重叠空间圆桌网格）+ **3D 橡木年轮与黄铜刻度圆桌（`TabletopArt`）** + **分层插画肖像（`SeatAvatar`）** + **暖木沙龙能力陈列（`SalonAmbientHero`）** + `sessionStorage` 刷新续聊恢复 + Compositor-only `transform/opacity` 聚光灯与声波动画（尊重 `prefers-reduced-motion`）+ 原生 `<dialog closedby="any">` 溯源弹窗 |
+| 服务端编排 | Next.js Route Handlers（10 个动态 API 路由），严格 JSON/边界校验，密钥严格仅留存服务端 |
 | 大模型引擎 | OpenAI 兼容双模型客户端（实测接入 `Deepseek-v4-flash`），支持原生 SSE 逐字流式、`AbortController` 优雅中断、**双端点自动容灾**（`LLM_FALLBACK_*`）、瞬态超时快速重试与主持/席位级独立兜底 |
-| 防编造与安全 | `enforceTurnGrounding()` 强制校验 `[来源:ID]` + **中/阿数字全覆盖的确定性防引用洗白守门员**（`findUnsupportedQuantitativeClaims` 拦截编造金额/年限/百分比/985 等触发定向自修复，修复失败直接硬降级绝不挂绿标，修复成功亮「✓ 已按原帖核校」徽章）+ `/turn` & `/card` 强制必验席位 HMAC 签名（缺签即 `403`）+ **全链路安全护栏**（拆解入口 + 圆桌中途插话实时 `safety_block` 熔断，覆盖隐晦危机词） |
-| 稳态与缓存 | 2 词精准检索（省 33% 额度）+ 全局 650ms 知乎 API 节流器 + `30001` 自动重试 + 进程内 TTL/LRU 缓存（原问题直连 0ms 复用）+ 单 IP 滑动窗口限流 + 无状态 HMAC Cookie OAuth + `/api/health?quota=1`（含运行时长、缓存与单常驻实例拓扑提示）+ 8 份 100% 真实知乎原帖预置包 |
+| 防编造与安全 | `enforceTurnGrounding()` 强制校验 `[来源:ID]` + **中/阿数字全覆盖的确定性防引用洗白守门员**（`findUnsupportedQuantitativeClaims` 拦截编造金额/年限/百分比/985 等触发定向自修复，修复失败直接硬降级绝不挂绿标，修复成功亮「✓ 已按原帖核校」徽章）+ `/turn` & `/card` 强制必验**全量内容 SHA-256 席位 HMAC 签名**（篡改 `quote`/赞同数/缺签即 `403`）+ **全链路安全护栏**（拆解、`/convene` 与圆桌中途插话实时 `safety_block` 熔断，覆盖隐晦危机词） |
+| 稳态与缓存 | 2 词精准检索（省 33% 额度）+ 知乎客户端 **singleflight 并发去重 + 有界 650ms 节流 + `30001`/429 退避 + WAF HTML 安全解析** + 进程内 TTL/LRU 缓存（空结果不缓存、原问题直连 0ms 复用）+ **可信反代 IP + 全局总闸熔断限流** + 无状态 HMAC Cookie OAuth（含反代公网 Origin 防注入解析）+ `output: "standalone"` 非 root Docker + `/api/health?quota=1` + 8 份 100% 真实知乎原帖预置包 |
 
 ### 实测工程指标（多轮 10 题双指标真机评测 + 全量自动化验收）
 - **实时知乎 4 席位覆盖率**：**100%**（10/10 题均成功聚满 4 席）
@@ -65,7 +65,7 @@
   - 引入数值防洗白定向自修复后，10 题实测忠实率最高达 **97.2%（35/36）**；
   - 进一步开启中文数字全覆盖 + 修复失败硬降级底线后，高负载实测中触发了 1 次硬降级成功拦截无据量化细节（宁可降级提醒、绝不放行编造数字戴绿标）。
 - **响应速度**：实时知乎入座 **P50 = 5.0–5.2s、P90 = 5.65s**（8 场预置包 0ms 渲染 + ~30ms 服务端签名验证）；首轮 2 席闪击 SSE 流式完成仅 **~4.0–4.3s**
-- **工程门禁**：**44 项单元测试（16 测试集）** + TypeScript 严格检查 + ESLint + 10 项 `pnpm check:submit` 静态密钥零泄漏扫描 + **7 项 `pnpm smoke:e2e` 零额度生产冒烟验证（含缺签名 `403`、篡改 URL `400`、圆桌中途危机熔断）** + Next.js 生产构建全绿。
+- **工程门禁**：**62 项单元测试（17 测试集）** + TypeScript 严格检查 + ESLint + 全仓库 124 个 Git 跟踪文件 `pnpm check:submit` 静态密钥零泄漏扫描 + **7 项 `pnpm smoke:e2e` 零额度生产冒烟验证（含缺签名 `403`、篡改原话 `quote` `403`、篡改 URL `400`、圆桌中途危机熔断）** + Next.js `standalone` 生产构建全绿。
 
 ---
 

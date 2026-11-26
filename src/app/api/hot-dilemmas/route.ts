@@ -1,10 +1,20 @@
 import { connection, NextResponse } from "next/server";
+import { checkRequestRateLimit } from "@/lib/cache/rate-limit";
 import { createZhihuClient } from "@/lib/zhihu/client";
 
-const DECISION_HOT_HINT = /(还是|值不值得|后悔|怎么选|该不该|考研|工作|辞职|大厂|国企|读博|买房|留学|AI|专业)/;
+const DECISION_HOT_HINT =
+  /(还是|值不值得|后悔|怎么选|该不该|考研|工作|辞职|大厂|国企|读博|买房|留学|AI|专业)/;
 
-export async function GET() {
+export async function GET(request: Request) {
   await connection();
+  const rl = checkRequestRateLimit(request, "hot_dilemmas", 60, 10 * 60 * 1000);
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { items: [], source: "rate_limited" },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+    );
+  }
+
   const zhihu = createZhihuClient();
   if (!zhihu.isConfigured) {
     return NextResponse.json({ items: [], source: "unconfigured" });
@@ -25,7 +35,8 @@ export async function GET() {
     );
 
     return NextResponse.json({ items, source: "zhihu_hot_list" });
-  } catch {
+  } catch (err) {
+    console.error("[/api/hot-dilemmas] degraded:", err instanceof Error ? err.message : err);
     return NextResponse.json({ items: [], source: "degraded" });
   }
 }

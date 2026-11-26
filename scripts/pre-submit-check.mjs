@@ -3,6 +3,7 @@
  * 知乎黑客松 S3 提交前合规与质量门禁脚本
  * 用法：pnpm check:submit
  */
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -32,7 +33,9 @@ if (!fs.existsSync(presetsPath)) {
         Array.isArray(p.seats) &&
         p.seats.length >= 3 &&
         p.seats.every((s) =>
-          (s.experiences || []).every((e) => /^https:\/\/(www|zhuanlan)\.zhihu\.com\//.test(e.source?.url || ""))
+          (s.experiences || []).every((e) =>
+            /^https:\/\/(www|zhuanlan)\.zhihu\.com\//.test(e.source?.url || "")
+          )
         )
     );
   if (valid) pass(`${packs.length} 份真实知乎预置包完整，全部原帖 URL 均为合法知乎域名`);
@@ -50,7 +53,7 @@ if (fs.existsSync(path.join(ROOT, "src", "app", "icon.svg"))) {
   fail("缺少自定义图标 src/app/icon.svg");
 }
 
-// 3. Check required docs
+// 3. Check required docs & Docker hygiene
 for (const doc of [
   "README.md",
   "LICENSE",
@@ -58,40 +61,61 @@ for (const doc of [
   "docs/roadmap.md",
   "docs/demo-and-pitch.md",
   ".env.example",
+  ".dockerignore",
 ]) {
-  if (fs.existsSync(path.join(ROOT, doc))) pass(`文档存在：${doc}`);
-  else fail(`缺少必需文档：${doc}`);
+  if (fs.existsSync(path.join(ROOT, doc))) pass(`文档/配置存在：${doc}`);
+  else fail(`缺少必需文件：${doc}`);
 }
 
-// 4. Static secret scan across tracked source/doc folders
-const SCAN_DIRS = ["src", "scripts", "docs", "data", "devlog", "public"];
+// 4. Full-repo tracked-file secret scan (includes root configs, scripts, workflows; forbids tracked .env.local)
 const SECRET_PATTERNS = [
-  /sk-[A-Za-z0-9]{24,}/,
-  /ZHIHU_ACCESS_SECRET\s*=\s*[A-Za-z0-9]{16,}/,
-  /LLM_API_KEY\s*=\s*[A-Za-z0-9+/=_-]{20,}/,
-  /ZHIHU_OAUTH_APP_KEY\s*=\s*[A-Za-z0-9+/=_-]{12,}/,
+  /sk-(?:proj-|ant-|or-v1-)?[A-Za-z0-9_-]{20,}/,
+  /(?:ZHIHU_ACCESS_SECRET|LLM_API_KEY|LLM_FALLBACK_API_KEY|ZHIHU_OAUTH_APP_KEY|SESSION_SECRET|ROUNDTABLE_SIGNING_SECRET)[ \t]*[:=][ \t]*['"]?[A-Za-z0-9+/=_.-]{16,}['"]?/,
+  /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/,
+  /ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}/,
 ];
 
-let leakedFiles = [];
-function walk(dir) {
-  if (!fs.existsSync(dir)) return;
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      walk(full);
-    } else if (/\.(ts|tsx|js|mjs|json|md|css|txt)$/.test(entry.name)) {
-      if (entry.name.startsWith("probe-") || entry.name.startsWith("eval-")) continue;
-      const content = fs.readFileSync(full, "utf8");
-      if (SECRET_PATTERNS.some((re) => re.test(content))) {
-        leakedFiles.push(path.relative(ROOT, full));
-      }
-    }
+const TEXT_EXT_RE = /\.(ts|tsx|js|mjs|cjs|json|md|css|txt|yml|yaml|sh|env|example)$|^Dockerfile$/i;
+const SKIP_GENERATED_RE = /^devlog\/(?:probe|eval)-.*\.json$/i;
+
+let trackedFiles = [];
+try {
+  trackedFiles = execFileSync("git", ["ls-files"], { cwd: ROOT, encoding: "utf8" })
+    .split(/\r?\n/)
+    .map((f) => f.trim())
+    .filter(Boolean);
+} catch {
+  fail("无法执行 git ls-files 扫描已跟踪文件");
+}
+
+const forbiddenEnvTracked = trackedFiles.filter(
+  (f) => /(?:^|\/)\.env(?:\.local|\.production|\.development)?$/i.test(f) && !f.endsWith(".env.example")
+);
+if (forbiddenEnvTracked.length > 0) {
+  fail(`检测到敏感 .env 文件被 Git 跟踪：${forbiddenEnvTracked.join(", ")}`);
+}
+
+const leakedFiles = [];
+for (const rel of trackedFiles) {
+  const normalized = rel.replace(/\\/g, "/");
+  if (SKIP_GENERATED_RE.test(normalized)) continue;
+  if (normalized === "scripts/pre-submit-check.mjs") continue;
+  const base = path.basename(normalized);
+  if (!TEXT_EXT_RE.test(base)) continue;
+
+  const full = path.join(ROOT, rel);
+  if (!fs.existsSync(full) || fs.statSync(full).isDirectory()) continue;
+  const content = fs.readFileSync(full, "utf8");
+  if (SECRET_PATTERNS.some((re) => re.test(content))) {
+    leakedFiles.push(normalized);
   }
 }
-for (const d of SCAN_DIRS) walk(path.join(ROOT, d));
 
-if (leakedFiles.length === 0) pass("静态密钥零泄漏扫描通过（src/scripts/docs/data/devlog/public 干净）");
-else fail(`检测到疑似硬编码密钥：${leakedFiles.join(", ")}`);
+if (leakedFiles.length === 0) {
+  pass(`全仓库静态密钥零泄漏扫描通过（已核查 ${trackedFiles.length} 个 Git 跟踪文件）`);
+} else {
+  fail(`检测到疑似硬编码密钥：${leakedFiles.join(", ")}`);
+}
 
 if (failures > 0) {
   console.error(`\n⚠️ 提交前自检未通过（共 ${failures} 项失败）`);

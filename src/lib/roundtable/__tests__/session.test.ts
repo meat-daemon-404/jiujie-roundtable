@@ -1,0 +1,187 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  ACTIVE_SESSION_STORAGE_KEY,
+  ACTIVE_SESSION_TTL_MS,
+  clearActiveSession,
+  getActiveSessionSnapshot,
+  getServerActiveSessionSnapshot,
+  saveActiveSession,
+  subscribeActiveSession,
+  type ActiveRoundtableSession,
+} from "../session";
+
+function installMockSessionStorage() {
+  const store = new Map<string, string>();
+  const mockStorage = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => {
+      store.set(k, v);
+    },
+    removeItem: (k: string) => {
+      store.delete(k);
+    },
+    clear: () => {
+      store.clear();
+    },
+  };
+  Object.defineProperty(globalThis, "window", {
+    value: {
+      sessionStorage: mockStorage,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    },
+    configurable: true,
+    writable: true,
+  });
+  return mockStorage;
+}
+
+function createSampleSession(savedAt: string): ActiveRoundtableSession {
+  return {
+    savedAt,
+    stage: "roundtable",
+    rawInput: "要不要辞职读研？",
+    selectedStarterId: "grad_vs_job",
+    followUpNote: "目前工作两年，存款够一年学费",
+    breakdown: {
+      rawInput: "要不要辞职读研？",
+      summary: "工作两年后脱产读研 vs 继续在职深耕",
+      options: ["辞职读研", "继续工作"],
+      keyFactors: ["机会成本", "学历门槛"],
+      userProfile: { stage: "工作两年" },
+      searchQueries: ["工作两年 辞职读研 后悔"],
+      followUpQuestions: ["目标院校和专业是否明确？"],
+    },
+    seats: [
+      {
+        seatId: "seat_1",
+        label: "脱产上岸前辈",
+        stanceTag: "支持读研",
+        outcomeTag: "不后悔",
+        personaSummary: "工作两年后辞职读研并顺利转行",
+        experiences: [],
+      },
+    ],
+    seatSignature: "sig_abc123",
+    sources: [
+      {
+        sourceId: "SRC_1",
+        title: "工作两年辞职读研值不值？",
+        url: "https://www.zhihu.com/question/123456/answer/7890",
+        authorName: "知乎前辈A",
+        voteUpCount: 320,
+        commentCount: 45,
+        authorityLevel: "high",
+        excerpt: "先算清楚两年脱产的机会成本。",
+      },
+    ],
+    evidenceAudit: {
+      rawFetched: 18,
+      dedupOrFiltered: 6,
+      candidatesKept: 12,
+      firstPersonCount: 9,
+      seatSourceCount: 4,
+      totalVotes: 1580,
+    },
+    runtimeMode: "live",
+    degradedReason: null,
+    turns: [
+      {
+        turnId: "t_1",
+        speakerType: "seat",
+        seatId: "seat_1",
+        speakerName: "脱产上岸前辈",
+        content: "如果你目标行业明确卡硕士学历，早读比晚读成本低。[SRC:SRC_1]",
+        citedSourceIds: ["SRC_1"],
+      },
+    ],
+    roundIndex: 1,
+    leaning: {
+      initialValue: 50,
+      currentValue: 40,
+      leftOption: "辞职读研",
+      rightOption: "继续工作",
+      history: [
+        { label: "开桌前", value: 50 },
+        { label: "第 1 轮", value: 40 },
+      ],
+    },
+    resonatedMap: {
+      t_1: {
+        turnId: "t_1",
+        speakerName: "脱产上岸前辈",
+        excerpt: "早读比晚读成本低",
+      },
+    },
+  };
+}
+
+describe("active roundtable session persistence", () => {
+  let mockStorage: ReturnType<typeof installMockSessionStorage>;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-26T08:00:00.000Z"));
+    mockStorage = installMockSessionStorage();
+    clearActiveSession();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("returns null for the server snapshot to avoid hydration mismatches", () => {
+    expect(getServerActiveSessionSnapshot()).toBeNull();
+  });
+
+  it("saves, reads with referential stability, notifies subscribers, and clears cleanly", () => {
+    const onChange = vi.fn();
+    const unsubscribe = subscribeActiveSession(onChange);
+
+    expect(getActiveSessionSnapshot()).toBeNull();
+
+    const session = createSampleSession(new Date().toISOString());
+    saveActiveSession(session);
+    expect(onChange).toHaveBeenCalledTimes(1);
+
+    const firstRead = getActiveSessionSnapshot();
+    const secondRead = getActiveSessionSnapshot();
+    expect(firstRead).toEqual(session);
+    // Strict reference equality for React useSyncExternalStore
+    expect(firstRead).toBe(secondRead);
+
+    clearActiveSession();
+    expect(onChange).toHaveBeenCalledTimes(2);
+    expect(getActiveSessionSnapshot()).toBeNull();
+    expect(mockStorage.getItem(ACTIVE_SESSION_STORAGE_KEY)).toBeNull();
+
+    unsubscribe();
+  });
+
+  it("automatically expires sessions once the 4-hour TTL elapses", () => {
+    const session = createSampleSession(new Date().toISOString());
+    saveActiveSession(session);
+
+    // Just before 4 hours: still valid
+    vi.advanceTimersByTime(ACTIVE_SESSION_TTL_MS - 1_000);
+    expect(getActiveSessionSnapshot()).toEqual(session);
+
+    // Reaches/exceeds 4 hours: automatically invalidated and cleaned from storage
+    vi.advanceTimersByTime(1_000);
+    expect(getActiveSessionSnapshot()).toBeNull();
+    expect(mockStorage.getItem(ACTIVE_SESSION_STORAGE_KEY)).toBeNull();
+  });
+
+  it("returns null gracefully when sessionStorage contains corrupted or malformed JSON", () => {
+    mockStorage.setItem(ACTIVE_SESSION_STORAGE_KEY, "{not-valid-json");
+    expect(getActiveSessionSnapshot()).toBeNull();
+    expect(mockStorage.getItem(ACTIVE_SESSION_STORAGE_KEY)).toBeNull();
+
+    mockStorage.setItem(
+      ACTIVE_SESSION_STORAGE_KEY,
+      JSON.stringify({ savedAt: new Date().toISOString(), stage: "unknown_stage" })
+    );
+    expect(getActiveSessionSnapshot()).toBeNull();
+    expect(mockStorage.getItem(ACTIVE_SESSION_STORAGE_KEY)).toBeNull();
+  });
+});

@@ -45,6 +45,77 @@ export function getZhihuOAuthConfig(): ZhihuOAuthConfig | null {
   return { appId, appKey, redirectUri };
 }
 
+const VALID_FORWARDED_HOST_RE =
+  /^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*|\[[0-9a-fA-F:]+\])(?::([1-9]\d{0,4}))?$/;
+
+function parseHttpOrigin(rawUrl: string): string | null {
+  try {
+    const parsed = new URL(rawUrl);
+    if (
+      (parsed.protocol === "http:" || parsed.protocol === "https:") &&
+      parsed.hostname &&
+      parsed.origin !== "null"
+    ) {
+      return parsed.origin;
+    }
+  } catch {
+    // Ignore malformed URLs and fall through to next resolution source.
+  }
+  return null;
+}
+
+/**
+ * Resolves the public-facing HTTP(S) origin for OAuth redirects behind containers
+ * or reverse proxies (avoiding leaking internal bind addresses like 0.0.0.0:3000):
+ * 1. Valid http(s) origin from `config.redirectUri`
+ * 2. Validated `x-forwarded-proto` + `x-forwarded-host` headers
+ * 3. Fallback to `new URL(request.url).origin`
+ */
+export function resolvePublicOrigin(request: Request, config: ZhihuOAuthConfig | null): string {
+  const redirectUri = config?.redirectUri?.trim();
+  if (redirectUri) {
+    const configuredOrigin = parseHttpOrigin(redirectUri);
+    if (configuredOrigin) {
+      return configuredOrigin;
+    }
+  }
+
+  const fallbackOrigin = new URL(request.url).origin;
+
+  const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim() ?? "";
+  const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase() ?? "";
+
+  if (forwardedHost && (forwardedProto === "http" || forwardedProto === "https")) {
+    const hostMatch = VALID_FORWARDED_HOST_RE.exec(forwardedHost);
+    if (hostMatch) {
+      const portStr = hostMatch[1];
+      const portNum = portStr ? Number(portStr) : null;
+      if (portNum === null || (portNum >= 1 && portNum <= 65535)) {
+        try {
+          const candidate = new URL(`${forwardedProto}://${forwardedHost}`);
+          if (
+            candidate.protocol === `${forwardedProto}:` &&
+            candidate.username === "" &&
+            candidate.password === "" &&
+            candidate.pathname === "/" &&
+            candidate.search === "" &&
+            candidate.hash === "" &&
+            candidate.hostname.length > 0 &&
+            candidate.hostname.length <= 253 &&
+            candidate.origin !== "null"
+          ) {
+            return candidate.origin;
+          }
+        } catch {
+          // Fall back safely on invalid forwarded host.
+        }
+      }
+    }
+  }
+
+  return fallbackOrigin;
+}
+
 export function buildZhihuAuthorizeUrl(config: ZhihuOAuthConfig, state: string): string {
   const url = new URL(AUTHORIZE_URL);
   url.searchParams.set("redirect_uri", config.redirectUri);

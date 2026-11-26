@@ -7,17 +7,22 @@ function wrapCanvasText(
   maxWidth: number
 ): string[] {
   const lines: string[] = [];
-  let line = "";
-  for (const ch of text) {
-    const test = line + ch;
-    if (ctx.measureText(test).width > maxWidth && line.length > 0) {
-      lines.push(line);
-      line = ch;
-    } else {
-      line = test;
+  const paragraphs = text.split(/\r?\n/);
+  for (const para of paragraphs) {
+    const trimmed = para.trim();
+    if (!trimmed) continue;
+    let line = "";
+    for (const ch of trimmed) {
+      const test = line + ch;
+      if (ctx.measureText(test).width > maxWidth && line.length > 0) {
+        lines.push(line);
+        line = ch;
+      } else {
+        line = test;
+      }
     }
+    if (line) lines.push(line);
   }
-  if (line) lines.push(line);
   return lines;
 }
 
@@ -32,6 +37,134 @@ function drawRoundedRect(
   ctx.beginPath();
   ctx.roundRect(x, y, w, h, r);
   ctx.closePath();
+}
+
+function isPartialSeatConsensus(card: DecisionCard): boolean {
+  return Boolean(
+    card.participatingSeatCount &&
+      card.totalSeatCount &&
+      card.participatingSeatCount < card.totalSeatCount
+  );
+}
+
+function formatPosterDate(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}.${m}.${day}`;
+}
+
+function drawVintageCornerOrnaments(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number
+) {
+  const inset = 36;
+  const arm = 20;
+  const innerInset = 42;
+  const innerArm = 9;
+
+  ctx.save();
+  ctx.strokeStyle = "#bfa071";
+  ctx.lineWidth = 1.6;
+  ctx.lineCap = "square";
+
+  const corners = [
+    { x: inset, y: inset, dx: 1, dy: 1 },
+    { x: width - inset, y: inset, dx: -1, dy: 1 },
+    { x: inset, y: height - inset, dx: 1, dy: -1 },
+    { x: width - inset, y: height - inset, dx: -1, dy: -1 },
+  ];
+
+  for (const c of corners) {
+    // Outer book-page L-bracket
+    ctx.beginPath();
+    ctx.moveTo(c.x, c.y + c.dy * arm);
+    ctx.lineTo(c.x, c.y);
+    ctx.lineTo(c.x + c.dx * arm, c.y);
+    ctx.stroke();
+
+    // Fine inner secondary tick
+    const ix = c.x + c.dx * (innerInset - inset);
+    const iy = c.y + c.dy * (innerInset - inset);
+    ctx.save();
+    ctx.strokeStyle = "rgba(180, 142, 86, 0.55)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(ix, iy + c.dy * innerArm);
+    ctx.lineTo(ix, iy);
+    ctx.lineTo(ix + c.dx * innerArm, iy);
+    ctx.stroke();
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+function drawBrassSalonSeal(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  fontFamily: string
+) {
+  const outerR = 49;
+  const innerR = 41;
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(-0.11);
+
+  // Subtle warm brass halo fill
+  const sealGrad = ctx.createRadialGradient(0, 0, 8, 0, 0, outerR);
+  sealGrad.addColorStop(0, "rgba(232, 208, 168, 0.24)");
+  sealGrad.addColorStop(1, "rgba(200, 157, 102, 0.08)");
+  ctx.fillStyle = sealGrad;
+  ctx.beginPath();
+  ctx.arc(0, 0, outerR, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Outer brass ring
+  ctx.strokeStyle = "#b3884d";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(0, 0, outerR, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Inner concentric ring
+  ctx.strokeStyle = "#cca66f";
+  ctx.lineWidth = 1.1;
+  ctx.setLineDash([3, 2.5]);
+  ctx.beginPath();
+  ctx.arc(0, 0, innerR, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Center stamp band rules
+  ctx.strokeStyle = "rgba(164, 122, 62, 0.45)";
+  ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  ctx.moveTo(-36, -11);
+  ctx.lineTo(36, -11);
+  ctx.moveTo(-36, 11);
+  ctx.lineTo(36, 11);
+  ctx.stroke();
+
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+
+  // Top & bottom micro-inscriptions
+  ctx.fillStyle = "#a37b43";
+  ctx.font = `600 8.5px ${fontFamily}`;
+  ctx.fillText("SALON ARCHIVE", 0, -23, 56);
+  ctx.fillText("DECISION CARD", 0, 23, 56);
+
+  // Center main brass seal text
+  ctx.fillStyle = "#825c28";
+  ctx.font = `700 9.5px ${fontFamily}`;
+  ctx.fillText("◯ 纠结圆桌 · 2026", 0, 0.5, 76);
+
+  ctx.restore();
 }
 
 function sampleMilestones(rawPts: LeaningMilestone[]): LeaningMilestone[] {
@@ -60,8 +193,9 @@ export function downloadDecisionCardPng(
   const mctx = measureCanvas.getContext("2d");
   if (!mctx) return;
 
+  const titleMaxWidth = contentWidth - 124;
   mctx.font = `700 32px ${fontFamily}`;
-  const titleLines = wrapCanvasText(mctx, card.dilemmaTitle, contentWidth);
+  const titleLines = wrapCanvasText(mctx, card.dilemmaTitle, titleMaxWidth);
 
   mctx.font = `600 18px ${fontFamily}`;
   const leaningLines = card.leaningShiftSummary
@@ -79,6 +213,11 @@ export function downloadDecisionCardPng(
     card.topFactors.map((f, i) => `#${i + 1} ${f}`).join("    "),
     contentWidth
   );
+
+  const partialConsensus = isPartialSeatConsensus(card);
+  const consensusBoxTitle = partialConsensus
+    ? `🤝 已发言 ${card.participatingSeatCount} 席共识 & 核心分歧本质`
+    : "🤝 四席共识底线 & 核心分歧本质";
 
   mctx.font = `400 18px ${fontFamily}`;
   const consensusLines = (card.consensusPoints ?? [])
@@ -141,6 +280,39 @@ export function downloadDecisionCardPng(
       ? 48 + actionBlocks.reduce((acc, item) => acc + item.lines.length * 26 + 8, 0) + 12
       : 0;
 
+  const firstCapsule = card.futureLetters?.[0];
+  let capsuleTitleLines: string[] = [];
+  let capsuleQuoteLines: string[] = [];
+  let capsuleLetterLines: string[] = [];
+  let capsuleQuoteBoxH = 0;
+  let capsuleBoxH = 0;
+
+  if (firstCapsule) {
+    mctx.font = `600 17px ${fontFamily}`;
+    capsuleTitleLines = wrapCanvasText(mctx, firstCapsule.title, contentWidth - 40);
+
+    if (firstCapsule.verbatimQuote) {
+      mctx.font = `400 16px ${fontFamily}`;
+      capsuleQuoteLines = wrapCanvasText(
+        mctx,
+        `“${firstCapsule.verbatimQuote}”`,
+        contentWidth - 72
+      );
+      capsuleQuoteBoxH = 44 + capsuleQuoteLines.length * 24;
+    }
+
+    mctx.font = `400 17px ${fontFamily}`;
+    capsuleLetterLines = wrapCanvasText(mctx, firstCapsule.letter, contentWidth - 40);
+
+    capsuleBoxH =
+      46 +
+      capsuleTitleLines.length * 24 +
+      8 +
+      (capsuleQuoteBoxH > 0 ? capsuleQuoteBoxH + 12 : 26) +
+      capsuleLetterLines.length * 26 +
+      16;
+  }
+
   mctx.font = `600 21px ${fontFamily}`;
   const hostNoteLines = wrapCanvasText(mctx, card.hostNote, contentWidth - 48);
   const noteBoxH = 58 + hostNoteLines.length * 32 + 24;
@@ -149,12 +321,13 @@ export function downloadDecisionCardPng(
     .slice(0, 3)
     .map((s) => `《${s.title.slice(0, 26)}${s.title.length > 26 ? "…" : ""}》— ${s.authorName}`);
 
-  let calcY = 132 + titleLines.length * 44;
+  const titleStartY = 148;
+  let calcY = titleStartY + titleLines.length * 44;
   if (leaningLines.length > 0 || sparkHeight > 0) {
     const leaningH =
       (leaningLines.length > 0 ? 22 + leaningLines.length * 28 : 16) +
       (sparkHeight > 0 ? sparkHeight + 10 : 0);
-    calcY += 8 + leaningH + 18;
+    calcY += 8 + leaningH + 10;
   }
   calcY += 14 + 38 + factorLines.length * 32;
   if (insightBoxH > 0) calcY += 14 + insightBoxH + 8;
@@ -163,11 +336,12 @@ export function downloadDecisionCardPng(
   calcY += 14 + 36 + pitfallBlocks.reduce((acc, lines) => acc + lines.length * 30 + 6, 0);
   if (gapBoxH > 0) calcY += 14 + gapBoxH + 10;
   if (actionBoxH > 0) calcY += 14 + actionBoxH + 10;
+  if (capsuleBoxH > 0) calcY += 14 + capsuleBoxH + 10;
 
   const noteY = Math.max(calcY + 24, 960);
   const sourcesFooterH = topSourceLines.length > 0 ? 28 + topSourceLines.length * 22 : 0;
   const footerY = noteY + noteBoxH + 42;
-  const height = footerY + sourcesFooterH + 54;
+  const height = footerY + sourcesFooterH + 58;
 
   const canvas = document.createElement("canvas");
   canvas.width = width * scale;
@@ -189,13 +363,36 @@ export function downloadDecisionCardPng(
   drawRoundedRect(ctx, 22, 22, width - 44, height - 44, 28);
   ctx.stroke();
 
+  // Four-corner vintage book-page flourishes & top-right circular brass salon seal
+  drawVintageCornerOrnaments(ctx, width, height);
+  drawBrassSalonSeal(ctx, width - padding - 50, 88, fontFamily);
+
+  // Magazine editorial masthead
   ctx.fillStyle = "#1763e8";
   ctx.font = `700 20px ${fontFamily}`;
-  ctx.fillText("◯ 纠结圆桌 · 我的个人决策卡（2026 知乎黑客松 S3）", padding, 76);
+  ctx.fillText("◯ 纠结圆桌 · 个人决策卡", padding, 70);
+
+  ctx.fillStyle = "#8c6838";
+  ctx.font = `500 13.5px ${fontFamily}`;
+  ctx.fillText(
+    `2026 知乎黑客松 S3 · 沙龙典藏版 · ${formatPosterDate(card.generatedAt)} · 溯源 ${card.sources.length} 篇原帖`,
+    padding,
+    93
+  );
+
+  // Editorial brass hairline rule beneath masthead
+  ctx.save();
+  ctx.strokeStyle = "rgba(198, 165, 118, 0.65)";
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(padding, 108);
+  ctx.lineTo(width - padding - 122, 108);
+  ctx.stroke();
+  ctx.restore();
 
   ctx.fillStyle = "#1c1917";
   ctx.font = `700 32px ${fontFamily}`;
-  let y = 132;
+  let y = titleStartY;
   for (const l of titleLines) {
     ctx.fillText(l, padding, y);
     y += 44;
@@ -305,7 +502,7 @@ export function downloadDecisionCardPng(
     ctx.fill();
     ctx.fillStyle = "#5b21b6";
     ctx.font = `700 19px ${fontFamily}`;
-    ctx.fillText("🤝 四席共识底线 & 核心分歧本质", padding + 18, y + 30);
+    ctx.fillText(consensusBoxTitle, padding + 18, y + 30);
     ctx.fillStyle = "#3b0764";
     ctx.font = `400 18px ${fontFamily}`;
     let iy = y + 58;
@@ -423,6 +620,94 @@ export function downloadDecisionCardPng(
     y += actionBoxH + 10;
   }
 
+  if (firstCapsule && capsuleBoxH > 0) {
+    y += 14;
+    const capsuleGrad = ctx.createLinearGradient(padding, y, padding + contentWidth, y + capsuleBoxH);
+    capsuleGrad.addColorStop(0, "#fdf9f0");
+    capsuleGrad.addColorStop(1, "#f6ebd6");
+    ctx.fillStyle = capsuleGrad;
+    drawRoundedRect(ctx, padding, y, contentWidth, capsuleBoxH, 16);
+    ctx.fill();
+
+    ctx.save();
+    ctx.strokeStyle = "#d6be9c";
+    ctx.lineWidth = 1.5;
+    drawRoundedRect(ctx, padding, y, contentWidth, capsuleBoxH, 16);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.fillStyle = "#78350f";
+    ctx.font = `700 19px ${fontFamily}`;
+    ctx.fillText(
+      `🕰️ 过来人时间胶囊 · ${firstCapsule.option}`,
+      padding + 20,
+      y + 32
+    );
+
+    let cursor = y + 46;
+    ctx.fillStyle = "#292524";
+    ctx.font = `600 17px ${fontFamily}`;
+    for (const tl of capsuleTitleLines) {
+      ctx.fillText(tl, padding + 20, cursor + 14);
+      cursor += 24;
+    }
+
+    cursor += 8;
+    const authorLabel = firstCapsule.sourceAuthor || firstCapsule.groundedSeatLabel;
+    const votesSuffix =
+      firstCapsule.sourceVotes && firstCapsule.sourceVotes > 0
+        ? `（${firstCapsule.sourceVotes} 赞）`
+        : "";
+
+    if (capsuleQuoteLines.length > 0 && capsuleQuoteBoxH > 0) {
+      const qx = padding + 20;
+      const qw = contentWidth - 40;
+      ctx.fillStyle = "rgba(255, 252, 245, 0.88)";
+      drawRoundedRect(ctx, qx, cursor, qw, capsuleQuoteBoxH, 10);
+      ctx.fill();
+
+      // Warm amber left accent rule
+      ctx.fillStyle = "#d97706";
+      drawRoundedRect(ctx, qx, cursor + 6, 4, capsuleQuoteBoxH - 12, 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#92400e";
+      ctx.font = `600 14.5px ${fontFamily}`;
+      ctx.fillText(
+        `知乎原帖实录 · ${authorLabel}${votesSuffix}`,
+        qx + 16,
+        cursor + 24
+      );
+
+      ctx.fillStyle = "#57534e";
+      ctx.font = `400 16px ${fontFamily}`;
+      let qy = cursor + 48;
+      for (const ql of capsuleQuoteLines) {
+        ctx.fillText(ql, qx + 16, qy);
+        qy += 24;
+      }
+      cursor += capsuleQuoteBoxH + 12;
+    } else {
+      ctx.fillStyle = "#92400e";
+      ctx.font = `500 14.5px ${fontFamily}`;
+      ctx.fillText(
+        `依据：${firstCapsule.groundedSeatLabel}${firstCapsule.sourceAuthor ? ` · ${firstCapsule.sourceAuthor}` : ""}${votesSuffix}`,
+        padding + 20,
+        cursor + 14
+      );
+      cursor += 26;
+    }
+
+    ctx.fillStyle = "#44403c";
+    ctx.font = `400 17px ${fontFamily}`;
+    for (const ll of capsuleLetterLines) {
+      ctx.fillText(ll, padding + 20, cursor + 16);
+      cursor += 26;
+    }
+
+    y += capsuleBoxH + 10;
+  }
+
   ctx.fillStyle = "#1c1917";
   drawRoundedRect(ctx, padding, noteY, contentWidth, noteBoxH, 20);
   ctx.fill();
@@ -487,9 +772,17 @@ export function buildMinutesMarkdown(
   }
 
   if (card.consensusPoints?.length || card.coreDivergence) {
-    lines.push(`## 共识底线与核心分歧本质`, ``);
+    const partialConsensus = isPartialSeatConsensus(card);
+    const consensusHeading = partialConsensus
+      ? `## 已发言 ${card.participatingSeatCount} 席共识与核心分歧本质`
+      : `## 四席共识底线与核心分歧本质`;
+    const consensusBulletLabel = partialConsensus
+      ? `已发言 ${card.participatingSeatCount} 席共识`
+      : `四席共识`;
+
+    lines.push(consensusHeading, ``);
     if (card.consensusPoints?.length) {
-      lines.push(...card.consensusPoints.map((c) => `- **四席共识**：${c}`));
+      lines.push(...card.consensusPoints.map((c) => `- **${consensusBulletLabel}**：${c}`));
     }
     if (card.coreDivergence) {
       lines.push(`- **分歧本质**：${card.coreDivergence}`);

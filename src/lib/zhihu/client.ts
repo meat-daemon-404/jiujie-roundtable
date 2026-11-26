@@ -36,18 +36,59 @@ const hotListCache = new LruTtlCache<HotListData>(10, 60 * 60 * 1000);
 const answersCache = new LruTtlCache<QuestionAnswersData>(100, 30 * 60 * 1000);
 const recommendCache = new LruTtlCache<QuestionRecommendationData>(100, 30 * 60 * 1000);
 
-// Global QPS pacer: Zhihu Open Platform enforces strict per-second QPS (~1-2 req/s)
-// and returns 30001 on burst concurrency.
+// Singleflight in-flight deduplication prevents thundering-herd cache misses from burning daily quota
+const inFlightRequests = new Map<string, Promise<unknown>>();
+
+// Global QPS pacer with max queue bound to prevent cascading head-of-line stalls
 let lastZhihuRequestAt = 0;
 const MIN_REQUEST_INTERVAL_MS = 650;
+const MAX_PACER_WAIT_MS = 8_000;
 
 async function waitForZhihuSlot(): Promise<void> {
   const now = Date.now();
   const waitMs = Math.max(0, lastZhihuRequestAt + MIN_REQUEST_INTERVAL_MS - now);
+  if (waitMs > MAX_PACER_WAIT_MS) {
+    throw new ZhihuApiError("Zhihu QPS queue saturated, failing fast to fallback", 30001, 429, true);
+  }
   lastZhihuRequestAt = now + waitMs;
   if (waitMs > 0) {
     await new Promise((resolve) => setTimeout(resolve, waitMs));
   }
+}
+
+function pushBackPacer(backoffMs: number): void {
+  const target = Date.now() + backoffMs;
+  if (target > lastZhihuRequestAt) {
+    lastZhihuRequestAt = target;
+  }
+}
+
+async function parseJsonSafely<T>(resp: Response, label: string): Promise<T> {
+  const text = await resp.text().catch(() => "");
+  try {
+    const parsed = JSON.parse(text) as T | null;
+    if (!parsed || typeof parsed !== "object") {
+      throw new Error("empty or non-object payload");
+    }
+    return parsed;
+  } catch {
+    throw new ZhihuApiError(
+      `${label} returned invalid JSON (HTTP ${resp.status})`,
+      resp.status || 502,
+      resp.status || 502,
+      false
+    );
+  }
+}
+
+function runSingleflight<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const existing = inFlightRequests.get(key) as Promise<T> | undefined;
+  if (existing) return existing;
+  const promise = fn().finally(() => {
+    inFlightRequests.delete(key);
+  });
+  inFlightRequests.set(key, promise);
+  return promise;
 }
 
 export class ZhihuClient {
@@ -65,7 +106,7 @@ export class ZhihuClient {
 
   private buildHeaders(): Record<string, string> {
     if (!this.isConfigured) {
-      throw new ZhihuApiError("ZHIHU_ACCESS_SECRET is not configured on the server", 20001, 500, false);
+      throw new ZhihuApiError("Zhihu Open Platform credentials unavailable", 20001, 500, false);
     }
     return {
       Authorization: `Bearer ${this.accessSecret}`,
@@ -98,11 +139,18 @@ export class ZhihuClient {
     });
 
     if (!resp.ok) {
+      await resp.body?.cancel().catch(() => {});
+      if (resp.status === 429 && attempt < 1) {
+        pushBackPacer(1200);
+        await new Promise((resolve) => setTimeout(resolve, 1200));
+        return this.getJson<T>(path, params, attempt + 1);
+      }
       throw new ZhihuApiError(`Zhihu HTTP error ${resp.status}`, resp.status, resp.status, resp.status === 429);
     }
 
-    const payload = (await resp.json()) as ZhihuApiResponse<T>;
+    const payload = await parseJsonSafely<ZhihuApiResponse<T>>(resp, path);
     if (payload.Code === 30001 && attempt < 1) {
+      pushBackPacer(1200);
       await new Promise((resolve) => setTimeout(resolve, 1200));
       return this.getJson<T>(path, params, attempt + 1);
     }
@@ -126,12 +174,16 @@ export class ZhihuClient {
     const cached = searchCache.get(cacheKey);
     if (cached) return cached;
 
-    const data = await this.getJson<ZhihuSearchData>("/api/v1/content/zhihu_search", {
-      Query: normalizedQuery,
-      Count: clampedCount,
+    return runSingleflight(`search:${cacheKey}`, async () => {
+      const data = await this.getJson<ZhihuSearchData>("/api/v1/content/zhihu_search", {
+        Query: normalizedQuery,
+        Count: clampedCount,
+      });
+      if (Array.isArray(data?.Items) && data.Items.length > 0) {
+        searchCache.set(cacheKey, data);
+      }
+      return data;
     });
-    searchCache.set(cacheKey, data);
-    return data;
   }
 
   async getHotList(limit: number = 30): Promise<HotListData> {
@@ -140,11 +192,15 @@ export class ZhihuClient {
     const cached = hotListCache.get(cacheKey);
     if (cached) return cached;
 
-    const data = await this.getJson<HotListData>("/api/v1/content/hot_list", {
-      Limit: clampedLimit,
+    return runSingleflight(`hot:${cacheKey}`, async () => {
+      const data = await this.getJson<HotListData>("/api/v1/content/hot_list", {
+        Limit: clampedLimit,
+      });
+      if (Array.isArray(data?.Items) && data.Items.length > 0) {
+        hotListCache.set(cacheKey, data);
+      }
+      return data;
     });
-    hotListCache.set(cacheKey, data);
-    return data;
   }
 
   async getQuestionAnswers(
@@ -152,18 +208,23 @@ export class ZhihuClient {
     offset: number = 0,
     limit: number = 20
   ): Promise<QuestionAnswersData> {
+    const clampedOffset = Math.max(0, Math.floor(offset));
     const clampedLimit = Math.min(Math.max(1, limit), 50);
-    const cacheKey = `${questionUrl}::${offset}::${clampedLimit}`;
+    const cacheKey = `${questionUrl}::${clampedOffset}::${clampedLimit}`;
     const cached = answersCache.get(cacheKey);
     if (cached) return cached;
 
-    const data = await this.getJson<QuestionAnswersData>("/api/v1/content/question_answers", {
-      QuestionUrl: questionUrl,
-      Offset: Math.max(0, offset),
-      Limit: clampedLimit,
+    return runSingleflight(`answers:${cacheKey}`, async () => {
+      const data = await this.getJson<QuestionAnswersData>("/api/v1/content/question_answers", {
+        QuestionUrl: questionUrl,
+        Offset: clampedOffset,
+        Limit: clampedLimit,
+      });
+      if (Array.isArray(data?.Items) && data.Items.length > 0) {
+        answersCache.set(cacheKey, data);
+      }
+      return data;
     });
-    answersCache.set(cacheKey, data);
-    return data;
   }
 
   async recommendQuestions(query?: string, count: number = 5): Promise<QuestionRecommendationData> {
@@ -173,12 +234,19 @@ export class ZhihuClient {
     const cached = recommendCache.get(cacheKey);
     if (cached) return cached;
 
-    const data = await this.getJson<QuestionRecommendationData>("/api/v1/user/question_recommendations", {
-      Query: trimmed,
-      Count: clampedCount,
+    return runSingleflight(`rec:${cacheKey}`, async () => {
+      const data = await this.getJson<QuestionRecommendationData>(
+        "/api/v1/user/question_recommendations",
+        {
+          Query: trimmed,
+          Count: clampedCount,
+        }
+      );
+      if (Array.isArray(data?.Items) && data.Items.length > 0) {
+        recommendCache.set(cacheKey, data);
+      }
+      return data;
     });
-    recommendCache.set(cacheKey, data);
-    return data;
   }
 
   async getQuota(apiIds?: QuotaApiId[]): Promise<QuotaItem[]> {
@@ -188,6 +256,7 @@ export class ZhihuClient {
   }
 
   async askZhida(model: ZhidaModel, messages: ZhidaMessage[]): Promise<ZhidaChatResponse> {
+    await waitForZhihuSlot();
     const url = new URL("/v1/chat/completions", ZHIHU_BASE_URL);
     const resp = await this.fetchImpl(url.toString(), {
       method: "POST",
@@ -198,10 +267,11 @@ export class ZhihuClient {
     });
 
     if (!resp.ok) {
+      await resp.body?.cancel().catch(() => {});
       throw new ZhihuApiError(`Zhida HTTP error ${resp.status}`, resp.status, resp.status, resp.status === 429);
     }
 
-    return (await resp.json()) as ZhidaChatResponse;
+    return parseJsonSafely<ZhidaChatResponse>(resp, "zhida");
   }
 }
 

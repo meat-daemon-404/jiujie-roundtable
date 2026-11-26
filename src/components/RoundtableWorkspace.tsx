@@ -25,6 +25,13 @@ import type {
   SourceReference,
   UserLeaningSnapshot,
 } from "@/lib/roundtable/types";
+import {
+  clearActiveSession,
+  getActiveSessionSnapshot,
+  getServerActiveSessionSnapshot,
+  saveActiveSession,
+  subscribeActiveSession,
+} from "@/lib/roundtable/session";
 import { extractZhihuQuestionUrl } from "@/lib/roundtable/url";
 import { useRoundtableVoice } from "@/lib/roundtable/useRoundtableVoice";
 import { ArchiveSection } from "./ArchiveSection";
@@ -32,6 +39,7 @@ import { DecisionCardView } from "./DecisionCardView";
 import { KanshanHost, type KanshanMood } from "./KanshanHost";
 import { MinutesPanel } from "./MinutesPanel";
 import { RoundtableStage } from "./RoundtableStage";
+import { SalonAmbientHero } from "./SalonAmbientHero";
 import { SourceDialog, type SourceModalPayload } from "./SourceDialog";
 import { ZhihuAuthBadge } from "./ZhihuAuthBadge";
 
@@ -87,6 +95,11 @@ export function RoundtableWorkspace() {
     getRoundtableHistorySnapshot,
     getServerHistorySnapshot
   );
+  const activeSession = useSyncExternalStore(
+    subscribeActiveSession,
+    getActiveSessionSnapshot,
+    getServerActiveSessionSnapshot
+  );
   const [sourceModal, setSourceModal] = useState<SourceModalPayload | null>(null);
   const [hotDilemmas, setHotDilemmas] = useState<HotDilemma[]>([]);
   const [loadingText, setLoadingText] = useState<string | null>(null);
@@ -106,6 +119,47 @@ export function RoundtableWorkspace() {
   useEffect(() => {
     voiceModeRef.current = voice.voiceMode;
   }, [voice.voiceMode]);
+
+  useEffect(() => {
+    if (stage !== "roundtable" || !breakdown || seats.length === 0 || streamingTurnId || loadingText) {
+      return;
+    }
+    saveActiveSession({
+      stage: "roundtable",
+      rawInput,
+      selectedStarterId,
+      followUpNote,
+      breakdown,
+      seats,
+      seatSignature,
+      sources,
+      evidenceAudit,
+      runtimeMode,
+      degradedReason,
+      turns,
+      roundIndex,
+      leaning,
+      resonatedMap,
+    });
+  }, [
+    stage,
+    breakdown,
+    seats,
+    seatSignature,
+    sources,
+    evidenceAudit,
+    runtimeMode,
+    degradedReason,
+    turns,
+    roundIndex,
+    leaning,
+    resonatedMap,
+    rawInput,
+    selectedStarterId,
+    followUpNote,
+    streamingTurnId,
+    loadingText,
+  ]);
 
   const detectedQuestionUrl = useMemo(() => extractZhihuQuestionUrl(rawInput), [rawInput]);
 
@@ -728,13 +782,16 @@ export function RoundtableWorkspace() {
 
     try {
       const resonatedPoints = Object.values(resonatedMap);
+      const baseLeaningHistory = leaning?.history?.length
+        ? leaning.history.filter((m) => m.label !== "散会")
+        : leaning
+          ? [{ label: "开桌前", value: leaning.initialValue }]
+          : [];
       const finalLeaning: UserLeaningSnapshot | undefined = leaning
         ? {
             ...leaning,
             history: [
-              ...(leaning.history?.length
-                ? leaning.history
-                : [{ label: "开桌前", value: leaning.initialValue }]),
+              ...baseLeaningHistory,
               { label: "散会", value: leaning.currentValue },
             ],
           }
@@ -761,6 +818,7 @@ export function RoundtableWorkspace() {
         options: breakdown.options,
         seatCount: seats.length,
       });
+      clearActiveSession();
       setStage("card");
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "决策卡生成失败");
@@ -769,9 +827,36 @@ export function RoundtableWorkspace() {
     }
   };
 
+  const handleResumeActiveSession = () => {
+    if (!activeSession || isBusy) return;
+    streamAbortRef.current?.abort();
+    voice.stop();
+    setRawInput(activeSession.rawInput);
+    setSelectedStarterId(activeSession.selectedStarterId);
+    setFollowUpNote(activeSession.followUpNote);
+    setBreakdown(activeSession.breakdown);
+    setSafetyBlock(null);
+    setSeats(activeSession.seats);
+    setSeatSignature(activeSession.seatSignature);
+    setSources(activeSession.sources);
+    setEvidenceAudit(activeSession.evidenceAudit);
+    setRuntimeMode(activeSession.runtimeMode);
+    setDegradedReason(activeSession.degradedReason);
+    setTurns(activeSession.turns);
+    userTurnSeqRef.current = activeSession.turns.length;
+    setRoundIndex(activeSession.roundIndex);
+    setLeaning(activeSession.leaning);
+    setResonatedMap(activeSession.resonatedMap);
+    setTargetSeatId("");
+    setCard(null);
+    setErrorMsg(null);
+    setStage(activeSession.stage);
+  };
+
   const handleRestart = () => {
     streamAbortRef.current?.abort();
     voice.stop();
+    clearActiveSession();
     setStage("input");
     setRawInput("");
     setSelectedStarterId(undefined);
@@ -962,6 +1047,43 @@ export function RoundtableWorkspace() {
       {/* === STAGE 1: SALON INVITATION LANDING === */}
       {stage === "input" && (
         <div className="stage-fade-in space-y-7">
+          {activeSession && activeSession.seats.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-blue-200/90 bg-gradient-to-r from-blue-50/90 via-[#fdfbf7] to-amber-50/60 px-4 py-3 shadow-xs">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-sm text-white shadow-2xs">
+                  🔄
+                </span>
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-stone-900">
+                    发现上次未散场的圆桌 · 已聊{" "}
+                    <span className="tabular-nums text-blue-700">{activeSession.turns.length}</span>{" "}
+                    条
+                  </p>
+                  <p className="truncate text-xs text-stone-600">
+                    「{activeSession.breakdown.summary}」
+                  </p>
+                </div>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={handleResumeActiveSession}
+                  className="min-h-8 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white shadow-2xs transition hover:bg-blue-700 disabled:opacity-40"
+                >
+                  一键续聊
+                </button>
+                <button
+                  type="button"
+                  onClick={clearActiveSession}
+                  className="min-h-8 rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-medium text-stone-600 transition hover:bg-stone-50"
+                >
+                  忽略
+                </button>
+              </div>
+            </div>
+          )}
+
           <section className="grid items-center gap-6 lg:grid-cols-12">
             <div className="space-y-4 lg:col-span-7">
               <div>
@@ -1057,6 +1179,16 @@ export function RoundtableWorkspace() {
               <RoundtableStage mode="preview" locale={locale} kanshanMood={kanshanMood} />
             </div>
           </section>
+
+          <SalonAmbientHero
+            disabled={isBusy}
+            onTryZhihuUrl={() => {
+              setRawInput("我也在纠结这个问题 https://www.zhihu.com/question/275359100");
+              setSelectedStarterId(undefined);
+              document.getElementById("dilemma-input")?.focus();
+            }}
+            onTryRandom={handleRandomStarter}
+          />
 
           {/* Saved History Archive + Return-Visit Companion Check-In */}
           <ArchiveSection
@@ -1445,6 +1577,10 @@ export function RoundtableWorkspace() {
               if (updated) setCard(updated);
             }}
             onRestart={handleRestart}
+            onReopenTopic={(title) => {
+              handleRestart();
+              void handleAnalyze(title);
+            }}
             onBackToRoundtable={seats.length > 0 ? () => setStage("roundtable") : undefined}
           />
         </div>

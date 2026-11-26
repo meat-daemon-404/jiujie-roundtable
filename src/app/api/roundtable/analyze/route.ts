@@ -12,9 +12,15 @@ export async function POST(request: Request) {
       { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
     );
   }
+  let body: { rawInput?: unknown; questionUrl?: unknown };
   try {
-    const body = (await request.json()) as { rawInput?: string; questionUrl?: string };
-    const rawInput = body.rawInput?.trim() ?? "";
+    body = (await request.json()) as { rawInput?: unknown; questionUrl?: unknown };
+  } catch {
+    return NextResponse.json({ error: "请求体格式无效（需要合法 JSON）。" }, { status: 400 });
+  }
+  try {
+    const rawInput = typeof body.rawInput === "string" ? body.rawInput.trim() : "";
+    const questionUrl = typeof body.questionUrl === "string" ? body.questionUrl.trim() : undefined;
 
     if (rawInput.length < 4) {
       return NextResponse.json(
@@ -38,7 +44,7 @@ export async function POST(request: Request) {
       });
     }
 
-    const { breakdown, mode } = await analyzeDilemma(rawInput, body.questionUrl);
+    const { breakdown, mode } = await analyzeDilemma(rawInput, questionUrl);
     return NextResponse.json({
       safe: true,
       mode,

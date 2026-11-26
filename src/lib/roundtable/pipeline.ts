@@ -504,7 +504,7 @@ export async function conveneRoundtable(
       evidenceAudit: audit,
       seatSignature: signRoundtableSeats(enriched),
       degraded: true,
-      degradedReason: "服务端尚未配置 ZHIHU_ACCESS_SECRET，当前展示预置知乎真实示例圆桌。",
+      degradedReason: "当前为离线示例模式，展示预置真实知乎原帖圆桌供体验。",
       mode: "preset_fallback",
     };
   }

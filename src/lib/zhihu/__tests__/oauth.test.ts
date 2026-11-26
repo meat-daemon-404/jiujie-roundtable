@@ -7,6 +7,7 @@ import {
   fetchZhihuUserProfile,
   getSession,
   parseZhihuUserLossless,
+  resolvePublicOrigin,
 } from "../oauth";
 
 describe("Zhihu OAuth helpers", () => {
@@ -91,5 +92,44 @@ describe("Zhihu OAuth helpers", () => {
     expect(getSession(sess.sessionId)?.user.fullname).toBe("泽火革");
     deleteSession(sess.sessionId);
     expect(getSession(sess.sessionId)).toBeNull();
+  });
+
+  it("prefers public HTTPS origin from config.redirectUri when request.url binds to 0.0.0.0:3000", () => {
+    const req = new Request("http://0.0.0.0:3000/api/auth/zhihu/callback?code=abc", {
+      headers: {
+        "x-forwarded-proto": "http",
+        "x-forwarded-host": "internal-proxy.local:8080",
+      },
+    });
+    const origin = resolvePublicOrigin(req, {
+      appId: "app_1",
+      appKey: "key_1",
+      redirectUri: "https://jiujie.example.com/api/auth/zhihu/callback",
+    });
+    expect(origin).toBe("https://jiujie.example.com");
+  });
+
+  it("uses validated x-forwarded-proto and x-forwarded-host when config is null", () => {
+    const req = new Request("http://0.0.0.0:3000/api/auth/zhihu/callback", {
+      headers: {
+        "x-forwarded-proto": "https",
+        "x-forwarded-host": "jiujie.example.com",
+      },
+    });
+    expect(resolvePublicOrigin(req, null)).toBe("https://jiujie.example.com");
+
+    // Rejects malicious Host Header injection and falls back to request.url origin
+    const injectedReq = new Request("http://0.0.0.0:3000/api/auth/zhihu/callback", {
+      headers: {
+        "x-forwarded-proto": "https",
+        "x-forwarded-host": "evil.com@jiujie.example.com/path",
+      },
+    });
+    expect(resolvePublicOrigin(injectedReq, null)).toBe("http://0.0.0.0:3000");
+  });
+
+  it("falls back safely to request.url origin when config is null and no proxy headers exist", () => {
+    const req = new Request("http://localhost:3000/api/auth/zhihu/callback?code=abc");
+    expect(resolvePublicOrigin(req, null)).toBe("http://localhost:3000");
   });
 });

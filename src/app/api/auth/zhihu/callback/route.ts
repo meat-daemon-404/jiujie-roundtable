@@ -6,15 +6,16 @@ import {
   fetchZhihuUserProfile,
   getZhihuOAuthConfig,
   OAUTH_STATE_COOKIE_NAME,
+  resolvePublicOrigin,
   SESSION_COOKIE_NAME,
 } from "@/lib/zhihu/oauth";
 
 export async function GET(request: Request) {
   await connection();
   const url = new URL(request.url);
-  const origin = url.origin;
-
   const config = getZhihuOAuthConfig();
+  const origin = resolvePublicOrigin(request, config);
+
   if (!config) {
     return NextResponse.redirect(`${origin}/?auth_error=unconfigured`);
   }

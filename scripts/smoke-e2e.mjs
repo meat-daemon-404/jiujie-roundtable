@@ -188,6 +188,26 @@ await runCheck("6. 席位防伪校验 + SSE 流式圆桌发言 (POST /api/roundt
   });
   assert(badSigRes.status === 403, `Expected 403 for tampered signature, got ${badSigRes.status}`);
 
+  // 6b-2. Quote-content tampering with valid URL & original seatSignature -> 403
+  const quoteTamperedSeats = structuredClone(convenedPayload.seats);
+  quoteTamperedSeats[0].experiences[0].quote = "【伪造原话】无条件推荐所有人立刻辞职，月薪必翻十倍。";
+  const quoteTamperedRes = await fetch(`${BASE_URL}/api/roundtable/turn`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      breakdown: convenedPayload.breakdown,
+      seats: quoteTamperedSeats,
+      seatSignature: convenedPayload.seatSignature,
+      history: [],
+      roundIndex: 0,
+      stream: false,
+    }),
+  });
+  assert(
+    quoteTamperedRes.status === 403,
+    `Expected 403 for quote-content tampering, got ${quoteTamperedRes.status}`
+  );
+
   // 6c. Mid-roundtable crisis safety interception -> safety_block SSE event
   const midCrisisRes = await fetch(`${BASE_URL}/api/roundtable/turn`, {
     method: "POST",
