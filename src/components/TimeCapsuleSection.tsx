@@ -6,12 +6,18 @@ import type { FutureLetter, SourceReference } from "@/lib/roundtable/types";
 interface TimeCapsuleSectionProps {
   letters: FutureLetter[];
   sources: SourceReference[];
+  topicKind?: "personal_choice" | "public_debate";
 }
 
-export function TimeCapsuleSection({ letters, sources }: TimeCapsuleSectionProps) {
+export function TimeCapsuleSection({
+  letters,
+  sources,
+  topicKind,
+}: TimeCapsuleSectionProps) {
   const [openedMap, setOpenedMap] = useState<Record<number, boolean>>({});
   if (!letters || letters.length === 0) return null;
 
+  const isDebate = topicKind === "public_debate";
   const sourceMap = new Map(sources.map((s) => [s.sourceId, s]));
 
   return (
@@ -19,10 +25,14 @@ export function TimeCapsuleSection({ letters, sources }: TimeCapsuleSectionProps
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="text-sm font-bold text-stone-900">
-            🕰️ 过来人时间胶囊 · 回望提醒
+            {isDebate
+              ? "🎙️ 一线亲历者代表性观点 · 原帖实录"
+              : "🕰️ 过来人时间胶囊 · 回望提醒"}
           </h3>
           <p className="mt-0.5 text-xs text-stone-600">
-            不假扮“未来的你”做情感诱导——只拆开两位走过不同岔路的知乎过来人，结合真实原话留下的回望提醒
+            {isDebate
+              ? "摘取两派知乎一线亲历者的真实原话与核心判断，帮你在喧嚣热议中看清事实与前提"
+              : "不假扮“未来的你”做情感诱导——只拆开两位走过不同岔路的知乎过来人，结合真实原话留下的回望提醒"}
           </p>
         </div>
         <button
@@ -35,7 +45,11 @@ export function TimeCapsuleSection({ letters, sources }: TimeCapsuleSectionProps
           }}
           className="print-hide min-h-8 rounded-lg border border-[#d6be9c] bg-white/85 px-2.5 py-1 text-xs font-semibold text-amber-950 transition hover:bg-white"
         >
-          {letters.every((_, i) => openedMap[i]) ? "全部收起" : "一键全拆"}
+          {letters.every((_, i) => openedMap[i])
+            ? "全部收起"
+            : isDebate
+              ? "全部展开"
+              : "一键全拆"}
         </button>
       </div>
 
@@ -63,10 +77,10 @@ export function TimeCapsuleSection({ letters, sources }: TimeCapsuleSectionProps
                 >
                   <div className="flex w-full items-center justify-between gap-2">
                     <span className="rounded-full bg-amber-100/90 px-2.5 py-0.5 text-[11px] font-semibold text-amber-950">
-                      路径 {idx === 0 ? "A" : "B"} · {item.option}
+                      {isDebate ? "立场" : "路径"} {idx === 0 ? "A" : "B"} · {item.option}
                     </span>
                     <span className="inline-flex items-center gap-1 rounded-full bg-rose-700 px-2.5 py-0.5 text-[11px] font-semibold text-amber-50 shadow-2xs">
-                      🕰️ 开启胶囊
+                      {isDebate ? "🎙️ 展开观点" : "🕰️ 开启胶囊"}
                     </span>
                   </div>
                   <p className="text-sm font-bold leading-snug text-stone-900">{item.title}</p>
@@ -80,7 +94,7 @@ export function TimeCapsuleSection({ letters, sources }: TimeCapsuleSectionProps
                   <div className="flex items-start justify-between gap-2 border-b border-amber-100 pb-2.5">
                     <div>
                       <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-900">
-                        路径 {idx === 0 ? "A" : "B"} · {item.option}
+                        {isDebate ? "立场" : "路径"} {idx === 0 ? "A" : "B"} · {item.option}
                       </span>
                       <h4 className="mt-1.5 text-xs font-bold text-stone-900">{item.title}</h4>
                     </div>

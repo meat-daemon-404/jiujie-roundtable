@@ -154,6 +154,7 @@ describe("roundtable graceful degradation without API keys", () => {
         seats: FALLBACK_PRESET.seats,
         history: [],
       });
+      expect(cardRes.card.topicKind).toBe("public_debate");
       expect(cardRes.card.futureLetters?.[0]?.title).toContain("核心判断提醒");
       expect(cardRes.card.futureLetters?.[0]?.letter).not.toContain("做决定的那一晚");
       expect(cardRes.card.hostNote).toContain("热点讨论");

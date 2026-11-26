@@ -169,6 +169,7 @@ export async function generateDecisionCard(params: {
       mode: "heuristic",
       card: {
         dilemmaTitle: breakdown.summary,
+        topicKind: breakdown.topicKind,
         topFactors: breakdown.keyFactors.slice(0, 4),
         consensusPoints: [
           "无论走哪条路，提前算清底线成本与可逆退路比盲目押注更重要",
@@ -285,6 +286,7 @@ export async function generateDecisionCard(params: {
       mode: "llm",
       card: {
         dilemmaTitle: parsed.dilemmaTitle || breakdown.summary,
+        topicKind: breakdown.topicKind,
         topFactors: parsed.topFactors?.length ? parsed.topFactors.slice(0, 4) : breakdown.keyFactors,
         consensusPoints: parsed.consensusPoints?.length
           ? parsed.consensusPoints.slice(0, 2)
@@ -333,6 +335,7 @@ export async function generateDecisionCard(params: {
       mode: "heuristic",
       card: {
         dilemmaTitle: breakdown.summary,
+        topicKind: breakdown.topicKind,
         topFactors: breakdown.keyFactors.slice(0, 4),
         consensusPoints: ["无论选哪条路，提前设好止损期限和底线成本都是共识"],
         coreDivergence: "客观条件可核对，核心分歧在于各自愿意承受的短期压力与长期不确定性。",

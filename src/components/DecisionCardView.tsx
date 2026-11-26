@@ -61,14 +61,19 @@ export function DecisionCardView({
     .sort((a, b) => a - b);
 
   const formattedDate = formatCardDate(card.generatedAt);
+  const isDebate = card.topicKind === "public_debate";
 
   const handleCopyShare = async () => {
     const text = [
-      `我在「纠结圆桌」围绕【${card.dilemmaTitle}】听了几位知乎过来人围坐聊完，整理出自己的决策卡：`,
-      card.leaningShiftSummary ? `内心倾向：${card.leaningShiftSummary}` : "",
-      `核心考量：${card.topFactors.join(" / ")}`,
+      isDebate
+        ? `我在「纠结圆桌」围绕热议话题【${card.dilemmaTitle}】听了几位知乎一线亲历者围坐交锋，整理出多方观点复盘卡：`
+        : `我在「纠结圆桌」围绕【${card.dilemmaTitle}】听了几位知乎过来人围坐聊完，整理出自己的决策卡：`,
+      card.leaningShiftSummary
+        ? `${isDebate ? "观点倾向" : "内心倾向"}：${card.leaningShiftSummary}`
+        : "",
+      `${isDebate ? "核心焦点" : "核心考量"}：${card.topFactors.join(" / ")}`,
       ...card.optionFits.map((o) => `- ${o.option}：${o.bestFor}`),
-      `避坑提醒：${card.commonPitfalls[0] ?? ""}`,
+      `${isDebate ? "常见误区" : "避坑提醒"}：${card.commonPitfalls[0] ?? ""}`,
       `刘看山说：“${card.hostNote}”`,
       `#知乎黑客松 2026 #纠结圆桌`,
     ]
@@ -115,7 +120,7 @@ export function DecisionCardView({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-blue-600 px-3 py-1 text-xs font-semibold text-white shadow-2xs">
-            {t.cardBadge}
+            {isDebate ? "多方观点复盘卡" : t.cardBadge}
           </span>
           <span className="inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-full border border-[#d6be9c]/90 bg-gradient-to-r from-[#fbf5e8] via-[#fdfaf3] to-[#f6ebd7] px-2.5 py-1 text-[11px] font-medium text-[#7c5828]">
             <svg
@@ -248,7 +253,9 @@ export function DecisionCardView({
       {card.leaning && (
         <div className="mt-4 rounded-2xl border border-blue-100 bg-blue-50/70 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="font-semibold text-blue-900">{t.leaningTrajectory}</span>
+            <span className="font-semibold text-blue-900">
+              {isDebate ? "⚖️ 观点认同度演化轨迹" : t.leaningTrajectory}
+            </span>
             <div className="flex flex-wrap items-center gap-2">
               <span className="tabular-nums text-blue-700">
                 {`开桌 ${card.leaning.initialValue}% → 当前 ${card.leaning.currentValue}%`}
@@ -440,7 +447,11 @@ export function DecisionCardView({
       </div>
 
       {card.futureLetters && card.futureLetters.length > 0 && (
-        <TimeCapsuleSection letters={card.futureLetters} sources={card.sources} />
+        <TimeCapsuleSection
+          letters={card.futureLetters}
+          sources={card.sources}
+          topicKind={card.topicKind}
+        />
       )}
 
       {card.resonatedPoints && card.resonatedPoints.length > 0 && (
@@ -458,7 +469,9 @@ export function DecisionCardView({
       )}
 
       <div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50/70 p-4">
-        <h3 className="text-sm font-bold text-amber-900">{t.pitfallsTitle}</h3>
+        <h3 className="text-sm font-bold text-amber-900">
+          {isDebate ? "⚠️ 讨论中最容易踩的 3 个认知误区" : t.pitfallsTitle}
+        </h3>
         <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-sm text-amber-950/90">
           {card.commonPitfalls.map((pit) => (
             <li key={pit}>{pit}</li>
@@ -469,7 +482,9 @@ export function DecisionCardView({
       {card.unverifiedGaps && card.unverifiedGaps.length > 0 && (
         <div className="mt-4 rounded-2xl border border-stone-200/90 bg-stone-50/90 p-4">
           <h3 className="text-xs font-bold text-stone-800">
-            ❓ 过来人替你定不了的盲区（诚实边界 · 需亲自核实）
+            {isDebate
+              ? "🔍 公开讨论尚待验证的盲区（诚实边界 · 需持续观察）"
+              : "❓ 过来人替你定不了的盲区（诚实边界 · 需亲自核实）"}
           </h3>
           <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-stone-600">
             {card.unverifiedGaps.map((gap) => (
@@ -481,7 +496,9 @@ export function DecisionCardView({
 
       {card.nextStepActions && card.nextStepActions.length > 0 && (
         <div className="mt-4 rounded-2xl border border-blue-200/80 bg-blue-50/50 p-4">
-          <h3 className="text-sm font-bold text-blue-950">{t.nextStepTitle}</h3>
+          <h3 className="text-sm font-bold text-blue-950">
+            {isDebate ? "🧐 一手信源核查与延伸观察" : t.nextStepTitle}
+          </h3>
           <ul className="mt-2.5 space-y-2">
             {card.nextStepActions.map((act, idx) => {
               const done = Boolean(checkedActions[idx]);

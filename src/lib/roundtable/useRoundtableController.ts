@@ -1,0 +1,1228 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import type { KanshanMood } from "@/components/KanshanHost";
+import type { CategoryFilter, HotDilemmaItem } from "@/components/LandingView";
+import type { SourceModalPayload } from "@/components/SourceDialog";
+import { CITATION_SPLIT } from "@/lib/roundtable/constants";
+import {
+  appendReturnCheckIn,
+  appendReturnCheckInByTitle,
+  deleteSavedRoundtable,
+  getRoundtableHistorySnapshot,
+  getServerHistorySnapshot,
+  saveRoundtableCard,
+  subscribeRoundtableHistory,
+  updateSavedCardActions,
+} from "@/lib/roundtable/history";
+import type { RoundtableStreamEvent } from "@/lib/roundtable/pipeline";
+import { getPresetById, STARTER_DILEMMAS } from "@/lib/roundtable/presets";
+import {
+  clearActiveSession,
+  getActiveSessionSnapshot,
+  getServerActiveSessionSnapshot,
+  saveActiveSession,
+  subscribeActiveSession,
+} from "@/lib/roundtable/session";
+import { enrichSeatSimilarity } from "@/lib/roundtable/similarity";
+import type {
+  DecisionCard,
+  DilemmaBreakdown,
+  EvidenceAudit,
+  ResonatedPoint,
+  RoundtableSeat,
+  RoundtableTurn,
+  SafetyCheckResult,
+  SourceReference,
+  UserLeaningSnapshot,
+} from "@/lib/roundtable/types";
+import { extractZhihuQuestionUrl } from "@/lib/roundtable/url";
+import { useRoundtableVoice } from "@/lib/roundtable/useRoundtableVoice";
+
+export type RoundtableStageKey = "input" | "breakdown" | "roundtable" | "card";
+
+function deriveContextChips(bd: DilemmaBreakdown | null): string[] {
+  if (!bd) return [];
+  if (Array.isArray(bd.quickContextChips) && bd.quickContextChips.length > 0) {
+    return bd.quickContextChips.slice(0, 4);
+  }
+  const isDebate = bd.topicKind === "public_debate";
+  const fromFactors = (bd.keyFactors || [])
+    .slice(0, 2)
+    .map((f) => (isDebate ? `更关注「${f.slice(0, 10)}」` : `最看重「${f.slice(0, 10)}」`));
+  const extras = isDebate
+    ? ["想听一线从业者实话", "想看反方质疑论据"]
+    : ["更怕试错成本太高", "想先低成本验证几个月"];
+  return Array.from(new Set([...fromFactors, ...extras])).slice(0, 4);
+}
+
+export function useRoundtableController() {
+  const [demoMode, setDemoMode] = useState(false);
+  const [stage, setStage] = useState<RoundtableStageKey>("input");
+  const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>("ALL");
+  const [rawInput, setRawInput] = useState("");
+  const [selectedStarterId, setSelectedStarterId] = useState<string | undefined>(undefined);
+  const [userContext, setUserContext] = useState("");
+  const [breakdown, setBreakdown] = useState<DilemmaBreakdown | null>(null);
+  const [safetyBlock, setSafetyBlock] = useState<SafetyCheckResult | null>(null);
+  const [seats, setSeats] = useState<RoundtableSeat[]>([]);
+  const [seatSignature, setSeatSignature] = useState<string | undefined>(undefined);
+  const [sources, setSources] = useState<SourceReference[]>([]);
+  const [evidenceAudit, setEvidenceAudit] = useState<EvidenceAudit | null>(null);
+  const [degradedReason, setDegradedReason] = useState<string | null>(null);
+  const [runtimeMode, setRuntimeMode] = useState<string>("");
+  const [turns, setTurns] = useState<RoundtableTurn[]>([]);
+  const [resonatedMap, setResonatedMap] = useState<Record<string, ResonatedPoint>>({});
+  const [streamingTurnId, setStreamingTurnId] = useState<string | null>(null);
+  const [speakingSpeakerType, setSpeakingSpeakerType] = useState<"host" | "seat" | null>(null);
+  const [speakingSeatId, setSpeakingSeatId] = useState<string | null>(null);
+  const [roundIndex, setRoundIndex] = useState(0);
+  const [userFollowUp, setUserFollowUp] = useState("");
+  const [promptTab, setPromptTab] = useState<"normal" | "stress">("normal");
+  const [targetSeatId, setTargetSeatId] = useState<string>("");
+  const [includeZhida, setIncludeZhida] = useState(false);
+  const [leaning, setLeaning] = useState<UserLeaningSnapshot | undefined>(undefined);
+  const [card, setCard] = useState<DecisionCard | null>(null);
+  const savedHistory = useSyncExternalStore(
+    subscribeRoundtableHistory,
+    getRoundtableHistorySnapshot,
+    getServerHistorySnapshot
+  );
+  const activeSession = useSyncExternalStore(
+    subscribeActiveSession,
+    getActiveSessionSnapshot,
+    getServerActiveSessionSnapshot
+  );
+  const [sourceModal, setSourceModal] = useState<SourceModalPayload | null>(null);
+  const [hotDilemmas, setHotDilemmas] = useState<HotDilemmaItem[]>([]);
+  const [loadingText, setLoadingText] = useState<string | null>(null);
+  const [isConvening, setIsConvening] = useState(false);
+  const [showContextDrawer, setShowContextDrawer] = useState(false);
+  const [leaningTouched, setLeaningTouched] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [authNotice, setAuthNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const [linkCopied, setLinkCopied] = useState(false);
+
+  const transcriptEndRef = useRef<HTMLDivElement>(null);
+  const followUpInputRef = useRef<HTMLInputElement>(null);
+  const conveneAbortRef = useRef<AbortController | null>(null);
+  const streamAbortRef = useRef<AbortController | null>(null);
+  const userContextRef = useRef(userContext);
+  const leaningRef = useRef(leaning);
+  const userTurnSeqRef = useRef(0);
+  const deepLinkAppliedRef = useRef(false);
+  const openStarterRef = useRef<(starterId: string, directConvene: boolean) => void>(() => {});
+  const voice = useRoundtableVoice();
+  const voiceModeRef = useRef(false);
+
+  useEffect(() => {
+    voiceModeRef.current = voice.voiceMode;
+  }, [voice.voiceMode]);
+
+  useEffect(() => {
+    userContextRef.current = userContext;
+  }, [userContext]);
+
+  useEffect(() => {
+    leaningRef.current = leaning;
+  }, [leaning]);
+
+  useEffect(() => {
+    if (stage !== "roundtable" || !breakdown || seats.length === 0 || streamingTurnId || loadingText) {
+      return;
+    }
+    saveActiveSession({
+      stage: "roundtable",
+      rawInput,
+      selectedStarterId,
+      followUpNote: userContext,
+      breakdown,
+      seats,
+      seatSignature,
+      sources,
+      evidenceAudit,
+      runtimeMode,
+      degradedReason,
+      turns,
+      roundIndex,
+      leaning,
+      resonatedMap,
+    });
+  }, [
+    stage,
+    breakdown,
+    seats,
+    seatSignature,
+    sources,
+    evidenceAudit,
+    runtimeMode,
+    degradedReason,
+    turns,
+    roundIndex,
+    leaning,
+    resonatedMap,
+    rawInput,
+    selectedStarterId,
+    userContext,
+    streamingTurnId,
+    loadingText,
+  ]);
+
+  const detectedQuestionUrl = useMemo(() => extractZhihuQuestionUrl(rawInput), [rawInput]);
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const auth = url.searchParams.get("auth");
+    const err = url.searchParams.get("auth_error");
+    if (!auth && !err) return;
+
+    url.searchParams.delete("auth");
+    url.searchParams.delete("auth_error");
+    window.history.replaceState({}, "", url.pathname + url.search);
+
+    const map: Record<string, string> = {
+      unconfigured: "知乎 OAuth 凭证尚未配置，你可以继续免登录完整体验。",
+      invalid_state: "登录校验已过期，请重新点击知乎账号登录。",
+      missing_code: "未收到知乎授权码，已取消登录，你可以继续免登录体验。",
+      exchange_failed: "知乎登录凭证交换失败，请稍后重试或继续免登录体验。",
+    };
+    const nextNotice =
+      auth === "ok"
+        ? { ok: true, text: "知乎账号登录成功，欢迎入座纠结圆桌！" }
+        : { ok: false, text: map[err ?? ""] || "知乎登录未完成，你可以继续免登录体验。" };
+
+    queueMicrotask(() => setAuthNotice(nextNotice));
+  }, []);
+
+  useEffect(() => {
+    if (deepLinkAppliedRef.current) return;
+    deepLinkAppliedRef.current = true;
+    const url = new URL(window.location.href);
+    const starterParam = url.searchParams.get("starter")?.trim();
+    const queryParam = url.searchParams.get("q")?.trim();
+    const demoParam = url.searchParams.get("demo")?.trim();
+    if (demoParam === "1") {
+      queueMicrotask(() => setDemoMode(true));
+    }
+    if (!starterParam && !queryParam) return;
+
+    url.searchParams.delete("starter");
+    url.searchParams.delete("q");
+    window.history.replaceState({}, "", url.pathname + url.search);
+
+    if (starterParam && getPresetById(starterParam)) {
+      queueMicrotask(() => openStarterRef.current(starterParam, true));
+    } else if (queryParam) {
+      queueMicrotask(() => setRawInput(queryParam.slice(0, 800)));
+    }
+  }, []);
+
+  const sourceMap = useMemo(
+    () => new Map(sources.map((s) => [s.sourceId, s])),
+    [sources]
+  );
+
+  const seatIndexMap = useMemo(
+    () => new Map(seats.map((s, idx) => [s.seatId, idx])),
+    [seats]
+  );
+
+  const spokenSeatIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const item of turns) {
+      if (item.seatId && item.turnId !== streamingTurnId) {
+        ids.add(item.seatId);
+      }
+    }
+    return ids;
+  }, [turns, streamingTurnId]);
+
+  const dynamicFollowUps = useMemo(() => {
+    if (!breakdown) {
+      return [
+        "你当时最难熬的瞬间是什么？",
+        "如果重来一次，你会怎么调整选择？",
+        "普通人最容易忽略什么隐性代价？",
+      ];
+    }
+    const opt0 = breakdown.options[0] || "第一条路";
+    const opt1 = breakdown.options[1] || "另一条路";
+    const factor0 = breakdown.keyFactors[0] || "长期成本";
+    return [
+      `先走「${opt0}」再转「${opt1}」，现实可行吗？`,
+      `关于「${factor0}」，最容易忽略什么隐性代价？`,
+      "如果时光倒流，你会给自己设什么止损线？",
+    ];
+  }, [breakdown]);
+
+  const stressTestPrompts = useMemo(() => {
+    const opt0 = breakdown?.options[0] || "方案 A";
+    const opt1 = breakdown?.options[1] || "方案 B";
+    return [
+      `【压力测试】假设选了「${opt0}」一年后发现不适合，最现实的止损退路是什么？`,
+      `【压力测试】假设存款或家庭支持突然砍半，「${opt0}」和「${opt1}」谁更抗风险？`,
+      `【压力测试】假设先用 3 个月做低成本试错，第一步具体怎么验证？`,
+    ];
+  }, [breakdown]);
+
+  const activePromptChips = promptTab === "stress" ? stressTestPrompts : dynamicFollowUps;
+
+  const voiceActiveTurn = useMemo(
+    () => (voice.speakingTurnId ? turns.find((item) => item.turnId === voice.speakingTurnId) : undefined),
+    [voice.speakingTurnId, turns]
+  );
+
+  const effectiveSpeakingSpeakerType: "host" | "seat" | null =
+    speakingSpeakerType ??
+    (voiceActiveTurn && voiceActiveTurn.speakerType !== "user"
+      ? voiceActiveTurn.speakerType
+      : null);
+
+  const effectiveSpeakingSeatId: string | null = speakingSeatId ?? voiceActiveTurn?.seatId ?? null;
+
+  const filteredStarters = useMemo(
+    () =>
+      categoryFilter === "ALL"
+        ? STARTER_DILEMMAS
+        : STARTER_DILEMMAS.filter((s) => s.category === categoryFilter),
+    [categoryFilter]
+  );
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (sourceModal) return;
+      if (targetSeatId) setTargetSeatId("");
+      if (voice.speakingTurnId) voice.stop();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [sourceModal, targetSeatId, voice]);
+
+  useEffect(() => {
+    fetch("/api/hot-dilemmas")
+      .then((r) => r.json())
+      .then((d: { items?: HotDilemmaItem[] }) => {
+        if (Array.isArray(d.items)) setHotDilemmas(d.items);
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (stage === "roundtable" && turns.length > 0) {
+      transcriptEndRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }, [turns, stage]);
+
+  const isBusy = Boolean(loadingText) || isConvening || Boolean(streamingTurnId);
+
+  const kanshanMood: KanshanMood = useMemo(() => {
+    if (loadingText || isConvening) return "laptop";
+    if (streamingTurnId) return speakingSeatId ? "idle" : "sway";
+    if (stage === "input") return "wave";
+    if (stage === "breakdown") return "idle";
+    if (stage === "card") return "dribble";
+    return "sway";
+  }, [loadingText, isConvening, streamingTurnId, speakingSeatId, stage]);
+
+  const activeQuote = useMemo(() => {
+    const latest = [...turns].reverse().find((item) => item.content.trim().length > 0);
+    if (!latest) return undefined;
+    const stripped = latest.content.replace(CITATION_SPLIT, "").trim();
+    return stripped.length > 48 ? `${stripped.slice(0, 48)}…` : stripped;
+  }, [turns]);
+
+  const toggleResonate = (turn: RoundtableTurn) => {
+    setResonatedMap((prev) => {
+      if (prev[turn.turnId]) {
+        const copy = { ...prev };
+        delete copy[turn.turnId];
+        return copy;
+      }
+      const clean = turn.content.replace(CITATION_SPLIT, "").trim();
+      return {
+        ...prev,
+        [turn.turnId]: {
+          turnId: turn.turnId,
+          speakerName: turn.speakerName,
+          excerpt: clean.length > 110 ? `${clean.slice(0, 110)}…` : clean,
+        },
+      };
+    });
+  };
+
+  const handleInterruptStream = () => {
+    streamAbortRef.current?.abort();
+    streamAbortRef.current = null;
+    voice.stop();
+    setStreamingTurnId(null);
+    setSpeakingSpeakerType(null);
+    setSpeakingSeatId(null);
+    followUpInputRef.current?.focus();
+  };
+
+  const consumeTurnStream = async (
+    payload: {
+      breakdown: DilemmaBreakdown;
+      seats: RoundtableSeat[];
+      seatSignature?: string;
+      history: RoundtableTurn[];
+      userMessage?: string;
+      targetSeatId?: string;
+      roundIndex: number;
+      mode?: "normal" | "clash";
+      leaning?: UserLeaningSnapshot;
+    },
+    baseTurns: RoundtableTurn[]
+  ) => {
+    streamAbortRef.current?.abort();
+    const controller = new AbortController();
+    streamAbortRef.current = controller;
+
+    const resp = await fetch("/api/roundtable/turn", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "text/event-stream",
+      },
+      body: JSON.stringify({
+        ...payload,
+        userContext: userContextRef.current.trim() || undefined,
+        stream: true,
+      }),
+      signal: controller.signal,
+    });
+
+    if (!resp.ok || !resp.body) {
+      const err = await resp.json().catch(() => ({ error: "发言生成失败" }));
+      throw new Error(err.error || "发言生成失败");
+    }
+
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder("utf-8");
+    let buffer = "";
+    let workingTurns = [...baseTurns];
+
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+
+        const chunks = buffer.split("\n\n");
+        buffer = chunks.pop() ?? "";
+
+        for (const chunk of chunks) {
+          const line = chunk
+            .split(/\r?\n/)
+            .map((l) => l.trim())
+            .find((l) => l.startsWith("data:"));
+          if (!line) continue;
+
+          const event = JSON.parse(line.slice(5).trim()) as RoundtableStreamEvent;
+
+          if (event.type === "turn_start") {
+            setStreamingTurnId(event.turnId);
+            setSpeakingSpeakerType(event.speakerType);
+            setSpeakingSeatId(event.seatId ?? null);
+            const placeholder: RoundtableTurn = {
+              turnId: event.turnId,
+              speakerType: event.speakerType,
+              seatId: event.seatId,
+              speakerName: event.speakerName,
+              content: "",
+              citedSourceIds: [],
+            };
+            workingTurns = [...workingTurns, placeholder];
+            setTurns(workingTurns);
+          } else if (event.type === "turn_delta") {
+            workingTurns = workingTurns.map((item) =>
+              item.turnId === event.turnId ? { ...item, content: item.content + event.delta } : item
+            );
+            setTurns(workingTurns);
+          } else if (event.type === "turn_done") {
+            workingTurns = workingTurns.map((item) =>
+              item.turnId === event.turn.turnId ? event.turn : item
+            );
+            setTurns(workingTurns);
+            setSpeakingSpeakerType(null);
+            setSpeakingSeatId(null);
+            if (voiceModeRef.current && event.turn.speakerType !== "user") {
+              const sIdx = event.turn.seatId
+                ? payload.seats.findIndex((s) => s.seatId === event.turn.seatId)
+                : -1;
+              voice.enqueue({
+                turnId: event.turn.turnId,
+                speakerType: event.turn.speakerType,
+                seatIndex: sIdx >= 0 ? sIdx : undefined,
+                text: event.turn.content,
+              });
+            }
+          } else if (event.type === "safety_block") {
+            voice.stop();
+            setSafetyBlock(event.safety);
+            setStreamingTurnId(null);
+            setSpeakingSpeakerType(null);
+            setSpeakingSeatId(null);
+            return;
+          } else if (event.type === "error") {
+            throw new Error(event.message);
+          }
+        }
+      }
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        return;
+      }
+      throw err;
+    } finally {
+      reader.releaseLock();
+      if (streamAbortRef.current === controller) {
+        streamAbortRef.current = null;
+      }
+      setStreamingTurnId(null);
+      setSpeakingSpeakerType(null);
+      setSpeakingSeatId(null);
+    }
+  };
+
+  const contextChips = useMemo(() => deriveContextChips(breakdown), [breakdown]);
+  const selectedContextParts = useMemo(
+    () =>
+      userContext
+        .split(/[；;]\s*/)
+        .map((s) => s.trim())
+        .filter(Boolean),
+    [userContext]
+  );
+
+  const applyUserContext = (nextNote: string) => {
+    setUserContext(nextNote);
+    userContextRef.current = nextNote;
+    if (breakdown && seats.length > 0) {
+      const trimmed = nextNote.trim();
+      setSeats((prev) =>
+        enrichSeatSimilarity(prev, breakdown, {
+          followUpNote: trimmed,
+          hasUserBackground: trimmed.length >= 2 || (!selectedStarterId && breakdown.rawInput.length >= 10),
+        })
+      );
+    }
+  };
+
+  const toggleContextChip = (chip: string) => {
+    const parts = userContext
+      .split(/[；;]\s*/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const exists = parts.includes(chip);
+    const nextParts = exists ? parts.filter((p) => p !== chip) : [...parts, chip];
+    applyUserContext(nextParts.join("；"));
+  };
+
+  const runConveneAndStream = async (
+    bd: DilemmaBreakdown,
+    opts?: {
+      preferPresetId?: string;
+      initialLeaning?: UserLeaningSnapshot;
+    }
+  ) => {
+    conveneAbortRef.current?.abort();
+    streamAbortRef.current?.abort();
+    const controller = new AbortController();
+    conveneAbortRef.current = controller;
+
+    setErrorMsg(null);
+    setResonatedMap({});
+    setSeats([]);
+    setSeatSignature(undefined);
+    setSources([]);
+    setEvidenceAudit(null);
+    setDegradedReason(null);
+    setTurns([]);
+    setRoundIndex(0);
+    setShowContextDrawer(false);
+    setIsConvening(true);
+    setStage("roundtable");
+    setLoadingText(null);
+
+    try {
+      const conveneResp = await fetch("/api/roundtable/convene", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          breakdown: bd,
+          followUpNote: userContextRef.current,
+          preferPresetId: opts?.preferPresetId,
+        }),
+        signal: controller.signal,
+      });
+      const convened = await conveneResp.json();
+      if (!conveneResp.ok) throw new Error(convened.error || "召集失败");
+
+      const latestNote = userContextRef.current.trim();
+      const rawSeats = (convened.seats as RoundtableSeat[] | undefined) || [];
+      const enrichedSeats = enrichSeatSimilarity(rawSeats, bd, {
+        followUpNote: latestNote,
+        hasUserBackground:
+          latestNote.length >= 2 || (!opts?.preferPresetId && bd.rawInput.trim().length >= 10),
+      });
+
+      setSeats(enrichedSeats);
+      setSeatSignature(convened.seatSignature || undefined);
+      setSources(convened.sources || []);
+      setEvidenceAudit(convened.evidenceAudit ?? null);
+      setDegradedReason(convened.degraded ? convened.degradedReason : null);
+      setRuntimeMode(convened.mode || "");
+      setIsConvening(false);
+
+      await consumeTurnStream(
+        {
+          breakdown: bd,
+          seats: enrichedSeats,
+          seatSignature: convened.seatSignature || undefined,
+          history: [],
+          roundIndex: 0,
+          leaning: leaningRef.current ?? opts?.initialLeaning,
+        },
+        []
+      );
+      setRoundIndex(1);
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        return;
+      }
+      setErrorMsg(err instanceof Error ? err.message : "召集失败");
+      setStage("breakdown");
+    } finally {
+      if (conveneAbortRef.current === controller) {
+        conveneAbortRef.current = null;
+      }
+      setIsConvening(false);
+      setLoadingText(null);
+    }
+  };
+
+  const handleAnalyze = async (
+    inputOverride?: string,
+    starterId?: string,
+    explicitQuestionUrl?: string,
+    preferredTopicKind?: "personal_choice" | "public_debate"
+  ) => {
+    const text = (inputOverride ?? rawInput).trim();
+    if (text.length < 4) {
+      setErrorMsg("请先写下你的纠结（至少 4 个字），或者直接粘贴一条知乎问题链接。");
+      return;
+    }
+    setRawInput(text);
+    setSelectedStarterId(starterId);
+    setUserContext("");
+    userContextRef.current = "";
+    setLeaningTouched(false);
+    setErrorMsg(null);
+    setSafetyBlock(null);
+    setResonatedMap({});
+    const qUrl = explicitQuestionUrl || extractZhihuQuestionUrl(text) || undefined;
+    setLoadingText(
+      qUrl
+        ? "刘看山正在直连读取该知乎问题并召集答主入座…"
+        : "刘看山正在拆解你的问题并准备组局…"
+    );
+
+    try {
+      const resp = await fetch("/api/roundtable/analyze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          rawInput: text,
+          questionUrl: qUrl,
+          preferredTopicKind,
+        }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.error || "拆解失败");
+
+      if (data.safe === false) {
+        setSafetyBlock(data.safety);
+        setLoadingText(null);
+        return;
+      }
+
+      const bd = data.breakdown as DilemmaBreakdown;
+      const initialLeaning: UserLeaningSnapshot = {
+        initialValue: 50,
+        currentValue: 50,
+        leftOption: bd.options[0] || "路径 A",
+        rightOption: bd.options[1] || "路径 B",
+        history: [{ label: "开桌前", value: 50 }],
+      };
+      setBreakdown(bd);
+      setLeaning(initialLeaning);
+      leaningRef.current = initialLeaning;
+
+      // Very short vague inputs (< 8 chars without URL) pause gently for confirmation;
+      // all normal dilemmas & Zhihu URLs go straight into the Roundtable warm-up lobby!
+      if (!qUrl && text.length < 8) {
+        setLoadingText(null);
+        setStage("breakdown");
+        return;
+      }
+
+      await runConveneAndStream(bd, {
+        preferPresetId: starterId,
+        initialLeaning,
+      });
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "请求失败");
+      setLoadingText(null);
+    }
+  };
+
+  const handleOpenStarter = async (starterId: string, directConvene: boolean) => {
+    const pack = getPresetById(starterId);
+    const starter = STARTER_DILEMMAS.find((s) => s.id === starterId);
+    if (!pack || !starter) {
+      if (starter) await handleAnalyze(starter.prompt, starter.id);
+      return;
+    }
+
+    setRawInput(starter.prompt);
+    setSelectedStarterId(starterId);
+    setUserContext("");
+    userContextRef.current = "";
+    setLeaningTouched(false);
+    setErrorMsg(null);
+    setSafetyBlock(null);
+    setResonatedMap({});
+    setBreakdown(pack.breakdown);
+
+    const initialLeaning: UserLeaningSnapshot = {
+      initialValue: 50,
+      currentValue: 50,
+      leftOption: pack.breakdown.options[0] || "路径 A",
+      rightOption: pack.breakdown.options[1] || "路径 B",
+      history: [{ label: "开桌前", value: 50 }],
+    };
+    setLeaning(initialLeaning);
+
+    if (!directConvene) {
+      setStage("breakdown");
+      return;
+    }
+
+    const packSources = Array.from(
+      new Map(
+        pack.seats.flatMap((s) => s.experiences.map((e) => [e.sourceId, e.source]))
+      ).values()
+    );
+    // 0ms optimistic roundtable render, then ~30ms server convene to obtain valid HMAC seatSignature
+    setSeats(pack.seats);
+    setSeatSignature(undefined);
+    setSources(packSources);
+    setEvidenceAudit(
+      pack.evidenceAudit ?? {
+        rawFetched: packSources.length,
+        dedupOrFiltered: 0,
+        candidatesKept: packSources.length,
+        firstPersonCount: pack.seats
+          .flatMap((s) => s.experiences)
+          .filter((e) => e.isFirstPerson).length,
+        seatSourceCount: packSources.length,
+        totalVotes: packSources.reduce((sum, s) => sum + (s.voteUpCount || 0), 0),
+      }
+    );
+    setDegradedReason(null);
+    setRuntimeMode("preset_instant");
+    setTurns([]);
+    setStage("roundtable");
+
+    try {
+      const conveneResp = await fetch("/api/roundtable/convene", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          breakdown: pack.breakdown,
+          preferPresetId: starterId,
+        }),
+      });
+      const convened = await conveneResp.json();
+      if (!conveneResp.ok) throw new Error(convened.error || "预置圆桌入座校验失败");
+
+      const signedSeats = (convened.seats as RoundtableSeat[] | undefined) ?? pack.seats;
+      const sig = convened.seatSignature as string | undefined;
+      setSeats(signedSeats);
+      setSeatSignature(sig);
+      if (Array.isArray(convened.sources)) setSources(convened.sources);
+      if (convened.evidenceAudit) setEvidenceAudit(convened.evidenceAudit);
+
+      await consumeTurnStream(
+        {
+          breakdown: pack.breakdown,
+          seats: signedSeats,
+          seatSignature: sig,
+          history: [],
+          roundIndex: 0,
+          leaning: initialLeaning,
+        },
+        []
+      );
+      setRoundIndex(1);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "开场发言失败");
+    }
+  };
+
+  useEffect(() => {
+    openStarterRef.current = (starterId: string, directConvene: boolean) => {
+      void handleOpenStarter(starterId, directConvene);
+    };
+  });
+
+  const handleCopyInviteLink = async () => {
+    const shareUrl = new URL(window.location.origin);
+    if (selectedStarterId) {
+      shareUrl.searchParams.set("starter", selectedStarterId);
+    } else if (breakdown?.sourceQuestionUrl) {
+      shareUrl.searchParams.set("q", breakdown.sourceQuestionUrl);
+    } else if (breakdown?.summary) {
+      shareUrl.searchParams.set("q", breakdown.summary);
+    }
+    await navigator.clipboard.writeText(shareUrl.toString());
+    setLinkCopied(true);
+    setTimeout(() => setLinkCopied(false), 2000);
+  };
+
+  const handleRandomStarter = () => {
+    if (isBusy || STARTER_DILEMMAS.length === 0) return;
+    const pick = STARTER_DILEMMAS[Math.floor(Math.random() * STARTER_DILEMMAS.length)];
+    void handleOpenStarter(pick.id, true);
+  };
+
+  const handleConvene = async (forceLive = false) => {
+    if (!breakdown) return;
+    await runConveneAndStream(breakdown, {
+      preferPresetId: forceLive ? undefined : selectedStarterId,
+      initialLeaning: leaning,
+    });
+  };
+
+  const handleNextTurn = async (
+    customMessage?: string,
+    turnMode: "normal" | "clash" = "normal",
+    overrideTargetSeatId?: string
+  ) => {
+    if (!breakdown || seats.length === 0 || isBusy) return;
+    const msg = (customMessage ?? userFollowUp).trim();
+    const effectiveTargetId = overrideTargetSeatId ?? targetSeatId;
+    setErrorMsg(null);
+
+    const nextHistory: RoundtableTurn[] = msg
+      ? [
+          ...turns,
+          {
+            turnId: `user_${(userTurnSeqRef.current += 1)}`,
+            speakerType: "user",
+            speakerName: effectiveTargetId
+              ? `你（点名追问：${seats.find((s) => s.seatId === effectiveTargetId)?.label ?? ""}）`
+              : "你（圆桌插话）",
+            content: msg,
+            citedSourceIds: [],
+          },
+        ]
+      : turns;
+
+    if (msg) {
+      setTurns(nextHistory);
+      setUserFollowUp("");
+    }
+
+    try {
+      await consumeTurnStream(
+        {
+          breakdown,
+          seats,
+          seatSignature,
+          history: nextHistory,
+          userMessage: msg || undefined,
+          targetSeatId: turnMode === "clash" ? undefined : effectiveTargetId || undefined,
+          roundIndex,
+          mode: turnMode,
+          leaning,
+        },
+        nextHistory
+      );
+      setRoundIndex((r) => r + 1);
+      setTargetSeatId("");
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "生成失败");
+    }
+  };
+
+  const handleChallengeTurn = (turn: RoundtableTurn) => {
+    if (isBusy || seats.length < 2) return;
+    const currentSeat = seats.find((s) => s.seatId === turn.seatId);
+    const currentSentiment = currentSeat?.experiences[0]?.outcomeSentiment;
+    const others = seats.filter((s) => s.seatId !== turn.seatId);
+    const opponent =
+      others.find(
+        (s) =>
+          currentSentiment &&
+          s.experiences[0]?.outcomeSentiment &&
+          s.experiences[0]?.outcomeSentiment !== currentSentiment
+      ) ??
+      others.find((s) => s.stanceTag !== currentSeat?.stanceTag) ??
+      others[0];
+    if (!opponent) return;
+    const clean = turn.content.replace(CITATION_SPLIT, "").trim();
+    const snippet = clean.length > 40 ? `${clean.slice(0, 40)}…` : clean;
+    void handleNextTurn(
+      `针对刚才「${turn.speakerName}」说的“${snippet}”，你怎么看？请结合你的知乎亲历直接反驳或补充对方没提到的另一面代价。`,
+      "normal",
+      opponent.seatId
+    );
+  };
+
+  const handleGenerateCard = async () => {
+    if (!breakdown || isBusy) return;
+    voice.stop();
+    setErrorMsg(null);
+    setLoadingText("刘看山正在把本场圆桌精华整理成你的个人决策卡…");
+
+    try {
+      const resonatedPoints = Object.values(resonatedMap);
+      const baseLeaningHistory = leaning?.history?.length
+        ? leaning.history.filter((m) => m.label !== "散会")
+        : leaning
+          ? [{ label: "开桌前", value: leaning.initialValue }]
+          : [];
+      const finalLeaning: UserLeaningSnapshot | undefined = leaning
+        ? {
+            ...leaning,
+            history: [
+              ...baseLeaningHistory,
+              { label: "散会", value: leaning.currentValue },
+            ],
+          }
+        : undefined;
+      const resp = await fetch("/api/roundtable/card", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          breakdown,
+          seats,
+          seatSignature,
+          history: turns,
+          includeZhida,
+          leaning: finalLeaning,
+          resonatedPoints,
+          userContext: userContextRef.current.trim() || undefined,
+        }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) {
+        if (data.safety && data.safety.safe === false) {
+          setSafetyBlock(data.safety);
+          return;
+        }
+        throw new Error(data.error || "决策卡生成失败");
+      }
+      const generated = data.card as DecisionCard;
+      setCard(generated);
+      saveRoundtableCard({
+        card: generated,
+        options: breakdown.options,
+        seatCount: seats.length,
+      });
+      clearActiveSession();
+      setStage("card");
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "决策卡生成失败");
+    } finally {
+      setLoadingText(null);
+    }
+  };
+
+  const handleResumeActiveSession = () => {
+    if (!activeSession || isBusy) return;
+    streamAbortRef.current?.abort();
+    voice.stop();
+    setRawInput(activeSession.rawInput);
+    setSelectedStarterId(activeSession.selectedStarterId);
+    setUserContext(activeSession.followUpNote);
+    userContextRef.current = activeSession.followUpNote;
+    setBreakdown(activeSession.breakdown);
+    setSafetyBlock(null);
+    setSeats(activeSession.seats);
+    setSeatSignature(activeSession.seatSignature);
+    setSources(activeSession.sources);
+    setEvidenceAudit(activeSession.evidenceAudit);
+    setRuntimeMode(activeSession.runtimeMode);
+    setDegradedReason(activeSession.degradedReason);
+    setTurns(activeSession.turns);
+    userTurnSeqRef.current = activeSession.turns.length;
+    setRoundIndex(activeSession.roundIndex);
+    setLeaning(activeSession.leaning);
+    setResonatedMap(activeSession.resonatedMap);
+    setTargetSeatId("");
+    setCard(null);
+    setErrorMsg(null);
+    setStage(activeSession.stage);
+  };
+
+  /** Returns to homepage preserving rawInput so users can tweak typos without retyping */
+  const handleEditDilemma = () => {
+    conveneAbortRef.current?.abort();
+    streamAbortRef.current?.abort();
+    voice.stop();
+    clearActiveSession();
+    setLoadingText(null);
+    setIsConvening(false);
+    setShowContextDrawer(false);
+    setStreamingTurnId(null);
+    setSpeakingSpeakerType(null);
+    setSpeakingSeatId(null);
+    setErrorMsg(null);
+    setStage("input");
+    setTimeout(() => document.getElementById("dilemma-input")?.focus(), 40);
+  };
+
+  const handleRestart = () => {
+    conveneAbortRef.current?.abort();
+    streamAbortRef.current?.abort();
+    voice.stop();
+    clearActiveSession();
+    setLoadingText(null);
+    setStage("input");
+    setRawInput("");
+    setSelectedStarterId(undefined);
+    setUserContext("");
+    userContextRef.current = "";
+    setBreakdown(null);
+    setSafetyBlock(null);
+    setSeats([]);
+    setSeatSignature(undefined);
+    setSources([]);
+    setEvidenceAudit(null);
+    setDegradedReason(null);
+    setTurns([]);
+    setResonatedMap({});
+    setIsConvening(false);
+    setShowContextDrawer(false);
+    setLeaningTouched(false);
+    setStreamingTurnId(null);
+    setSpeakingSpeakerType(null);
+    setSpeakingSeatId(null);
+    setRoundIndex(0);
+    setTargetSeatId("");
+    setLeaning(undefined);
+    leaningRef.current = undefined;
+    setCard(null);
+    setErrorMsg(null);
+  };
+
+  const handleChangeRawInput = (val: string) => {
+    setRawInput(val);
+    setSelectedStarterId(undefined);
+  };
+
+  const handleOpenSavedCard = (savedCard: DecisionCard) => {
+    setCard(savedCard);
+    setStage("card");
+  };
+
+  const handleChangeInitialLeaning = (v: number) => {
+    setLeaningTouched(true);
+    setLeaning((prev) =>
+      prev
+        ? {
+            ...prev,
+            initialValue: v,
+            currentValue: v,
+            history: [{ label: "开桌前", value: v }],
+          }
+        : prev
+    );
+  };
+
+  const handleChangeLiveLeaning = (v: number) => {
+    setLeaningTouched(true);
+    setLeaning((prev) => {
+      if (!prev) return prev;
+      const label = `第${Math.max(1, roundIndex)}轮`;
+      const base = prev.history?.length
+        ? prev.history
+        : [{ label: "开桌前", value: prev.initialValue }];
+      const existingIdx = base.findIndex((m) => m.label === label);
+      const nextHistory =
+        existingIdx >= 0
+          ? base.map((m, i) => (i === existingIdx ? { label, value: v } : m))
+          : [...base, { label, value: v }];
+      return { ...prev, currentValue: v, history: nextHistory };
+    });
+  };
+
+  const handleSelectSeat = (id: string) => {
+    setTargetSeatId((prev) => (prev === id ? "" : id));
+  };
+
+  const handleTogglePromptTab = () => {
+    setPromptTab((prev) => (prev === "stress" ? "normal" : "stress"));
+  };
+
+  const handleToggleContextDrawer = () => {
+    setShowContextDrawer((v) => !v);
+  };
+
+  const handleAskWithWeights = (prompt: string, topSeatId?: string) => {
+    void handleNextTurn(prompt, "normal", topSeatId);
+  };
+
+  const handleToggleCardAction = (indices: number[]) => {
+    if (!card) return;
+    updateSavedCardActions(card.dilemmaTitle, indices);
+  };
+
+  const handleRecordReturnCheckIn = (val: number) => {
+    if (!card) return;
+    const updated = appendReturnCheckInByTitle(card.dilemmaTitle, val);
+    if (updated) setCard(updated);
+  };
+
+  const handleReopenTopic = (title: string) => {
+    handleRestart();
+    void handleAnalyze(title);
+  };
+
+  const handleStepClick = (key: "input" | "roundtable" | "card") => {
+    if (key === "input") {
+      if (stage === "card") handleRestart();
+      else handleEditDilemma();
+    } else {
+      setStage(key);
+    }
+  };
+
+  const modeLabel =
+    runtimeMode === "live_question_url"
+      ? "🔗 知乎原问题直连 · 4 席"
+      : runtimeMode === "live_llm"
+        ? "知乎实时检索 · 智能编排"
+        : runtimeMode === "preset_instant"
+          ? "真实知乎原帖包 · 秒开"
+          : runtimeMode === "live_heuristic"
+            ? "知乎实时检索"
+            : "预置真实示例降级";
+
+  const containerWidth = stage === "roundtable" ? "max-w-7xl" : "max-w-5xl";
+  const stageKeys: Array<"input" | "roundtable" | "card"> = ["input", "roundtable", "card"];
+  const currentStepIdx = stage === "input" ? 0 : stage === "card" ? 2 : 1;
+  const resonatedCount = Object.keys(resonatedMap).length;
+  const showLeaningNudge = Boolean(
+    leaning &&
+      roundIndex >= 1 &&
+      leaning.currentValue === leaning.initialValue &&
+      !leaningTouched &&
+      !isBusy
+  );
+  const initialCompletedActions = card
+    ? (savedHistory.find((h) => h.dilemmaTitle === card.dilemmaTitle)?.completedActionIndices ?? [])
+    : [];
+
+  return {
+    demoMode,
+    setDemoMode,
+    stage,
+    setStage,
+    categoryFilter,
+    setCategoryFilter,
+    rawInput,
+    selectedStarterId,
+    userContext,
+    breakdown,
+    safetyBlock,
+    seats,
+    sources,
+    evidenceAudit,
+    degradedReason,
+    turns,
+    resonatedMap,
+    resonatedCount,
+    streamingTurnId,
+    roundIndex,
+    userFollowUp,
+    setUserFollowUp,
+    promptTab,
+    targetSeatId,
+    setTargetSeatId,
+    includeZhida,
+    setIncludeZhida,
+    leaning,
+    card,
+    savedHistory,
+    activeSession,
+    sourceModal,
+    setSourceModal,
+    hotDilemmas,
+    loadingText,
+    isConvening,
+    showContextDrawer,
+    errorMsg,
+    authNotice,
+    setAuthNotice,
+    linkCopied,
+    transcriptEndRef,
+    followUpInputRef,
+    voice,
+    detectedQuestionUrl,
+    sourceMap,
+    seatIndexMap,
+    spokenSeatIds,
+    activePromptChips,
+    effectiveSpeakingSpeakerType,
+    effectiveSpeakingSeatId,
+    filteredStarters,
+    isBusy,
+    kanshanMood,
+    activeQuote,
+    contextChips,
+    selectedContextParts,
+    modeLabel,
+    containerWidth,
+    stageKeys,
+    currentStepIdx,
+    showLeaningNudge,
+    initialCompletedActions,
+    consumeTurnStream,
+    runConveneAndStream,
+    handleAnalyze,
+    handleOpenStarter,
+    handleConvene,
+    handleNextTurn,
+    handleChallengeTurn,
+    handleGenerateCard,
+    handleResumeActiveSession,
+    handleEditDilemma,
+    handleRestart,
+    handleInterruptStream,
+    toggleResonate,
+    applyUserContext,
+    toggleContextChip,
+    handleCopyInviteLink,
+    handleRandomStarter,
+    handleChangeRawInput,
+    handleOpenSavedCard,
+    handleChangeInitialLeaning,
+    handleChangeLiveLeaning,
+    handleSelectSeat,
+    handleTogglePromptTab,
+    handleToggleContextDrawer,
+    handleAskWithWeights,
+    handleToggleCardAction,
+    handleRecordReturnCheckIn,
+    handleReopenTopic,
+    handleStepClick,
+    clearActiveSession,
+    deleteSavedRoundtable,
+    appendReturnCheckIn,
+  };
+}

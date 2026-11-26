@@ -128,6 +128,8 @@ export type VeteranTimeCapsule = FutureLetter;
 
 export interface DecisionCard {
   dilemmaTitle: string;
+  /** Distinguishes personal choice vs public/industry controversy for natural framing */
+  topicKind?: "personal_choice" | "public_debate";
   topFactors: string[];
   /** 1-2 baseline truths all 4 veterans agree on ("四席共识带") */
   consensusPoints?: string[];

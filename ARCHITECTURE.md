@@ -39,7 +39,8 @@
 | `src/lib/roundtable/session.ts` & `history.ts` | `sessionStorage` 4 小时未散场自动续聊 & `localStorage` 本地决策档案与回访打卡 |
 | `src/lib/zhihu/client.ts` & `oauth.ts` | 知乎开放平台客户端（650ms 有界节流 + `singleflight` + LRU + WAF 安全解析）与无状态 HMAC Cookie OAuth |
 | `src/lib/llm/client.ts` | OpenAI 兼容双模型客户端（支持 SSE 流式 + `LLM_FALLBACK_*` 双端点自动容灾） |
-| `src/components/` | `RoundtableWorkspace`（顶层编排）+ `LandingView` / `AgendaWarmupPanel` / `RoundtableStage` / `FocusLensPanel` / `MinutesPanel` / `DecisionCardView` / `TimeCapsuleSection` |
+| `src/lib/roundtable/useRoundtableController.ts` | 前端圆桌核心状态机、SSE 流消费、`AbortController` 生命周期与 0ms 处境相似度编排 Hook |
+| `src/components/` | `RoundtableWorkspace`（极简顶层壳）+ `LandingView` / `AgendaWarmupPanel` / `RoundtableStage` / `FocusLensPanel` / `MinutesPanel` / `DecisionCardView` / `TimeCapsuleSection` |
 
 ---
 

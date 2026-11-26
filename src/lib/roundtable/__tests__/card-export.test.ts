@@ -109,4 +109,34 @@ describe("buildMinutesMarkdown", () => {
     );
     expect(md).toContain("如果你选择高薪冲刺，请在前两年就给自己留好体检与技能沉淀的红线。");
   });
+
+  it("adapts headings naturally for public_debate review cards without personal-choice leakage", () => {
+    const debateCard: DecisionCard = {
+      ...SAMPLE_CARD,
+      dilemmaTitle: "如何评价谷歌 AI 逆袭？",
+      topicKind: "public_debate",
+      futureLetters: [
+        {
+          option: "看好谷歌反超",
+          title: "「看好谷歌反超」一线答主 · 核心判断提醒",
+          verbatimQuote: "TPU 成本与全栈分发渠道正在重新显现复利。",
+          sourceAuthor: "AI 基础设施工程师",
+          sourceVotes: 610,
+          letter: "围绕这一派视角，真正值得跟踪的是生态落地与成本曲线。",
+          groundedSeatLabel: "全栈算力乐观派",
+          sourceIds: ["zh_1"],
+        },
+      ],
+    };
+    const md = buildMinutesMarkdown(debateCard, SAMPLE_TURNS, []);
+    expect(md).toContain("# 纠结圆桌 · 多方观点复盘卡");
+    expect(md).toContain("## 观点认同度演化轨迹");
+    expect(md).toContain("## 三、讨论常见误区");
+    expect(md).toContain("## 一线亲历者核心观点 · 原帖实录");
+    expect(md).toContain("## 公开讨论尚待验证的盲区（诚实边界）");
+    expect(md).toContain("## 一手信源核查与延伸观察");
+    expect(md).not.toContain("个人决策纪要");
+    expect(md).not.toContain("今晚 15 分钟最小验证行动");
+    expect(md).not.toContain("过来人时间胶囊");
+  });
 });

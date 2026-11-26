@@ -106,7 +106,8 @@ function drawBrassSalonSeal(
   ctx: CanvasRenderingContext2D,
   cx: number,
   cy: number,
-  fontFamily: string
+  fontFamily: string,
+  isDebate = false
 ) {
   const outerR = 49;
   const innerR = 41;
@@ -157,7 +158,7 @@ function drawBrassSalonSeal(
   ctx.fillStyle = "#a37b43";
   ctx.font = `600 8.5px ${fontFamily}`;
   ctx.fillText("SALON ARCHIVE", 0, -23, 56);
-  ctx.fillText("DECISION CARD", 0, 23, 56);
+  ctx.fillText(isDebate ? "DEBATE REVIEW" : "DECISION CARD", 0, 23, 56);
 
   // Center main brass seal text
   ctx.fillStyle = "#825c28";
@@ -188,6 +189,7 @@ export function downloadDecisionCardPng(
   const contentWidth = width - padding * 2;
   const fontFamily = "'PingFang SC', 'Microsoft YaHei', sans-serif";
   const completedSet = new Set(completedActionIndices);
+  const isDebate = card.topicKind === "public_debate";
 
   const measureCanvas = document.createElement("canvas");
   const mctx = measureCanvas.getContext("2d");
@@ -365,12 +367,16 @@ export function downloadDecisionCardPng(
 
   // Four-corner vintage book-page flourishes & top-right circular brass salon seal
   drawVintageCornerOrnaments(ctx, width, height);
-  drawBrassSalonSeal(ctx, width - padding - 50, 88, fontFamily);
+  drawBrassSalonSeal(ctx, width - padding - 50, 88, fontFamily, isDebate);
 
   // Magazine editorial masthead
   ctx.fillStyle = "#1763e8";
   ctx.font = `700 20px ${fontFamily}`;
-  ctx.fillText("◯ 纠结圆桌 · 个人决策卡", padding, 70);
+  ctx.fillText(
+    isDebate ? "◯ 纠结圆桌 · 多方观点复盘卡" : "◯ 纠结圆桌 · 个人决策卡",
+    padding,
+    70
+  );
 
   ctx.fillStyle = "#8c6838";
   ctx.font = `500 13.5px ${fontFamily}`;
@@ -486,7 +492,11 @@ export function downloadDecisionCardPng(
   y += 14;
   ctx.fillStyle = "#1763e8";
   ctx.font = `700 22px ${fontFamily}`;
-  ctx.fillText("一、本场最关键的考量维度", padding, y);
+  ctx.fillText(
+    isDebate ? "一、本场最核心的争论焦点" : "一、本场最关键的考量维度",
+    padding,
+    y
+  );
   y += 38;
   ctx.fillStyle = "#44403c";
   ctx.font = `500 20px ${fontFamily}`;
@@ -523,7 +533,11 @@ export function downloadDecisionCardPng(
   y += 22;
   ctx.fillStyle = "#1763e8";
   ctx.font = `700 22px ${fontFamily}`;
-  ctx.fillText("二、每条路分别适合什么样的人", padding, y);
+  ctx.fillText(
+    isDebate ? "二、各方立场的核心判断与前提" : "二、每条路分别适合什么样的人",
+    padding,
+    y
+  );
   y += 34;
   for (const block of fitBlocks) {
     ctx.fillStyle = "#faf7f2";
@@ -549,7 +563,11 @@ export function downloadDecisionCardPng(
     ctx.fill();
     ctx.fillStyle = "#065f46";
     ctx.font = `700 20px ${fontFamily}`;
-    ctx.fillText("💡 本场最戳中你的过来人原话", padding + 18, y + 32);
+    ctx.fillText(
+      isDebate ? "💡 本场最具启发的一线亲历者原话" : "💡 本场最戳中你的过来人原话",
+      padding + 18,
+      y + 32
+    );
     ctx.fillStyle = "#064e3b";
     ctx.font = `400 18px ${fontFamily}`;
     let ry = y + 60;
@@ -566,7 +584,11 @@ export function downloadDecisionCardPng(
   y += 14;
   ctx.fillStyle = "#b45309";
   ctx.font = `700 22px ${fontFamily}`;
-  ctx.fillText("三、知乎过来人最常提到的 3 个坑", padding, y);
+  ctx.fillText(
+    isDebate ? "三、讨论常见误区" : "三、知乎过来人最常提到的 3 个坑",
+    padding,
+    y
+  );
   y += 36;
   ctx.fillStyle = "#44403c";
   ctx.font = `400 19px ${fontFamily}`;
@@ -585,7 +607,13 @@ export function downloadDecisionCardPng(
     ctx.fill();
     ctx.fillStyle = "#44403c";
     ctx.font = `700 19px ${fontFamily}`;
-    ctx.fillText("❓ 过来人替你定不了的盲区（诚实边界）", padding + 18, y + 30);
+    ctx.fillText(
+      isDebate
+        ? "🔍 公开讨论尚待验证的盲区（诚实边界）"
+        : "❓ 过来人替你定不了的盲区（诚实边界）",
+      padding + 18,
+      y + 30
+    );
     ctx.fillStyle = "#57534e";
     ctx.font = `400 18px ${fontFamily}`;
     let gy = y + 58;
@@ -606,7 +634,11 @@ export function downloadDecisionCardPng(
     ctx.fill();
     ctx.fillStyle = "#1d4ed8";
     ctx.font = `700 20px ${fontFamily}`;
-    ctx.fillText("✅ 今晚 15 分钟最小验证行动", padding + 18, y + 32);
+    ctx.fillText(
+      isDebate ? "🧐 一手信源核查与延伸观察" : "✅ 今晚 15 分钟最小验证行动",
+      padding + 18,
+      y + 32
+    );
     ctx.font = `400 18px ${fontFamily}`;
     let ay = y + 60;
     for (const item of actionBlocks) {
@@ -639,7 +671,9 @@ export function downloadDecisionCardPng(
     ctx.fillStyle = "#78350f";
     ctx.font = `700 19px ${fontFamily}`;
     ctx.fillText(
-      `🕰️ 过来人时间胶囊 · ${firstCapsule.option}`,
+      isDebate
+        ? `🎙️ 一线亲历者核心观点 · ${firstCapsule.option}`
+        : `🕰️ 过来人时间胶囊 · ${firstCapsule.option}`,
       padding + 20,
       y + 32
     );
@@ -740,7 +774,9 @@ export function downloadDecisionCardPng(
   }
 
   const link = document.createElement("a");
-  link.download = `纠结圆桌-决策卡-${Date.now()}.png`;
+  link.download = isDebate
+    ? `纠结圆桌-多方观点复盘卡-${Date.now()}.png`
+    : `纠结圆桌-决策卡-${Date.now()}.png`;
   link.href = canvas.toDataURL("image/png");
   link.click();
 }
@@ -751,8 +787,9 @@ export function buildMinutesMarkdown(
   completedActionIndices: number[] = []
 ): string {
   const completedSet = new Set(completedActionIndices);
+  const isDebate = card.topicKind === "public_debate";
   const lines: string[] = [
-    `# 纠结圆桌 · 个人决策纪要`,
+    isDebate ? `# 纠结圆桌 · 多方观点复盘卡` : `# 纠结圆桌 · 个人决策纪要`,
     ``,
     `> 议题：**${card.dilemmaTitle}**`,
     `> 生成时间：${new Date(card.generatedAt).toLocaleString("zh-CN")}`,
@@ -760,13 +797,13 @@ export function buildMinutesMarkdown(
   ];
 
   if (card.leaningShiftSummary || card.leaning?.history?.length) {
-    lines.push(`## 内心倾向轨迹`, ``);
+    lines.push(isDebate ? `## 观点认同度演化轨迹` : `## 内心倾向轨迹`, ``);
     if (card.leaningShiftSummary) {
       lines.push(`- ${card.leaningShiftSummary}`);
     }
     if (card.leaning?.history && card.leaning.history.length >= 2) {
       const chain = card.leaning.history.map((m) => `${m.label} ${m.value}%`).join(" → ");
-      lines.push(`- 心路节点：${chain}`);
+      lines.push(isDebate ? `- 倾向节点：${chain}` : `- 心路节点：${chain}`);
     }
     lines.push(``);
   }
@@ -791,15 +828,15 @@ export function buildMinutesMarkdown(
   }
 
   lines.push(
-    `## 一、最关键的考量维度`,
+    isDebate ? `## 一、最核心的争论焦点` : `## 一、最关键的考量维度`,
     ``,
     ...card.topFactors.map((f, i) => `${i + 1}. ${f}`),
     ``,
-    `## 二、每条路分别适合什么样的人`,
+    isDebate ? `## 二、各方立场的核心判断与前提` : `## 二、每条路分别适合什么样的人`,
     ``,
     ...card.optionFits.map((o) => `- **${o.option}**：${o.bestFor}`),
     ``,
-    `## 三、知乎过来人最常提到的 3 个坑`,
+    isDebate ? `## 三、讨论常见误区` : `## 三、知乎过来人最常提到的 3 个坑`,
     ``,
     ...card.commonPitfalls.map((p, i) => `${i + 1}. ${p}`),
     ``
@@ -811,7 +848,9 @@ export function buildMinutesMarkdown(
 
   if (card.futureLetters?.length) {
     lines.push(
-      `## 过来人时间胶囊 · 回望提醒（基于本场知乎原帖实录）`,
+      isDebate
+        ? `## 一线亲历者核心观点 · 原帖实录`
+        : `## 过来人时间胶囊 · 回望提醒（基于本场知乎原帖实录）`,
       ``,
       ...card.futureLetters.flatMap((l) => [
         `### ${l.title}（依据：${l.groundedSeatLabel}${l.sourceAuthor ? ` · ${l.sourceAuthor}` : ""}）`,
@@ -825,7 +864,7 @@ export function buildMinutesMarkdown(
 
   if (card.resonatedPoints?.length) {
     lines.push(
-      `## 最戳中你的过来人原话`,
+      isDebate ? `## 最具启发的一线亲历者原话` : `## 最戳中你的过来人原话`,
       ``,
       ...card.resonatedPoints.map((r) => `- **${r.speakerName}**：${r.excerpt}`),
       ``
@@ -834,7 +873,9 @@ export function buildMinutesMarkdown(
 
   if (card.unverifiedGaps?.length) {
     lines.push(
-      `## 仍待你亲自核实的盲区（诚实边界）`,
+      isDebate
+        ? `## 公开讨论尚待验证的盲区（诚实边界）`
+        : `## 仍待你亲自核实的盲区（诚实边界）`,
       ``,
       ...card.unverifiedGaps.map((g) => `- ${g}`),
       ``
@@ -843,7 +884,7 @@ export function buildMinutesMarkdown(
 
   if (card.nextStepActions?.length) {
     lines.push(
-      `## 今晚 15 分钟最小验证行动`,
+      isDebate ? `## 一手信源核查与延伸观察` : `## 今晚 15 分钟最小验证行动`,
       ``,
       ...card.nextStepActions.map((a, idx) => `- [${completedSet.has(idx) ? "x" : " "}] ${a}`),
       ``
@@ -891,7 +932,10 @@ export function downloadMinutesMarkdown(
   const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
-  link.download = `纠结圆桌-会议纪要-${Date.now()}.md`;
+  link.download =
+    card.topicKind === "public_debate"
+      ? `纠结圆桌-观点复盘纪要-${Date.now()}.md`
+      : `纠结圆桌-会议纪要-${Date.now()}.md`;
   link.href = url;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
