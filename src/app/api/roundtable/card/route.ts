@@ -30,6 +30,7 @@ export async function POST(request: Request) {
       includeZhida?: boolean;
       leaning?: UserLeaningSnapshot;
       resonatedPoints?: ResonatedPoint[];
+      userContext?: string;
       seatSignature?: string;
     };
 
@@ -45,6 +46,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "席位签名缺失或校验失败，请重新召集圆桌。" }, { status: 403 });
     }
 
+    const cleanUserContext =
+      typeof body.userContext === "string"
+        ? body.userContext.trim().slice(0, 400) || undefined
+        : undefined;
+
     const result = await generateDecisionCard({
       breakdown: body.breakdown,
       seats: body.seats.slice(0, 6),
@@ -52,6 +58,7 @@ export async function POST(request: Request) {
       includeZhida: Boolean(body.includeZhida),
       leaning: body.leaning,
       resonatedPoints: Array.isArray(body.resonatedPoints) ? body.resonatedPoints.slice(0, 6) : [],
+      userContext: cleanUserContext,
     });
 
     return NextResponse.json(result);

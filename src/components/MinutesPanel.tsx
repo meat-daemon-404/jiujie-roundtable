@@ -91,6 +91,7 @@ export function MinutesPanel({
 }: MinutesPanelProps) {
   const [showFirstGuide, setShowFirstGuide] = useState(true);
   const [showAdvancedTools, setShowAdvancedTools] = useState(false);
+  const [speakerFilter, setSpeakerFilter] = useState<string>("all");
 
   const playableTurns = turns.filter((item) => item.speakerType !== "user" && item.content.trim().length > 0);
   const spokenSeatIdSet = new Set(
@@ -99,6 +100,35 @@ export function MinutesPanel({
       .map((item) => item.seatId as string)
   );
   const unspokenCount = seats.filter((s) => !spokenSeatIdSet.has(s.seatId)).length;
+  const hostTurnCount = turns.filter((item) => item.speakerType === "host").length;
+  const seatTurnCounts = new Map<string, number>();
+  for (const item of turns) {
+    if (item.speakerType === "seat" && item.seatId) {
+      seatTurnCounts.set(item.seatId, (seatTurnCounts.get(item.seatId) ?? 0) + 1);
+    }
+  }
+  const filterableSeats = seats.filter((s) => (seatTurnCounts.get(s.seatId) ?? 0) > 0);
+  const isValidFilter =
+    speakerFilter === "all" ||
+    (speakerFilter === "host" && hostTurnCount > 0) ||
+    filterableSeats.some((s) => `seat:${s.seatId}` === speakerFilter);
+  const effectiveFilter =
+    streamingTurnId || turns.length < 5 || !isValidFilter ? "all" : speakerFilter;
+  const visibleTurns =
+    effectiveFilter === "all"
+      ? turns
+      : effectiveFilter === "host"
+        ? turns.filter((item) => item.speakerType === "host")
+        : turns.filter(
+            (item) =>
+              item.speakerType === "seat" && `seat:${item.seatId}` === effectiveFilter
+          );
+  const seatFilterDotColors = [
+    "bg-blue-500",
+    "bg-amber-500",
+    "bg-emerald-500",
+    "bg-violet-500",
+  ];
   const latestDoneTurn = !streamingTurnId ? turns.at(-1) : undefined;
   const activeVoiceTurn = voice.speakingTurnId
     ? turns.find((item) => item.turnId === voice.speakingTurnId)
@@ -251,7 +281,7 @@ export function MinutesPanel({
       )}
 
       {showFirstGuide && turns.length <= 6 && (
-        <div className="flex items-center justify-between gap-2 border-b border-blue-100 bg-blue-50/60 px-4 py-2 text-xs text-blue-900">
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-blue-100 bg-blue-50/60 px-4 py-2 text-xs text-blue-900">
           <span>💡 三步用透圆桌：① 点 [来源] 核对原帖 → ② 点「⚡ 找人反驳」或切理性对照查盲区 → ③ 生成决策卡</span>
           <button
             type="button"
@@ -261,6 +291,82 @@ export function MinutesPanel({
           >
             ✕
           </button>
+        </div>
+      )}
+
+      {turns.length >= 5 && (
+        <div
+          role="group"
+          aria-label="按发言人筛选发言记录"
+          className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-stone-100 bg-stone-50/80 px-4 py-2 sm:px-5"
+        >
+          <span className="shrink-0 whitespace-nowrap text-[11px] font-medium text-stone-400">
+            筛选
+          </span>
+          <button
+            type="button"
+            disabled={Boolean(streamingTurnId)}
+            aria-pressed={effectiveFilter === "all"}
+            onClick={() => setSpeakerFilter("all")}
+            className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold tabular-nums transition disabled:opacity-60 ${
+              effectiveFilter === "all"
+                ? "bg-stone-900 text-white shadow-2xs"
+                : "border border-stone-200 bg-white text-stone-600 hover:border-stone-300 hover:text-stone-900"
+            }`}
+          >
+            全部 ({turns.length})
+          </button>
+          {hostTurnCount > 0 && (
+            <button
+              type="button"
+              disabled={Boolean(streamingTurnId)}
+              aria-pressed={effectiveFilter === "host"}
+              onClick={() => setSpeakerFilter("host")}
+              className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-medium tabular-nums transition disabled:opacity-60 ${
+                effectiveFilter === "host"
+                  ? "bg-blue-600 text-white shadow-2xs"
+                  : "border border-blue-200/80 bg-white text-blue-800 hover:bg-blue-50"
+              }`}
+            >
+              刘看山 ({hostTurnCount})
+            </button>
+          )}
+          {filterableSeats.map((seat) => {
+            const key = `seat:${seat.seatId}`;
+            const count = seatTurnCounts.get(seat.seatId) ?? 0;
+            const sIdx = seatIndexMap.get(seat.seatId) ?? 0;
+            const active = effectiveFilter === key;
+            const shortName =
+              seat.label.length > 7 ? `${seat.label.slice(0, 6)}…` : seat.label;
+            return (
+              <button
+                key={seat.seatId}
+                type="button"
+                title={seat.label}
+                disabled={Boolean(streamingTurnId)}
+                aria-pressed={active}
+                onClick={() => setSpeakerFilter(key)}
+                className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-medium tabular-nums transition disabled:opacity-60 ${
+                  active
+                    ? "bg-stone-900 text-white shadow-2xs"
+                    : "border border-stone-200 bg-white text-stone-700 hover:border-stone-300 hover:bg-stone-50"
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                    active
+                      ? "bg-amber-300"
+                      : seatFilterDotColors[sIdx % seatFilterDotColors.length]
+                  }`}
+                />
+                <span>{shortName}</span>
+                <span className={active ? "text-stone-300" : "text-stone-400"}>
+                  ({count})
+                </span>
+              </button>
+            );
+          })}
         </div>
       )}
 
@@ -274,7 +380,7 @@ export function MinutesPanel({
           <p className="py-8 text-center text-xs text-stone-400">正在请刘看山开场…</p>
         )}
 
-        {turns.map((turn) => {
+        {visibleTurns.map((turn) => {
           const isStreamingThis = streamingTurnId === turn.turnId;
           const sIdx = turn.seatId ? (seatIndexMap.get(turn.seatId) ?? -1) : -1;
           const isResonated = Boolean(resonatedMap[turn.turnId]);

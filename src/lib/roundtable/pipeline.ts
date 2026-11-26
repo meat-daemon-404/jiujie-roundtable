@@ -792,6 +792,7 @@ export async function* streamRoundtableTurns(params: {
   seats: RoundtableSeat[];
   history: RoundtableTurn[];
   userMessage?: string;
+  userContext?: string;
   targetSeatId?: string;
   roundIndex: number;
   mode?: "normal" | "clash";
@@ -805,6 +806,7 @@ export async function* streamRoundtableTurns(params: {
     seats,
     history,
     userMessage,
+    userContext,
     targetSeatId,
     roundIndex,
     mode = "normal",
@@ -848,6 +850,9 @@ export async function* streamRoundtableTurns(params: {
 
   const leaningHint = leaning
     ? `用户当前内心倾向：在「${leaning.leftOption}」(0%) 与「${leaning.rightOption}」(100%) 之间偏向 ${leaning.currentValue}%（刚开桌时为 ${leaning.initialValue}%）。`
+    : "";
+  const contextHint = userContext?.trim()
+    ? `用户补充的个人处境与关注重点：${userContext.trim()}。`
     : "";
 
   if (!llm.isConfigured) {
@@ -905,12 +910,12 @@ export async function* streamRoundtableTurns(params: {
   const hostId = `host_${Date.now()}`;
   const hostPrompt =
     mode === "clash" && targetSeats.length >= 2
-      ? `现在进入圆桌「1v1 观点交锋」环节！请作为主持人刘看山，用 1-2 句（≤70字）直接挑起「${targetSeats[0].label}」（${targetSeats[0].stanceTag}/${targetSeats[0].outcomeTag}）与「${targetSeats[1].label}」（${targetSeats[1].stanceTag}/${targetSeats[1].outcomeTag}）之间最核心的现实矛盾，请两位针锋相对地各亮底牌。${leaningHint}`
+      ? `现在进入圆桌「1v1 观点交锋」环节！请作为主持人刘看山，用 1-2 句（≤70字）直接挑起「${targetSeats[0].label}」（${targetSeats[0].stanceTag}/${targetSeats[0].outcomeTag}）与「${targetSeats[1].label}」（${targetSeats[1].stanceTag}/${targetSeats[1].outcomeTag}）之间最核心的现实矛盾，请两位针锋相对地各亮底牌。${contextHint}${leaningHint}`
       : userMessage
-        ? `用户刚才插话/追问：“${userMessage}”。${leaningHint}作为温暖理性的知乎主持人刘看山，用 1-2 句（≤65字）回应用户情绪，并引出接下来的过来人分享。不要替用户做决定。`
+        ? `用户刚才插话/追问：“${userMessage}”。${contextHint}${leaningHint}作为温暖理性的知乎主持人刘看山，用 1-2 句（≤65字）回应用户情绪，并引出接下来的过来人分享。不要替用户做决定。`
         : roundIndex === 0
-          ? `用户纠结：“${breakdown.summary}”。${leaningHint}作为知乎主持人刘看山，用 2 句（≤80字）温柔开场，点出这个选择最核心的分歧，请已入座的 ${seats.length} 位过来人开聊。`
-          : `围绕用户纠结“${breakdown.summary}”，${leaningHint}请作为刘看山点出上一轮最尖锐的 1 个观点交锋点（≤65字），并点名下一组过来人回应或反驳。`;
+          ? `用户纠结：“${breakdown.summary}”。${contextHint}${leaningHint}作为知乎主持人刘看山，用 2 句（≤80字）温柔开场，点出这个选择最核心的分歧，请已入座的 ${seats.length} 位过来人开聊。`
+          : `围绕用户纠结“${breakdown.summary}”，${contextHint}${leaningHint}请作为刘看山点出上一轮最尖锐的 1 个观点交锋点（≤65字），并点名下一组过来人回应或反驳。`;
 
   yield {
     type: "turn_start",
@@ -1012,6 +1017,7 @@ export async function* streamRoundtableTurns(params: {
       {
         role: "user" as const,
         content: `用户纠结：${breakdown.summary}
+${contextHint ? `${contextHint}（请在严格忠实下方知乎原帖的前提下，优先回应用户补充的处境与顾虑，切勿编造原帖未提及的细节。）` : ""}
 ${leaningHint}
 ${userMessage ? `用户最新追问：${userMessage}` : ""}
 近期圆桌对话：\n${recentTranscript}
@@ -1046,7 +1052,7 @@ ${sourceContext}`,
     let finalSeatContent = seatAcc.trim();
     const initialCheck = verifyCitations(finalSeatContent, allowedIds);
     const seatEvidenceQuotes = seat.experiences.map((e) => `${e.source.title} ${e.quote}`);
-    const userEvidenceContext = `${breakdown.rawInput} ${breakdown.summary} ${userMessage ?? ""}`;
+    const userEvidenceContext = `${breakdown.rawInput} ${breakdown.summary} ${userMessage ?? ""} ${userContext ?? ""}`;
     const unsupportedClaims = findUnsupportedQuantitativeClaims(
       finalSeatContent,
       seatEvidenceQuotes,
@@ -1120,6 +1126,7 @@ export async function generateRoundtableTurns(params: {
   seats: RoundtableSeat[];
   history: RoundtableTurn[];
   userMessage?: string;
+  userContext?: string;
   targetSeatId?: string;
   roundIndex: number;
   mode?: "normal" | "clash";
@@ -1142,8 +1149,18 @@ export async function generateDecisionCard(params: {
   includeZhida?: boolean;
   leaning?: UserLeaningSnapshot;
   resonatedPoints?: ResonatedPoint[];
+  userContext?: string;
 }): Promise<{ card: DecisionCard; mode: "llm" | "heuristic" }> {
-  const { breakdown, seats, history, includeZhida, leaning, resonatedPoints = [] } = params;
+  const {
+    breakdown,
+    seats,
+    history,
+    includeZhida,
+    leaning,
+    resonatedPoints = [],
+    userContext,
+  } = params;
+  const cleanUserContext = userContext?.trim() || undefined;
   const sources = Array.from(
     new Map(seats.flatMap((s) => s.experiences.map((e) => [e.sourceId, e.source]))).values()
   );
@@ -1241,7 +1258,7 @@ export async function generateDecisionCard(params: {
         const unsupported = findUnsupportedQuantitativeClaims(
           item.letter,
           backingQuotes,
-          `${breakdown.rawInput} ${breakdown.summary}`
+          `${breakdown.rawInput} ${breakdown.summary} ${cleanUserContext ?? ""}`
         );
         const safeLetter =
           unsupported.length > 0 && fallbackLetters[idx]
@@ -1319,7 +1336,8 @@ export async function generateDecisionCard(params: {
         [
           {
             role: "system",
-            content: `你是刘看山，请根据刚刚的圆桌讨论和用户内心倾向变化，为用户生成一张清晰、克制、有温度的「个人决策卡」JSON。
+            content: `你是刘看山，请根据刚刚的圆桌讨论、用户补充的个人处境（若有）和用户内心倾向变化，为用户生成一张清晰、克制、有温度的「个人决策卡」JSON。
+若输入包含 userContext，请让 optionFits、commonPitfalls、nextStepActions、hostNote 重点贴合用户补充的处境与顾虑（同时 futureLetters 仍须严格忠实对应知乎原帖，绝不编造原帖未提及的数值或细节）。
 字段：
 - dilemmaTitle: string（≤24字标题）
 - topFactors: string[]（3-4个最关键考量因素，按重要性排序）
@@ -1338,6 +1356,7 @@ export async function generateDecisionCard(params: {
               dilemma: breakdown.summary,
               options: breakdown.options,
               factors: breakdown.keyFactors,
+              ...(cleanUserContext ? { userContext: cleanUserContext } : {}),
               leaningShiftSummary,
               resonatedPoints: resonatedPoints.map((r) => `${r.speakerName}: ${r.excerpt}`),
               seatEvidence: seats.map((s) => ({

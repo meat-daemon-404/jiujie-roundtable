@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { findUnsupportedQuantitativeClaims } from "../citation";
 import {
   analyzeDilemma,
   conveneRoundtable,
   generateDecisionCard,
+  generateRoundtableTurns,
   inferTopicKind,
   normalizeQuickContextChips,
 } from "../pipeline";
@@ -71,5 +73,62 @@ describe("roundtable graceful degradation without API keys", () => {
       hasUserBackground: true,
     });
     expect(verifyRoundtableSeatsSignature(reScored, sig)).toBe(true);
+  });
+
+  it("supports userContext in generateRoundtableTurns and generateDecisionCard without breaking citation or quantitative checks", async () => {
+    const prevZhihu = process.env.ZHIHU_ACCESS_SECRET;
+    const prevLlm = process.env.LLM_API_KEY;
+    delete process.env.ZHIHU_ACCESS_SECRET;
+    delete process.env.LLM_API_KEY;
+
+    const userContext = "双非本科应届生，存款只有 3 万，更担心大厂试用期风险";
+
+    try {
+      const turnRes = await generateRoundtableTurns({
+        breakdown: FALLBACK_PRESET.breakdown,
+        seats: FALLBACK_PRESET.seats,
+        history: [],
+        roundIndex: 0,
+        userContext,
+      });
+
+      expect(turnRes.mode).toBe("heuristic");
+      expect(turnRes.turns.length).toBeGreaterThanOrEqual(3);
+      const seatTurns = turnRes.turns.filter((t) => t.speakerType === "seat");
+      expect(seatTurns.length).toBeGreaterThanOrEqual(2);
+      expect(
+        seatTurns.every((t) => t.citedSourceIds.length > 0 && !t.downgradedToSpeculation)
+      ).toBe(true);
+
+      // Echoing numeric facts supplied in userContext must not be flagged as fabricated claims
+      const seatQuotes = FALLBACK_PRESET.seats[0].experiences.map(
+        (e) => `${e.source.title} ${e.quote}`
+      );
+      const userEvidenceContext = `${FALLBACK_PRESET.breakdown.rawInput} ${FALLBACK_PRESET.breakdown.summary} ${userContext}`;
+      expect(
+        findUnsupportedQuantitativeClaims(
+          "结合你目前存款只有3万、又担心大厂试用期风险的处境，建议先留足缓冲再做决定。",
+          seatQuotes,
+          userEvidenceContext
+        )
+      ).toEqual([]);
+
+      const cardRes = await generateDecisionCard({
+        breakdown: FALLBACK_PRESET.breakdown,
+        seats: FALLBACK_PRESET.seats,
+        history: turnRes.turns,
+        userContext,
+      });
+
+      expect(cardRes.card.dilemmaTitle).toBeTruthy();
+      expect(cardRes.card.optionFits.length).toBeGreaterThanOrEqual(2);
+      expect(cardRes.card.commonPitfalls.length).toBeGreaterThanOrEqual(2);
+      expect(cardRes.card.nextStepActions?.length ?? 0).toBeGreaterThanOrEqual(2);
+      expect(cardRes.card.hostNote).toBeTruthy();
+      expect(cardRes.card.sources.length).toBeGreaterThanOrEqual(3);
+    } finally {
+      if (prevZhihu !== undefined) process.env.ZHIHU_ACCESS_SECRET = prevZhihu;
+      if (prevLlm !== undefined) process.env.LLM_API_KEY = prevLlm;
+    }
   });
 });

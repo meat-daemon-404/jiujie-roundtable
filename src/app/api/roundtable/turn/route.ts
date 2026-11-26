@@ -28,6 +28,7 @@ export async function POST(request: Request) {
       seats?: RoundtableSeat[];
       history?: RoundtableTurn[];
       userMessage?: string;
+      userContext?: string;
       targetSeatId?: string;
       roundIndex?: number;
       mode?: "normal" | "clash";
@@ -53,9 +54,17 @@ export async function POST(request: Request) {
       body.stream !== false &&
       (body.stream === true || (request.headers.get("accept") || "").includes("text/event-stream"));
 
-    const cleanUserMessage = body.userMessage?.trim().slice(0, 500) || undefined;
-    if (cleanUserMessage) {
-      const safety = checkDilemmaSafety(cleanUserMessage);
+    const cleanUserMessage =
+      typeof body.userMessage === "string"
+        ? body.userMessage.trim().slice(0, 500) || undefined
+        : undefined;
+    const cleanUserContext =
+      typeof body.userContext === "string"
+        ? body.userContext.trim().slice(0, 400) || undefined
+        : undefined;
+    const safetyTarget = [cleanUserMessage, cleanUserContext].filter(Boolean).join("\n");
+    if (safetyTarget) {
+      const safety = checkDilemmaSafety(safetyTarget);
       if (!safety.safe) {
         if (!wantsStream) {
           return NextResponse.json({ safe: false, safety, turns: [], mode: "heuristic" });
@@ -86,7 +95,8 @@ export async function POST(request: Request) {
       breakdown: body.breakdown,
       seats: body.seats.slice(0, 6),
       history: (body.history ?? []).slice(-30),
-      userMessage: body.userMessage?.trim().slice(0, 500) || undefined,
+      userMessage: cleanUserMessage,
+      userContext: cleanUserContext,
       targetSeatId: body.targetSeatId || undefined,
       roundIndex: Math.max(0, Math.min(20, Number(body.roundIndex) || 0)),
       mode: body.mode === "clash" ? ("clash" as const) : ("normal" as const),

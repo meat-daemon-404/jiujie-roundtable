@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { MESSAGES, type Locale } from "@/lib/i18n/messages";
 import {
   downloadDecisionCardPng,
@@ -255,38 +256,6 @@ export function DecisionCardView({
           </button>
         </div>
       </div>
-
-      {copied && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="print-hide mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200/90 bg-emerald-50/90 px-3.5 py-2 text-xs text-emerald-900 shadow-2xs"
-        >
-          <span className="min-w-0 flex-1 leading-relaxed">
-            {locale === "en"
-              ? "✓ Zhihu Idea copy saved to clipboard — ready to paste and share."
-              : "✓ 知乎想法文案已复制到剪贴板，可直接粘贴发布给同样纠结的朋友"}
-          </span>
-          <div className="flex shrink-0 items-center gap-1.5">
-            <a
-              href="https://www.zhihu.com/pin"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-h-7 items-center rounded-lg bg-blue-600 px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-blue-700"
-            >
-              {locale === "en" ? "Post on Zhihu ↗" : "去知乎发想法 ↗"}
-            </a>
-            <button
-              type="button"
-              aria-label={locale === "en" ? "Dismiss notice" : "关闭提示"}
-              onClick={() => setCopied(false)}
-              className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-emerald-700/80 transition hover:bg-emerald-100 hover:text-emerald-950"
-            >
-              ×
-            </button>
-          </div>
-        </div>
-      )}
 
       <div className="mt-4 border-t border-[#e5d4ba]/75 pt-4">
         <h2 className="break-words text-xl font-bold leading-snug text-stone-900 sm:text-2xl">
@@ -620,6 +589,44 @@ export function DecisionCardView({
 
         <p className="mt-4 text-[11px] text-stone-400">{t.disclaimer}</p>
       </div>
+
+      {copied &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            role="status"
+            aria-live="polite"
+            className="print-hide fixed bottom-5 left-1/2 z-50 flex w-[min(92vw,520px)] -translate-x-1/2 flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-emerald-300/90 bg-emerald-50/95 px-4 py-2.5 text-xs text-emerald-950 shadow-xl shadow-emerald-950/15 backdrop-blur-md"
+          >
+            <span className="min-w-0 flex-1 font-medium leading-relaxed">
+              {locale === "en"
+                ? "✓ Zhihu Idea copy saved to clipboard — ready to paste and share."
+                : "✓ 知乎想法文案已复制到剪贴板，可直接粘贴发布给同样纠结的朋友"}
+            </span>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <a
+                href="https://www.zhihu.com/pin"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-7 items-center rounded-lg bg-blue-600 px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-blue-700"
+              >
+                {locale === "en" ? "Post on Zhihu ↗" : "去知乎发想法 ↗"}
+              </a>
+              <button
+                type="button"
+                aria-label={locale === "en" ? "Dismiss notice" : "关闭提示"}
+                onClick={() => {
+                  if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+                  setCopied(false);
+                }}
+                className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-emerald-700/80 transition hover:bg-emerald-100 hover:text-emerald-950"
+              >
+                ✕
+              </button>
+            </div>
+          </div>,
+          document.body
+        )}
     </section>
   );
 }

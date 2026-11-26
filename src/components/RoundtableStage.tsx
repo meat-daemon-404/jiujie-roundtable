@@ -100,6 +100,7 @@ interface RoundtableStageProps {
   evidenceAudit?: EvidenceAudit | null;
   isBusy?: boolean;
   leaning?: UserLeaningSnapshot;
+  showLeaningNudge?: boolean;
   onChangeLeaning?: (val: number) => void;
   onSelectSeat?: (seatId: string) => void;
   onOpenSources?: (sources: SourceReference[], seatLabel?: string) => void;
@@ -166,38 +167,44 @@ function SeatChairCard({
           )}
         </div>
       )}
-      <div className="flex items-start gap-2.5">
-        <SeatAvatar index={idx} size={32} speaking={isSpeaking} />
+      <div className="flex items-center gap-2">
+        <SeatAvatar index={idx} size={30} speaking={isSpeaking} />
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5">
-            <span className="truncate text-xs font-bold text-stone-900">{seat.label}</span>
-            {isSpeaking ? (
-              <VoiceBars colorClass={p.dot} />
-            ) : hasSpoken ? (
-              <span
-                title="已在本场圆桌发言"
-                className="shrink-0 text-xs font-medium text-emerald-600"
-              >
-                ✓
-              </span>
-            ) : (
-              <span
-                title="待命接力发言"
-                className="shrink-0 rounded-full bg-stone-100 px-1.5 py-0.5 text-[11px] font-medium text-stone-500"
-              >
-                待命
-              </span>
-            )}
-          </div>
-          <div className="mt-1 flex flex-wrap gap-1">
-            <span className={`rounded border px-1.5 py-0.5 text-[11px] font-medium ${p.pill}`}>
-              {seat.stanceTag}
-            </span>
-            <span className="rounded bg-stone-100 px-1.5 py-0.5 text-[11px] text-stone-600">
-              {seat.outcomeTag}
-            </span>
+          <div
+            title={seat.label}
+            className="line-clamp-2 text-xs font-bold leading-snug text-stone-900"
+          >
+            {seat.label}
           </div>
         </div>
+      </div>
+
+      <div className="mt-1.5 flex flex-wrap items-center gap-1">
+        <span className={`rounded border px-1.5 py-0.5 text-[11px] font-medium ${p.pill}`}>
+          {seat.stanceTag}
+        </span>
+        <span className="rounded bg-stone-100 px-1.5 py-0.5 text-[11px] text-stone-600">
+          {seat.outcomeTag}
+        </span>
+        {isSpeaking ? (
+          <span className="ml-auto inline-flex items-center">
+            <VoiceBars colorClass={p.dot} />
+          </span>
+        ) : hasSpoken ? (
+          <span
+            title="已在本场圆桌发言"
+            className="ml-auto shrink-0 text-xs font-medium text-emerald-600"
+          >
+            ✓
+          </span>
+        ) : (
+          <span
+            title="待命接力发言"
+            className="ml-auto shrink-0 rounded-full bg-stone-100 px-1.5 py-0.5 text-[11px] font-medium text-stone-500"
+          >
+            待命
+          </span>
+        )}
       </div>
 
       <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-stone-600">
@@ -255,6 +262,7 @@ export function RoundtableStage({
   evidenceAudit,
   isBusy = false,
   leaning,
+  showLeaningNudge = false,
   onChangeLeaning,
   onSelectSeat,
   onOpenSources,
@@ -727,7 +735,13 @@ export function RoundtableStage({
 
       {/* === INTERACTIVE GUT-FEELING LEANING METER (supports optional 3rd midpoint path) === */}
       {leaning && onChangeLeaning && (
-        <div className="mt-4 rounded-2xl border border-stone-200/80 bg-white/90 px-4 py-3">
+        <div
+          className={`mt-4 rounded-2xl border px-4 py-3 transition-colors ${
+            showLeaningNudge
+              ? "border-amber-300/85 bg-white/95"
+              : "border-stone-200/80 bg-white/90"
+          }`}
+        >
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
             <label htmlFor="leaning-meter" className="font-semibold text-stone-800">
               {breakdown?.topicKind === "public_debate"
@@ -781,6 +795,11 @@ export function RoundtableStage({
               className="leaning-slider h-2 w-full cursor-pointer sm:order-2 sm:flex-1"
             />
           </div>
+          {showLeaningNudge && (
+            <p className="mt-2 rounded-xl border border-amber-200/80 bg-amber-50/75 px-3 py-1.5 text-[11px] leading-snug text-amber-900">
+              💡 听完前两位交锋，心里有没有稍微偏向哪一边？拨动滑块记录你的心路轨迹
+            </p>
+          )}
         </div>
       )}
     </div>
