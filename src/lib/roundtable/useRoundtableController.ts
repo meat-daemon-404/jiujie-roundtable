@@ -9,6 +9,7 @@ import {
   classifyShockReaction,
   deriveShockScenarios,
   detectConfirmationBias,
+  pickClashSeatIndices,
   type SeatShockTag,
 } from "@/lib/roundtable/bias-mirror";
 import { CITATION_SPLIT } from "@/lib/roundtable/constants";
@@ -93,7 +94,6 @@ export function useRoundtableController() {
     speakingSeatId,
     roundIndex,
     userFollowUp,
-    promptTab,
     targetSeatId,
     includeZhida,
     leaning,
@@ -272,17 +272,7 @@ export function useRoundtableController() {
     ];
   }, [breakdown]);
 
-  const stressTestPrompts = useMemo(() => {
-    const opt0 = breakdown?.options[0] || "方案 A";
-    const opt1 = breakdown?.options[1] || "方案 B";
-    return [
-      `【压力测试】假设选了「${opt0}」一年后发现不适合，最现实的止损退路是什么？`,
-      `【压力测试】假设存款或家庭支持突然砍半，「${opt0}」和「${opt1}」谁更抗风险？`,
-      `【压力测试】假设先用 3 个月做低成本试错，第一步具体怎么验证？`,
-    ];
-  }, [breakdown]);
-
-  const activePromptChips = promptTab === "stress" ? stressTestPrompts : dynamicFollowUps;
+  const activePromptChips = dynamicFollowUps;
 
   const voiceActiveTurn = useMemo(
     () => (voice.speakingTurnId ? turns.find((item) => item.turnId === voice.speakingTurnId) : undefined),
@@ -814,11 +804,12 @@ export function useRoundtableController() {
     if (!breakdown || seats.length === 0 || isBusy) return null;
     const msg = (customMessage ?? userFollowUp).trim();
     const effectiveTargetId = overrideTargetSeatId ?? targetSeatId;
+    const clashIndices = turnMode === "clash" ? pickClashSeatIndices(seats) : null;
     const nextClashPair =
       stageMeta && "clashPair" in stageMeta
         ? (stageMeta.clashPair ?? null)
-        : turnMode === "clash" && seats.length >= 2
-          ? { fromIdx: 0, toIdx: 1, label: "1v1 交锋" }
+        : clashIndices
+          ? { fromIdx: clashIndices[0], toIdx: clashIndices[1], label: "1v1 交锋" }
           : null;
     const nextShockTitle =
       stageMeta && "shockTitle" in stageMeta ? (stageMeta.shockTitle ?? null) : null;
@@ -829,6 +820,7 @@ export function useRoundtableController() {
         errorMsg: null,
         clashPair: nextClashPair,
         activeShockTitle: nextShockTitle,
+        seatShockTags: {},
       },
     });
 
@@ -924,7 +916,7 @@ export function useRoundtableController() {
       .slice(priorCount)
       .filter((t) => t.speakerType === "seat" && Boolean(t.seatId));
     if (newlyAddedSeatTurns.length > 0) {
-      const nextTags: Record<string, SeatShockTag> = { ...seatShockTags };
+      const nextTags: Record<string, SeatShockTag> = {};
       for (const st of newlyAddedSeatTurns) {
         if (st.seatId) {
           nextTags[st.seatId] = classifyShockReaction(st.content, st.downgradedToSpeculation);
@@ -1061,11 +1053,6 @@ export function useRoundtableController() {
     dispatch({ type: "SET_INITIAL_LEANING", value });
   const handleChangeLiveLeaning = (value: number) => dispatch({ type: "SET_LIVE_LEANING", value });
   const handleSelectSeat = (seatId: string) => dispatch({ type: "TOGGLE_SELECT_SEAT", seatId });
-  const handleTogglePromptTab = () =>
-    dispatch({
-      type: "PATCH",
-      patch: { promptTab: promptTab === "stress" ? "normal" : "stress" },
-    });
   const handleToggleContextDrawer = () =>
     dispatch({ type: "PATCH", patch: { showContextDrawer: !showContextDrawer } });
   const handleAskWithWeights = (prompt: string, topSeatId?: string) => {
@@ -1110,13 +1097,6 @@ export function useRoundtableController() {
   const stageKeys: Array<"input" | "roundtable" | "card"> = ["input", "roundtable", "card"];
   const currentStepIdx = stage === "input" ? 0 : stage === "card" ? 2 : 1;
   const resonatedCount = Object.keys(resonatedMap).length;
-  const showLeaningNudge = Boolean(
-    leaning &&
-      roundIndex >= 1 &&
-      leaning.currentValue === leaning.initialValue &&
-      !leaningTouched &&
-      !isBusy
-  );
   const handleAuthChange = (user: ZhihuUserProfile | null) =>
     dispatch({ type: "PATCH", patch: { zhihuUser: user } });
 
@@ -1134,6 +1114,15 @@ export function useRoundtableController() {
   );
   const biasNudge =
     rawBiasNudge && !dismissedBiasKeys.includes(rawBiasNudge.key) ? rawBiasNudge : null;
+
+  const showLeaningNudge = Boolean(
+    leaning &&
+      roundIndex >= 1 &&
+      leaning.currentValue === leaning.initialValue &&
+      !leaningTouched &&
+      !isBusy &&
+      !biasNudge
+  );
 
   const handleDismissBiasNudge = () => {
     if (!biasNudge) return;
@@ -1207,7 +1196,6 @@ export function useRoundtableController() {
     roundIndex,
     userFollowUp,
     setUserFollowUp,
-    promptTab,
     targetSeatId,
     setTargetSeatId,
     includeZhida,
@@ -1281,7 +1269,6 @@ export function useRoundtableController() {
     handleChangeInitialLeaning,
     handleChangeLiveLeaning,
     handleSelectSeat,
-    handleTogglePromptTab,
     handleToggleContextDrawer,
     handleAskWithWeights,
     handleToggleCardAction,

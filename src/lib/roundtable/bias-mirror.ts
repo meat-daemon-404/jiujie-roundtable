@@ -36,7 +36,7 @@ export interface ShockScenario {
 
 export interface SeatShockTag {
   badge: string;
-  tone: "shield" | "warn" | "honest";
+  tone: "shield" | "warn" | "honest" | "neutral";
 }
 
 type Sentiment = ExperienceRecord["outcomeSentiment"];
@@ -45,8 +45,30 @@ const SHOCK_BADGES = ["💥 变数一", "🌧️ 变数二", "📉 变数三"] a
 const MAX_NUDGE_MESSAGE_LEN = 68;
 
 const HONEST_BOUNDARY_RE =
-  /(原帖未|未涉及|没有遇到|没经历过|经历的边界|无法替你|没法保证|原帖里没)/;
+  /(原帖未|未涉及|没有遇到|没遇到|没碰上|没经历|经历的边界|无法替你|没法替|没法保证|原帖里没|不好说|不同场景|不适用|无法验证)/;
 const WARN_PAIN_RE = /(后悔|裁员|踩坑|吃亏|失利|扛不住|惨痛|劝退|很难回头|崩了|硬伤)/;
+const SHIELD_BUFFER_RE =
+  /(退路|缓冲|止损|兜底|保底|备选|储蓄|存款|生活费|副业|转行|切换|试错|提前准备|提前留|积累|熬过|稳住|实习项目|背书)/;
+
+/**
+ * Single source of truth for picking the 2 most contrasting seats (positive vs regret,
+ * falling back to distinct stances, then [0, 1]). Shared by backend turn orchestration
+ * and frontend tabletop clash-arc visualization so the arc never points to the wrong seat.
+ */
+export function pickClashSeatIndices(seats: RoundtableSeat[]): [number, number] | null {
+  if (seats.length < 2) return null;
+  if (seats.length === 2) return [0, 1];
+  const posIdx = seats.findIndex((s) => s.experiences[0]?.outcomeSentiment === "positive");
+  const regIdx = seats.findIndex(
+    (s, idx) => idx !== posIdx && s.experiences[0]?.outcomeSentiment === "regret"
+  );
+  if (posIdx >= 0 && regIdx >= 0) return [posIdx, regIdx];
+  const diffStanceIdx = seats.findIndex(
+    (s, idx) => idx !== 0 && s.stanceTag !== seats[0].stanceTag
+  );
+  if (diffStanceIdx > 0) return [0, diffStanceIdx];
+  return [0, 1];
+}
 
 function getSeatSentiment(seat: RoundtableSeat): Sentiment {
   return seat.experiences[0]?.outcomeSentiment ?? "mixed";
@@ -194,10 +216,10 @@ export function detectConfirmationBias(params: {
         if (!validCounterpart) continue;
 
         let score = 0;
-        if (isOppositePolar) score += 100;
-        else if (isMixedCounter || isNonMixedCounter) score += 20;
-        if (isUnspoken) score += 35;
-        if (isDifferentStance) score += 25;
+        if (isUnspoken) score += 85;
+        if (isOppositePolar) score += 60;
+        else if (isMixedCounter || isNonMixedCounter) score += 25;
+        if (isDifferentStance) score += 30;
 
         if (score > bestScore) {
           bestScore = score;
@@ -208,13 +230,14 @@ export function detectConfirmationBias(params: {
       if (bestOpponent) {
         const primaryResonated = resonatedSeats[0];
         const opponentSpoken = spokenSeatIds.has(bestOpponent.seatId);
+        const isFirstGentleLike = resonatedSeats.length === 1;
         const message = fitNudgeMessage((maxLen) => {
           const rLabel = compactText(primaryResonated.label, maxLen);
           const oLabel = compactText(bestOpponent.label, maxLen);
-          if (resonatedSeats.length === 1) {
+          if (isFirstGentleLike) {
             return opponentSpoken
-              ? `看山悄悄提醒：你刚才只给「${rLabel}」点了共鸣，要不要再听对面「${oLabel}」说句最扎心的实话？`
-              : `看山悄悄提醒：你刚才只给「${rLabel}」点了共鸣，还没听对面「${oLabel}」亮出另一面——要不要听听再拍板？`;
+              ? `看山小提示：你刚赞同了「${rLabel}」，要不要顺手听对面「${oLabel}」再补一句相反经历做对照？`
+              : `看山小提示：你刚赞同了「${rLabel}」，桌上「${oLabel}」还没开口，要不要听听另一面再拍板？`;
           }
           const biasHint =
             onlySentiment === "positive"
@@ -222,7 +245,7 @@ export function detectConfirmationBias(params: {
               : onlySentiment === "regret"
                 ? "避坑吐槽"
                 : compactText(primaryResonated.stanceTag, maxLen);
-          return `看山悄悄提醒：你点的共鸣都偏向「${biasHint}」，要不要也听对面「${oLabel}」亮出另一面？`;
+          return `看山防偏听提醒：你点的共鸣都偏向「${biasHint}」，要不要听对面「${oLabel}」泼盆冷水对照看？`;
         });
 
         return {
@@ -231,8 +254,12 @@ export function detectConfirmationBias(params: {
           message,
           suggestedSeatId: bestOpponent.seatId,
           suggestedSeatLabel: bestOpponent.label,
-          ctaLabel: `👂 请「${compactText(bestOpponent.label, 12)}」说句大实话`,
-          prompt: `我刚才对「${primaryResonated.label}」很有共鸣，怕自己陷入确认偏误。请结合你知乎原帖里的真实经历，给我泼盆冷水或说说最容易被忽略的另一面。`,
+          ctaLabel: isFirstGentleLike
+            ? `👂 听「${compactText(bestOpponent.label, 12)}」说说另一面`
+            : `👂 请「${compactText(bestOpponent.label, 12)}」泼盆冷水`,
+          prompt: isFirstGentleLike
+            ? `我刚才觉得「${primaryResonated.label}」说得很有道理，想再听听不同方向的真实经历做对照。请结合你知乎原帖里的亲历，说说我最容易忽略的另一面。`
+            : `我连续对偏向「${primaryResonated.label}」的观点很有共鸣，想主动听听反方意见打破信息茧房。请结合你知乎原帖里的真实经历，给我说说最现实的另一面代价。`,
         };
       }
     }
@@ -374,15 +401,24 @@ export function buildListeningMirror(params: {
   let headline: string;
   let note: string;
 
+  const sentimentParts = [
+    sentimentBreakdown.positive > 0 ? `正向${sentimentBreakdown.positive}` : "",
+    sentimentBreakdown.mixed > 0 ? `中立${sentimentBreakdown.mixed}` : "",
+    sentimentBreakdown.regret > 0 ? `避坑${sentimentBreakdown.regret}` : "",
+  ].filter(Boolean);
+  const sentimentLabel = sentimentParts.length > 0 ? sentimentParts.join("、") : "多方";
+
   if (totalSeats === 0 || spokenCount === 0) {
     headline = `已听取 0/${totalSeats} 席 · 尚未开聊`;
     note = "先听取不同立场的过来人发言，听取均衡画像会自动更新。";
   } else if (balanced) {
     headline = `已听取 ${spokenCount}/${totalSeats} 席 · 多元视角较均衡`;
     note =
-      resonatedCount > 0
-        ? `兼听正向${sentimentBreakdown.positive}、中立${sentimentBreakdown.mixed}、避坑${sentimentBreakdown.regret}席，收藏${resonatedCount}条共鸣较均衡。`
-        : `兼听正向${sentimentBreakdown.positive}、中立${sentimentBreakdown.mixed}、避坑${sentimentBreakdown.regret}席，不同结局都纳入了考量。`;
+      resonatedCount >= 2
+        ? `兼听${sentimentLabel}席，收藏的${resonatedCount}条共鸣视角也较均衡。`
+        : resonatedCount === 1
+          ? `兼听${sentimentLabel}席，并收藏了 1 条共鸣金句。`
+          : `兼听${sentimentLabel}席，不同结局都纳入了考量。`;
   } else if (hasSingleSentimentResonanceSkew) {
     headline = `已听取 ${spokenCount}/${totalSeats} 席 · 共鸣偏重单一情绪`;
     note = `你收藏的 ${resonatedCount} 条共鸣都落在同一情绪面，拍板前建议复盘对立视角。`;
@@ -542,5 +578,8 @@ export function classifyShockReaction(
   if (WARN_PAIN_RE.test(turnContent)) {
     return { badge: "⚠️ 亲历硬伤预警", tone: "warn" };
   }
-  return { badge: "🛡️ 原帖有缓冲退路", tone: "shield" };
+  if (SHIELD_BUFFER_RE.test(turnContent)) {
+    return { badge: "🛡️ 原帖提及应对退路", tone: "shield" };
+  }
+  return { badge: "💬 原帖视角回应", tone: "neutral" };
 }

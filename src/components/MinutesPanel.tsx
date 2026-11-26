@@ -43,8 +43,6 @@ interface MinutesPanelProps {
   onChangeFollowUp: (value: string) => void;
   followUpInputRef: RefObject<HTMLInputElement | null>;
   transcriptEndRef: RefObject<HTMLDivElement | null>;
-  promptTab: "normal" | "stress";
-  onTogglePromptTab: () => void;
   activePromptChips: string[];
   includeZhida: boolean;
   onChangeIncludeZhida: (checked: boolean) => void;
@@ -74,8 +72,6 @@ export function MinutesPanel({
   onChangeFollowUp,
   followUpInputRef,
   transcriptEndRef,
-  promptTab,
-  onTogglePromptTab,
   activePromptChips,
   includeZhida,
   onChangeIncludeZhida,
@@ -528,11 +524,7 @@ export function MinutesPanel({
                 title={q}
                 disabled={isBusy}
                 onClick={() => onNextTurn(q)}
-                className={`shrink-0 rounded-full border px-2.5 py-1 text-left text-xs transition disabled:opacity-40 ${
-                  promptTab === "stress"
-                    ? "border-rose-200 bg-rose-50/60 text-rose-900 hover:border-rose-400 hover:bg-rose-50"
-                    : "border-stone-200 bg-white text-stone-600 hover:border-blue-300 hover:text-blue-800"
-                }`}
+                className="shrink-0 rounded-full border border-stone-200 bg-white px-2.5 py-1 text-left text-xs text-stone-600 transition hover:border-blue-300 hover:text-blue-800 disabled:opacity-40"
               >
                 {shortLabel}
               </button>
@@ -618,17 +610,6 @@ export function MinutesPanel({
               className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900 transition hover:bg-amber-100 disabled:opacity-40"
             >
               {t.clashBtn}
-            </button>
-            <button
-              type="button"
-              onClick={onTogglePromptTab}
-              className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
-                promptTab === "stress"
-                  ? "border-rose-500 bg-rose-600 text-white"
-                  : "border-rose-200 bg-rose-50 text-rose-800 hover:bg-rose-100"
-              }`}
-            >
-              {promptTab === "stress" ? "🧪 压力测试已开 ✓" : "🧪 切换压力测试"}
             </button>
             <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-stone-600">
               <input

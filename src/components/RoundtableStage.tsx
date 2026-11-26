@@ -68,7 +68,7 @@ interface ClashPairInfo {
 
 interface SeatShockTag {
   badge: string;
-  tone: "shield" | "warn" | "honest";
+  tone: "shield" | "warn" | "honest" | "neutral";
 }
 
 interface RoundtableStageProps {
@@ -113,6 +113,7 @@ const SHOCK_TAG_TONE: Record<SeatShockTag["tone"], string> = {
   shield: "border-emerald-300/90 bg-emerald-50 text-emerald-800",
   warn: "border-amber-300/90 bg-amber-50 text-amber-900",
   honest: "border-indigo-300/90 bg-indigo-50 text-indigo-800",
+  neutral: "border-stone-200 bg-stone-100 text-stone-700",
 };
 
 function BiasNudgeCard({
@@ -920,24 +921,25 @@ export function RoundtableStage({
         </div>
       </div>
 
-      {/* === WHAT-IF REALITY SHOCK PRESSURE SANDBOX STRIP === */}
+      {/* === COMPACT WHAT-IF REALITY SHOCK PRESSURE SANDBOX STRIP === */}
       {viewMode === "spatial" && shockScenarios && shockScenarios.length > 0 && onTriggerShock && (
-        <div className="mt-3.5 rounded-2xl border border-amber-200/80 bg-gradient-to-b from-[#fffdf8] to-amber-50/45 px-3.5 py-3 shadow-2xs">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
-            <h3 className="text-xs font-bold text-stone-900">
-              💥 砸入现实变数 · 测测谁会翻车
+        <div className="mt-3 rounded-2xl border border-amber-200/80 bg-gradient-to-r from-[#fffdf8] to-amber-50/45 px-3 py-2 shadow-2xs">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+            <h3 className="text-[11px] font-bold text-stone-800">
+              💥 砸入现实变数 · 压力沙盘
             </h3>
-            <span className="text-[11px] font-medium text-stone-500">
-              严格按知乎原帖抗压边界推演
+            <span className="text-[11px] text-stone-500">
+              按知乎原帖抗压边界推演（悬停看冲击）
             </span>
           </div>
-          <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <div className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-3">
             {shockScenarios.map((scenario) => {
               const isActiveShock = Boolean(trimmedShockTitle) && trimmedShockTitle === scenario.title;
               return (
                 <button
                   key={scenario.id}
                   type="button"
+                  title={scenario.impactHint}
                   disabled={isBusy}
                   aria-pressed={isActiveShock}
                   onClick={() =>
@@ -947,27 +949,22 @@ export function RoundtableStage({
                       prompt: scenario.prompt,
                     })
                   }
-                  className={`flex min-w-0 flex-col items-start rounded-xl border px-3 py-2 text-left transition disabled:cursor-not-allowed disabled:opacity-55 ${
+                  className={`flex min-w-0 items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-left transition disabled:cursor-not-allowed disabled:opacity-55 ${
                     isActiveShock
-                      ? "border-amber-400 bg-amber-50/95 ring-2 ring-amber-400/35 shadow-xs"
+                      ? "border-amber-400 bg-amber-50/95 ring-1 ring-amber-400/50 shadow-2xs"
                       : "border-stone-200/90 bg-white/95 hover:border-amber-300 hover:bg-amber-50/40"
                   }`}
                 >
-                  <div className="flex w-full min-w-0 items-center gap-1.5">
-                    <span className="shrink-0 text-xs" aria-hidden="true">
-                      {scenario.badge}
-                    </span>
-                    <span
-                      className={`truncate text-xs font-bold ${
-                        isActiveShock ? "text-amber-950" : "text-stone-900"
-                      }`}
-                    >
-                      {scenario.title}
-                    </span>
-                  </div>
-                  <p className="mt-1 line-clamp-2 w-full text-[11px] leading-snug text-stone-500">
-                    {scenario.impactHint}
-                  </p>
+                  <span className="shrink-0 text-[11px]" aria-hidden="true">
+                    {scenario.badge.split(" ")[0]}
+                  </span>
+                  <span
+                    className={`truncate text-xs font-semibold ${
+                      isActiveShock ? "text-amber-950" : "text-stone-800"
+                    }`}
+                  >
+                    {scenario.title}
+                  </span>
                 </button>
               );
             })}

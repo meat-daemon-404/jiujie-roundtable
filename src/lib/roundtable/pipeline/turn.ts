@@ -1,4 +1,5 @@
 import { createLlmClient, type LlmClient } from "@/lib/llm/client";
+import { pickClashSeatIndices } from "../bias-mirror";
 import {
   enforceTurnGrounding,
   findUnsupportedQuantitativeClaims,
@@ -273,17 +274,12 @@ export async function* streamRoundtableTurns(params: {
   const llm = createLlmClient();
 
   const pickClashPair = (): RoundtableSeat[] => {
-    if (seats.length <= 2) return seats;
-    const pos = seats.find((s) => s.experiences[0]?.outcomeSentiment === "positive");
-    const reg = seats.find(
-      (s) => s.seatId !== pos?.seatId && s.experiences[0]?.outcomeSentiment === "regret"
-    );
-    if (pos && reg) return [pos, reg];
-    const diffStance = seats.find((s) => s.seatId !== seats[0].seatId && s.stanceTag !== seats[0].stanceTag);
-    if (diffStance) return [seats[0], diffStance];
-    return [seats[0], seats[1]];
+    const pair = pickClashSeatIndices(seats);
+    if (!pair) return seats;
+    return [seats[pair[0]], seats[pair[1]]];
   };
 
+  const isStressTestRound = Boolean(userMessage && userMessage.includes("压力测试"));
   const spokenIdsInHistory = new Set(
     history.filter((h) => h.speakerType === "seat" && h.seatId).map((h) => h.seatId as string)
   );
@@ -294,15 +290,17 @@ export async function* streamRoundtableTurns(params: {
       ? pickClashPair()
       : targetSeatId
         ? seats.filter((s) => s.seatId === targetSeatId)
-        : roundIndex === 0
-          ? openingSeatCount >= 4
-            ? seats.slice(0, 4)
-            : pickClashPair()
-          : unspokenSeats.length > 0
-            ? unspokenSeats.slice(0, 2)
-            : seats.slice(roundIndex % 2 === 1 ? 0 : 2, roundIndex % 2 === 1 ? 2 : 4).length > 0
-              ? seats.slice(roundIndex % 2 === 1 ? 0 : 2, roundIndex % 2 === 1 ? 2 : 4)
-              : seats.slice(0, 2);
+        : isStressTestRound
+          ? pickClashPair()
+          : roundIndex === 0
+            ? openingSeatCount >= 4
+              ? seats.slice(0, 4)
+              : pickClashPair()
+            : unspokenSeats.length > 0
+              ? unspokenSeats.slice(0, 2)
+              : seats.slice(roundIndex % 2 === 1 ? 0 : 2, roundIndex % 2 === 1 ? 2 : 4).length > 0
+                ? seats.slice(roundIndex % 2 === 1 ? 0 : 2, roundIndex % 2 === 1 ? 2 : 4)
+                : seats.slice(0, 2);
 
   const leaningHint = leaning
     ? `用户当前内心倾向：在「${leaning.leftOption}」(0%) 与「${leaning.rightOption}」(100%) 之间偏向 ${leaning.currentValue}%（刚开桌时为 ${leaning.initialValue}%）。`

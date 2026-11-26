@@ -51,7 +51,6 @@ export interface RoundtableState {
 
   // Interactive controls
   userFollowUp: string;
-  promptTab: "normal" | "stress";
   targetSeatId: string;
   includeZhida: boolean;
   leaning?: UserLeaningSnapshot;
@@ -70,7 +69,7 @@ export interface RoundtableState {
   activeShockTitle: string | null;
   clashPair: { fromIdx: number; toIdx: number; label?: string } | null;
   dismissedBiasKeys: string[];
-  seatShockTags: Record<string, { badge: string; tone: "shield" | "warn" | "honest" }>;
+  seatShockTags: Record<string, { badge: string; tone: "shield" | "warn" | "honest" | "neutral" }>;
 }
 
 export const INITIAL_ROUNDTABLE_STATE: RoundtableState = {
@@ -102,7 +101,6 @@ export const INITIAL_ROUNDTABLE_STATE: RoundtableState = {
   roundIndex: 0,
 
   userFollowUp: "",
-  promptTab: "normal",
   targetSeatId: "",
   includeZhida: false,
   leaning: undefined,

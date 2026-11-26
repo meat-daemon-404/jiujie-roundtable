@@ -4,6 +4,7 @@ import {
   classifyShockReaction,
   detectConfirmationBias,
   deriveShockScenarios,
+  pickClashSeatIndices,
 } from "../bias-mirror";
 import { normalizeShockScenarios } from "../pipeline/shared";
 import { FALLBACK_PRESET } from "../presets";
@@ -51,7 +52,8 @@ describe("detectConfirmationBias", () => {
     ).toBeNull();
   });
 
-  it("triggers single_side_resonance and points to regret counterpart when only positive seat is resonated", () => {
+  it("prioritizes an unspoken opposing seat over an already-spoken seat and uses gentle 1st-like copy", () => {
+    // SEATS[0] (positive) and SEATS[1] (regret) both spoke; SEATS[3] (mixed, different stance) has NOT spoken
     const turns = [makeSeatTurn(SEATS[0], "t1"), makeSeatTurn(SEATS[1], "t2")];
     const resonatedMap: Record<string, ResonatedPoint> = {
       t1: {
@@ -69,10 +71,11 @@ describe("detectConfirmationBias", () => {
 
     expect(nudge).not.toBeNull();
     expect(nudge?.kind).toBe("single_side_resonance");
-    expect(nudge?.suggestedSeatId).toBe(SEATS[1].seatId);
-    expect(nudge?.key).toBe(`single_side_resonance:${SEATS[1].seatId}`);
+    // Must prefer unspoken opposing counterpart SEATS[3] rather than already-spoken SEATS[1]
+    expect(nudge?.suggestedSeatId).toBe(SEATS[3].seatId);
+    expect(nudge?.message).not.toContain("确认偏误");
+    expect(nudge?.prompt).not.toContain("确认偏误");
     expect(nudge?.message.length).toBeLessThanOrEqual(68);
-    expect(nudge?.ctaLabel).toContain(SEATS[1].label.slice(0, 6));
     expect(nudge?.prompt).toContain("原帖");
   });
 
@@ -226,6 +229,22 @@ describe("buildListeningMirror", () => {
     expect(skewedSummary.resonatedCount).toBe(2);
     expect(skewedSummary.balanced).toBe(false);
     expect(skewedSummary.note.length).toBeLessThanOrEqual(50);
+
+    // Zero counts (mixed=0) should be omitted cleanly, and 1 single like must not be called "共鸣较均衡"
+    const singleLikeBalanced = buildListeningMirror({
+      seats: [SEATS[0], SEATS[1], SEATS[2]],
+      turns: [
+        makeSeatTurn(SEATS[0], "s1"),
+        makeSeatTurn(SEATS[1], "s2"),
+        makeSeatTurn(SEATS[2], "s3"),
+      ],
+      resonatedMap: {
+        s1: { turnId: "s1", speakerName: SEATS[0].label, excerpt: "考研上岸" },
+      },
+    });
+    expect(singleLikeBalanced.balanced).toBe(true);
+    expect(singleLikeBalanced.note).not.toContain("中立0");
+    expect(singleLikeBalanced.note).not.toContain("共鸣较均衡");
   });
 });
 
@@ -283,13 +302,23 @@ describe("deriveShockScenarios", () => {
   });
 });
 
+describe("pickClashSeatIndices", () => {
+  it("picks positive vs regret seat indices identically for frontend arc and backend clash", () => {
+    expect(pickClashSeatIndices(SEATS)).toEqual([0, 1]);
+    // Reordered: positive at 0, mixed at 1, mixed at 2, regret at 3 -> must pick [0, 3], NOT [0, 1]
+    const reordered = [SEATS[0], SEATS[2], SEATS[3], SEATS[1]];
+    expect(pickClashSeatIndices(reordered)).toEqual([0, 3]);
+    expect(pickClashSeatIndices([SEATS[0]])).toBeNull();
+  });
+});
+
 describe("classifyShockReaction", () => {
-  it("classifies honest boundary, pain warning, and resilient buffer accurately", () => {
+  it("classifies honest boundary, pain warning, explicit buffer, and neutral fallback without false green shields", () => {
     expect(classifyShockReaction("哪怕再厉害也无妨", true)).toEqual({
       badge: "🧭 原帖未遇此变数",
       tone: "honest",
     });
-    expect(classifyShockReaction("坦诚说我原帖未涉及二战落榜后的情况，没法替你保证。")).toEqual({
+    expect(classifyShockReaction("坦诚说我当时没遇到裁员这种情况，不好说具体结果。")).toEqual({
       badge: "🧭 原帖未遇此变数",
       tone: "honest",
     });
@@ -298,8 +327,13 @@ describe("classifyShockReaction", () => {
       tone: "warn",
     });
     expect(classifyShockReaction("我当时提前留了半年生活费和实习项目背书，心态稳得多。")).toEqual({
-      badge: "🛡️ 原帖有缓冲退路",
+      badge: "🛡️ 原帖提及应对退路",
       tone: "shield",
+    });
+    // No buffer, pain, or boundary keywords -> must NOT falsely award green shield
+    expect(classifyShockReaction("按我原帖的经历，当时就是按部就班推进工作节奏。")).toEqual({
+      badge: "💬 原帖视角回应",
+      tone: "neutral",
     });
   });
 });
