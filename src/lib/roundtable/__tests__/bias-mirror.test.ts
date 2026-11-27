@@ -319,6 +319,18 @@ describe("classifyShockReaction", () => {
       badge: "🧭 原帖未遇此变数",
       tone: "honest",
     });
+    expect(
+      classifyShockReaction("但存款见底这种变数我原帖没写过，不敢替你判断，你务必先算清止损边界。")
+    ).toEqual({
+      badge: "🧭 原帖未遇此变数",
+      tone: "honest",
+    });
+    expect(
+      classifyShockReaction("你假设的二战落榜且存款见底，我帖里没写过，不敢编。")
+    ).toEqual({
+      badge: "🧭 原帖未遇此变数",
+      tone: "honest",
+    });
     expect(classifyShockReaction("坦诚说我当时没遇到裁员这种情况，不好说具体结果。")).toEqual({
       badge: "🧭 原帖未遇此变数",
       tone: "honest",

@@ -116,6 +116,7 @@ export function useRoundtableController() {
     clashPair,
     dismissedBiasKeys,
     seatShockTags,
+    testedShocks,
   } = state;
 
   const savedHistory = useSyncExternalStore(
@@ -220,6 +221,7 @@ export function useRoundtableController() {
       resonatedMap,
       activeShockTitle,
       seatShockTags,
+      testedShocks,
       clashPair,
       dismissedBiasKeys,
     });
@@ -240,6 +242,7 @@ export function useRoundtableController() {
     resonatedMap,
     activeShockTitle,
     seatShockTags,
+    testedShocks,
     clashPair,
     dismissedBiasKeys,
     rawInput,
@@ -1116,12 +1119,30 @@ export function useRoundtableController() {
       .filter((t) => t.speakerType === "seat" && Boolean(t.seatId));
     if (newlyAddedSeatTurns.length > 0) {
       const nextTags: Record<string, SeatShockTag> = {};
+      const reactions: Array<{
+        seatLabel: string;
+        badge: string;
+        tone: "shield" | "warn" | "honest" | "neutral";
+      }> = [];
       for (const st of newlyAddedSeatTurns) {
         if (st.seatId) {
-          nextTags[st.seatId] = classifyShockReaction(st.content, st.downgradedToSpeculation);
+          const classified = classifyShockReaction(st.content, st.downgradedToSpeculation);
+          nextTags[st.seatId] = classified;
+          reactions.push({
+            seatLabel: st.speakerName,
+            badge: classified.badge,
+            tone: classified.tone,
+          });
         }
       }
-      dispatch({ type: "PATCH", patch: { seatShockTags: nextTags } });
+      const nextTestedShocks = [
+        ...testedShocks.filter((item) => item.title !== scenario.title),
+        { title: scenario.title, reactions },
+      ].slice(-3);
+      dispatch({
+        type: "PATCH",
+        patch: { seatShockTags: nextTags, testedShocks: nextTestedShocks },
+      });
     }
   };
 
@@ -1191,6 +1212,7 @@ export function useRoundtableController() {
       const cardWithMirror: DecisionCard = {
         ...generated,
         listeningMirror,
+        ...(testedShocks.length > 0 ? { testedShocks } : {}),
       };
       const savedEntry = saveRoundtableCard({
         card: cardWithMirror,

@@ -4,6 +4,7 @@ import type {
   ResonatedPoint,
   RoundtableSeat,
   RoundtableTurn,
+  ShockTestSummary,
   SourceReference,
   UserLeaningSnapshot,
 } from "./types";
@@ -27,6 +28,7 @@ export interface ActiveRoundtableSession {
   resonatedMap: Record<string, ResonatedPoint>;
   activeShockTitle?: string | null;
   seatShockTags?: Record<string, { badge: string; tone: "shield" | "warn" | "honest" | "neutral" }>;
+  testedShocks?: ShockTestSummary[];
   clashPair?: { fromIdx: number; toIdx: number; label?: string } | null;
   dismissedBiasKeys?: string[];
   leaningTouched?: boolean;
@@ -108,6 +110,19 @@ function isValidActiveSession(value: unknown): value is ActiveRoundtableSession 
     (typeof record.seatShockTags !== "object" ||
       record.seatShockTags === null ||
       Array.isArray(record.seatShockTags))
+  ) {
+    return false;
+  }
+  if (
+    record.testedShocks !== undefined &&
+    (!Array.isArray(record.testedShocks) ||
+      !record.testedShocks.every(
+        (item) =>
+          typeof item === "object" &&
+          item !== null &&
+          typeof (item as Record<string, unknown>).title === "string" &&
+          Array.isArray((item as Record<string, unknown>).reactions)
+      ))
   ) {
     return false;
   }

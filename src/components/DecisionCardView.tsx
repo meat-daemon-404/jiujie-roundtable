@@ -152,6 +152,9 @@ export function DecisionCardView({
       card.leaningShiftSummary
         ? `${isDebate ? "观点倾向" : "内心倾向"}：${card.leaningShiftSummary}`
         : "",
+      card.testedShocks?.length
+        ? `现实变数压测：「${card.testedShocks[0].title}」`
+        : "",
       `${isDebate ? "核心焦点" : "核心考量"}：${card.topFactors.join(" / ")}`,
       ...card.optionFits.map((o) => `- ${o.option}：${o.bestFor}`),
       `${isDebate ? "常见误区" : "避坑提醒"}：${card.commonPitfalls[0] ?? ""}`,
@@ -525,6 +528,45 @@ export function DecisionCardView({
           <p className="mt-1 break-words text-[11px] leading-relaxed opacity-90">
             {listeningMirror.note}
           </p>
+        </div>
+      )}
+
+      {card.testedShocks && card.testedShocks.length > 0 && (
+        <div className="mt-3 rounded-2xl border border-amber-200/90 bg-gradient-to-r from-[#fffdf8] via-amber-50/45 to-[#fdf7eb] px-3.5 py-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-bold text-amber-950">
+              💥 本场现实变数压测实录（按知乎原帖抗压边界）
+            </span>
+            <span className="text-[11px] tabular-nums text-amber-800/85">
+              已推演 {card.testedShocks.length} 项极端变数
+            </span>
+          </div>
+          <div className="mt-2 space-y-1.5">
+            {card.testedShocks.map((shock) => (
+              <div
+                key={shock.title}
+                className="flex flex-wrap items-center gap-1.5 rounded-xl border border-amber-200/70 bg-white/90 px-2.5 py-1.5 text-xs"
+              >
+                <span className="font-semibold text-stone-900">「{shock.title}」</span>
+                {shock.reactions.map((r, rIdx) => (
+                  <span
+                    key={`${shock.title}_${r.seatLabel}_${rIdx}`}
+                    className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${
+                      r.tone === "shield"
+                        ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                        : r.tone === "warn"
+                          ? "border-amber-300 bg-amber-50 text-amber-900"
+                          : r.tone === "honest"
+                            ? "border-indigo-200 bg-indigo-50 text-indigo-800"
+                            : "border-stone-200 bg-stone-100 text-stone-700"
+                    }`}
+                  >
+                    {r.seatLabel}：{r.badge}
+                  </span>
+                ))}
+              </div>
+            ))}
+          </div>
         </div>
       )}
 

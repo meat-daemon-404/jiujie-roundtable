@@ -272,10 +272,10 @@ export function SalonAmbientHero({
               <span className="font-mono text-[11px] font-semibold text-[#b38a52]/80">02</span>
             </div>
             <h4 className="mt-2.5 text-xs font-bold leading-snug text-stone-900 sm:text-[13px]">
-              防洗白硬核校
+              零幻觉防洗白
             </h4>
             <p className="mt-1 break-words text-[11px] leading-relaxed text-stone-600 sm:text-xs">
-              每句必溯源原帖，中阿数字防编造守门员实时核校
+              先核校后吐字，中阿数字防编造守门员实时守护原帖出处
             </p>
           </div>
           <div className="mt-3 flex items-center justify-between gap-1 border-t border-[#e8d9c0]/80 pt-2">
@@ -284,7 +284,7 @@ export function SalonAmbientHero({
           </div>
         </article>
 
-        {/* 03: Static Trust Pillar — Blindspot X-Ray */}
+        {/* 03: Static Trust Pillar — Anti-Bias Mirror & Reality Shock Sandbox */}
         <article className={staticCardClass}>
           <span
             aria-hidden="true"
@@ -298,14 +298,14 @@ export function SalonAmbientHero({
               <span className="font-mono text-[11px] font-semibold text-[#b38a52]/80">03</span>
             </div>
             <h4 className="mt-2.5 text-xs font-bold leading-snug text-stone-900 sm:text-[13px]">
-              维度盲区透视
+              防偏听 &amp; 压力沙盘
             </h4>
             <p className="mt-1 break-words text-[11px] leading-relaxed text-stone-600 sm:text-xs">
-              不画伪精确百分比，直接照出本场没人聊过的盲区
+              单边共鸣主动拉偏听，一键砸入现实黑天鹅测抗压底线
             </p>
           </div>
           <div className="mt-3 flex items-center justify-between gap-1 border-t border-[#e8d9c0]/80 pt-2">
-            <span className="truncate text-[11px] font-medium text-stone-600">主动标出盲区</span>
+            <span className="truncate text-[11px] font-medium text-stone-600">盲区与抗压双照</span>
             <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-600/85" />
           </div>
         </article>

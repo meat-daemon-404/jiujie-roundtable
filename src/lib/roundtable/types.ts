@@ -152,6 +152,15 @@ export interface ListeningMirrorSummary {
   note: string;
 }
 
+export interface ShockTestSummary {
+  title: string;
+  reactions: Array<{
+    seatLabel: string;
+    badge: string;
+    tone: "shield" | "warn" | "honest" | "neutral";
+  }>;
+}
+
 export interface DecisionCard {
   dilemmaTitle: string;
   /** Distinguishes personal choice vs public/industry controversy for natural framing */
@@ -187,6 +196,8 @@ export interface DecisionCard {
   totalSeatCount?: number;
   /** Anti-confirmation-bias listening balance audit computed from live roundtable interactions */
   listeningMirror?: ListeningMirrorSummary;
+  /** Recorded What-If reality shock scenarios stress-tested during this roundtable */
+  testedShocks?: ShockTestSummary[];
   sources: SourceReference[];
   generatedAt: string;
 }

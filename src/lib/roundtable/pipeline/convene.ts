@@ -200,12 +200,14 @@ export async function conveneRoundtable(
 严格要求：
 1. 只能使用输入里真实存在的 sourceId，每个席位绑定 1-3 个 sourceId，尽量不重复分配。
 2. 优先选择一线从业者、真实亲历者或论据扎实的业内答主，过滤营销号；不要强行套用“人生选择过来人”话术；如果原帖未明确交代事件结果，hasOutcome 填 false 且 outcomeTag 诚实标为“一线观察”，严禁编造结论。
-3. 输出 JSON: { "seats": [{ "label": "≤10字立场席位名", "stanceTag": "≤6字观察立场", "outcomeTag": "≤6字判断或一线观察", "hasOutcome": true/false, "personaSummary": "≤28字简介", "matchReason": "≤16字说明与用户关注焦点的契合点（无明显契合则留空）", "sourceIds": ["zh_..."] }] }`
+3. label、stanceTag、outcomeTag、personaSummary 必须严格忠实于对应原帖摘要，严禁编造原帖未提及的数字、年限、身份或结论；3-4 个席位的 stanceTag 须尽量互不相同（至少 2 种对立/差异立场）。
+4. 输出 JSON: { "seats": [{ "label": "≤10字立场席位名", "stanceTag": "≤6字观察立场", "outcomeTag": "≤6字判断或一线观察", "hasOutcome": true/false, "personaSummary": "≤28字简介", "matchReason": "≤16字说明与用户关注焦点的契合点（无明显契合则留空）", "sourceIds": ["zh_..."] }] }`
                 : `你是「纠结圆桌」的席位聚类引擎。根据用户纠结和知乎真实回答摘要列表，选出 3-4 个观点/结局有明显差异的“过来人”席位。
 严格要求：
 1. 只能使用输入里真实存在的 sourceId，每个席位绑定 1-3 个 sourceId，尽量不重复分配。
 2. 优先选择亲历型、有结果交代、非营销号的回答；如果原帖未明确交代最终结局，hasOutcome 填 false 且 outcomeTag 诚实标为“过程分享”，严禁编造结局。
-3. 输出 JSON: { "seats": [{ "label": "≤10字席位名", "stanceTag": "≤6字选择", "outcomeTag": "≤6字结局或过程分享", "hasOutcome": true/false, "personaSummary": "≤28字简介", "matchReason": "≤16字说明与用户背景的契合点（无明显契合则留空）", "sourceIds": ["zh_..."] }] }`,
+3. label、stanceTag、outcomeTag、personaSummary 必须严格忠实于所绑定原帖的真实内容，严禁臆造原帖未写过的具体数字/次数/公司/岗位（例如原帖写一战绝不可标成三战）；3-4 个席位的 stanceTag 须尽量互不相同（至少 2 种差异立场）。
+4. 输出 JSON: { "seats": [{ "label": "≤10字席位名", "stanceTag": "≤6字选择", "outcomeTag": "≤6字结局或过程分享", "hasOutcome": true/false, "personaSummary": "≤28字简介", "matchReason": "≤16字说明与用户背景的契合点（无明显契合则留空）", "sourceIds": ["zh_..."] }] }`,
             },
             {
               role: "user",
@@ -219,7 +221,7 @@ export async function conveneRoundtable(
               }),
             },
           ],
-          { tier: "fast", temperature: 0.3, maxTokens: 1000, timeoutMs: 12_000 }
+          { tier: "fast", temperature: 0.3, maxTokens: 1000, timeoutMs: 15_000 }
         );
 
         const byId = new Map(ranked.map((r) => [r.sourceId, r]));

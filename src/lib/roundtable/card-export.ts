@@ -244,6 +244,22 @@ export function downloadDecisionCardPng(
       10;
   }
 
+  const testedShockBlocks = (card.testedShocks ?? []).slice(0, 3).map((shock) => {
+    const reactionsText = shock.reactions
+      .map((r) => `${r.seatLabel}（${r.badge}）`)
+      .join(" · ");
+    mctx.font = `400 16px ${fontFamily}`;
+    return wrapCanvasText(
+      mctx,
+      `• 「${shock.title}」→ ${reactionsText || "已完成原帖边界推演"}`,
+      contentWidth - 36
+    );
+  });
+  const shockBoxH =
+    testedShockBlocks.length > 0
+      ? 42 + testedShockBlocks.reduce((acc, lines) => acc + lines.length * 24 + 6, 0) + 10
+      : 0;
+
   mctx.font = `500 20px ${fontFamily}`;
   const factorLines = wrapCanvasText(
     mctx,
@@ -391,6 +407,7 @@ export function downloadDecisionCardPng(
     calcY += 8 + leaningH + 10;
   }
   if (mirrorBoxH > 0) calcY += mirrorBoxH + 14;
+  if (shockBoxH > 0) calcY += shockBoxH + 14;
   calcY += 14 + 38 + factorLines.length * 32;
   if (insightBoxH > 0) calcY += 14 + insightBoxH + 8;
   calcY += 22 + 34 + fitBlocks.reduce((acc, b) => acc + b.boxH + 12, 0);
@@ -607,6 +624,40 @@ export function downloadDecisionCardPng(
     }
 
     y += mirrorBoxH + 14;
+  }
+
+  if (shockBoxH > 0) {
+    const shockTop = y - 14;
+    ctx.fillStyle = "#fffbeb";
+    drawRoundedRect(ctx, padding, shockTop, contentWidth, shockBoxH, 16);
+    ctx.fill();
+
+    ctx.save();
+    ctx.strokeStyle = "#fcd34d";
+    ctx.lineWidth = 1.4;
+    drawRoundedRect(ctx, padding, shockTop, contentWidth, shockBoxH, 16);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.fillStyle = "#92400e";
+    ctx.font = `700 17px ${fontFamily}`;
+    ctx.fillText(
+      "💥 本场现实变数压测实录（按知乎原帖抗压边界）",
+      padding + 18,
+      shockTop + 28,
+      contentWidth - 36
+    );
+    ctx.fillStyle = "#78350f";
+    ctx.font = `400 16px ${fontFamily}`;
+    let sy = shockTop + 54;
+    for (const lines of testedShockBlocks) {
+      for (const l of lines) {
+        ctx.fillText(l, padding + 18, sy, contentWidth - 36);
+        sy += 24;
+      }
+      sy += 6;
+    }
+    y += shockBoxH + 14;
   }
 
   y += 14;
@@ -951,6 +1002,18 @@ export function buildMinutesMarkdown(
       lines.push(isDebate ? `- 倾向节点：${chain}` : `- 心路节点：${chain}`);
     }
     lines.push(``);
+  }
+
+  if (card.testedShocks?.length) {
+    lines.push(
+      `## 💥 现实变数压力测试实录`,
+      ``,
+      ...card.testedShocks.map((s) => {
+        const summary = s.reactions.map((r) => `${r.seatLabel}：${r.badge}`).join("；");
+        return `- **「${s.title}」** — ${summary || "已完成原帖边界推演"}`;
+      }),
+      ``
+    );
   }
 
   if (card.consensusPoints?.length || card.coreDivergence) {

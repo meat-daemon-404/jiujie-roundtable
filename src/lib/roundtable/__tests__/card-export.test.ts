@@ -181,4 +181,23 @@ describe("buildMinutesMarkdown", () => {
     );
     expect(md).not.toContain("（0 赞）");
   });
+
+  it("exports testedShocks stress-test reactions cleanly in Markdown minutes", () => {
+    const shockCard: DecisionCard = {
+      ...SAMPLE_CARD,
+      testedShocks: [
+        {
+          title: "入职半年遭遇业务裁撤",
+          reactions: [
+            { seatLabel: "大厂冲刺派", badge: "🛡️ 原帖有缓冲退路", tone: "shield" },
+            { seatLabel: "踩坑复盘派", badge: "⚠️ 亲历硬伤预警", tone: "warn" },
+          ],
+        },
+      ],
+    };
+    const md = buildMinutesMarkdown(shockCard, SAMPLE_TURNS, []);
+    expect(md).toContain("## 💥 现实变数压力测试实录");
+    expect(md).toContain("「入职半年遭遇业务裁撤」");
+    expect(md).toContain("大厂冲刺派：🛡️ 原帖有缓冲退路");
+  });
 });

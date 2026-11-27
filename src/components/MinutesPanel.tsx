@@ -14,6 +14,7 @@ import { SeatAvatar } from "./SeatAvatar";
 
 interface MinutesVoiceControls {
   supported: boolean;
+  distinctVoiceCount?: number;
   voiceMode: boolean;
   speakingTurnId: string | null;
   playbackRate: PlaybackSpeed;
@@ -258,6 +259,11 @@ export function MinutesPanel({
             <span className="truncate font-semibold">
               🎙️ 正在播报：{activeVoiceTurn.speakerName}
             </span>
+            {(voice.distinctVoiceCount ?? 0) >= 2 && (
+              <span className="hidden shrink-0 rounded-full bg-white/15 px-1.5 py-0.5 text-[11px] sm:inline">
+                多声线
+              </span>
+            )}
             {voice.queuedCount > 0 && (
               <span className="shrink-0 rounded-full bg-white/15 px-1.5 py-0.5 text-[11px]">
                 待播 {voice.queuedCount}

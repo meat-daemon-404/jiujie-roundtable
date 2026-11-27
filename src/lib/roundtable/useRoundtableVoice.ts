@@ -3,18 +3,20 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 const CITATION_STRIP = /\[(?:来源|SRC):[A-Za-z0-9_-]+\]/g;
+const EMOJI_STRIP = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu;
+const SYSTEM_NOTE_STRIP = /（(?:网络稍有波动|注：)[^）]*）/g;
 
 interface VoiceProfile {
   pitch: number;
   rate: number;
 }
 
-const HOST_VOICE: VoiceProfile = { pitch: 1.08, rate: 1.04 };
+const HOST_VOICE: VoiceProfile = { pitch: 1.06, rate: 1.03 };
 const SEAT_VOICES: VoiceProfile[] = [
   { pitch: 0.94, rate: 1.02 }, // Seat 0: calm, grounded
-  { pitch: 1.14, rate: 1.08 }, // Seat 1: sharp, energetic
-  { pitch: 0.86, rate: 0.98 }, // Seat 2: reflective, cautious
-  { pitch: 1.04, rate: 1.06 }, // Seat 3: analytical
+  { pitch: 1.12, rate: 1.07 }, // Seat 1: sharp, energetic
+  { pitch: 0.88, rate: 0.99 }, // Seat 2: reflective, cautious
+  { pitch: 1.03, rate: 1.05 }, // Seat 3: analytical
 ];
 
 export type PlaybackSpeed = 1 | 1.25 | 1.5;
@@ -26,14 +28,62 @@ export interface VoiceQueueItem {
   text: string;
 }
 
-function pickChineseVoice(synth: SpeechSynthesis): SpeechSynthesisVoice | null {
-  const voices = synth.getVoices();
-  if (!voices.length) return null;
+export function cleanTextForSpeech(raw: string): string {
+  return raw
+    .replace(CITATION_STRIP, "")
+    .replace(SYSTEM_NOTE_STRIP, "")
+    .replace(EMOJI_STRIP, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function scoreChineseVoice(voice: Pick<SpeechSynthesisVoice, "name" | "lang">): number {
+  const name = voice.name.toLowerCase();
+  const lang = voice.lang.toLowerCase();
+  let score = 0;
+  if (/zh[-_]?cn|cmn[-_]?hans/.test(lang)) score += 40;
+  else if (/zh|cmn|chinese/.test(lang)) score += 15;
+  if (/natural|neural|online/.test(name)) score += 35;
+  if (/xiaoxiao|yunxi|yunyang|xiaoyi|yunjian|xiaochen|xiaohan|tingting|google/.test(name)) {
+    score += 25;
+  }
+  if (/hong\s?kong|cantonese|yue|zh[-_]?hk/.test(`${name} ${lang}`)) score -= 20;
+  return score;
+}
+
+/**
+ * Ranks available Chinese SpeechSynthesis voices and selects distinct voice actors
+ * per roundtable speaker (Liu Kanshan host + up to 4 seats) whenever the OS/browser
+ * exposes multiple Chinese voices (e.g. Microsoft Xiaoxiao/Yunxi/Yunyang/Xiaoyi/Yunjian).
+ */
+export function selectChineseVoicePool<T extends Pick<SpeechSynthesisVoice, "name" | "lang">>(
+  voices: readonly T[]
+): T[] {
   const zhVoices = voices.filter((v) => /zh|cmn|chinese/i.test(v.lang));
-  if (!zhVoices.length) return null;
-  return (
-    zhVoices.find((v) => /natural|xiaoxiao|yunxi|google|tingting/i.test(v.name)) ?? zhVoices[0]
-  );
+  if (!zhVoices.length) return [];
+
+  const sorted = [...zhVoices].sort((a, b) => scoreChineseVoice(b) - scoreChineseVoice(a));
+  const deduped: T[] = [];
+  const seenNames = new Set<string>();
+  for (const v of sorted) {
+    const key = v.name.trim().toLowerCase();
+    if (seenNames.has(key)) continue;
+    seenNames.add(key);
+    deduped.push(v);
+  }
+  return deduped;
+}
+
+export function pickVoiceForSpeaker<T extends Pick<SpeechSynthesisVoice, "name" | "lang">>(
+  pool: readonly T[],
+  speakerType: "host" | "seat",
+  seatIndex?: number
+): T | null {
+  if (pool.length === 0) return null;
+  if (speakerType === "host") return pool[0];
+  if (pool.length === 1) return pool[0];
+  const idx = (Math.max(0, seatIndex ?? 0) + 1) % pool.length;
+  return pool[idx];
 }
 
 const noopSubscribe = () => () => {};
@@ -47,6 +97,7 @@ export function useRoundtableVoice() {
     getServerSpeechSupported
   );
   const [hasChineseVoice, setHasChineseVoice] = useState(true);
+  const [distinctVoiceCount, setDistinctVoiceCount] = useState(1);
   const [voiceMode, setVoiceMode] = useState(false);
   const [speakingTurnId, setSpeakingTurnId] = useState<string | null>(null);
   const [playbackRate, setPlaybackRate] = useState<PlaybackSpeed>(1);
@@ -68,7 +119,9 @@ export function useRoundtableVoice() {
     const check = () => {
       const voices = synth.getVoices();
       if (voices.length === 0) return;
-      setHasChineseVoice(Boolean(pickChineseVoice(synth)));
+      const pool = selectChineseVoicePool(voices);
+      setHasChineseVoice(pool.length > 0);
+      setDistinctVoiceCount(pool.length);
     };
     check();
     synth.addEventListener?.("voiceschanged", check);
@@ -94,7 +147,7 @@ export function useRoundtableVoice() {
         return;
       }
 
-      const cleanText = next.text.replace(CITATION_STRIP, "").replace(/\s+/g, " ").trim();
+      const cleanText = cleanTextForSpeech(next.text);
       if (!cleanText) {
         pumpQueueRef.current();
         return;
@@ -109,11 +162,12 @@ export function useRoundtableVoice() {
         next.speakerType === "host"
           ? HOST_VOICE
           : SEAT_VOICES[(next.seatIndex ?? 0) % SEAT_VOICES.length];
-      utterance.pitch = profile.pitch;
-      utterance.rate = Math.min(2, Number((profile.rate * playbackRateRef.current).toFixed(2)));
-
-      const voice = pickChineseVoice(synth);
+      const pool = selectChineseVoicePool(synth.getVoices());
+      const voice = pickVoiceForSpeaker(pool, next.speakerType, next.seatIndex);
       if (voice) utterance.voice = voice;
+      // When distinct neural voices are assigned per speaker, soften artificial pitch shift so voices stay natural
+      utterance.pitch = pool.length >= 2 ? Number((1 + (profile.pitch - 1) * 0.45).toFixed(2)) : profile.pitch;
+      utterance.rate = Math.min(2, Number((profile.rate * playbackRateRef.current).toFixed(2)));
 
       activeUtteranceRef.current = utterance;
       isPlayingRef.current = true;
@@ -211,6 +265,7 @@ export function useRoundtableVoice() {
 
   return {
     supported: supported && hasChineseVoice,
+    distinctVoiceCount,
     voiceMode,
     speakingTurnId,
     playbackRate,

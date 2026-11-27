@@ -13,8 +13,10 @@ import { extractZhihuQuestionId, stripZhihuUrls } from "../url";
 
 const MARKETING_NOISE = /(培训机构|保过班|私信领取|加微信|点击咨询|陪跑复盘|报班指南|留服代办)/;
 const FIRST_PERSON_SIGNAL = /(我当年|我毕业|我工作|我辞职|我考研|我读博|我裸辞|我上岸|亲身|过来人|后悔|庆幸|后来我|我自己|我花了|烧了|放弃了|三年后|五年后|两年后)/;
-const REGRET_SIGNAL = /(后悔|坑|失败|落榜|劝退|踩坑|裁员|焦虑|发不出|难找|失利|内耗)/;
-const POSITIVE_SIGNAL = /(值得|庆幸|不后悔|上岸|涨薪|满意|幸运|真香|体验卡|成长)/;
+const REGRET_SIGNAL =
+  /(后悔|坑|失败|落榜|劝退|踩坑|裁员|焦虑|发不出|难找|失利|内耗|泡沫|隐患|质疑|未必|夸大|警醒|被拒|落差)/;
+const POSITIVE_SIGNAL =
+  /(值得|庆幸|不后悔|上岸|涨薪|满意|幸运|真香|体验卡|成长|看好|利好|突破|红利|认可|受益)/;
 
 export type RoundtableStreamEvent =
   | {
@@ -289,21 +291,21 @@ export function clusterIntoSeatsHeuristic(
   }> = [
     {
       key: "opt0_pos",
-      label: `${options[0] ?? "路径 A"}·正向亲历`,
+      label: "正向亲历席",
       stanceTag: options[0] ?? "路径 A",
       outcomeTag: "觉得值得",
       predicate: (r) => r.chosenOption === options[0] && r.outcomeSentiment !== "regret",
     },
     {
       key: "opt0_reg",
-      label: `${options[0] ?? "路径 A"}·踩坑复盘`,
-      stanceTag: options[0] ?? "路径 A",
+      label: "踩坑复盘席",
+      stanceTag: `${(options[0] ?? "路径 A").slice(0, 4)}复盘`,
       outcomeTag: "提醒避坑",
       predicate: (r) => r.outcomeSentiment === "regret",
     },
     {
       key: "opt1_pos",
-      label: `${options[1] ?? "另一条路"}·过来人`,
+      label: "另一路径亲历席",
       stanceTag: options[1] ?? "路径 B",
       outcomeTag: "走出新路",
       predicate: (r) => Boolean(options[1]) && r.chosenOption === options[1],

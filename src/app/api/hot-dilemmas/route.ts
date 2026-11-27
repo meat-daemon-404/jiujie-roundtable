@@ -29,7 +29,7 @@ export async function GET(request: Request) {
 
     const choiceItems = allItems
       .filter((item) => DECISION_HOT_HINT.test(`${item.Title} ${item.Summary}`))
-      .slice(0, 4)
+      .slice(0, 2)
       .map((item) => ({
         title: item.Title,
         url: item.Url,
@@ -38,23 +38,20 @@ export async function GET(request: Request) {
       }));
 
     const seenUrls = new Set(choiceItems.map((i) => i.url));
-    const debateItems =
-      choiceItems.length >= 2
-        ? []
-        : allItems
-            .filter(
-              (item) =>
-                !seenUrls.has(item.Url) &&
-                !GOSSIP_EXCLUDE.test(`${item.Title} ${item.Summary}`) &&
-                item.Title.length >= 8
-            )
-            .slice(0, Math.max(2, 4 - choiceItems.length))
-            .map((item) => ({
-              title: item.Title,
-              url: item.Url,
-              summary: item.Summary,
-              kind: "debate" as const,
-            }));
+    const debateItems = allItems
+      .filter(
+        (item) =>
+          !seenUrls.has(item.Url) &&
+          !GOSSIP_EXCLUDE.test(`${item.Title} ${item.Summary}`) &&
+          item.Title.length >= 8
+      )
+      .slice(0, Math.max(0, 4 - choiceItems.length))
+      .map((item) => ({
+        title: item.Title,
+        url: item.Url,
+        summary: item.Summary,
+        kind: "debate" as const,
+      }));
 
     const items = [...choiceItems, ...debateItems].slice(0, 4);
 

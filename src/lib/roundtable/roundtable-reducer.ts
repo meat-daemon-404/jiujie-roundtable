@@ -11,6 +11,7 @@ import type {
   RoundtableSeat,
   RoundtableTurn,
   SafetyCheckResult,
+  ShockTestSummary,
   SourceReference,
   UserLeaningSnapshot,
 } from "./types";
@@ -73,6 +74,7 @@ export interface RoundtableState {
   clashPair: { fromIdx: number; toIdx: number; label?: string } | null;
   dismissedBiasKeys: string[];
   seatShockTags: Record<string, { badge: string; tone: "shield" | "warn" | "honest" | "neutral" }>;
+  testedShocks: ShockTestSummary[];
 }
 
 export const INITIAL_ROUNDTABLE_STATE: RoundtableState = {
@@ -124,6 +126,7 @@ export const INITIAL_ROUNDTABLE_STATE: RoundtableState = {
   clashPair: null,
   dismissedBiasKeys: [],
   seatShockTags: {},
+  testedShocks: [],
 };
 
 export type RoundtableAction =
@@ -266,6 +269,7 @@ export function roundtableReducer(
         clashPair: null,
         dismissedBiasKeys: [],
         seatShockTags: {},
+        testedShocks: [],
         stage: "roundtable",
       };
 
@@ -287,6 +291,7 @@ export function roundtableReducer(
         clashPair: null,
         dismissedBiasKeys: [],
         seatShockTags: {},
+        testedShocks: [],
         isConvening: true,
         isSigningSeats: false,
         pendingStream: false,
@@ -475,6 +480,7 @@ export function roundtableReducer(
         resonatedMap: s.resonatedMap,
         activeShockTitle: s.activeShockTitle ?? null,
         seatShockTags: s.seatShockTags ?? {},
+        testedShocks: s.testedShocks ?? [],
         clashPair: s.clashPair ?? null,
         dismissedBiasKeys: s.dismissedBiasKeys ?? [],
       };
