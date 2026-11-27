@@ -288,6 +288,11 @@ export function FocusLensPanel({
                         含数据/时间线 ✓
                       </span>
                     )}
+                    {firstExp?.source.mentionedYear && (
+                      <span className="rounded-full bg-stone-100 px-2 py-0.5 tabular-nums text-stone-600">
+                        📅 {firstExp.source.mentionedYear}
+                      </span>
+                    )}
                   </div>
                 )}
 

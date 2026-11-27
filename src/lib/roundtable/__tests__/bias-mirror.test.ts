@@ -215,6 +215,7 @@ describe("buildListeningMirror", () => {
     });
     expect(partialSummary.spokenCount).toBe(2);
     expect(partialSummary.balanced).toBe(false);
+    expect(partialSummary.headline).toContain("尚有未听席位");
     expect(partialSummary.note.length).toBeLessThanOrEqual(50);
 
     const skewedSummary = buildListeningMirror({

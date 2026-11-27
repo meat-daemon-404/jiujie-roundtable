@@ -85,7 +85,7 @@ export async function analyzeDilemma(
         },
         { role: "user", content: userPrompt },
       ],
-      { tier: "fast", temperature: 0.3, maxTokens: 860 }
+      { tier: "fast", temperature: 0.3, maxTokens: 860, timeoutMs: 14_000 }
     );
 
     const fallback = heuristicBreakdown(baseTextForFallback);
@@ -116,13 +116,20 @@ export async function analyzeDilemma(
         ...(shockScenarios ? { shockScenarios } : {}),
       },
     };
-  } catch {
+  } catch (err) {
+    console.warn(
+      "[analyzeDilemma] LLM breakdown fell back to heuristic:",
+      err instanceof Error ? err.message : err
+    );
     const fb = heuristicBreakdown(baseTextForFallback);
+    const finalKind = preferredTopicKind ?? fb.topicKind ?? "personal_choice";
     return {
       breakdown: {
         ...fb,
         rawInput: rawInput.trim(),
         sourceQuestionUrl: detectedUrl ?? undefined,
+        topicKind: finalKind,
+        quickContextChips: normalizeQuickContextChips(fb.quickContextChips, fb.keyFactors, finalKind),
       },
       mode: "heuristic",
     };

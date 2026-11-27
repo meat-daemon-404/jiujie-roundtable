@@ -432,7 +432,10 @@ export function buildListeningMirror(params: {
     headline = `已听取 ${spokenCount}/${totalSeats} 席 · 共鸣偏重单一情绪`;
     note = `你收藏的 ${resonatedCount} 条共鸣都落在同一情绪面，拍板前建议复盘对立视角。`;
   } else if (!hasMinSpoken) {
-    headline = `已听取 ${spokenCount}/${totalSeats} 席 · 偏重单一视角`;
+    headline =
+      hasDiverseSentiments || hasDiverseStances
+        ? `已听取 ${spokenCount}/${totalSeats} 席 · 尚有未听席位`
+        : `已听取 ${spokenCount}/${totalSeats} 席 · 偏重单一视角`;
     note = `桌上还有 ${totalSeats - spokenCount} 位过来人未发言，补全视角后再定会更稳妥。`;
   } else {
     headline = `已听取 ${spokenCount}/${totalSeats} 席 · 偏重单一视角`;

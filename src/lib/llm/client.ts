@@ -138,6 +138,21 @@ export class LlmClient {
     return content;
   }
 
+  private sleepWithAbort(ms: number, signal?: AbortSignal): Promise<void> {
+    if (ms <= 0 || signal?.aborted) return Promise.resolve();
+    return new Promise((resolve) => {
+      const onAbort = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+      const timer = setTimeout(() => {
+        signal?.removeEventListener("abort", onAbort);
+        resolve();
+      }, ms);
+      signal?.addEventListener("abort", onAbort, { once: true });
+    });
+  }
+
   async complete(messages: LlmMessage[], options: LlmCompletionOptions = {}): Promise<string> {
     const endpoints = this.getOrderedEndpoints();
     if (endpoints.length === 0) {
@@ -145,12 +160,30 @@ export class LlmClient {
     }
 
     let lastErr: unknown;
+    const maxAttemptsPerEndpoint = endpoints.length === 1 ? 3 : 1;
     for (let i = 0; i < endpoints.length; i++) {
-      try {
-        return await this.completeWithEndpoint(endpoints[i], messages, options);
-      } catch (err) {
-        if (options.signal?.aborted) throw err;
-        lastErr = err;
+      // Single-endpoint setups retry transient 429 (clearing 1-QPS window) & 5xx/empty-content;
+      // multi-endpoint setups fail over immediately to the fallback endpoint.
+      for (let attempt = 0; attempt < maxAttemptsPerEndpoint; attempt++) {
+        try {
+          return await this.completeWithEndpoint(endpoints[i], messages, options);
+        } catch (err) {
+          if (options.signal?.aborted) throw err;
+          lastErr = err;
+          const isRateLimit = err instanceof LlmClientError && err.status === 429;
+          const isNonRetryable4xx =
+            err instanceof LlmClientError &&
+            err.status >= 400 &&
+            err.status < 500 &&
+            err.status !== 408 &&
+            !isRateLimit;
+          const isTimeout = err instanceof DOMException && err.name === "TimeoutError";
+          // Only retry non-429 transient errors once; allow 2 retries on 429 QPS limits.
+          const maxForError = isRateLimit ? maxAttemptsPerEndpoint : Math.min(2, maxAttemptsPerEndpoint);
+          if (isNonRetryable4xx || isTimeout || attempt >= maxForError - 1) break;
+          const backoffMs = isRateLimit ? 1100 * (attempt + 1) : 320;
+          await this.sleepWithAbort(backoffMs, options.signal);
+        }
       }
     }
     throw lastErr;
@@ -169,7 +202,7 @@ export class LlmClient {
     let lastErr: unknown;
     const streamTimeoutMs = options.timeoutMs ?? 28_000;
     for (const ep of endpoints) {
-      // Allow 1 fast retry on transient timeout/5xx before failing over
+      // Allow 1 fast retry on transient timeout/5xx/429 before failing over
       for (let attempt = 0; attempt < 2; attempt++) {
         try {
           const candidate = await this.fetchImpl(`${ep.baseUrl}/chat/completions`, {
@@ -200,8 +233,13 @@ export class LlmClient {
         } catch (err) {
           if (options.signal?.aborted) throw err;
           lastErr = err;
-          const isClient4xx = err instanceof LlmClientError && err.status >= 400 && err.status < 500;
+          const isRateLimit = err instanceof LlmClientError && err.status === 429;
+          const isClient4xx =
+            err instanceof LlmClientError && err.status >= 400 && err.status < 500 && !isRateLimit;
           if (isClient4xx) break;
+          if (attempt === 0 && isRateLimit && endpoints.length === 1) {
+            await this.sleepWithAbort(1100, options.signal);
+          }
         }
       }
       if (resp) break;
@@ -270,8 +308,18 @@ export class LlmClient {
   }
 
   async completeJson<T>(messages: LlmMessage[], options: LlmCompletionOptions = {}): Promise<T> {
-    const raw = await this.complete(messages, { ...options, jsonMode: true });
-    return parseLooseJson<T>(raw);
+    try {
+      const raw = await this.complete(messages, { ...options, jsonMode: true });
+      return parseLooseJson<T>(raw);
+    } catch (err) {
+      if (options.signal?.aborted) throw err;
+      // Some OpenAI-compatible gateways reject response_format=json_object with HTTP 400; retry once in plain mode.
+      if (err instanceof LlmClientError && err.status === 400) {
+        const raw = await this.complete(messages, { ...options, jsonMode: false });
+        return parseLooseJson<T>(raw);
+      }
+      throw err;
+    }
   }
 }
 

@@ -115,4 +115,103 @@ describe("LLM client", () => {
     expect(mockFetch).toHaveBeenCalledTimes(2);
     expect(String(mockFetch.mock.calls[1][0])).toContain("fallback.example.com");
   });
+
+  it("retries once on transient 502 when only a single endpoint is configured", async () => {
+    const mockFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response("bad gateway", { status: 502 }))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ choices: [{ message: { content: "ok-after-retry" } }] }),
+          { status: 200 }
+        )
+      );
+
+    const client = new LlmClient({
+      primary: {
+        baseUrl: "https://primary.example.com/v1",
+        apiKey: "key_primary",
+        mainModel: "m1",
+        fastModel: "m1",
+      },
+      fallback: null,
+      fetchImpl: mockFetch,
+    });
+
+    const reply = await client.complete([{ role: "user", content: "hello" }]);
+    expect(reply).toBe("ok-after-retry");
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("falls back to plain JSON extraction when gateway rejects response_format with 400", async () => {
+    const bodies: Array<Record<string, unknown>> = [];
+    const mockFetch = vi.fn<typeof fetch>(async (_url, init) => {
+      const parsedBody = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+      bodies.push(parsedBody);
+      if (parsedBody.response_format) {
+        return new Response("unsupported response_format", { status: 400 });
+      }
+      return new Response(
+        JSON.stringify({
+          choices: [{ message: { content: '```json\n{"summary":"ok","options":["A","B"]}\n```' } }],
+        }),
+        { status: 200 }
+      );
+    });
+
+    const client = new LlmClient({
+      primary: {
+        baseUrl: "https://primary.example.com/v1",
+        apiKey: "key_primary",
+        mainModel: "m1",
+        fastModel: "m1",
+      },
+      fallback: null,
+      fetchImpl: mockFetch,
+    });
+
+    const json = await client.completeJson<{ summary: string; options: string[] }>(
+      [{ role: "user", content: "test" }],
+      { tier: "fast" }
+    );
+    expect(json).toEqual({ summary: "ok", options: ["A", "B"] });
+    expect(bodies).toHaveLength(2);
+    expect(bodies[0].response_format).toEqual({ type: "json_object" });
+    expect(bodies[1].response_format).toBeUndefined();
+  });
+
+  it("retries HTTP 429 QPS limits up to twice on a single endpoint and recovers", async () => {
+    vi.useFakeTimers();
+    try {
+      const mockFetch = vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(new Response("qps limit", { status: 429 }))
+        .mockResolvedValueOnce(new Response("qps limit", { status: 429 }))
+        .mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({ choices: [{ message: { content: "recovered-from-429" } }] }),
+            { status: 200 }
+          )
+        );
+
+      const client = new LlmClient({
+        primary: {
+          baseUrl: "https://primary.example.com/v1",
+          apiKey: "key_primary",
+          mainModel: "m1",
+          fastModel: "m1",
+        },
+        fallback: null,
+        fetchImpl: mockFetch,
+      });
+
+      const promise = client.complete([{ role: "user", content: "hello" }]);
+      await vi.advanceTimersByTimeAsync(3500);
+      const reply = await promise;
+      expect(reply).toBe("recovered-from-429");
+      expect(mockFetch).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

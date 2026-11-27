@@ -279,27 +279,40 @@ export function useRoundtableController() {
 
   useEffect(() => {
     if (deepLinkAppliedRef.current) return;
-    deepLinkAppliedRef.current = true;
     const url = new URL(window.location.href);
     const starterParam = url.searchParams.get("starter")?.trim();
     const queryParam = url.searchParams.get("q")?.trim();
     const demoParam = url.searchParams.get("demo")?.trim();
-    if (demoParam === "1") {
-      queueMicrotask(() => dispatch({ type: "PATCH", patch: { demoMode: true } }));
-    }
-    if (!starterParam && !queryParam) return;
+    if (!starterParam && !queryParam && demoParam !== "1") return;
 
-    url.searchParams.delete("starter");
-    url.searchParams.delete("q");
-    window.history.replaceState({}, "", url.pathname + url.search);
+    let cancelled = false;
+    // Defer via macrotask so React 19 Strict Mode's mount-1 cleanup cancels cleanly
+    // before stripping query params or launching seat-sign / SSE fetches.
+    const timer = setTimeout(() => {
+      if (cancelled || deepLinkAppliedRef.current) return;
+      deepLinkAppliedRef.current = true;
 
-    if (starterParam && getPresetById(starterParam)) {
-      queueMicrotask(() => openStarterRef.current(starterParam, true));
-    } else if (queryParam) {
-      queueMicrotask(() =>
-        dispatch({ type: "CHANGE_RAW_INPUT", value: queryParam.slice(0, 800) })
-      );
-    }
+      if (demoParam === "1") {
+        dispatch({ type: "PATCH", patch: { demoMode: true } });
+      }
+      if (!starterParam && !queryParam) return;
+
+      const cleanUrl = new URL(window.location.href);
+      cleanUrl.searchParams.delete("starter");
+      cleanUrl.searchParams.delete("q");
+      window.history.replaceState({}, "", cleanUrl.pathname + cleanUrl.search);
+
+      if (starterParam && getPresetById(starterParam)) {
+        openStarterRef.current(starterParam, true);
+      } else if (queryParam) {
+        dispatch({ type: "CHANGE_RAW_INPUT", value: queryParam.slice(0, 800) });
+      }
+    }, 0);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, []);
 
   const sourceMap = useMemo(() => new Map(sources.map((s) => [s.sourceId, s])), [sources]);

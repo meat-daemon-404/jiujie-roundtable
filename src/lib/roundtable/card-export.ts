@@ -252,9 +252,11 @@ export function downloadDecisionCardPng(
   );
 
   const partialConsensus = isPartialSeatConsensus(card);
+  const fullSeatLabel =
+    card.totalSeatCount && card.totalSeatCount < 4 ? `${card.totalSeatCount} 席` : "四席";
   const consensusBoxTitle = partialConsensus
     ? `🤝 已发言 ${card.participatingSeatCount} 席共识 & 核心分歧本质`
-    : "🤝 四席共识底线 & 核心分歧本质";
+    : `🤝 ${fullSeatLabel}共识底线 & 核心分歧本质`;
 
   mctx.font = `400 18px ${fontFamily}`;
   const consensusLines = (card.consensusPoints ?? [])
@@ -953,12 +955,14 @@ export function buildMinutesMarkdown(
 
   if (card.consensusPoints?.length || card.coreDivergence) {
     const partialConsensus = isPartialSeatConsensus(card);
+    const fullSeatLabel =
+      card.totalSeatCount && card.totalSeatCount < 4 ? `${card.totalSeatCount} 席` : "四席";
     const consensusHeading = partialConsensus
       ? `## 已发言 ${card.participatingSeatCount} 席共识与核心分歧本质`
-      : `## 四席共识底线与核心分歧本质`;
+      : `## ${fullSeatLabel}共识底线与核心分歧本质`;
     const consensusBulletLabel = partialConsensus
       ? `已发言 ${card.participatingSeatCount} 席共识`
-      : `四席共识`;
+      : `${fullSeatLabel}共识`;
 
     lines.push(consensusHeading, ``);
     if (card.consensusPoints?.length) {

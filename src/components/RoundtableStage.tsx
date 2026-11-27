@@ -738,14 +738,7 @@ export function RoundtableStage({
           </div>
 
           {/* 12 o'clock Anti-Confirmation-Bias Micro-Nudge */}
-          {hasValidClash && clashPair && (
-          <div className="stage-fade-in flex items-center justify-center gap-1.5 rounded-xl border border-rose-200/90 bg-rose-50/85 px-3 py-1.5 text-xs font-semibold text-rose-800 shadow-2xs">
-            <span aria-hidden="true">⚔️</span>
-            <span className="truncate">{clashPair.label || "针锋相对"}</span>
-          </div>
-        )}
-
-        {showBiasNudge && biasNudge && (
+          {showBiasNudge && biasNudge && (
             <BiasNudgeCard
               nudge={biasNudge}
               onAccept={onAcceptBiasNudge}

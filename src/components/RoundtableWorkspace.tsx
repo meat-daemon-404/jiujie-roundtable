@@ -49,7 +49,7 @@ export function RoundtableWorkspace() {
       <header className="flex flex-col gap-3 border-b border-stone-200/80 pb-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-stone-900 text-lg text-amber-200 shadow-xs">◯</div>
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-stone-900 text-lg text-amber-200 shadow-xs">◯</div>
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-xl font-bold tracking-tight text-stone-900 sm:text-2xl">{t.brand}</h1>
@@ -93,26 +93,39 @@ export function RoundtableWorkspace() {
                 (key === "roundtable" && ctrl.seats.length > 0 && ctrl.stage === "card") ||
                 (key === "input" && !ctrl.isBusy);
 
+              const stepLabel =
+                idx === 0 && isPublicDebate
+                  ? "抛出议题"
+                  : idx === 2 && isPublicDebate
+                    ? "观点复盘卡"
+                    : t.steps[idx];
+              const stepTone = isCurrent
+                ? "bg-stone-900 text-white"
+                : isDone
+                  ? "bg-emerald-50 text-emerald-800"
+                  : "bg-stone-100 text-stone-500";
+
               return (
                 <div key={key} className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    disabled={!canClickBack}
-                    aria-current={isCurrent ? "step" : undefined}
-                    onClick={() => canClickBack && ctrl.handleStepClick(key)}
-                    className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-medium transition ${
-                      isCurrent ? "bg-stone-900 text-white" : isDone ? "bg-emerald-50 text-emerald-800" : "bg-stone-100 text-stone-500"
-                    } ${canClickBack ? "cursor-pointer hover:ring-1 hover:ring-stone-400" : "cursor-default"}`}
-                  >
-                    <span>{isDone ? "✓" : idx + 1}</span>
-                    <span>
-                      {idx === 0 && isPublicDebate
-                        ? "抛出议题"
-                        : idx === 2 && isPublicDebate
-                          ? "观点复盘卡"
-                          : t.steps[idx]}
+                  {canClickBack ? (
+                    <button
+                      type="button"
+                      aria-current={isCurrent ? "step" : undefined}
+                      onClick={() => ctrl.handleStepClick(key)}
+                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-0.5 font-medium transition hover:ring-1 hover:ring-stone-400 ${stepTone}`}
+                    >
+                      <span>{isDone ? "✓" : idx + 1}</span>
+                      <span>{stepLabel}</span>
+                    </button>
+                  ) : (
+                    <span
+                      aria-current={isCurrent ? "step" : undefined}
+                      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-medium ${stepTone}`}
+                    >
+                      <span>{isDone ? "✓" : idx + 1}</span>
+                      <span>{stepLabel}</span>
                     </span>
-                  </button>
+                  )}
                   {idx < ctrl.stageKeys.length - 1 && <span className="text-stone-300" aria-hidden="true">→</span>}
                 </div>
               );
@@ -217,10 +230,17 @@ export function RoundtableWorkspace() {
                       onClick={ctrl.handleToggleContextDrawer}
                       className="inline-flex items-center gap-2 text-xs font-semibold text-stone-700 transition hover:text-blue-700"
                     >
-                      <span>
-                        {ctrl.breakdown.topicKind === "public_debate"
-                          ? "🔍 补充我最关心的视角"
-                          : "🎯 补充我的处境（实时点亮最像你的过来人）"}
+                      <span className="text-left">
+                        {ctrl.breakdown.topicKind === "public_debate" ? (
+                          "🔍 补充我最关心的视角"
+                        ) : (
+                          <>
+                            🎯 补充我的处境
+                            <span className="hidden font-normal text-stone-500 sm:inline">
+                              （实时点亮最像你的过来人）
+                            </span>
+                          </>
+                        )}
                       </span>
                       {ctrl.selectedContextParts.length > 0 && (
                         <span className="shrink-0 whitespace-nowrap rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-blue-700">

@@ -548,7 +548,7 @@ export function DecisionCardView({
                 card.totalSeatCount &&
                 card.participatingSeatCount < card.totalSeatCount
                   ? `🤝 已发言 ${card.participatingSeatCount} 席共识（另 ${card.totalSeatCount - card.participatingSeatCount} 席尚未发言，可返回圆桌听完）`
-                  : "🤝 四席共识底线（各方都承认）"}
+                  : `🤝 ${card.totalSeatCount && card.totalSeatCount < 4 ? `${card.totalSeatCount} 席` : "四席"}共识底线（各方都承认）`}
               </h3>
               <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-stone-700">
                 {card.consensusPoints.map((pt) => (
@@ -798,7 +798,20 @@ export function DecisionCardView({
             </p>
             <ul className="mt-2.5 space-y-2">
               {card.sources.map((src) => (
-                <li key={src.sourceId} className="break-words text-xs leading-relaxed text-stone-600">
+                <li
+                  key={src.sourceId}
+                  className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1 break-words text-xs leading-relaxed text-stone-600"
+                >
+                  {src.origin === "direct_question" && (
+                    <span className="shrink-0 rounded-full bg-blue-50 px-1.5 py-0.5 text-[11px] font-medium text-blue-700">
+                      原问题直连
+                    </span>
+                  )}
+                  {src.mentionedYear && (
+                    <span className="shrink-0 rounded-full bg-stone-100 px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-stone-600">
+                      📅 {src.mentionedYear}
+                    </span>
+                  )}
                   <a
                     href={src.url}
                     target="_blank"

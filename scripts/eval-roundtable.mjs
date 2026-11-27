@@ -77,7 +77,10 @@ const IS_HETEROGENEOUS_JUDGE = Boolean(
 async function auditFaithfulness(turnContent, citedSources) {
   if (!JUDGE_API_KEY || !JUDGE_BASE_URL || !JUDGE_MODEL || citedSources.length === 0) return null;
 
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt > 0) {
+      await new Promise((r) => setTimeout(r, 400 * attempt));
+    }
     try {
       const resp = await fetch(`${JUDGE_BASE_URL}/chat/completions`, {
         method: "POST",
@@ -118,7 +121,7 @@ async function auditFaithfulness(turnContent, citedSources) {
       const parsed = JSON.parse(match[0]);
       if (typeof parsed.faithful === "boolean") return parsed;
     } catch {
-      // Retry once on transient network/timeout error
+      // Retry on transient network/timeout error
     }
   }
   return null;
@@ -130,6 +133,8 @@ async function main() {
 
   const results = [];
   const conveneTimes = [];
+  const turnTimes = [];
+  const unfaithfulNotes = [];
   let totalGroundedSeatTurns = 0;
   let auditedTurns = 0;
   let faithfulTurns = 0;
@@ -159,6 +164,7 @@ async function main() {
         stream: false,
       });
       const tTurn = Date.now() - t2;
+      turnTimes.push(tTurn);
 
       const seatTurns = (turnRes.turns || []).filter(
         (t) => t.speakerType === "seat" || t.downgradedToSpeculation
@@ -191,6 +197,12 @@ async function main() {
           if (verdict.faithful) {
             caseFaithful += 1;
             faithfulTurns += 1;
+          } else {
+            unfaithfulNotes.push({
+              caseId: item.id,
+              speaker: st.speakerName,
+              reason: String(verdict.reason || "").slice(0, 40),
+            });
           }
         } else {
           auditFailedCount += 1;
@@ -227,6 +239,7 @@ async function main() {
   const tagPass = ok.length ? ok.filter((r) => r.downgradedCount === 0).length / ok.length : 0;
   const faithfulness = auditedTurns > 0 ? faithfulTurns / auditedTurns : 0;
   conveneTimes.sort((a, b) => a - b);
+  turnTimes.sort((a, b) => a - b);
 
   const summary = {
     evaluatedAt: new Date().toISOString(),
@@ -249,6 +262,9 @@ async function main() {
     isHeterogeneousJudge: IS_HETEROGENEOUS_JUDGE,
     conveneP50Ms: percentile(conveneTimes, 0.5),
     conveneP90Ms: percentile(conveneTimes, 0.9),
+    turnP50Ms: percentile(turnTimes, 0.5),
+    turnP90Ms: percentile(turnTimes, 0.9),
+    unfaithfulNotes: unfaithfulNotes.slice(0, 10),
   };
 
   console.log("\n=== 双指标评测汇总 ===");

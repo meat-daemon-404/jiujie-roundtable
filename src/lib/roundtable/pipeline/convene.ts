@@ -219,7 +219,7 @@ export async function conveneRoundtable(
               }),
             },
           ],
-          { tier: "fast", temperature: 0.3, maxTokens: 1000 }
+          { tier: "fast", temperature: 0.3, maxTokens: 1000, timeoutMs: 12_000 }
         );
 
         const byId = new Map(ranked.map((r) => [r.sourceId, r]));

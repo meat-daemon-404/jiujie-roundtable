@@ -202,7 +202,7 @@ async function generateAndVerifySeatTurn(
       role: "system" as const,
       content: `你在「纠结圆桌」中代表席位「${seat.label}」（${seat.stanceTag} / ${seat.outcomeTag}）。
 硬性规则（违反会直接被系统拦截降级）：
-1. 你只能转述或引用下方【可用知乎原帖】中真实出现的经历、细节和观点；严禁编造原帖未提及的具体金额、年限、公司名、学历或结果，不确定的细节请用原帖原有表述带过。
+1. 你只能转述或引用下方【可用知乎原帖】中真实出现的经历、细节和观点；严禁编造或外推原帖未写明的具体金额、年限、职业身份、公司名、学校、城市或事件结果，不确定的细节请用原帖原有表述带过；回应其他席位时只评观点，绝不把其他席位或用户提问里的经历细节当成自己原帖经历来讲。
 2. 发言中必须至少包含一次精确的引用标记，且只能从以下允许标记中选择：${allowedTagList}。请把标记紧跟在对应经历句末（例如：……${seat.experiences[0] ? `[来源:${seat.experiences[0].sourceId}]` : ""}）。
 3. ${debateInstruction}
 4. ${sentimentVoiceGuidance}
@@ -226,9 +226,9 @@ ${sourceContext}`,
   try {
     seatDraft = await llm.complete(seatMessages, {
       tier: "main",
-      temperature: 0.6,
-      maxTokens: 360,
-      timeoutMs: 18_000,
+      temperature: 0.45,
+      maxTokens: 340,
+      timeoutMs: 16_000,
       signal,
     });
   } catch (err) {

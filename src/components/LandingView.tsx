@@ -19,7 +19,7 @@ export interface HotDilemmaItem {
 }
 
 const SAMPLE_ZHIHU_QUESTION_INPUT =
-  "计算机考研还是直接工作？我也在纠结这个问题 https://www.zhihu.com/question/275359100";
+  "计算机考研还是直接工作？我也在纠结这个问题 https://www.zhihu.com/question/272058469";
 
 const CATEGORIES: Array<{ key: CategoryFilter; label: string }> = [
   { key: "ALL", label: "全部 (8)" },
@@ -177,7 +177,7 @@ export function LandingView({
                 <button
                   type="button"
                   disabled={isBusy}
-                  title="示例知乎问题：计算机考研还是直接工作（zhihu.com/question/275359100）"
+                  title="示例知乎问题：一个二战失败的计算机学生如何求职？（zhihu.com/question/272058469）"
                   onClick={() => onChangeRawInput(SAMPLE_ZHIHU_QUESTION_INPUT)}
                   className="min-h-9 rounded-lg border border-blue-200/80 bg-blue-50/60 px-2.5 py-1 text-xs font-medium text-blue-700 transition hover:bg-blue-100 disabled:opacity-40"
                 >

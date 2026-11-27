@@ -67,7 +67,7 @@
 ## 四、改完代码后的标准验收口令
 
 ```bash
-pnpm test          # 19 组 / 118 项单元测试
+pnpm test          # 19 组 / 121 项单元测试
 pnpm typecheck     # next typegen + tsc --noEmit
 pnpm lint          # ESLint 0 警告
 pnpm check:submit  # 全仓库 Git 跟踪文件静态密钥零泄漏与合规门禁
