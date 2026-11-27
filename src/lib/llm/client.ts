@@ -215,34 +215,56 @@ export class LlmClient {
     const decoder = new TextDecoder("utf-8");
     let buffer = "";
 
+    const extractDelta = (rawLine: string): { done: boolean; delta?: string } => {
+      const line = rawLine.trim();
+      if (!line || line.startsWith(":") || !line.startsWith("data:")) {
+        return { done: false };
+      }
+      const payload = line.slice(5).trim();
+      if (payload === "[DONE]") {
+        return { done: true };
+      }
+      try {
+        const parsed = JSON.parse(payload) as {
+          choices?: Array<{ delta?: { content?: string | null } }>;
+        };
+        const delta = parsed.choices?.[0]?.delta?.content;
+        if (typeof delta === "string" && delta.length > 0) {
+          return { done: false, delta };
+        }
+      } catch {
+        // Ignore malformed keep-alive fragments
+      }
+      return { done: false };
+    };
+
     try {
       while (true) {
         const { done, value } = await reader.read();
-        if (done) break;
+        if (done) {
+          buffer += decoder.decode();
+          if (buffer.trim()) {
+            for (const rawLine of buffer.split(/\r?\n/)) {
+              const res = extractDelta(rawLine);
+              if (res.done) return;
+              if (res.delta) yield res.delta;
+            }
+          }
+          break;
+        }
         buffer += decoder.decode(value, { stream: true });
 
         const lines = buffer.split(/\r?\n/);
         buffer = lines.pop() ?? "";
 
         for (const rawLine of lines) {
-          const line = rawLine.trim();
-          if (!line || line.startsWith(":") || !line.startsWith("data:")) continue;
-          const payload = line.slice(5).trim();
-          if (payload === "[DONE]") return;
-          try {
-            const parsed = JSON.parse(payload) as {
-              choices?: Array<{ delta?: { content?: string | null } }>;
-            };
-            const delta = parsed.choices?.[0]?.delta?.content;
-            if (typeof delta === "string" && delta.length > 0) {
-              yield delta;
-            }
-          } catch {
-            // Ignore malformed keep-alive fragments
-          }
+          const res = extractDelta(rawLine);
+          if (res.done) return;
+          if (res.delta) yield res.delta;
         }
       }
     } finally {
+      await reader.cancel().catch(() => {});
       reader.releaseLock();
     }
   }
@@ -254,12 +276,27 @@ export class LlmClient {
 }
 
 export function parseLooseJson<T>(raw: string): T {
-  const cleaned = raw
-    .trim()
+  const trimmed = raw.trim();
+  try {
+    return JSON.parse(trimmed) as T;
+  } catch {
+    // Fall through to markdown fence stripping and brace extraction
+  }
+
+  const cleaned = trimmed
     .replace(/^```(?:json)?\s*/i, "")
     .replace(/\s*```$/i, "")
     .trim();
-  return JSON.parse(cleaned) as T;
+  try {
+    return JSON.parse(cleaned) as T;
+  } catch (err) {
+    const firstBrace = cleaned.indexOf("{");
+    const lastBrace = cleaned.lastIndexOf("}");
+    if (firstBrace !== -1 && lastBrace > firstBrace) {
+      return JSON.parse(cleaned.slice(firstBrace, lastBrace + 1)) as T;
+    }
+    throw err;
+  }
 }
 
 export function createLlmClient(): LlmClient {

@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import { MESSAGES } from "@/lib/i18n/messages";
 import {
@@ -50,6 +56,10 @@ export function DecisionCardView({
     Object.fromEntries(initialCompletedActions.map((i) => [i, true]))
   );
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const exportMenuRef = useRef<HTMLDivElement | null>(null);
+  const exportButtonRef = useRef<HTMLButtonElement | null>(null);
+  const insightsTabRef = useRef<HTMLButtonElement | null>(null);
+  const sourcesTabRef = useRef<HTMLButtonElement | null>(null);
   const t = MESSAGES;
 
   useEffect(() => {
@@ -57,6 +67,51 @@ export function DecisionCardView({
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
     };
   }, []);
+
+  useEffect(() => {
+    if (!showExportMenu) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      if (
+        exportMenuRef.current &&
+        event.target instanceof Node &&
+        !exportMenuRef.current.contains(event.target)
+      ) {
+        setShowExportMenu(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setShowExportMenu(false);
+        exportButtonRef.current?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [showExportMenu]);
+
+  const handleTabKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const tabs: Array<"insights" | "sources"> = ["insights", "sources"];
+    const currentIdx = tabs.indexOf(detailTab);
+    let nextIdx: number | null = null;
+    if (event.key === "ArrowRight") {
+      nextIdx = (currentIdx + 1) % tabs.length;
+    } else if (event.key === "ArrowLeft") {
+      nextIdx = (currentIdx - 1 + tabs.length) % tabs.length;
+    } else if (event.key === "Home") {
+      nextIdx = 0;
+    } else if (event.key === "End") {
+      nextIdx = tabs.length - 1;
+    }
+    if (nextIdx === null) return;
+    event.preventDefault();
+    const nextTab = tabs[nextIdx];
+    setDetailTab(nextTab);
+    (nextTab === "insights" ? insightsTabRef : sourcesTabRef).current?.focus();
+  };
 
   const completedIndices = Object.entries(checkedActions)
     .filter(([, v]) => Boolean(v))
@@ -186,7 +241,7 @@ export function DecisionCardView({
             onClick={() => downloadDecisionCardPng(card, completedIndices)}
             className="min-h-9 rounded-xl bg-stone-900 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-stone-800 sm:px-4"
           >
-            {t.savePng}
+            {isDebate ? "保存高清复盘卡" : t.savePng}
           </button>
           <button
             type="button"
@@ -199,9 +254,11 @@ export function DecisionCardView({
           >
             {copied ? t.copiedIdea : t.copyIdea}
           </button>
-          <div className="relative">
+          <div ref={exportMenuRef} className="relative">
             <button
+              ref={exportButtonRef}
               type="button"
+              aria-haspopup="menu"
               aria-expanded={showExportMenu}
               onClick={() => setShowExportMenu((prev) => !prev)}
               className="min-h-9 rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs font-semibold text-stone-700 transition hover:bg-stone-50"
@@ -209,9 +266,13 @@ export function DecisionCardView({
               更多导出 ▾
             </button>
             {showExportMenu && (
-              <div className="absolute left-0 z-20 mt-1.5 flex w-44 flex-col gap-1 rounded-2xl border border-stone-200 bg-white p-1.5 shadow-lg sm:right-0 sm:left-auto">
+              <div
+                role="menu"
+                className="absolute left-0 z-20 mt-1.5 flex w-44 flex-col gap-1 rounded-2xl border border-stone-200 bg-white p-1.5 shadow-lg sm:right-0 sm:left-auto"
+              >
                 <button
                   type="button"
+                  role="menuitem"
                   onClick={() => {
                     downloadMinutesMarkdown(card, turns, completedIndices);
                     setShowExportMenu(false);
@@ -222,6 +283,7 @@ export function DecisionCardView({
                 </button>
                 <button
                   type="button"
+                  role="menuitem"
                   onClick={() => {
                     downloadReviewIcs(card);
                     setShowExportMenu(false);
@@ -232,6 +294,7 @@ export function DecisionCardView({
                 </button>
                 <button
                   type="button"
+                  role="menuitem"
                   onClick={() => {
                     setShowExportMenu(false);
                     window.print();
@@ -266,7 +329,7 @@ export function DecisionCardView({
             onClick={onRestart}
             className="min-h-9 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 transition hover:bg-blue-100 sm:px-3.5"
           >
-            {t.newDilemma}
+            {isDebate ? "新开一桌讨论" : t.newDilemma}
           </button>
         </div>
       </div>
@@ -296,7 +359,7 @@ export function DecisionCardView({
                   }}
                   className="print-hide rounded-lg bg-amber-100/90 px-2 py-0.5 text-xs font-semibold text-amber-900 hover:bg-amber-200/80"
                 >
-                  🐾 记录复盘倾向
+                  {isDebate ? "🐾 更新观点倾向" : "🐾 记录复盘倾向"}
                 </button>
               )}
             </div>
@@ -304,14 +367,24 @@ export function DecisionCardView({
           {showInlineCheckIn && onRecordReturnCheckIn && (
             <div className="print-hide mt-2.5 flex flex-wrap items-center gap-2 rounded-xl border border-blue-200 bg-white/95 px-3 py-2 text-xs">
               <span className="font-semibold text-blue-900">新倾向 {checkInVal}%：</span>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                value={checkInVal}
-                onChange={(e) => setCheckInVal(Number(e.target.value))}
-                className="h-2 min-w-[120px] flex-1 cursor-pointer"
-              />
+              <div className="flex min-w-[180px] flex-1 items-center gap-2">
+                <span className="max-w-[30%] truncate text-[11px] font-medium text-stone-600">
+                  {card.leaning.leftOption}
+                </span>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={checkInVal}
+                  aria-label="记录当前复盘倾向"
+                  onChange={(e) => setCheckInVal(Number(e.target.value))}
+                  style={{ "--progress": `${checkInVal}%` } as CSSProperties}
+                  className="leaning-slider h-2 min-w-[100px] flex-1 cursor-pointer"
+                />
+                <span className="max-w-[30%] truncate text-right text-[11px] font-medium text-stone-600">
+                  {card.leaning.rightOption}
+                </span>
+              </div>
               <button
                 type="button"
                 onClick={() => setShowInlineCheckIn(false)}
@@ -327,7 +400,7 @@ export function DecisionCardView({
                 }}
                 className="rounded-lg bg-blue-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-blue-700"
               >
-                更新心路曲线
+                {isDebate ? "更新观点曲线" : "更新心路曲线"}
               </button>
             </div>
           )}
@@ -344,15 +417,15 @@ export function DecisionCardView({
           {card.leaning.history && card.leaning.history.length >= 2 && (
             <div className="mt-3 rounded-xl bg-white/80 px-3 py-2">
               <svg
-                viewBox="0 0 360 66"
-                className="h-14 w-full overflow-visible"
+                viewBox="0 0 360 70"
+                className="h-16 w-full overflow-visible"
                 role="img"
-                aria-label="内心倾向变化折线图"
+                aria-label={isDebate ? "观点认同度变化折线图" : "内心倾向变化折线图"}
               >
                 <line
-                  x1="18"
+                  x1="32"
                   y1="30"
-                  x2="342"
+                  x2="328"
                   y2="30"
                   stroke="#cbd5e1"
                   strokeDasharray="3 3"
@@ -374,7 +447,7 @@ export function DecisionCardView({
                     const x =
                       pts.length === 1
                         ? 180
-                        : 18 + (i / (pts.length - 1)) * 324;
+                        : 32 + (i / (pts.length - 1)) * 296;
                     const y = 48 - (Math.max(0, Math.min(100, pt.value)) / 100) * 36;
                     return { x, y, ...pt };
                   });
@@ -401,9 +474,15 @@ export function DecisionCardView({
                           />
                           <text
                             x={c.x}
-                            y="62"
-                            textAnchor="middle"
-                            fontSize="10.5"
+                            y="65"
+                            textAnchor={
+                              idx === 0
+                                ? "start"
+                                : idx === coords.length - 1
+                                  ? "end"
+                                  : "middle"
+                            }
+                            fontSize="11"
                             fill="#475569"
                           >
                             {c.label} {c.value}%
@@ -520,7 +599,7 @@ export function DecisionCardView({
                       }}
                       className="mt-0.5 rounded border-stone-300 text-blue-600"
                     />
-                    <span className={done ? "text-stone-400 line-through" : ""}>{act}</span>
+                    <span className={done ? "text-stone-500 line-through" : ""}>{act}</span>
                   </label>
                 </li>
               );
@@ -529,8 +608,10 @@ export function DecisionCardView({
         </div>
       )}
 
-      <div className="mt-5 rounded-2xl bg-stone-900 px-5 py-4 text-stone-50">
-        <p className="text-xs font-semibold text-amber-300">{t.hostNoteTitle}</p>
+      <div className="mt-5 rounded-2xl bg-stone-900 px-5 py-4 text-stone-50 print:border print:border-stone-300 print:bg-stone-50 print:text-stone-900">
+        <p className="text-xs font-semibold text-amber-300 print:text-amber-800">
+          {t.hostNoteTitle}
+        </p>
         <p className="mt-1 text-base font-medium leading-relaxed">{card.hostNote}</p>
       </div>
 
@@ -548,12 +629,15 @@ export function DecisionCardView({
         <div
           role="tablist"
           aria-label="深度复盘档案标签页"
+          onKeyDown={handleTabKeyDown}
           className="print-hide mt-3 grid grid-cols-1 gap-1.5 rounded-2xl border border-[#e5d4ba]/85 bg-[#f6efe2]/90 p-1.5 sm:grid-cols-2"
         >
           <button
+            ref={insightsTabRef}
             id="decision-tab-insights"
             type="button"
             role="tab"
+            tabIndex={detailTab === "insights" ? 0 : -1}
             aria-selected={detailTab === "insights"}
             aria-controls="decision-tab-panel-insights"
             onClick={() => setDetailTab("insights")}
@@ -565,7 +649,7 @@ export function DecisionCardView({
           >
             <span className="break-words">🕰️ 观点与避坑深读</span>
             <span
-              className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
+              className={`shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-bold tabular-nums ${
                 detailTab === "insights"
                   ? "bg-amber-100/90 text-amber-900"
                   : "bg-stone-200/80 text-stone-600"
@@ -576,9 +660,11 @@ export function DecisionCardView({
           </button>
 
           <button
+            ref={sourcesTabRef}
             id="decision-tab-sources"
             type="button"
             role="tab"
+            tabIndex={detailTab === "sources" ? 0 : -1}
             aria-selected={detailTab === "sources"}
             aria-controls="decision-tab-panel-sources"
             onClick={() => setDetailTab("sources")}
@@ -593,7 +679,7 @@ export function DecisionCardView({
             </span>
             {relatedCount > 0 && (
               <span
-                className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
+                className={`shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-bold tabular-nums ${
                   detailTab === "sources"
                     ? "bg-blue-100/90 text-blue-800"
                     : "bg-stone-200/80 text-stone-600"
@@ -641,7 +727,9 @@ export function DecisionCardView({
 
           {card.resonatedPoints && card.resonatedPoints.length > 0 && (
             <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/50 p-4">
-              <h3 className="text-sm font-bold text-emerald-900">{t.resonatedSectionTitle}</h3>
+              <h3 className="text-sm font-bold text-emerald-900">
+                {isDebate ? "💡 本场最具启发的一线亲历者原话" : t.resonatedSectionTitle}
+              </h3>
               <ul className="mt-2 space-y-2 text-sm text-emerald-950/90">
                 {card.resonatedPoints.map((pt) => (
                   <li
@@ -717,8 +805,15 @@ export function DecisionCardView({
                     rel="noopener noreferrer"
                     className="underline decoration-stone-300 hover:text-blue-700"
                   >
-                    《{src.title}》 — {src.authorName}（
-                    <span className="tabular-nums">{src.voteUpCount}</span> 赞）↗
+                    《{src.title}》 — {src.authorName}
+                    {src.voteUpCount > 0 ? (
+                      <>
+                        （<span className="tabular-nums">{src.voteUpCount}</span> 赞）
+                      </>
+                    ) : (
+                      "（原问题直连回答）"
+                    )}{" "}
+                    ↗
                   </a>
                 </li>
               ))}
@@ -727,7 +822,9 @@ export function DecisionCardView({
 
           {card.relatedQuestions && card.relatedQuestions.length > 0 && (
             <div className="mt-4 rounded-2xl border border-stone-200/80 bg-white/85 p-4">
-              <p className="text-xs font-semibold text-stone-700">{t.relatedTitle}</p>
+              <p className="text-xs font-semibold text-stone-700">
+                {isDebate ? "延伸讨论 · 知乎上大家还在热议的相关问题" : t.relatedTitle}
+              </p>
               <ul className="mt-2 space-y-1.5">
                 {card.relatedQuestions.map((q) => (
                   <li key={q.url} className="break-words text-xs leading-relaxed">
@@ -745,7 +842,7 @@ export function DecisionCardView({
             </div>
           )}
 
-          <p className="mt-4 text-[11px] leading-relaxed text-stone-400">{t.disclaimer}</p>
+          <p className="mt-4 text-[11px] leading-relaxed text-stone-500">{t.disclaimer}</p>
         </div>
       </div>
 
@@ -758,7 +855,8 @@ export function DecisionCardView({
             className="print-hide fixed bottom-5 left-1/2 z-50 flex w-[min(92vw,520px)] -translate-x-1/2 flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-emerald-300/90 bg-emerald-50/95 px-4 py-2.5 text-xs text-emerald-950 shadow-xl shadow-emerald-950/15 backdrop-blur-md"
           >
             <span className="min-w-0 flex-1 font-medium leading-relaxed">
-              ✓ 知乎想法文案已复制到剪贴板，可直接粘贴发布给同样纠结的朋友
+              ✓ 知乎想法文案已复制到剪贴板，可直接粘贴
+              {isDebate ? "发布给同样关注这个话题的朋友" : "发布给同样纠结的朋友"}
             </span>
             <div className="flex shrink-0 items-center gap-1.5">
               <a

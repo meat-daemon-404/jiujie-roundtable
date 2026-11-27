@@ -139,4 +139,46 @@ describe("buildMinutesMarkdown", () => {
     expect(md).not.toContain("今晚 15 分钟最小验证行动");
     expect(md).not.toContain("过来人时间胶囊");
   });
+
+  it("includes listeningMirror summary and renders 原问题回答 when voteUpCount is 0", () => {
+    const mirrorAndZeroVoteCard: DecisionCard = {
+      ...SAMPLE_CARD,
+      listeningMirror: {
+        spokenCount: 4,
+        totalSeats: 4,
+        resonatedCount: 2,
+        balanced: true,
+        sentimentBreakdown: {
+          positive: 2,
+          mixed: 1,
+          regret: 1,
+        },
+        headline: "已均衡听取正反与折中三类过来人声音",
+        note: "既听到了拿到结果的激励，也没跳过踩坑代价，视野较完整。",
+      },
+      sources: [
+        ...SAMPLE_CARD.sources,
+        {
+          sourceId: "zh_2",
+          title: "直接粘贴原问题下的最新真实回答",
+          url: "https://www.zhihu.com/question/12345/answer/99999",
+          authorName: "一线匿名答主",
+          voteUpCount: 0,
+          commentCount: 2,
+          authorityLevel: "1",
+          excerpt: "刚入职半年的真实感受……",
+          origin: "direct_question",
+        },
+      ],
+    };
+    const md = buildMinutesMarkdown(mirrorAndZeroVoteCard, SAMPLE_TURNS, []);
+    expect(md).toContain(
+      "> 🪞 本场倾听镜像：已均衡听取正反与折中三类过来人声音（既听到了拿到结果的激励，也没跳过踩坑代价，视野较完整。）"
+    );
+    expect(md).toContain("《大厂跳槽到国企真实体验》](https://www.zhihu.com/question/12345/answer/67890) — 知乎过来人（520 赞）");
+    expect(md).toContain(
+      "《直接粘贴原问题下的最新真实回答》](https://www.zhihu.com/question/12345/answer/99999) — 一线匿名答主（原问题回答）"
+    );
+    expect(md).not.toContain("（0 赞）");
+  });
 });

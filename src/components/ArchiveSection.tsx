@@ -90,30 +90,42 @@ export function ArchiveSection({
                     type="button"
                     aria-label={`删除档案：${item.dilemmaTitle}`}
                     onClick={() => setConfirmDeleteId(item.id)}
-                    className="shrink-0 rounded-md px-2 py-1 text-xs text-stone-400 hover:bg-stone-100 hover:text-stone-700"
+                    className="shrink-0 rounded-md px-2 py-1 text-xs text-stone-500 hover:bg-stone-100 hover:text-stone-700"
                   >
                     ✕
                   </button>
                 )}
               </div>
 
-              {item.card.leaning && !isCheckingIn && (
-                <div className="flex items-center justify-between border-t border-stone-100 pt-2 text-xs">
-                  <span className="truncate tabular-nums text-stone-500">
-                    上次倾向 {item.card.leaning.currentValue}%
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCheckInRecordId(item.id);
-                      setCheckInValue(item.card.leaning?.currentValue ?? 50);
-                    }}
-                    className="shrink-0 rounded-lg bg-amber-50 px-2.5 py-1 font-semibold text-amber-900 hover:bg-amber-100"
-                  >
-                    🐾 回访打卡
-                  </button>
-                </div>
-              )}
+              {item.card.leaning && !isCheckingIn && (() => {
+                const { currentValue, leftOption, rightOption } = item.card.leaning;
+                const leaningSummary =
+                  currentValue < 40
+                    ? `上次偏向「${leftOption}」${currentValue}%`
+                    : currentValue > 60
+                      ? `上次偏向「${rightOption}」${currentValue}%`
+                      : `上次居中权衡 ${currentValue}%`;
+                return (
+                  <div className="flex items-center justify-between gap-2 border-t border-stone-100 pt-2 text-xs">
+                    <span
+                      title={leaningSummary}
+                      className="min-w-0 truncate tabular-nums text-stone-500"
+                    >
+                      {leaningSummary}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCheckInRecordId(item.id);
+                        setCheckInValue(currentValue);
+                      }}
+                      className="shrink-0 rounded-lg bg-amber-50 px-2.5 py-1 font-semibold text-amber-900 hover:bg-amber-100"
+                    >
+                      🐾 回访打卡
+                    </button>
+                  </div>
+                );
+              })()}
 
               {isCheckingIn && item.card.leaning && (
                 <div className="space-y-2 rounded-xl border border-blue-100 bg-blue-50/50 p-2.5 text-xs">

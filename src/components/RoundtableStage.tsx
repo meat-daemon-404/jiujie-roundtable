@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState, type KeyboardEvent } from "react";
 import { MESSAGES } from "@/lib/i18n/messages";
 import { SEAT_PALETTE } from "@/lib/roundtable/constants";
 import type {
@@ -136,7 +136,7 @@ function BiasNudgeCard({
             type="button"
             aria-label="收起提醒"
             onClick={onDismiss}
-            className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold text-stone-500 transition hover:bg-stone-200/70 hover:text-stone-800"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-stone-500 transition hover:bg-stone-200/70 hover:text-stone-800"
           >
             ✕
           </button>
@@ -300,7 +300,7 @@ function SeatChairCard({
           type="button"
           disabled={isBusy}
           onClick={() => onSelectSeat?.(seat.seatId)}
-          className={`shrink-0 whitespace-nowrap rounded-lg px-2.5 py-0.5 text-xs font-semibold transition ${
+          className={`min-h-8 shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
             isTargeted
               ? "bg-stone-900 text-white"
               : "bg-stone-100 text-stone-700 hover:bg-stone-200"
@@ -345,9 +345,33 @@ export function RoundtableStage({
 }: RoundtableStageProps) {
   const [viewMode, setViewMode] = useState<"spatial" | "compare">("spatial");
   const [showAuditDetails, setShowAuditDetails] = useState(false);
+  const spatialTabRef = useRef<HTMLButtonElement>(null);
+  const compareTabRef = useRef<HTMLButtonElement>(null);
   const stageUid = useId();
   const clashGradId = `${stageUid}-clash`;
+  const spatialTabId = `${stageUid}-tab-spatial`;
+  const compareTabId = `${stageUid}-tab-compare`;
+  const spatialPanelId = `${stageUid}-panel-spatial`;
+  const comparePanelId = `${stageUid}-panel-compare`;
   const t = MESSAGES;
+  const isDebate = breakdown?.topicKind === "public_debate";
+
+  const handleViewTabKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
+    if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+      e.preventDefault();
+      const next: "spatial" | "compare" = viewMode === "spatial" ? "compare" : "spatial";
+      setViewMode(next);
+      (next === "spatial" ? spatialTabRef : compareTabRef).current?.focus();
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      setViewMode("spatial");
+      spatialTabRef.current?.focus();
+    } else if (e.key === "End") {
+      e.preventDefault();
+      setViewMode("compare");
+      compareTabRef.current?.focus();
+    }
+  };
   const activeSeatIdx = seats.findIndex((s) => s.seatId === speakingSeatId);
   const targetSeatIdx = seats.findIndex((s) => s.seatId === targetSeatId);
   const spotlightAngle =
@@ -376,6 +400,12 @@ export function RoundtableStage({
 
   const clashFromRay = hasValidClash && clashPair ? RAY_POINTS[clashPair.fromIdx] : null;
   const clashToRay = hasValidClash && clashPair ? RAY_POINTS[clashPair.toIdx] : null;
+  const isSameLeftClash =
+    hasValidClash && clashPair !== null && clashPair.fromIdx % 2 === 0 && clashPair.toIdx % 2 === 0;
+  const isSameRightClash =
+    hasValidClash && clashPair !== null && clashPair.fromIdx % 2 === 1 && clashPair.toIdx % 2 === 1;
+  const clashCtrlX = isSameLeftClash ? 210 : isSameRightClash ? 390 : 300;
+  const clashCtrlY = isSameLeftClash || isSameRightClash ? 150 : 118;
   const showBiasNudge = Boolean(biasNudge) && !isBusy && viewMode === "spatial";
   const trimmedUserName = activeUserName?.trim() || "";
   const trimmedShockTitle = activeShockTitle?.trim() || "";
@@ -512,7 +542,9 @@ export function RoundtableStage({
         <div className="flex flex-wrap items-center gap-2">
           <span className="inline-flex h-2 w-2 rounded-full bg-emerald-500" />
           <span className="text-xs font-semibold text-stone-800">
-            {t.seatStageTitle(seats.length)}
+            {isDebate
+              ? `圆桌现场 · ${seats.length} 位知乎答主已入座`
+              : t.seatStageTitle(seats.length)}
           </span>
           {spokenSeatIds && seats.length > 0 && (
             <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-medium tabular-nums text-stone-600 shadow-2xs">
@@ -542,9 +574,14 @@ export function RoundtableStage({
             className="inline-flex rounded-full border border-stone-200 bg-white p-0.5 text-xs"
           >
             <button
+              ref={spatialTabRef}
+              id={spatialTabId}
               type="button"
               role="tab"
               aria-selected={viewMode === "spatial"}
+              aria-controls={spatialPanelId}
+              tabIndex={viewMode === "spatial" ? 0 : -1}
+              onKeyDown={handleViewTabKeyDown}
               onClick={() => setViewMode("spatial")}
               className={`rounded-full px-2.5 py-0.5 font-semibold transition ${
                 viewMode === "spatial"
@@ -555,9 +592,14 @@ export function RoundtableStage({
               🪑 围坐圆桌
             </button>
             <button
+              ref={compareTabRef}
+              id={compareTabId}
               type="button"
               role="tab"
               aria-selected={viewMode === "compare"}
+              aria-controls={comparePanelId}
+              tabIndex={viewMode === "compare" ? 0 : -1}
+              onKeyDown={handleViewTabKeyDown}
               onClick={() => setViewMode("compare")}
               className={`rounded-full px-2.5 py-0.5 font-semibold transition ${
                 viewMode === "compare"
@@ -638,23 +680,26 @@ export function RoundtableStage({
 
       {/* === UNIFIED RATIONAL COMPARISON VIEW (Focus Lens + Ranked 4-Seat Matrix) === */}
       {viewMode === "compare" && breakdown ? (
-        <FocusLensPanel
-          breakdown={breakdown}
-          seats={seats}
-          targetSeatId={targetSeatId}
-          isBusy={isBusy}
-          onSelectSeat={(seatId) => {
-            onSelectSeat?.(seatId);
-            setViewMode("spatial");
-          }}
-          onOpenSources={onOpenSources}
-          onAskWithWeights={(prompt, topSeatId) => {
-            setViewMode("spatial");
-            onAskWithWeights?.(prompt, topSeatId);
-          }}
-        />
+        <div id={comparePanelId} role="tabpanel" aria-labelledby={compareTabId}>
+          <FocusLensPanel
+            key={breakdown.summary}
+            breakdown={breakdown}
+            seats={seats}
+            targetSeatId={targetSeatId}
+            isBusy={isBusy}
+            onSelectSeat={(seatId) => {
+              onSelectSeat?.(seatId);
+              setViewMode("spatial");
+            }}
+            onOpenSources={onOpenSources}
+            onAskWithWeights={(prompt, topSeatId) => {
+              setViewMode("spatial");
+              onAskWithWeights?.(prompt, topSeatId);
+            }}
+          />
+        </div>
       ) : (
-        <>
+        <div id={spatialPanelId} role="tabpanel" aria-labelledby={spatialTabId}>
       {/* === SPATIAL CIRCULAR ROUNDTABLE (@container >= 500px) === */}
       <div className="roundtable-spatial">
         <div className="flex flex-col items-center gap-3.5">
@@ -693,7 +738,14 @@ export function RoundtableStage({
           </div>
 
           {/* 12 o'clock Anti-Confirmation-Bias Micro-Nudge */}
-          {showBiasNudge && biasNudge && (
+          {hasValidClash && clashPair && (
+          <div className="stage-fade-in flex items-center justify-center gap-1.5 rounded-xl border border-rose-200/90 bg-rose-50/85 px-3 py-1.5 text-xs font-semibold text-rose-800 shadow-2xs">
+            <span aria-hidden="true">⚔️</span>
+            <span className="truncate">{clashPair.label || "针锋相对"}</span>
+          </div>
+        )}
+
+        {showBiasNudge && biasNudge && (
             <BiasNudgeCard
               nudge={biasNudge}
               onAccept={onAcceptBiasNudge}
@@ -747,7 +799,7 @@ export function RoundtableStage({
               {clashFromRay && clashToRay && (
                 <g>
                   <path
-                    d={`M ${clashFromRay.x1} ${clashFromRay.y1} Q 300 118 ${clashToRay.x1} ${clashToRay.y1}`}
+                    d={`M ${clashFromRay.x1} ${clashFromRay.y1} Q ${clashCtrlX} ${clashCtrlY} ${clashToRay.x1} ${clashToRay.y1}`}
                     stroke={`url(#${clashGradId})`}
                     strokeWidth={6}
                     strokeOpacity={0.14}
@@ -755,7 +807,7 @@ export function RoundtableStage({
                     fill="none"
                   />
                   <path
-                    d={`M ${clashFromRay.x1} ${clashFromRay.y1} Q 300 118 ${clashToRay.x1} ${clashToRay.y1}`}
+                    d={`M ${clashFromRay.x1} ${clashFromRay.y1} Q ${clashCtrlX} ${clashCtrlY} ${clashToRay.x1} ${clashToRay.y1}`}
                     stroke={`url(#${clashGradId})`}
                     strokeWidth={2.6}
                     strokeDasharray="7 5"
@@ -783,7 +835,6 @@ export function RoundtableStage({
                     isTargeted={targetSeatId === seat.seatId}
                     isBestMatch={bestMatchSeatId === seat.seatId}
                     isBusy={isBusy}
-                    activeQuote={seatSpeaking ? activeQuote : undefined}
                     shockTag={seatShockTags?.[seat.seatId]}
                     onSelectSeat={onSelectSeat}
                     onOpenSources={onOpenSources}
@@ -828,7 +879,6 @@ export function RoundtableStage({
                     isTargeted={targetSeatId === seat.seatId}
                     isBestMatch={bestMatchSeatId === seat.seatId}
                     isBusy={isBusy}
-                    activeQuote={seatSpeaking ? activeQuote : undefined}
                     shockTag={seatShockTags?.[seat.seatId]}
                     onSelectSeat={onSelectSeat}
                     onOpenSources={onOpenSources}
@@ -844,7 +894,11 @@ export function RoundtableStage({
               {trimmedUserName ? trimmedUserName.slice(0, 1) : "你"}
             </span>
             <span className="max-w-[180px] truncate whitespace-nowrap font-semibold text-stone-800">
-              {trimmedUserName ? `${trimmedUserName}（当事者）` : t.userSeatTitle}
+              {trimmedUserName
+                ? `${trimmedUserName}（${isDebate ? "观战者" : "当事者"}）`
+                : isDebate
+                  ? "观战席位"
+                  : t.userSeatTitle}
             </span>
             <span className="text-stone-400">·</span>
             <span className="truncate text-stone-600">
@@ -890,6 +944,13 @@ export function RoundtableStage({
           </div>
         </div>
 
+        {hasValidClash && clashPair && (
+          <div className="stage-fade-in flex items-center justify-center gap-1.5 rounded-xl border border-rose-200/90 bg-rose-50/85 px-3 py-1.5 text-xs font-semibold text-rose-800 shadow-2xs">
+            <span aria-hidden="true">⚔️</span>
+            <span className="truncate">{clashPair.label || "针锋相对"}</span>
+          </div>
+        )}
+
         {showBiasNudge && biasNudge && (
           <BiasNudgeCard
             nudge={biasNudge}
@@ -929,7 +990,8 @@ export function RoundtableStage({
               💥 砸入现实变数 · 压力沙盘
             </h3>
             <span className="text-[11px] text-stone-500">
-              按知乎原帖抗压边界推演（悬停看冲击）
+              按知乎原帖抗压边界推演
+              <span className="hidden sm:inline">（悬停看冲击）</span>
             </span>
           </div>
           <div className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-3">
@@ -949,29 +1011,36 @@ export function RoundtableStage({
                       prompt: scenario.prompt,
                     })
                   }
-                  className={`flex min-w-0 items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-left transition disabled:cursor-not-allowed disabled:opacity-55 ${
+                  className={`flex min-w-0 flex-col gap-0.5 rounded-xl border px-2.5 py-1.5 text-left transition disabled:cursor-not-allowed disabled:opacity-55 sm:flex-row sm:items-center sm:gap-1.5 ${
                     isActiveShock
                       ? "border-amber-400 bg-amber-50/95 ring-1 ring-amber-400/50 shadow-2xs"
                       : "border-stone-200/90 bg-white/95 hover:border-amber-300 hover:bg-amber-50/40"
                   }`}
                 >
-                  <span className="shrink-0 text-[11px]" aria-hidden="true">
-                    {scenario.badge.split(" ")[0]}
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <span className="shrink-0 text-[11px]" aria-hidden="true">
+                      {scenario.badge.split(" ")[0]}
+                    </span>
+                    <span
+                      className={`truncate text-xs font-semibold ${
+                        isActiveShock ? "text-amber-950" : "text-stone-800"
+                      }`}
+                    >
+                      {scenario.title}
+                    </span>
                   </span>
-                  <span
-                    className={`truncate text-xs font-semibold ${
-                      isActiveShock ? "text-amber-950" : "text-stone-800"
-                    }`}
-                  >
-                    {scenario.title}
-                  </span>
+                  {scenario.impactHint && (
+                    <span className="line-clamp-1 pl-4 text-[11px] leading-snug text-stone-500 sm:hidden">
+                      {scenario.impactHint}
+                    </span>
+                  )}
                 </button>
               );
             })}
           </div>
         </div>
       )}
-        </>
+        </div>
       )}
 
       {/* === INTERACTIVE GUT-FEELING LEANING METER (supports optional 3rd midpoint path) === */}
@@ -1038,7 +1107,9 @@ export function RoundtableStage({
           </div>
           {showLeaningNudge && (
             <p className="mt-2 rounded-xl border border-amber-200/80 bg-amber-50/75 px-3 py-1.5 text-[11px] leading-snug text-amber-900">
-              💡 听完前两位交锋，心里有没有稍微偏向哪一边？拨动滑块记录你的心路轨迹
+              {isDebate
+                ? "💡 听完前两位交锋，你目前更认同哪一派？拨动滑块记录你的观点认同轨迹"
+                : "💡 听完前两位交锋，心里有没有稍微偏向哪一边？拨动滑块记录你的心路轨迹"}
             </p>
           )}
         </div>

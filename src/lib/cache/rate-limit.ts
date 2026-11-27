@@ -6,9 +6,10 @@ export interface RateLimitResult {
 
 interface BucketRecord {
   timestamps: number[];
+  windowMs: number;
 }
 
-const MAX_KEYS = 4000;
+const MAX_BUCKETS = 4000;
 const globalBuckets = new Map<string, BucketRecord>();
 
 export function extractClientIp(request: Request): string {
@@ -44,7 +45,7 @@ function peekSlidingWindow(
   if (recent.length >= limit) {
     const oldest = recent[0] ?? now;
     const retryAfterSec = Math.max(1, Math.ceil((oldest + windowMs - now) / 1000));
-    globalBuckets.set(key, { timestamps: recent });
+    globalBuckets.set(key, { timestamps: recent, windowMs });
     return {
       recent,
       blocked: { allowed: false, remaining: 0, retryAfterSec },
@@ -54,23 +55,44 @@ function peekSlidingWindow(
   return { recent };
 }
 
+function pruneExpiredOrEvictFifo(now: number): void {
+  // Pass 1: sweep expired empty buckets first so spoofed-IP churn cannot evict active limits
+  for (const [candidateKey, record] of globalBuckets.entries()) {
+    const cutoff = now - record.windowMs;
+    const active = record.timestamps.filter((ts) => ts > cutoff);
+    if (active.length === 0) {
+      globalBuckets.delete(candidateKey);
+    } else if (active.length !== record.timestamps.length) {
+      record.timestamps = active;
+    }
+  }
+
+  // Pass 2: only fall back to FIFO eviction if map is still at or above MAX_BUCKETS
+  if (globalBuckets.size >= MAX_BUCKETS) {
+    for (const candidateKey of globalBuckets.keys()) {
+      if (!candidateKey.startsWith("__global__:")) {
+        globalBuckets.delete(candidateKey);
+        if (globalBuckets.size < MAX_BUCKETS) {
+          break;
+        }
+      }
+    }
+  }
+}
+
 function recordSlidingWindowHit(
   key: string,
   recent: number[],
   limit: number,
+  windowMs: number,
   now: number
 ): RateLimitResult {
   const existing = globalBuckets.has(key);
   recent.push(now);
-  if (!existing && globalBuckets.size >= MAX_KEYS) {
-    for (const candidateKey of globalBuckets.keys()) {
-      if (!candidateKey.startsWith("__global__:")) {
-        globalBuckets.delete(candidateKey);
-        break;
-      }
-    }
+  if (!existing && globalBuckets.size >= MAX_BUCKETS) {
+    pruneExpiredOrEvictFifo(now);
   }
-  globalBuckets.set(key, { timestamps: recent });
+  globalBuckets.set(key, { timestamps: recent, windowMs });
 
   return {
     allowed: true,
@@ -87,7 +109,7 @@ export function checkSlidingWindowLimit(
 ): RateLimitResult {
   const peek = peekSlidingWindow(key, limit, windowMs, now);
   if (peek.blocked) return peek.blocked;
-  return recordSlidingWindowHit(key, peek.recent, limit, now);
+  return recordSlidingWindowHit(key, peek.recent, limit, windowMs, now);
 }
 
 export function checkRequestRateLimit(
@@ -115,8 +137,8 @@ export function checkRequestRateLimit(
   }
 
   // Commit both counters only when both layers permit the request
-  const globalResult = recordSlidingWindowHit(globalKey, globalPeek.recent, globalLimit, now);
-  const ipResult = recordSlidingWindowHit(ipKey, ipPeek.recent, limit, now);
+  const globalResult = recordSlidingWindowHit(globalKey, globalPeek.recent, globalLimit, windowMs, now);
+  const ipResult = recordSlidingWindowHit(ipKey, ipPeek.recent, limit, windowMs, now);
 
   return {
     allowed: true,

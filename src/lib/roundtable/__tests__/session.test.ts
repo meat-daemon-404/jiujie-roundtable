@@ -184,4 +184,39 @@ describe("active roundtable session persistence", () => {
     expect(getActiveSessionSnapshot()).toBeNull();
     expect(mockStorage.getItem(ACTIVE_SESSION_STORAGE_KEY)).toBeNull();
   });
+
+  it("round-trips the 6 extended stage fields and remains backward-compatible with legacy payloads", () => {
+    const extended: ActiveRoundtableSession = {
+      ...createSampleSession(new Date().toISOString()),
+      activeShockTitle: "二战落榜且存款见底无应届身份",
+      seatShockTags: {
+        seat_1: { badge: "🛡️ 原帖提及应对退路", tone: "shield" },
+      },
+      clashPair: { fromIdx: 0, toIdx: 1, label: "1v1 交锋" },
+      dismissedBiasKeys: ["single_side_resonance:seat_2"],
+      leaningTouched: true,
+      includeZhida: true,
+    };
+
+    saveActiveSession(extended);
+    const loaded = getActiveSessionSnapshot();
+    expect(loaded).toEqual(extended);
+    expect(loaded?.activeShockTitle).toBe("二战落榜且存款见底无应届身份");
+    expect(loaded?.seatShockTags).toEqual({
+      seat_1: { badge: "🛡️ 原帖提及应对退路", tone: "shield" },
+    });
+    expect(loaded?.clashPair).toEqual({ fromIdx: 0, toIdx: 1, label: "1v1 交锋" });
+    expect(loaded?.dismissedBiasKeys).toEqual(["single_side_resonance:seat_2"]);
+    expect(loaded?.leaningTouched).toBe(true);
+    expect(loaded?.includeZhida).toBe(true);
+
+    // Legacy payload without the 6 optional fields still loads cleanly
+    clearActiveSession();
+    const legacy = createSampleSession(new Date().toISOString());
+    mockStorage.setItem(ACTIVE_SESSION_STORAGE_KEY, JSON.stringify(legacy));
+    const loadedLegacy = getActiveSessionSnapshot();
+    expect(loadedLegacy).toEqual(legacy);
+    expect(loadedLegacy?.activeShockTitle).toBeUndefined();
+    expect(loadedLegacy?.includeZhida).toBeUndefined();
+  });
 });

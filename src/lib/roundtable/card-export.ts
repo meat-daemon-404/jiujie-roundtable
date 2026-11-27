@@ -207,7 +207,42 @@ export function downloadDecisionCardPng(
     card.leaning?.history && card.leaning.history.length >= 2
       ? sampleMilestones(card.leaning.history)
       : [];
-  const sparkHeight = sparkPoints.length >= 2 ? 104 : 0;
+  const sparkHeight = sparkPoints.length >= 2 ? 122 : 0;
+
+  const mirror = card.listeningMirror;
+  let mirrorHeadlineLines: string[] = [];
+  let mirrorSentimentLines: string[] = [];
+  let mirrorNoteLines: string[] = [];
+  let mirrorBoxH = 0;
+
+  if (mirror) {
+    mctx.font = `700 17px ${fontFamily}`;
+    mirrorHeadlineLines = wrapCanvasText(mctx, `🪞 ${mirror.headline}`, contentWidth - 36);
+
+    const sentimentParts = [
+      mirror.sentimentBreakdown.positive > 0 ? `正向 ${mirror.sentimentBreakdown.positive}` : "",
+      mirror.sentimentBreakdown.mixed > 0 ? `中性 ${mirror.sentimentBreakdown.mixed}` : "",
+      mirror.sentimentBreakdown.regret > 0 ? `踩坑 ${mirror.sentimentBreakdown.regret}` : "",
+    ].filter(Boolean);
+    if (sentimentParts.length > 0) {
+      mctx.font = `600 14.5px ${fontFamily}`;
+      mirrorSentimentLines = wrapCanvasText(
+        mctx,
+        sentimentParts.join(" · "),
+        contentWidth - 36
+      );
+    }
+
+    mctx.font = `400 16px ${fontFamily}`;
+    mirrorNoteLines = wrapCanvasText(mctx, mirror.note, contentWidth - 36);
+
+    mirrorBoxH =
+      16 +
+      mirrorHeadlineLines.length * 24 +
+      (mirrorSentimentLines.length > 0 ? 4 + mirrorSentimentLines.length * 22 : 0) +
+      (mirrorNoteLines.length > 0 ? 4 + mirrorNoteLines.length * 24 : 0) +
+      10;
+  }
 
   mctx.font = `500 20px ${fontFamily}`;
   const factorLines = wrapCanvasText(
@@ -236,13 +271,15 @@ export function downloadDecisionCardPng(
         14
       : 0;
 
-  mctx.font = `400 18px ${fontFamily}`;
   const fitBlocks = card.optionFits.map((fit) => {
+    mctx.font = `700 20px ${fontFamily}`;
+    const optionLines = wrapCanvasText(mctx, `• ${fit.option}`, contentWidth - 36);
+    mctx.font = `400 18px ${fontFamily}`;
     const descLines = wrapCanvasText(mctx, fit.bestFor, contentWidth - 40);
     return {
-      option: fit.option,
+      optionLines,
       descLines,
-      boxH: 46 + descLines.length * 28 + 14,
+      boxH: 18 + optionLines.length * 28 + descLines.length * 28 + 14,
     };
   });
 
@@ -282,46 +319,66 @@ export function downloadDecisionCardPng(
       ? 48 + actionBlocks.reduce((acc, item) => acc + item.lines.length * 26 + 8, 0) + 12
       : 0;
 
-  const firstCapsule = card.futureLetters?.[0];
-  let capsuleTitleLines: string[] = [];
-  let capsuleQuoteLines: string[] = [];
-  let capsuleLetterLines: string[] = [];
-  let capsuleQuoteBoxH = 0;
-  let capsuleBoxH = 0;
+  const rawCapsules = card.futureLetters ?? [];
+  const orderedCapsules =
+    card.leaning && card.leaning.currentValue > 55 && rawCapsules.length >= 2
+      ? [rawCapsules[1], rawCapsules[0]]
+      : rawCapsules.slice(0, 2);
 
-  if (firstCapsule) {
-    mctx.font = `600 17px ${fontFamily}`;
-    capsuleTitleLines = wrapCanvasText(mctx, firstCapsule.title, contentWidth - 40);
+  const capsuleBlocks = orderedCapsules.map((capsule) => {
+    const headerText = isDebate
+      ? `🎙️ 一线亲历者核心观点 · ${capsule.option}`
+      : `🕰️ 过来人时间胶囊 · ${capsule.option}`;
+    mctx.font = `700 18px ${fontFamily}`;
+    const headerLines = wrapCanvasText(mctx, headerText, contentWidth - 40);
 
-    if (firstCapsule.verbatimQuote) {
-      mctx.font = `400 16px ${fontFamily}`;
-      capsuleQuoteLines = wrapCanvasText(
-        mctx,
-        `“${firstCapsule.verbatimQuote}”`,
-        contentWidth - 72
-      );
-      capsuleQuoteBoxH = 44 + capsuleQuoteLines.length * 24;
+    mctx.font = `600 16.5px ${fontFamily}`;
+    const cTitleLines = wrapCanvasText(mctx, capsule.title, contentWidth - 40);
+
+    let quoteLines: string[] = [];
+    let quoteBoxH = 0;
+    if (capsule.verbatimQuote) {
+      mctx.font = `400 15.5px ${fontFamily}`;
+      quoteLines = wrapCanvasText(mctx, `“${capsule.verbatimQuote}”`, contentWidth - 72);
+      quoteBoxH = 40 + quoteLines.length * 23;
     }
 
-    mctx.font = `400 17px ${fontFamily}`;
-    capsuleLetterLines = wrapCanvasText(mctx, firstCapsule.letter, contentWidth - 40);
+    mctx.font = `400 16.5px ${fontFamily}`;
+    const letterLines = wrapCanvasText(mctx, capsule.letter, contentWidth - 40);
 
-    capsuleBoxH =
-      46 +
-      capsuleTitleLines.length * 24 +
+    const boxH =
+      14 +
+      headerLines.length * 24 +
+      4 +
+      cTitleLines.length * 23 +
       8 +
-      (capsuleQuoteBoxH > 0 ? capsuleQuoteBoxH + 12 : 26) +
-      capsuleLetterLines.length * 26 +
-      16;
-  }
+      (quoteBoxH > 0 ? quoteBoxH + 10 : 24) +
+      letterLines.length * 24 +
+      12;
+
+    return {
+      capsule,
+      headerLines,
+      titleLines: cTitleLines,
+      quoteLines,
+      quoteBoxH,
+      letterLines,
+      boxH,
+    };
+  });
 
   mctx.font = `600 21px ${fontFamily}`;
   const hostNoteLines = wrapCanvasText(mctx, card.hostNote, contentWidth - 48);
   const noteBoxH = 58 + hostNoteLines.length * 32 + 24;
 
-  const topSourceLines = card.sources
-    .slice(0, 3)
-    .map((s) => `《${s.title.slice(0, 26)}${s.title.length > 26 ? "…" : ""}》— ${s.authorName}`);
+  const topSourceLines = card.sources.slice(0, 4).map((s) => {
+    const shortTitle = `${s.title.slice(0, 26)}${s.title.length > 26 ? "…" : ""}`;
+    const voteLabel = s.voteUpCount > 0 ? `（${s.voteUpCount} 赞）` : "（原问题回答）";
+    return `• 《${shortTitle}》— ${s.authorName}${voteLabel}`;
+  });
+  if (card.sources.length > 4) {
+    topSourceLines.push(`……等共 ${card.sources.length} 篇`);
+  }
 
   const titleStartY = 148;
   let calcY = titleStartY + titleLines.length * 44;
@@ -331,6 +388,7 @@ export function downloadDecisionCardPng(
       (sparkHeight > 0 ? sparkHeight + 10 : 0);
     calcY += 8 + leaningH + 10;
   }
+  if (mirrorBoxH > 0) calcY += mirrorBoxH + 14;
   calcY += 14 + 38 + factorLines.length * 32;
   if (insightBoxH > 0) calcY += 14 + insightBoxH + 8;
   calcY += 22 + 34 + fitBlocks.reduce((acc, b) => acc + b.boxH + 12, 0);
@@ -338,9 +396,11 @@ export function downloadDecisionCardPng(
   calcY += 14 + 36 + pitfallBlocks.reduce((acc, lines) => acc + lines.length * 30 + 6, 0);
   if (gapBoxH > 0) calcY += 14 + gapBoxH + 10;
   if (actionBoxH > 0) calcY += 14 + actionBoxH + 10;
-  if (capsuleBoxH > 0) calcY += 14 + capsuleBoxH + 10;
+  if (capsuleBlocks.length > 0) {
+    calcY += 14 + capsuleBlocks.reduce((acc, c) => acc + c.boxH + 12, 0);
+  }
 
-  const noteY = Math.max(calcY + 24, 960);
+  const noteY = calcY + 24;
   const sourcesFooterH = topSourceLines.length > 0 ? 28 + topSourceLines.length * 22 : 0;
   const footerY = noteY + noteBoxH + 42;
   const height = footerY + sourcesFooterH + 58;
@@ -375,7 +435,8 @@ export function downloadDecisionCardPng(
   ctx.fillText(
     isDebate ? "◯ 纠结圆桌 · 多方观点复盘卡" : "◯ 纠结圆桌 · 个人决策卡",
     padding,
-    70
+    70,
+    titleMaxWidth
   );
 
   ctx.fillStyle = "#8c6838";
@@ -383,7 +444,8 @@ export function downloadDecisionCardPng(
   ctx.fillText(
     `2026 知乎黑客松 S3 · 沙龙典藏版 · ${formatPosterDate(card.generatedAt)} · 溯源 ${card.sources.length} 篇原帖`,
     padding,
-    93
+    93,
+    titleMaxWidth
   );
 
   // Editorial brass hairline rule beneath masthead
@@ -400,7 +462,7 @@ export function downloadDecisionCardPng(
   ctx.font = `700 32px ${fontFamily}`;
   let y = titleStartY;
   for (const l of titleLines) {
-    ctx.fillText(l, padding, y);
+    ctx.fillText(l, padding, y, titleMaxWidth);
     y += 44;
   }
 
@@ -418,7 +480,7 @@ export function downloadDecisionCardPng(
       ctx.fillStyle = "#1e40af";
       ctx.font = `600 18px ${fontFamily}`;
       for (const l of leaningLines) {
-        ctx.fillText(l, padding + 16, ly);
+        ctx.fillText(l, padding + 16, ly, contentWidth - 32);
         ly += 28;
       }
     }
@@ -427,15 +489,27 @@ export function downloadDecisionCardPng(
       const boxX = padding + 16;
       const boxY = ly - 4;
       const boxW = contentWidth - 32;
-      const boxH = 92;
+      const boxH = 110;
       ctx.fillStyle = "rgba(255,255,255,0.88)";
       drawRoundedRect(ctx, boxX, boxY, boxW, boxH, 12);
       ctx.fill();
 
-      const chartLeft = boxX + 54;
-      const chartRight = boxX + boxW - 54;
-      const chartTop = boxY + 16;
-      const chartBottom = boxY + 56;
+      // Top leftOption / rightOption micro-labels
+      if (card.leaning) {
+        const optionLabelMaxW = (boxW - 44) / 2;
+        ctx.fillStyle = "#64748b";
+        ctx.font = `500 12.5px ${fontFamily}`;
+        ctx.textAlign = "left";
+        ctx.fillText(`← ${card.leaning.leftOption}`, boxX + 14, boxY + 18, optionLabelMaxW);
+        ctx.textAlign = "right";
+        ctx.fillText(`${card.leaning.rightOption} →`, boxX + boxW - 14, boxY + 18, optionLabelMaxW);
+        ctx.textAlign = "left";
+      }
+
+      const chartLeft = boxX + 70;
+      const chartRight = boxX + boxW - 70;
+      const chartTop = boxY + 32;
+      const chartBottom = boxY + 74;
       const midY = (chartTop + chartBottom) / 2;
 
       ctx.save();
@@ -481,12 +555,56 @@ export function downloadDecisionCardPng(
 
         ctx.fillStyle = "#475569";
         ctx.font = `500 13px ${fontFamily}`;
-        ctx.fillText(`${c.label} ${c.value}%`, c.x, boxY + boxH - 12);
+        ctx.fillText(`${c.label} ${c.value}%`, c.x, boxY + boxH - 12, 132);
       }
       ctx.textAlign = "left";
     }
 
     y += leaningH + 10;
+  }
+
+  if (mirror && mirrorBoxH > 0) {
+    const mirrorTop = y - 14;
+    ctx.fillStyle = mirror.balanced ? "#ecfdf5" : "#fffbeb";
+    drawRoundedRect(ctx, padding, mirrorTop, contentWidth, mirrorBoxH, 16);
+    ctx.fill();
+
+    ctx.save();
+    ctx.strokeStyle = mirror.balanced ? "#a7f3d0" : "#fde68a";
+    ctx.lineWidth = 1.5;
+    drawRoundedRect(ctx, padding, mirrorTop, contentWidth, mirrorBoxH, 16);
+    ctx.stroke();
+    ctx.restore();
+
+    let my = mirrorTop + 30;
+    ctx.fillStyle = mirror.balanced ? "#065f46" : "#92400e";
+    ctx.font = `700 17px ${fontFamily}`;
+    for (const l of mirrorHeadlineLines) {
+      ctx.fillText(l, padding + 18, my, contentWidth - 36);
+      my += 24;
+    }
+
+    if (mirrorSentimentLines.length > 0) {
+      my += 4;
+      ctx.fillStyle = mirror.balanced ? "#047857" : "#b45309";
+      ctx.font = `600 14.5px ${fontFamily}`;
+      for (const l of mirrorSentimentLines) {
+        ctx.fillText(l, padding + 18, my, contentWidth - 36);
+        my += 22;
+      }
+    }
+
+    if (mirrorNoteLines.length > 0) {
+      my += 4;
+      ctx.fillStyle = mirror.balanced ? "#064e3b" : "#78350f";
+      ctx.font = `400 16px ${fontFamily}`;
+      for (const l of mirrorNoteLines) {
+        ctx.fillText(l, padding + 18, my, contentWidth - 36);
+        my += 24;
+      }
+    }
+
+    y += mirrorBoxH + 14;
   }
 
   y += 14;
@@ -495,13 +613,14 @@ export function downloadDecisionCardPng(
   ctx.fillText(
     isDebate ? "一、本场最核心的争论焦点" : "一、本场最关键的考量维度",
     padding,
-    y
+    y,
+    contentWidth
   );
   y += 38;
   ctx.fillStyle = "#44403c";
   ctx.font = `500 20px ${fontFamily}`;
   for (const l of factorLines) {
-    ctx.fillText(l, padding, y);
+    ctx.fillText(l, padding, y, contentWidth);
     y += 32;
   }
 
@@ -512,18 +631,18 @@ export function downloadDecisionCardPng(
     ctx.fill();
     ctx.fillStyle = "#5b21b6";
     ctx.font = `700 19px ${fontFamily}`;
-    ctx.fillText(consensusBoxTitle, padding + 18, y + 30);
+    ctx.fillText(consensusBoxTitle, padding + 18, y + 30, contentWidth - 36);
     ctx.fillStyle = "#3b0764";
     ctx.font = `400 18px ${fontFamily}`;
     let iy = y + 58;
     for (const l of consensusLines) {
-      ctx.fillText(l, padding + 18, iy);
+      ctx.fillText(l, padding + 18, iy, contentWidth - 36);
       iy += 26;
     }
     if (divergenceLines.length > 0) {
       iy += 10;
       for (const l of divergenceLines) {
-        ctx.fillText(l, padding + 18, iy);
+        ctx.fillText(l, padding + 18, iy, contentWidth - 36);
         iy += 26;
       }
     }
@@ -536,7 +655,8 @@ export function downloadDecisionCardPng(
   ctx.fillText(
     isDebate ? "二、各方立场的核心判断与前提" : "二、每条路分别适合什么样的人",
     padding,
-    y
+    y,
+    contentWidth
   );
   y += 34;
   for (const block of fitBlocks) {
@@ -545,12 +665,15 @@ export function downloadDecisionCardPng(
     ctx.fill();
     ctx.fillStyle = "#1c1917";
     ctx.font = `700 20px ${fontFamily}`;
-    ctx.fillText(`• ${block.option}`, padding + 18, y + 32);
+    let ly = y + 32;
+    for (const ol of block.optionLines) {
+      ctx.fillText(ol, padding + 18, ly, contentWidth - 36);
+      ly += 28;
+    }
     ctx.fillStyle = "#57534e";
     ctx.font = `400 18px ${fontFamily}`;
-    let ly = y + 60;
     for (const dl of block.descLines) {
-      ctx.fillText(dl, padding + 24, ly);
+      ctx.fillText(dl, padding + 24, ly, contentWidth - 40);
       ly += 28;
     }
     y += block.boxH + 12;
@@ -566,14 +689,15 @@ export function downloadDecisionCardPng(
     ctx.fillText(
       isDebate ? "💡 本场最具启发的一线亲历者原话" : "💡 本场最戳中你的过来人原话",
       padding + 18,
-      y + 32
+      y + 32,
+      contentWidth - 36
     );
     ctx.fillStyle = "#064e3b";
     ctx.font = `400 18px ${fontFamily}`;
     let ry = y + 60;
     for (const lines of resonatedBlocks) {
       for (const l of lines) {
-        ctx.fillText(l, padding + 18, ry);
+        ctx.fillText(l, padding + 18, ry, contentWidth - 36);
         ry += 26;
       }
       ry += 8;
@@ -587,14 +711,15 @@ export function downloadDecisionCardPng(
   ctx.fillText(
     isDebate ? "三、讨论常见误区" : "三、知乎过来人最常提到的 3 个坑",
     padding,
-    y
+    y,
+    contentWidth
   );
   y += 36;
   ctx.fillStyle = "#44403c";
   ctx.font = `400 19px ${fontFamily}`;
   for (const lines of pitfallBlocks) {
     for (const l of lines) {
-      ctx.fillText(l, padding, y);
+      ctx.fillText(l, padding, y, contentWidth);
       y += 30;
     }
     y += 6;
@@ -612,14 +737,15 @@ export function downloadDecisionCardPng(
         ? "🔍 公开讨论尚待验证的盲区（诚实边界）"
         : "❓ 过来人替你定不了的盲区（诚实边界）",
       padding + 18,
-      y + 30
+      y + 30,
+      contentWidth - 36
     );
     ctx.fillStyle = "#57534e";
     ctx.font = `400 18px ${fontFamily}`;
     let gy = y + 58;
     for (const lines of gapBlocks) {
       for (const l of lines) {
-        ctx.fillText(l, padding + 18, gy);
+        ctx.fillText(l, padding + 18, gy, contentWidth - 36);
         gy += 26;
       }
       gy += 6;
@@ -637,14 +763,15 @@ export function downloadDecisionCardPng(
     ctx.fillText(
       isDebate ? "🧐 一手信源核查与延伸观察" : "✅ 今晚 15 分钟最小验证行动",
       padding + 18,
-      y + 32
+      y + 32,
+      contentWidth - 36
     );
     ctx.font = `400 18px ${fontFamily}`;
     let ay = y + 60;
     for (const item of actionBlocks) {
       ctx.fillStyle = item.isDone ? "#047857" : "#1e3a8a";
       for (const l of item.lines) {
-        ctx.fillText(l, padding + 18, ay);
+        ctx.fillText(l, padding + 18, ay, contentWidth - 36);
         ay += 26;
       }
       ay += 8;
@@ -652,94 +779,101 @@ export function downloadDecisionCardPng(
     y += actionBoxH + 10;
   }
 
-  if (firstCapsule && capsuleBoxH > 0) {
+  if (capsuleBlocks.length > 0) {
     y += 14;
-    const capsuleGrad = ctx.createLinearGradient(padding, y, padding + contentWidth, y + capsuleBoxH);
-    capsuleGrad.addColorStop(0, "#fdf9f0");
-    capsuleGrad.addColorStop(1, "#f6ebd6");
-    ctx.fillStyle = capsuleGrad;
-    drawRoundedRect(ctx, padding, y, contentWidth, capsuleBoxH, 16);
-    ctx.fill();
-
-    ctx.save();
-    ctx.strokeStyle = "#d6be9c";
-    ctx.lineWidth = 1.5;
-    drawRoundedRect(ctx, padding, y, contentWidth, capsuleBoxH, 16);
-    ctx.stroke();
-    ctx.restore();
-
-    ctx.fillStyle = "#78350f";
-    ctx.font = `700 19px ${fontFamily}`;
-    ctx.fillText(
-      isDebate
-        ? `🎙️ 一线亲历者核心观点 · ${firstCapsule.option}`
-        : `🕰️ 过来人时间胶囊 · ${firstCapsule.option}`,
-      padding + 20,
-      y + 32
-    );
-
-    let cursor = y + 46;
-    ctx.fillStyle = "#292524";
-    ctx.font = `600 17px ${fontFamily}`;
-    for (const tl of capsuleTitleLines) {
-      ctx.fillText(tl, padding + 20, cursor + 14);
-      cursor += 24;
-    }
-
-    cursor += 8;
-    const authorLabel = firstCapsule.sourceAuthor || firstCapsule.groundedSeatLabel;
-    const votesSuffix =
-      firstCapsule.sourceVotes && firstCapsule.sourceVotes > 0
-        ? `（${firstCapsule.sourceVotes} 赞）`
-        : "";
-
-    if (capsuleQuoteLines.length > 0 && capsuleQuoteBoxH > 0) {
-      const qx = padding + 20;
-      const qw = contentWidth - 40;
-      ctx.fillStyle = "rgba(255, 252, 245, 0.88)";
-      drawRoundedRect(ctx, qx, cursor, qw, capsuleQuoteBoxH, 10);
-      ctx.fill();
-
-      // Warm amber left accent rule
-      ctx.fillStyle = "#d97706";
-      drawRoundedRect(ctx, qx, cursor + 6, 4, capsuleQuoteBoxH - 12, 2);
-      ctx.fill();
-
-      ctx.fillStyle = "#92400e";
-      ctx.font = `600 14.5px ${fontFamily}`;
-      ctx.fillText(
-        `知乎原帖实录 · ${authorLabel}${votesSuffix}`,
-        qx + 16,
-        cursor + 24
+    for (const cap of capsuleBlocks) {
+      const capsuleGrad = ctx.createLinearGradient(
+        padding,
+        y,
+        padding + contentWidth,
+        y + cap.boxH
       );
+      capsuleGrad.addColorStop(0, "#fdf9f0");
+      capsuleGrad.addColorStop(1, "#f6ebd6");
+      ctx.fillStyle = capsuleGrad;
+      drawRoundedRect(ctx, padding, y, contentWidth, cap.boxH, 16);
+      ctx.fill();
 
-      ctx.fillStyle = "#57534e";
-      ctx.font = `400 16px ${fontFamily}`;
-      let qy = cursor + 48;
-      for (const ql of capsuleQuoteLines) {
-        ctx.fillText(ql, qx + 16, qy);
-        qy += 24;
+      ctx.save();
+      ctx.strokeStyle = "#d6be9c";
+      ctx.lineWidth = 1.5;
+      drawRoundedRect(ctx, padding, y, contentWidth, cap.boxH, 16);
+      ctx.stroke();
+      ctx.restore();
+
+      let cursor = y + 14;
+      ctx.fillStyle = "#78350f";
+      ctx.font = `700 18px ${fontFamily}`;
+      for (const hl of cap.headerLines) {
+        ctx.fillText(hl, padding + 20, cursor + 18, contentWidth - 40);
+        cursor += 24;
       }
-      cursor += capsuleQuoteBoxH + 12;
-    } else {
-      ctx.fillStyle = "#92400e";
-      ctx.font = `500 14.5px ${fontFamily}`;
-      ctx.fillText(
-        `依据：${firstCapsule.groundedSeatLabel}${firstCapsule.sourceAuthor ? ` · ${firstCapsule.sourceAuthor}` : ""}${votesSuffix}`,
-        padding + 20,
-        cursor + 14
-      );
-      cursor += 26;
-    }
 
-    ctx.fillStyle = "#44403c";
-    ctx.font = `400 17px ${fontFamily}`;
-    for (const ll of capsuleLetterLines) {
-      ctx.fillText(ll, padding + 20, cursor + 16);
-      cursor += 26;
-    }
+      cursor += 4;
+      ctx.fillStyle = "#292524";
+      ctx.font = `600 16.5px ${fontFamily}`;
+      for (const tl of cap.titleLines) {
+        ctx.fillText(tl, padding + 20, cursor + 14, contentWidth - 40);
+        cursor += 23;
+      }
 
-    y += capsuleBoxH + 10;
+      cursor += 8;
+      const authorLabel = cap.capsule.sourceAuthor || cap.capsule.groundedSeatLabel;
+      const votesSuffix =
+        cap.capsule.sourceVotes && cap.capsule.sourceVotes > 0
+          ? `（${cap.capsule.sourceVotes} 赞）`
+          : "";
+
+      if (cap.quoteLines.length > 0 && cap.quoteBoxH > 0) {
+        const qx = padding + 20;
+        const qw = contentWidth - 40;
+        ctx.fillStyle = "rgba(255, 252, 245, 0.88)";
+        drawRoundedRect(ctx, qx, cursor, qw, cap.quoteBoxH, 10);
+        ctx.fill();
+
+        // Warm amber left accent rule
+        ctx.fillStyle = "#d97706";
+        drawRoundedRect(ctx, qx, cursor + 6, 4, cap.quoteBoxH - 12, 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#92400e";
+        ctx.font = `600 14.5px ${fontFamily}`;
+        ctx.fillText(
+          `知乎原帖实录 · ${authorLabel}${votesSuffix}`,
+          qx + 16,
+          cursor + 22,
+          qw - 28
+        );
+
+        ctx.fillStyle = "#57534e";
+        ctx.font = `400 15.5px ${fontFamily}`;
+        let qy = cursor + 44;
+        for (const ql of cap.quoteLines) {
+          ctx.fillText(ql, qx + 16, qy, qw - 28);
+          qy += 23;
+        }
+        cursor += cap.quoteBoxH + 10;
+      } else {
+        ctx.fillStyle = "#92400e";
+        ctx.font = `500 14.5px ${fontFamily}`;
+        ctx.fillText(
+          `依据：${cap.capsule.groundedSeatLabel}${cap.capsule.sourceAuthor ? ` · ${cap.capsule.sourceAuthor}` : ""}${votesSuffix}`,
+          padding + 20,
+          cursor + 14,
+          contentWidth - 40
+        );
+        cursor += 24;
+      }
+
+      ctx.fillStyle = "#44403c";
+      ctx.font = `400 16.5px ${fontFamily}`;
+      for (const ll of cap.letterLines) {
+        ctx.fillText(ll, padding + 20, cursor + 16, contentWidth - 40);
+        cursor += 24;
+      }
+
+      y += cap.boxH + 12;
+    }
   }
 
   ctx.fillStyle = "#1c1917";
@@ -747,12 +881,12 @@ export function downloadDecisionCardPng(
   ctx.fill();
   ctx.fillStyle = "#fbbf24";
   ctx.font = `600 17px ${fontFamily}`;
-  ctx.fillText("刘看山对你说", padding + 24, noteY + 36);
+  ctx.fillText("刘看山对你说", padding + 24, noteY + 36, contentWidth - 48);
   ctx.fillStyle = "#fafaf9";
   ctx.font = `600 21px ${fontFamily}`;
   let ny = noteY + 72;
   for (const l of hostNoteLines) {
-    ctx.fillText(l, padding + 24, ny);
+    ctx.fillText(l, padding + 24, ny, contentWidth - 48);
     ny += 32;
   }
 
@@ -761,24 +895,30 @@ export function downloadDecisionCardPng(
   ctx.fillText(
     `共溯源 ${card.sources.length} 篇知乎真实回答/文章 · 内容基于知乎开放能力整理，仅供参考`,
     padding,
-    footerY
+    footerY,
+    contentWidth
   );
   if (topSourceLines.length > 0) {
     ctx.fillStyle = "#78716c";
     ctx.font = `400 14px ${fontFamily}`;
     let sy = footerY + 26;
     for (const srcLine of topSourceLines) {
-      ctx.fillText(`• ${srcLine}`, padding, sy);
+      ctx.fillText(srcLine, padding, sy, contentWidth);
       sy += 22;
     }
   }
 
-  const link = document.createElement("a");
-  link.download = isDebate
-    ? `纠结圆桌-多方观点复盘卡-${Date.now()}.png`
-    : `纠结圆桌-决策卡-${Date.now()}.png`;
-  link.href = canvas.toDataURL("image/png");
-  link.click();
+  try {
+    const dataUrl = canvas.toDataURL("image/png");
+    const link = document.createElement("a");
+    link.download = isDebate
+      ? `纠结圆桌-多方观点复盘卡-${Date.now()}.png`
+      : `纠结圆桌-决策卡-${Date.now()}.png`;
+    link.href = dataUrl;
+    link.click();
+  } catch (err) {
+    console.error("Failed to export decision card PNG:", err);
+  }
 }
 
 export function buildMinutesMarkdown(
@@ -909,7 +1049,10 @@ export function buildMinutesMarkdown(
     `## 溯源知乎原帖（共 ${card.sources.length} 篇）`,
     ``,
     ...card.sources.map(
-      (s) => `- [《${s.title}》](${s.url}) — ${s.authorName}（${s.voteUpCount} 赞）`
+      (s) =>
+        `- [《${s.title}》](${s.url}) — ${s.authorName}${
+          s.voteUpCount > 0 ? `（${s.voteUpCount} 赞）` : "（原问题回答）"
+        }`
     ),
     ``
   );

@@ -212,17 +212,18 @@ body {
   scrollbar-color: rgba(168, 162, 158, 0.45) transparent;
 }
 
-/* Projection / 1080p Demo Mode (?demo=1): boosts readability on stage projectors */
-.demo-mode {
-  font-size: 1.08rem;
+/* Projection / 1080p Demo Mode (?demo=1): scales Tailwind rem typography +12.5% while preserving Hero hierarchy */
+html.demo-mode {
+  font-size: 18px;
 }
 
-.demo-mode h1 {
-  font-size: 1.85rem;
+.demo-mode [class*="text-[11px]"] {
+  font-size: 13px;
 }
 
-.demo-mode h2 {
-  font-size: 1.45rem;
+.demo-mode .minutes-scroll p {
+  font-size: 15.5px;
+  line-height: 1.65;
 }
 
 /* Modal dialog scroll containment + gentle open entrance (modern-web-guidance) */
@@ -287,6 +288,9 @@ dialog::backdrop {
     border: 1px solid #d6be9c !important;
     box-shadow: none !important;
     background: #ffffff !important;
+  }
+
+  .decision-card-printable > div {
     break-inside: avoid;
   }
 }

@@ -109,27 +109,185 @@ describe("Zhihu OAuth helpers", () => {
     expect(origin).toBe("https://jiujie.example.com");
   });
 
-  it("uses validated x-forwarded-proto and x-forwarded-host when config is null", () => {
-    const req = new Request("http://0.0.0.0:3000/api/auth/zhihu/callback", {
-      headers: {
-        "x-forwarded-proto": "https",
-        "x-forwarded-host": "jiujie.example.com",
-      },
-    });
-    expect(resolvePublicOrigin(req, null)).toBe("https://jiujie.example.com");
+  it("uses APP_PUBLIC_ORIGIN when config is null and rejects spoofed X-Forwarded-Host headers", () => {
+    const prevEnv = process.env.APP_PUBLIC_ORIGIN;
+    try {
+      process.env.APP_PUBLIC_ORIGIN = "https://jiujie.example.com/some/path";
+      const req = new Request("http://0.0.0.0:3000/api/auth/zhihu/callback", {
+        headers: {
+          "x-forwarded-proto": "https",
+          "x-forwarded-host": "evil.com",
+          host: "evil.com",
+        },
+      });
+      expect(resolvePublicOrigin(req, null)).toBe("https://jiujie.example.com");
 
-    // Rejects malicious Host Header injection and falls back to request.url origin
-    const injectedReq = new Request("http://0.0.0.0:3000/api/auth/zhihu/callback", {
-      headers: {
-        "x-forwarded-proto": "https",
-        "x-forwarded-host": "evil.com@jiujie.example.com/path",
-      },
-    });
-    expect(resolvePublicOrigin(injectedReq, null)).toBe("http://0.0.0.0:3000");
+      // Without APP_PUBLIC_ORIGIN, ignores spoofed X-Forwarded-Host and normalizes 0.0.0.0 / [::] to localhost
+      delete process.env.APP_PUBLIC_ORIGIN;
+      expect(resolvePublicOrigin(req, null)).toBe("http://localhost:3000");
+
+      const ipv6Req = new Request("http://[::]:4000/api/auth/zhihu/callback", {
+        headers: {
+          "x-forwarded-proto": "https",
+          "x-forwarded-host": "evil.com",
+        },
+      });
+      expect(resolvePublicOrigin(ipv6Req, null)).toBe("http://localhost:4000");
+
+      // Invalid APP_PUBLIC_ORIGIN is ignored safely
+      process.env.APP_PUBLIC_ORIGIN = "javascript:alert(1)";
+      expect(resolvePublicOrigin(req, null)).toBe("http://localhost:3000");
+    } finally {
+      if (prevEnv === undefined) {
+        delete process.env.APP_PUBLIC_ORIGIN;
+      } else {
+        process.env.APP_PUBLIC_ORIGIN = prevEnv;
+      }
+    }
   });
 
-  it("falls back safely to request.url origin when config is null and no proxy headers exist", () => {
-    const req = new Request("http://localhost:3000/api/auth/zhihu/callback?code=abc");
-    expect(resolvePublicOrigin(req, null)).toBe("http://localhost:3000");
+  it("falls back safely to request.url origin when config is null and no APP_PUBLIC_ORIGIN exists", () => {
+    const prevEnv = process.env.APP_PUBLIC_ORIGIN;
+    try {
+      delete process.env.APP_PUBLIC_ORIGIN;
+      const req = new Request("http://localhost:3000/api/auth/zhihu/callback?code=abc");
+      expect(resolvePublicOrigin(req, null)).toBe("http://localhost:3000");
+    } finally {
+      if (prevEnv !== undefined) {
+        process.env.APP_PUBLIC_ORIGIN = prevEnv;
+      }
+    }
+  });
+
+  it("revokes valid stateless sessions without storing forged garbage cookies in revokedMap", () => {
+    const globalAuth = globalThis as unknown as {
+      __jiujieAuthSessions?: Map<string, unknown>;
+      __jiujieRevokedSessions?: Map<string, number>;
+    };
+    const revokedSizeBefore = globalAuth.__jiujieRevokedSessions?.size ?? 0;
+
+    // Arbitrary forged cookies must not pollute revokedMap
+    deleteSession("forged-garbage-cookie");
+    deleteSession("v1.eyJleHAiOjk5OTk5OTk5OTk5OTl9.bad-sig");
+    expect(globalAuth.__jiujieRevokedSessions?.size ?? 0).toBe(revokedSizeBefore);
+
+    // Valid stateless session removed from memory store can still be revoked via signature check
+    const sess = createSession("tok_stateless", 300, {
+      uid: "2",
+      hashId: "h2",
+      fullname: "无状态用户",
+      gender: "female",
+      headline: "测试",
+      avatarPath: "https://picx.zhimg.com/b.jpg",
+      url: "https://www.zhihu.com/people/test",
+    });
+    globalAuth.__jiujieAuthSessions?.delete(sess.sessionId);
+    expect(getSession(sess.sessionId)?.user.fullname).toBe("无状态用户");
+
+    deleteSession(sess.sessionId);
+    expect(getSession(sess.sessionId)).toBeNull();
+    expect(globalAuth.__jiujieRevokedSessions?.size ?? 0).toBe(revokedSizeBefore + 1);
+  });
+
+  it("passes AbortSignal timeouts, clamps string expires_in, sanitizes non-https URLs, and truncates cookie fields", async () => {
+    const mockFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ access_token: "tok_str_exp", expires_in: "99999999" }),
+          { status: 200 }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            uid: 10001,
+            hash_id: "h_san",
+            fullname: "A".repeat(60),
+            headline: "B".repeat(120),
+            avatar_path: "http://insecure.example.com/a.jpg",
+            url: "javascript:alert(1)",
+          }),
+          { status: 200 }
+        )
+      );
+
+    const token = await exchangeAuthorizationCode(
+      {
+        appId: "app_1",
+        appKey: "key_1",
+        redirectUri: "https://jiujie.example.com/api/auth/zhihu/callback",
+      },
+      "code_1",
+      mockFetch
+    );
+    expect(token.expiresInSec).toBe(7 * 86400);
+    expect(mockFetch.mock.calls[0][1]?.signal).toBeInstanceOf(AbortSignal);
+
+    const profile = await fetchZhihuUserProfile(token.accessToken, mockFetch);
+    expect(mockFetch.mock.calls[1][1]?.signal).toBeInstanceOf(AbortSignal);
+    expect(profile.avatarPath).toBe("");
+    expect(profile.url).toBe("");
+
+    // Stateless cookie truncates fullname (<=40) and headline (<=80)
+    const sess = createSession(token.accessToken, 120, profile);
+    const globalAuth = globalThis as unknown as {
+      __jiujieAuthSessions?: Map<string, unknown>;
+    };
+    globalAuth.__jiujieAuthSessions?.delete(sess.sessionId);
+    const decoded = getSession(sess.sessionId);
+    expect(decoded?.user.fullname.length).toBe(40);
+    expect(decoded?.user.headline.length).toBe(80);
+  });
+
+  it("uses a per-process ephemeral secret in production instead of the hardcoded dev fallback", () => {
+    const prevNodeEnv = process.env.NODE_ENV;
+    const prevSession = process.env.SESSION_SECRET;
+    const prevOAuthKey = process.env.ZHIHU_OAUTH_APP_KEY;
+    const prevRoundtable = process.env.ROUNDTABLE_SIGNING_SECRET;
+    const prevZhihu = process.env.ZHIHU_ACCESS_SECRET;
+    const globalSecret = globalThis as unknown as { __jiujieEphemeralOAuthSecret?: string };
+    delete globalSecret.__jiujieEphemeralOAuthSecret;
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    try {
+      delete process.env.SESSION_SECRET;
+      delete process.env.ZHIHU_OAUTH_APP_KEY;
+      delete process.env.ROUNDTABLE_SIGNING_SECRET;
+      delete process.env.ZHIHU_ACCESS_SECRET;
+      (process.env as Record<string, string | undefined>).NODE_ENV = "production";
+
+      const s1 = createSession("tok_p1", 60, {
+        uid: "10",
+        hashId: "h10",
+        fullname: "生产用户",
+        gender: "unknown",
+        headline: "",
+        avatarPath: "",
+        url: "",
+      });
+      const s2 = createSession("tok_p2", 60, {
+        uid: "11",
+        hashId: "h11",
+        fullname: "生产用户2",
+        gender: "unknown",
+        headline: "",
+        avatarPath: "",
+        url: "",
+      });
+
+      expect(globalSecret.__jiujieEphemeralOAuthSecret).toMatch(/^[0-9a-f]{64}$/);
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+      expect(getSession(s1.sessionId)?.user.uid).toBe("10");
+      expect(getSession(s2.sessionId)?.user.uid).toBe("11");
+    } finally {
+      warnSpy.mockRestore();
+      delete globalSecret.__jiujieEphemeralOAuthSecret;
+      (process.env as Record<string, string | undefined>).NODE_ENV = prevNodeEnv;
+      if (prevSession !== undefined) process.env.SESSION_SECRET = prevSession;
+      if (prevOAuthKey !== undefined) process.env.ZHIHU_OAUTH_APP_KEY = prevOAuthKey;
+      if (prevRoundtable !== undefined) process.env.ROUNDTABLE_SIGNING_SECRET = prevRoundtable;
+      if (prevZhihu !== undefined) process.env.ZHIHU_ACCESS_SECRET = prevZhihu;
+    }
   });
 });

@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { connection, NextResponse } from "next/server";
+import { NO_STORE_HEADERS } from "@/lib/http/request-guard";
 import {
   getSession,
   getZhihuOAuthConfig,
@@ -14,17 +15,23 @@ export async function GET() {
   const session = getSession(sid);
 
   if (!session) {
-    return NextResponse.json({
-      configured,
-      authenticated: false,
-      user: null,
-    });
+    return NextResponse.json(
+      {
+        configured,
+        authenticated: false,
+        user: null,
+      },
+      { headers: NO_STORE_HEADERS }
+    );
   }
 
   // Never return accessToken to the browser; only return public profile fields.
-  return NextResponse.json({
-    configured,
-    authenticated: true,
-    user: session.user,
-  });
+  return NextResponse.json(
+    {
+      configured,
+      authenticated: true,
+      user: session.user,
+    },
+    { headers: NO_STORE_HEADERS }
+  );
 }

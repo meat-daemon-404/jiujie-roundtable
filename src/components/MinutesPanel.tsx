@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import type { AppMessages } from "@/lib/i18n/messages";
 import { CITATION_ID, CITATION_SPLIT, SEAT_PALETTE } from "@/lib/roundtable/constants";
 import type {
@@ -44,6 +44,7 @@ interface MinutesPanelProps {
   followUpInputRef: RefObject<HTMLInputElement | null>;
   transcriptEndRef: RefObject<HTMLDivElement | null>;
   activePromptChips: string[];
+  topicKind?: "personal_choice" | "public_debate";
   includeZhida: boolean;
   onChangeIncludeZhida: (checked: boolean) => void;
   voice: MinutesVoiceControls;
@@ -73,6 +74,7 @@ export function MinutesPanel({
   followUpInputRef,
   transcriptEndRef,
   activePromptChips,
+  topicKind = "personal_choice",
   includeZhida,
   onChangeIncludeZhida,
   voice,
@@ -84,8 +86,30 @@ export function MinutesPanel({
   onGenerateCard,
 }: MinutesPanelProps) {
   const [showFirstGuide, setShowFirstGuide] = useState(true);
-  const [showAdvancedTools, setShowAdvancedTools] = useState(false);
   const [speakerFilter, setSpeakerFilter] = useState<string>("all");
+  const [showJumpLatest, setShowJumpLatest] = useState(false);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const stickToBottomRef = useRef(true);
+  const isDebate = topicKind === "public_debate";
+
+  const handleLogScroll = () => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    const nearBottom = distanceFromBottom < 96;
+    stickToBottomRef.current = nearBottom;
+    setShowJumpLatest(!nearBottom && turns.length > 2);
+  };
+
+  useEffect(() => {
+    const el = scrollContainerRef.current;
+    if (!el || turns.length === 0) return;
+    if (stickToBottomRef.current) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [turns]);
+
+  const lastHostTurnId = [...turns].reverse().find((item) => item.speakerType === "host")?.turnId;
 
   const playableTurns = turns.filter((item) => item.speakerType !== "user" && item.content.trim().length > 0);
   const spokenSeatIdSet = new Set(
@@ -270,7 +294,10 @@ export function MinutesPanel({
 
       {showFirstGuide && turns.length <= 6 && (
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-blue-100 bg-blue-50/60 px-4 py-2 text-xs text-blue-900">
-          <span>💡 三步用透圆桌：① 点 [来源] 核对原帖 → ② 点「⚡ 找人反驳」或切理性对照查盲区 → ③ 生成决策卡</span>
+          <span>
+            💡 三步用透圆桌：① 点 [来源] 核对原帖 → ② 点「⚡ 找人反驳」或切理性对照查盲区 → ③{" "}
+            {isDebate ? "生成观点复盘卡" : "生成决策卡"}
+          </span>
           <button
             type="button"
             onClick={() => setShowFirstGuide(false)}
@@ -286,9 +313,9 @@ export function MinutesPanel({
         <div
           role="group"
           aria-label="按发言人筛选发言记录"
-          className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-stone-100 bg-stone-50/80 px-4 py-2 sm:px-5"
+          className="minutes-scroll flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-stone-100 bg-stone-50/80 px-4 py-2 sm:px-5"
         >
-          <span className="shrink-0 whitespace-nowrap text-[11px] font-medium text-stone-400">
+          <span className="shrink-0 whitespace-nowrap text-[11px] font-medium text-stone-500">
             筛选
           </span>
           <button
@@ -349,7 +376,7 @@ export function MinutesPanel({
                   }`}
                 />
                 <span>{shortName}</span>
-                <span className={active ? "text-stone-300" : "text-stone-400"}>
+                <span className={active ? "text-stone-300" : "text-stone-500"}>
                   ({count})
                 </span>
               </button>
@@ -358,20 +385,26 @@ export function MinutesPanel({
         </div>
       )}
 
+      <div className="relative flex min-h-0 flex-1 flex-col">
       <div
+        ref={scrollContainerRef}
+        onScroll={handleLogScroll}
         role="log"
         aria-busy={Boolean(streamingTurnId)}
         aria-label="圆桌会议实时发言记录"
         className="minutes-scroll flex-1 space-y-3 overflow-y-auto px-4 py-4 sm:px-5"
       >
         {turns.length === 0 && (
-          <p className="py-8 text-center text-xs text-stone-400">正在请刘看山开场…</p>
+          <p className="py-8 text-center text-xs text-stone-500">正在请刘看山开场…</p>
         )}
 
         {visibleTurns.map((turn) => {
           const isStreamingThis = streamingTurnId === turn.turnId;
           const sIdx = turn.seatId ? (seatIndexMap.get(turn.seatId) ?? -1) : -1;
           const isResonated = Boolean(resonatedMap[turn.turnId]);
+          const isAnimatedHost =
+            turn.speakerType === "host" &&
+            (isStreamingThis || voice.speakingTurnId === turn.turnId || turn.turnId === lastHostTurnId);
 
           return (
             <article
@@ -389,16 +422,24 @@ export function MinutesPanel({
               <div className="mb-1.5 flex items-center justify-between gap-2 text-xs font-semibold">
                 <span className="flex items-center gap-2">
                   {sIdx >= 0 && <SeatAvatar index={sIdx} size={22} />}
-                  {turn.speakerType === "host" && (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src="/assets/kanshan/sway.gif"
-                      alt="刘看山"
-                      width={22}
-                      height={22}
-                      className="h-[22px] w-[22px] shrink-0 rounded-full bg-white object-contain p-0.5 shadow-2xs"
-                    />
-                  )}
+                  {turn.speakerType === "host" &&
+                    (isAnimatedHost ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src="/assets/kanshan/sway.gif"
+                        alt="刘看山"
+                        width={22}
+                        height={22}
+                        className="h-[22px] w-[22px] shrink-0 rounded-full bg-white object-contain p-0.5 shadow-2xs"
+                      />
+                    ) : (
+                      <span
+                        aria-hidden="true"
+                        className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full bg-blue-600 text-[11px] font-bold text-white"
+                      >
+                        山
+                      </span>
+                    ))}
                   <span>{turn.speakerName}</span>
                 </span>
                 {turn.downgradedToSpeculation ? (
@@ -496,6 +537,22 @@ export function MinutesPanel({
         })}
         <div ref={transcriptEndRef} />
       </div>
+      {showJumpLatest && (
+        <button
+          type="button"
+          onClick={() => {
+            const el = scrollContainerRef.current;
+            if (!el) return;
+            stickToBottomRef.current = true;
+            setShowJumpLatest(false);
+            el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+          }}
+          className="stage-fade-in absolute right-4 bottom-3 z-10 rounded-full border border-blue-200 bg-white/95 px-3 py-1 text-xs font-semibold text-blue-700 shadow-md backdrop-blur-xs transition hover:bg-blue-50"
+        >
+          ↓ 回到最新发言
+        </button>
+      )}
+      </div>
 
       <div className="border-t border-stone-200/80 bg-[#fbf8f2] p-4">
         {targetSeatId && (
@@ -514,7 +571,7 @@ export function MinutesPanel({
           </div>
         )}
 
-        <div className="mb-2 flex gap-1.5 overflow-x-auto pb-1">
+        <div className="minutes-scroll mb-2 flex gap-1.5 overflow-x-auto pb-1">
           {activePromptChips.map((q) => {
             const shortLabel = q.length > 18 ? `${q.slice(0, 17)}…` : q;
             return (
@@ -548,7 +605,9 @@ export function MinutesPanel({
             placeholder={
               targetSeatId
                 ? `向「${seats.find((s) => s.seatId === targetSeatId)?.label}」追问…`
-                : t.speakPlaceholder
+                : isDebate
+                  ? "向圆桌追问观点或事实依据…"
+                  : t.speakPlaceholder
             }
             className="min-w-0 flex-1 rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-sm focus:border-blue-400"
           />
@@ -563,55 +622,32 @@ export function MinutesPanel({
         </div>
 
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-stone-200/70 pt-3">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               disabled={isBusy}
               onClick={() => onNextTurn("", "normal")}
-              className={`min-h-9 rounded-lg border px-3 py-1.5 text-xs font-semibold transition disabled:opacity-40 ${
+              className={`min-h-9 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition disabled:opacity-40 ${
                 unspokenCount > 0 && turns.length > 0
                   ? "border-amber-300 bg-amber-50 text-amber-950 hover:bg-amber-100"
                   : "border-stone-200 bg-white font-medium text-stone-700 hover:bg-stone-50"
               }`}
             >
               {unspokenCount > 0 && turns.length > 0
-                ? `🎙️ 请另 ${unspokenCount} 位接力发言`
+                ? `🎙️ 请另 ${unspokenCount} 位接力`
                 : t.nextRoundBtn}
             </button>
             <button
               type="button"
-              aria-expanded={showAdvancedTools}
-              onClick={() => setShowAdvancedTools((prev) => !prev)}
-              className={`min-h-9 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
-                showAdvancedTools
-                  ? "border-blue-300 bg-blue-50 text-blue-800"
-                  : "border-stone-200 bg-white text-stone-600 hover:bg-stone-50"
-              }`}
-            >
-              {showAdvancedTools ? "收起更多玩法 ▲" : "✨ 更多玩法 ▾"}
-            </button>
-          </div>
-          <button
-            type="button"
-            disabled={isBusy}
-            onClick={onGenerateCard}
-            className="min-h-9 rounded-xl bg-blue-600 px-4 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-blue-700 disabled:opacity-50"
-          >
-            {t.generateCardBtn}
-          </button>
-        </div>
-
-        {showAdvancedTools && (
-          <div className="mt-2.5 flex flex-wrap items-center gap-2 rounded-xl border border-stone-200/80 bg-white/80 px-3 py-2">
-            <button
-              type="button"
-              disabled={isBusy}
+              disabled={isBusy || seats.length < 2}
               onClick={() => onNextTurn("", "clash")}
-              className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900 transition hover:bg-amber-100 disabled:opacity-40"
+              className="min-h-9 rounded-lg border border-rose-200 bg-rose-50/75 px-2.5 py-1.5 text-xs font-semibold text-rose-900 transition hover:bg-rose-100 disabled:opacity-40"
             >
               {t.clashBtn}
             </button>
-            <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-stone-600">
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="inline-flex cursor-pointer items-center gap-1 text-[11px] text-stone-600">
               <input
                 type="checkbox"
                 checked={includeZhida}
@@ -620,8 +656,16 @@ export function MinutesPanel({
               />
               {t.includeZhida}
             </label>
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={onGenerateCard}
+              className="min-h-9 rounded-xl bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-blue-700 disabled:opacity-50"
+            >
+              {isDebate ? "生成观点复盘卡 →" : t.generateCardBtn}
+            </button>
           </div>
-        )}
+        </div>
       </div>
     </div>
   );

@@ -25,6 +25,12 @@ export interface ActiveRoundtableSession {
   roundIndex: number;
   leaning?: UserLeaningSnapshot;
   resonatedMap: Record<string, ResonatedPoint>;
+  activeShockTitle?: string | null;
+  seatShockTags?: Record<string, { badge: string; tone: "shield" | "warn" | "honest" | "neutral" }>;
+  clashPair?: { fromIdx: number; toIdx: number; label?: string } | null;
+  dismissedBiasKeys?: string[];
+  leaningTouched?: boolean;
+  includeZhida?: boolean;
 }
 
 export type ActiveRoundtableSessionInput = Omit<ActiveRoundtableSession, "savedAt"> & {
@@ -88,6 +94,44 @@ function isValidActiveSession(value: unknown): value is ActiveRoundtableSession 
     record.resonatedMap === null ||
     Array.isArray(record.resonatedMap)
   ) {
+    return false;
+  }
+  if (
+    record.activeShockTitle !== undefined &&
+    record.activeShockTitle !== null &&
+    typeof record.activeShockTitle !== "string"
+  ) {
+    return false;
+  }
+  if (
+    record.seatShockTags !== undefined &&
+    (typeof record.seatShockTags !== "object" ||
+      record.seatShockTags === null ||
+      Array.isArray(record.seatShockTags))
+  ) {
+    return false;
+  }
+  if (
+    record.clashPair !== undefined &&
+    record.clashPair !== null &&
+    (typeof record.clashPair !== "object" ||
+      Array.isArray(record.clashPair) ||
+      typeof (record.clashPair as Record<string, unknown>).fromIdx !== "number" ||
+      typeof (record.clashPair as Record<string, unknown>).toIdx !== "number")
+  ) {
+    return false;
+  }
+  if (
+    record.dismissedBiasKeys !== undefined &&
+    (!Array.isArray(record.dismissedBiasKeys) ||
+      !record.dismissedBiasKeys.every((item) => typeof item === "string"))
+  ) {
+    return false;
+  }
+  if (record.leaningTouched !== undefined && typeof record.leaningTouched !== "boolean") {
+    return false;
+  }
+  if (record.includeZhida !== undefined && typeof record.includeZhida !== "boolean") {
     return false;
   }
 

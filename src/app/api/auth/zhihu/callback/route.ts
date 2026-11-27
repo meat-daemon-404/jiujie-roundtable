@@ -1,5 +1,7 @@
+import crypto from "node:crypto";
 import { cookies } from "next/headers";
-import { connection, NextResponse } from "next/server";
+import { connection, type NextRequest, NextResponse } from "next/server";
+import { NO_STORE_HEADERS } from "@/lib/http/request-guard";
 import {
   createSession,
   exchangeAuthorizationCode,
@@ -10,14 +12,24 @@ import {
   SESSION_COOKIE_NAME,
 } from "@/lib/zhihu/oauth";
 
-export async function GET(request: Request) {
+function timingSafeStringEqual(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, "utf8");
+  const bufB = Buffer.from(b, "utf8");
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function redirectNoStore(targetUrl: string): NextResponse {
+  return NextResponse.redirect(targetUrl, { headers: NO_STORE_HEADERS });
+}
+
+export async function GET(request: NextRequest) {
   await connection();
-  const url = new URL(request.url);
   const config = getZhihuOAuthConfig();
   const origin = resolvePublicOrigin(request, config);
 
   if (!config) {
-    return NextResponse.redirect(`${origin}/?auth_error=unconfigured`);
+    return redirectNoStore(`${origin}/?auth_error=unconfigured`);
   }
 
   const cookieStore = await cookies();
@@ -26,21 +38,21 @@ export async function GET(request: Request) {
 
   // Per official hackathon-oauth / oauth.md:
   // 1) Require our short-lived HttpOnly state cookie to exist.
-  // 2) If Zhihu returns `state` in query, validate exact match.
-  //    (Historical live tests noted Zhihu callback may omit `state`.)
-  const returnedState = url.searchParams.get("state");
-  if (!storedState || (returnedState && returnedState !== storedState)) {
-    return NextResponse.redirect(`${origin}/?auth_error=invalid_state`);
+  // 2) If `state` parameter is present (including empty `state=`), require exact constant-time match.
+  //    (Historical live tests noted Zhihu callback may omit `state` altogether.)
+  const rawState = request.nextUrl.searchParams.get("state");
+  if (!storedState || (rawState !== null && !timingSafeStringEqual(rawState, storedState))) {
+    return redirectNoStore(`${origin}/?auth_error=invalid_state`);
   }
 
   // Primary callback param is `authorization_code`; fallback to `code`.
   const code =
-    url.searchParams.get("authorization_code")?.trim() ||
-    url.searchParams.get("code")?.trim() ||
+    request.nextUrl.searchParams.get("authorization_code")?.trim() ||
+    request.nextUrl.searchParams.get("code")?.trim() ||
     "";
 
   if (!code) {
-    return NextResponse.redirect(`${origin}/?auth_error=missing_code`);
+    return redirectNoStore(`${origin}/?auth_error=missing_code`);
   }
 
   try {
@@ -56,9 +68,9 @@ export async function GET(request: Request) {
       maxAge: expiresInSec,
     });
 
-    return NextResponse.redirect(`${origin}/?auth=ok`);
+    return redirectNoStore(`${origin}/?auth=ok`);
   } catch (err) {
     console.error("[/api/auth/zhihu/callback] failed:", err instanceof Error ? err.message : err);
-    return NextResponse.redirect(`${origin}/?auth_error=exchange_failed`);
+    return redirectNoStore(`${origin}/?auth_error=exchange_failed`);
   }
 }

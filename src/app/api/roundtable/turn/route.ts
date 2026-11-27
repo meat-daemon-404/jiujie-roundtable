@@ -1,17 +1,17 @@
 import { connection, NextResponse } from "next/server";
 import { checkRequestRateLimit } from "@/lib/cache/rate-limit";
+import {
+  readJsonWithLimit,
+  sanitizeBreakdownInput,
+  sanitizeHistoryInput,
+} from "@/lib/http/request-guard";
 import { generateRoundtableTurns, streamRoundtableTurns } from "@/lib/roundtable/pipeline";
 import { checkDilemmaSafety } from "@/lib/roundtable/safety";
 import {
   hasOnlyValidZhihuUrls,
   verifyRoundtableSeatsSignature,
 } from "@/lib/roundtable/seat-token";
-import type {
-  DilemmaBreakdown,
-  RoundtableSeat,
-  RoundtableTurn,
-  UserLeaningSnapshot,
-} from "@/lib/roundtable/types";
+import type { RoundtableSeat, UserLeaningSnapshot } from "@/lib/roundtable/types";
 
 export async function POST(request: Request) {
   await connection();
@@ -22,31 +22,49 @@ export async function POST(request: Request) {
       { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
     );
   }
-  try {
-    const body = (await request.json()) as {
-      breakdown?: DilemmaBreakdown;
-      seats?: RoundtableSeat[];
-      history?: RoundtableTurn[];
-      userMessage?: string;
-      userContext?: string;
-      targetSeatId?: string;
-      roundIndex?: number;
-      mode?: "normal" | "clash";
-      leaning?: UserLeaningSnapshot;
-      seatSignature?: string;
-      openingSeatCount?: number;
-      stream?: boolean;
-    };
 
-    if (!body.breakdown || !Array.isArray(body.seats) || body.seats.length === 0) {
+  const parsed = await readJsonWithLimit<{
+    breakdown?: unknown;
+    seats?: RoundtableSeat[];
+    history?: unknown;
+    userMessage?: unknown;
+    userContext?: unknown;
+    targetSeatId?: unknown;
+    roundIndex?: unknown;
+    mode?: unknown;
+    leaning?: UserLeaningSnapshot;
+    seatSignature?: unknown;
+    openingSeatCount?: unknown;
+    stream?: unknown;
+  }>(request, 96 * 1024);
+  if (!parsed.ok) {
+    return NextResponse.json({ error: parsed.error }, { status: parsed.status });
+  }
+  const body = parsed.data;
+
+  try {
+    const sanitizedBreakdown = sanitizeBreakdownInput(body.breakdown);
+    if (!sanitizedBreakdown || !Array.isArray(body.seats) || body.seats.length === 0) {
       return NextResponse.json({ error: "圆桌尚未落座，请先召集过来人。" }, { status: 400 });
+    }
+
+    const sanitizedHistory = sanitizeHistoryInput(body.history);
+    if (!sanitizedHistory.ok) {
+      return NextResponse.json({ error: sanitizedHistory.error }, { status: 400 });
     }
 
     const boundedSeats = body.seats.slice(0, 6);
     if (!hasOnlyValidZhihuUrls(boundedSeats)) {
-      return NextResponse.json({ error: "席位引用出处校验未通过（仅允许合法知乎链接）。" }, { status: 400 });
+      return NextResponse.json(
+        { error: "席位引用出处校验未通过（仅允许合法知乎链接）。" },
+        { status: 400 }
+      );
     }
-    if (!body.seatSignature || !verifyRoundtableSeatsSignature(boundedSeats, body.seatSignature)) {
+    if (
+      typeof body.seatSignature !== "string" ||
+      !body.seatSignature ||
+      !verifyRoundtableSeatsSignature(boundedSeats, body.seatSignature)
+    ) {
       return NextResponse.json({ error: "席位签名缺失或校验失败，请重新召集圆桌。" }, { status: 403 });
     }
 
@@ -62,7 +80,15 @@ export async function POST(request: Request) {
       typeof body.userContext === "string"
         ? body.userContext.trim().slice(0, 400) || undefined
         : undefined;
-    const safetyTarget = [cleanUserMessage, cleanUserContext].filter(Boolean).join("\n");
+
+    const safetyTarget = [
+      sanitizedBreakdown.rawInput,
+      sanitizedBreakdown.summary,
+      cleanUserMessage,
+      cleanUserContext,
+    ]
+      .filter(Boolean)
+      .join("\n");
     if (safetyTarget) {
       const safety = checkDilemmaSafety(safetyTarget);
       if (!safety.safe) {
@@ -86,23 +112,27 @@ export async function POST(request: Request) {
             "Content-Type": "text/event-stream; charset=utf-8",
             "Cache-Control": "no-cache, no-transform",
             Connection: "keep-alive",
+            "X-Accel-Buffering": "no",
           },
         });
       }
     }
 
     const params = {
-      breakdown: body.breakdown,
-      seats: body.seats.slice(0, 6),
-      history: (body.history ?? []).slice(-30),
+      breakdown: sanitizedBreakdown,
+      seats: boundedSeats,
+      history: sanitizedHistory.history,
       userMessage: cleanUserMessage,
       userContext: cleanUserContext,
-      targetSeatId: body.targetSeatId || undefined,
+      targetSeatId:
+        typeof body.targetSeatId === "string" && body.targetSeatId.trim().length > 0
+          ? body.targetSeatId.trim().slice(0, 64)
+          : undefined,
       roundIndex: Math.max(0, Math.min(20, Number(body.roundIndex) || 0)),
       mode: body.mode === "clash" ? ("clash" as const) : ("normal" as const),
       leaning: body.leaning,
       openingSeatCount:
-        body.openingSeatCount === 4 ? 4 : body.openingSeatCount === 2 ? 2 : undefined,
+        body.openingSeatCount === 4 ? (4 as const) : body.openingSeatCount === 2 ? (2 as const) : undefined,
     };
 
     if (!wantsStream) {
@@ -111,18 +141,28 @@ export async function POST(request: Request) {
     }
 
     const encoder = new TextEncoder();
+    const streamAbort = new AbortController();
+    const handleRequestAbort = () => {
+      streamAbort.abort();
+    };
+    if (request.signal.aborted) {
+      streamAbort.abort();
+    } else {
+      request.signal.addEventListener("abort", handleRequestAbort, { once: true });
+    }
+
     const stream = new ReadableStream({
       async start(controller) {
         try {
           for await (const event of streamRoundtableTurns({
             ...params,
-            signal: request.signal,
+            signal: streamAbort.signal,
           })) {
-            if (request.signal.aborted) break;
+            if (streamAbort.signal.aborted) break;
             controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
           }
         } catch (err) {
-          if (!request.signal.aborted) {
+          if (!streamAbort.signal.aborted) {
             const message = err instanceof Error ? err.message : "流式生成异常";
             try {
               controller.enqueue(
@@ -133,12 +173,17 @@ export async function POST(request: Request) {
             }
           }
         } finally {
+          request.signal.removeEventListener("abort", handleRequestAbort);
           try {
             controller.close();
           } catch {
             // Already closed
           }
         }
+      },
+      cancel() {
+        streamAbort.abort();
+        request.signal.removeEventListener("abort", handleRequestAbort);
       },
     });
 
@@ -147,6 +192,7 @@ export async function POST(request: Request) {
         "Content-Type": "text/event-stream; charset=utf-8",
         "Cache-Control": "no-cache, no-transform",
         Connection: "keep-alive",
+        "X-Accel-Buffering": "no",
       },
     });
   } catch (err) {

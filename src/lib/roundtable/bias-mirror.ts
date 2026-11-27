@@ -162,7 +162,8 @@ export function detectConfirmationBias(params: {
   leaning?: UserLeaningSnapshot;
   breakdown?: DilemmaBreakdown | null;
 }): BiasMirrorNudge | null {
-  const { seats, turns, resonatedMap, leaning } = params;
+  const { seats, turns, resonatedMap, leaning, breakdown } = params;
+  const isDebate = breakdown?.topicKind === "public_debate";
   if (seats.length < 2) return null;
 
   const spokenSeatIds = collectSpokenSeatIds(seats, turns);
@@ -236,8 +237,8 @@ export function detectConfirmationBias(params: {
           const oLabel = compactText(bestOpponent.label, maxLen);
           if (isFirstGentleLike) {
             return opponentSpoken
-              ? `看山小提示：你刚赞同了「${rLabel}」，要不要顺手听对面「${oLabel}」再补一句相反经历做对照？`
-              : `看山小提示：你刚赞同了「${rLabel}」，桌上「${oLabel}」还没开口，要不要听听另一面再拍板？`;
+              ? `看山小提示：你刚赞同了「${rLabel}」，要不要顺手听对面「${oLabel}」再补一句${isDebate ? "另一面论据" : "相反经历"}做对照？`
+              : `看山小提示：你刚赞同了「${rLabel}」，桌上「${oLabel}」还没开口，要不要听听${isDebate ? "另一面论据再下判断" : "另一面再拍板"}？`;
           }
           const biasHint =
             onlySentiment === "positive"
@@ -255,11 +256,15 @@ export function detectConfirmationBias(params: {
           suggestedSeatId: bestOpponent.seatId,
           suggestedSeatLabel: bestOpponent.label,
           ctaLabel: isFirstGentleLike
-            ? `👂 听「${compactText(bestOpponent.label, 12)}」说说另一面`
+            ? `👂 听「${compactText(bestOpponent.label, 12)}」说说${isDebate ? "另一面论据" : "另一面"}`
             : `👂 请「${compactText(bestOpponent.label, 12)}」泼盆冷水`,
           prompt: isFirstGentleLike
-            ? `我刚才觉得「${primaryResonated.label}」说得很有道理，想再听听不同方向的真实经历做对照。请结合你知乎原帖里的亲历，说说我最容易忽略的另一面。`
-            : `我连续对偏向「${primaryResonated.label}」的观点很有共鸣，想主动听听反方意见打破信息茧房。请结合你知乎原帖里的真实经历，给我说说最现实的另一面代价。`,
+            ? isDebate
+              ? `我刚才觉得「${primaryResonated.label}」说得很有道理，想再听听不同立场的真实观察做对照。请结合你知乎原帖里的亲历或一线案例，说说我最容易忽略的另一面论据。`
+              : `我刚才觉得「${primaryResonated.label}」说得很有道理，想再听听不同方向的真实经历做对照。请结合你知乎原帖里的亲历，说说我最容易忽略的另一面。`
+            : isDebate
+              ? `我连续对偏向「${primaryResonated.label}」的观点很有共鸣，想主动听听反方意见打破信息茧房。请结合你知乎原帖里的真实观察，给我说说最现实的另一面论据。`
+              : `我连续对偏向「${primaryResonated.label}」的观点很有共鸣，想主动听听反方意见打破信息茧房。请结合你知乎原帖里的真实经历，给我说说最现实的另一面代价。`,
         };
       }
     }
@@ -294,7 +299,9 @@ export function detectConfirmationBias(params: {
     const message = fitNudgeMessage((maxLen) => {
       const sideShort = compactText(leaningSide, Math.min(maxLen, 10));
       const oppShort = compactText(bestOpponent.label, maxLen);
-      return `你现在已经明显偏向「${sideShort}」，但桌上「${oppShort}」还没开口——要不要先听听不同结局再定？`;
+      return isDebate
+        ? `你现在已经明显偏向「${sideShort}」，但桌上「${oppShort}」还没开口——要不要先听听另一面论据再下判断？`
+        : `你现在已经明显偏向「${sideShort}」，但桌上「${oppShort}」还没开口——要不要先听听不同结局再定？`;
     });
 
     return {
@@ -304,7 +311,9 @@ export function detectConfirmationBias(params: {
       suggestedSeatId: bestOpponent.seatId,
       suggestedSeatLabel: bestOpponent.label,
       ctaLabel: `👂 请「${compactText(bestOpponent.label, 12)}」说句大实话`,
-      prompt: `我现在内心已经有点偏向「${leaningSide}」，但想听完不同结局再做决定。请结合你知乎原帖里的真实经历，讲讲我可能低估的现实代价或另一条出路。`,
+      prompt: isDebate
+        ? `我现在内心已经有点偏向「${leaningSide}」，但想听完反方视角再做结论。请结合你知乎原帖里的真实经历或一线观察，讲讲我可能低估的现实局限或另一面论据。`
+        : `我现在内心已经有点偏向「${leaningSide}」，但想听完不同结局再做决定。请结合你知乎原帖里的真实经历，讲讲我可能低估的现实代价或另一条出路。`,
     };
   }
 

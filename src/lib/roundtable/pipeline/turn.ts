@@ -15,6 +15,64 @@ import { type RoundtableStreamEvent, sanitizeContextForEvidenceWhitelist } from 
 
 const VERIFIED_DELTA_CHUNK_SIZE = 18;
 const VERIFIED_DELTA_DELAY_MS = 10;
+const HOST_HISTORY_EXCERPT_MAX_CHARS = 65;
+
+function truncateByCodePoints(text: string, maxChars: number): string {
+  const chars = Array.from(text);
+  if (chars.length <= maxChars) return text;
+  return `${chars.slice(0, Math.max(1, maxChars - 1)).join("")}…`;
+}
+
+function formatTargetSeatNames(targetSeats: RoundtableSeat[]): string {
+  if (targetSeats.length === 0) return "各位亲历者";
+  if (targetSeats.length === 1) return `「${targetSeats[0].label}」`;
+  if (targetSeats.length === 2) {
+    return `「${targetSeats[0].label}」和「${targetSeats[1].label}」`;
+  }
+  return targetSeats.map((s) => `「${s.label}」`).join("、");
+}
+
+function summarizeRecentHistory(history: RoundtableTurn[]): string {
+  const recent = history
+    .filter((t) => t.content.trim().length > 0)
+    .slice(-3);
+  if (recent.length === 0) return "";
+  return recent
+    .map((t) => {
+      const cleaned = t.content
+        .replace(/\[来源:[^\]]+\]/g, "")
+        .replace(/\s+/g, " ")
+        .trim();
+      return `- ${t.speakerName}：${truncateByCodePoints(cleaned, HOST_HISTORY_EXCERPT_MAX_CHARS)}`;
+    })
+    .join("\n");
+}
+
+function extractStressTestTitle(userMessage: string): string {
+  const bracketed = userMessage.match(/「([^」]+)」/);
+  if (bracketed?.[1]?.trim()) {
+    return truncateByCodePoints(bracketed[1].trim(), 28);
+  }
+  const stripped = userMessage
+    .replace(/^【?压力测试】?\s*/u, "")
+    .replace(/^(反事实假设|假设遇到|假设)\s*/u, "")
+    .split(/[：:;；]/)[0]
+    ?.replace(/这个现实变数$/u, "")
+    .trim();
+  return truncateByCodePoints(stripped || "这个突发变数", 28);
+}
+
+function getSentimentVoiceGuidance(
+  sentiment?: "positive" | "mixed" | "regret"
+): string {
+  if (sentiment === "regret") {
+    return "声线风格：直率清醒、不画饼，先摆出自己当年最痛的隐性代价或踩坑教训。";
+  }
+  if (sentiment === "positive") {
+    return "声线风格：有底气但不吹嘘，讲清自己当时能跑通的关键前提与取舍。";
+  }
+  return "声线风格：冷静务实，拆解这条路光鲜背后的折中代价与边界条件。";
+}
 
 function sleepWithAbort(ms: number, signal?: AbortSignal): Promise<void> {
   if (ms <= 0 || signal?.aborted) return Promise.resolve();
@@ -123,6 +181,9 @@ async function generateAndVerifySeatTurn(
   const tid = `${seat.seatId}_${Date.now()}_${idx}`;
 
   const isStressTest = Boolean(userMessage && userMessage.includes("压力测试"));
+  const sentimentVoiceGuidance = getSentimentVoiceGuidance(
+    seat.experiences[0]?.outcomeSentiment
+  );
   const debateInstruction =
     mode === "clash"
       ? idx === 0
@@ -132,7 +193,9 @@ async function generateAndVerifySeatTurn(
         ? "当前处于「压力测试」推演环节：请仅结合你原帖中真实出现过的风险、缓冲条件或代价来回应这个极端假设；若原帖未涉及该极端场景，请坦诚说明自己经历的边界，绝不编造未经验证的细节。"
         : priorSeatTurn
           ? `请先自然呼应或温和反驳刚才「${priorSeatTurn.speakerName}」的一个具体观点，再切入你自己的亲历视角，让圆桌有真实的面对面交锋感。`
-          : "你是本轮首位发言的过来人，请直接抛出你最真实、最有冲击力的亲历感受。";
+          : isDebate
+            ? "你是本轮首位发言的一线答主，请开门见山抛出你最真实、最有冲击力的一线观察或亲历细节。"
+            : "你是本轮首位发言的亲历者，请开门见山抛出你最真实、最有冲击力的亲历细节。";
 
   const seatMessages = [
     {
@@ -142,7 +205,8 @@ async function generateAndVerifySeatTurn(
 1. 你只能转述或引用下方【可用知乎原帖】中真实出现的经历、细节和观点；严禁编造原帖未提及的具体金额、年限、公司名、学历或结果，不确定的细节请用原帖原有表述带过。
 2. 发言中必须至少包含一次精确的引用标记，且只能从以下允许标记中选择：${allowedTagList}。请把标记紧跟在对应经历句末（例如：……${seat.experiences[0] ? `[来源:${seat.experiences[0].sourceId}]` : ""}）。
 3. ${debateInstruction}
-4. 语气像真实的知乎高赞答主围坐聊天，坦诚有温度、不打官腔，字数控制在 90-140 字。`,
+4. ${sentimentVoiceGuidance}
+5. 严禁使用「作为过来人」「我非常理解你的纠结」「总的来说」「因人而异」「没有标准答案」等 AI 套话开头或结尾；像真实知友围坐聊天一样开门见山切入经历细节或直接接住对面上一句，字数控制在 90-140 字。`,
     },
     {
       role: "user" as const,
@@ -158,6 +222,7 @@ ${sourceContext}`,
   ];
 
   let seatDraft = "";
+  let usedFallback = false;
   try {
     seatDraft = await llm.complete(seatMessages, {
       tier: "main",
@@ -171,7 +236,9 @@ ${sourceContext}`,
     // Graceful per-seat fallback so one transient model hiccup never aborts the table
     const fallbackExp = seat.experiences[0];
     if (fallbackExp) {
-      seatDraft = `（网络稍有波动，先为你摘录本席核心原帖观点）知乎答主「${fallbackExp.source.authorName}」提到：“${fallbackExp.quote.slice(0, 120)}……” [来源:${fallbackExp.sourceId}]`;
+      const safeQuote = Array.from(fallbackExp.quote).slice(0, 120).join("");
+      seatDraft = `（网络稍有波动，先为你摘录本席核心原帖观点）知乎答主「${fallbackExp.source.authorName}」提到：“${safeQuote}……” [来源:${fallbackExp.sourceId}]`;
+      usedFallback = true;
     }
   }
 
@@ -179,7 +246,14 @@ ${sourceContext}`,
   const initialCheck = verifyCitations(finalSeatContent, allowedIds);
   const seatEvidenceQuotes = seat.experiences.map((e) => `${e.source.title} ${e.quote}`);
   const safeContextForWhitelist = sanitizeContextForEvidenceWhitelist(userContext);
-  const userEvidenceContext = `${breakdown.rawInput} ${breakdown.summary} ${sanitizeContextForEvidenceWhitelist(userMessage)} ${safeContextForWhitelist}`;
+  const userEvidenceContext = [
+    sanitizeContextForEvidenceWhitelist(breakdown.rawInput),
+    sanitizeContextForEvidenceWhitelist(breakdown.summary),
+    sanitizeContextForEvidenceWhitelist(userMessage),
+    safeContextForWhitelist,
+  ]
+    .filter(Boolean)
+    .join(" ");
   const unsupportedClaims = findUnsupportedQuantitativeClaims(
     finalSeatContent,
     seatEvidenceQuotes,
@@ -189,7 +263,7 @@ ${sourceContext}`,
   let repairedFromDraft = false;
 
   // Single fast self-repair pass if citation tag is missing OR ungrounded numbers/years/tiers were invented
-  if (!initialCheck.isGrounded || unsupportedClaims.length > 0) {
+  if (!usedFallback && (!initialCheck.isGrounded || unsupportedClaims.length > 0)) {
     const repairHint =
       unsupportedClaims.length > 0
         ? `特别注意：草稿中出现了原帖未提及的具体数字/院校标签（${unsupportedClaims.join("、")}），必须彻底删去或改用原帖原有的定性表述，绝不允许编造或外推。`
@@ -199,7 +273,7 @@ ${sourceContext}`,
         [
           {
             role: "system",
-            content: `请在不改变原帖事实的前提下，重写下面这段圆桌发言：确保每一条经历严格来自【可用知乎原帖】，并在对应句末正确标注允许的引用标记（仅允许使用：${allowedTagList}）。${repairHint} 字数 90-135 字。`,
+            content: `请在不改变原帖事实的前提下，重写下面这段圆桌发言：确保每一条经历严格来自【可用知乎原帖】，并在对应句末正确标注允许的引用标记（仅允许使用：${allowedTagList}）。${repairHint} 保留原草稿面对面聊天/反驳的口语锐度，不要改写成平淡的书面摘要，严禁出现「作为过来人」「总的来说」「因人而异」「没有标准答案」等 AI 套话。字数 90-135 字。`,
           },
           {
             role: "user",
@@ -271,6 +345,8 @@ export async function* streamRoundtableTurns(params: {
     openingSeatCount = 2,
     signal,
   } = params;
+  if (signal?.aborted) return;
+
   const llm = createLlmClient();
 
   const pickClashPair = (): RoundtableSeat[] => {
@@ -279,41 +355,78 @@ export async function* streamRoundtableTurns(params: {
     return [seats[pair[0]], seats[pair[1]]];
   };
 
+  const isDebate = breakdown.topicKind === "public_debate";
   const isStressTestRound = Boolean(userMessage && userMessage.includes("压力测试"));
+  const stressTestTitle =
+    isStressTestRound && userMessage ? extractStressTestTitle(userMessage) : "";
   const spokenIdsInHistory = new Set(
     history.filter((h) => h.speakerType === "seat" && h.seatId).map((h) => h.seatId as string)
   );
   const unspokenSeats = seats.filter((s) => !spokenIdsInHistory.has(s.seatId));
+  const matchedTargetSeats = targetSeatId
+    ? seats.filter((s) => s.seatId === targetSeatId)
+    : [];
+  const matchedTargetSeat = matchedTargetSeats.length === 1 ? matchedTargetSeats[0] : undefined;
+
+  const pickNormalTargetSeats = (): RoundtableSeat[] =>
+    isStressTestRound
+      ? pickClashPair()
+      : roundIndex === 0
+        ? openingSeatCount >= 4
+          ? seats.slice(0, 4)
+          : pickClashPair()
+        : unspokenSeats.length > 0
+          ? unspokenSeats.slice(0, 2)
+          : seats.slice(roundIndex % 2 === 1 ? 0 : 2, roundIndex % 2 === 1 ? 2 : 4).length > 0
+            ? seats.slice(roundIndex % 2 === 1 ? 0 : 2, roundIndex % 2 === 1 ? 2 : 4)
+            : seats.slice(0, 2);
 
   const targetSeats =
     mode === "clash"
       ? pickClashPair()
-      : targetSeatId
-        ? seats.filter((s) => s.seatId === targetSeatId)
-        : isStressTestRound
-          ? pickClashPair()
-          : roundIndex === 0
-            ? openingSeatCount >= 4
-              ? seats.slice(0, 4)
-              : pickClashPair()
-            : unspokenSeats.length > 0
-              ? unspokenSeats.slice(0, 2)
-              : seats.slice(roundIndex % 2 === 1 ? 0 : 2, roundIndex % 2 === 1 ? 2 : 4).length > 0
-                ? seats.slice(roundIndex % 2 === 1 ? 0 : 2, roundIndex % 2 === 1 ? 2 : 4)
-                : seats.slice(0, 2);
+      : matchedTargetSeats.length > 0
+        ? matchedTargetSeats
+        : pickNormalTargetSeats();
+
+  const targetSeatNames = formatTargetSeatNames(targetSeats);
+  const recentHistoryDigest = summarizeRecentHistory(history);
+  const historyBlock = recentHistoryDigest
+    ? `近期圆桌发言摘录：\n${recentHistoryDigest}\n`
+    : "";
 
   const leaningHint = leaning
-    ? `用户当前内心倾向：在「${leaning.leftOption}」(0%) 与「${leaning.rightOption}」(100%) 之间偏向 ${leaning.currentValue}%（刚开桌时为 ${leaning.initialValue}%）。`
+    ? isDebate
+      ? `用户当前观点认同倾向：在「${leaning.leftOption}」(0%) 与「${leaning.rightOption}」(100%) 之间偏向 ${leaning.currentValue}%（刚开桌时为 ${leaning.initialValue}%）。`
+      : `用户当前内心倾向：在「${leaning.leftOption}」(0%) 与「${leaning.rightOption}」(100%) 之间偏向 ${leaning.currentValue}%（刚开桌时为 ${leaning.initialValue}%）。`
     : "";
   const contextHint = userContext?.trim()
     ? `用户补充的个人处境与关注重点：${userContext.trim()}。`
     : "";
 
+  const buildHostFallback = (): string => {
+    if (isStressTestRound) {
+      return `我们把「${stressTestTitle}」这个现实变数直接砸上桌，请${targetSeatNames}结合亲历接招，亮出各自的抗压退路或最先暴露的短板！`;
+    }
+    if (mode === "clash" && targetSeats.length >= 2) {
+      return `下面进入 1v1 交锋环节，请「${targetSeats[0].label}」与「${targetSeats[1].label}」各自亮出最核心的现实代价，不绕弯子直接碰撞！`;
+    }
+    if (matchedTargetSeat) {
+      return `收到你对「${matchedTargetSeat.label}」的追问，有请「${matchedTargetSeat.label}」结合自己在知乎上的亲历直接回应。`;
+    }
+    if (userMessage) {
+      return `收到你的追问，接下来直接有请${targetSeatNames}结合知乎亲历来回应你。`;
+    }
+    if (roundIndex === 0) {
+      return isDebate
+        ? `欢迎入座纠结圆桌！围绕「${breakdown.summary}」，先请${targetSeatNames}亮出各自的一线观察与核心论据。`
+        : `欢迎入座纠结圆桌！围绕「${breakdown.summary}」，我请来了 ${seats.length} 位走过不同路的知乎亲历者，先请${targetSeatNames}开聊。`;
+    }
+    return `听完刚才的观点碰撞，我们继续把分歧往深里聊，有请${targetSeatNames}上桌回应并亮出另一面的真实代价。`;
+  };
+
   if (!llm.isConfigured) {
     const hostId = `host_${Date.now()}`;
-    const hostContent = userMessage
-      ? `收到你的追问：“${userMessage}”。我请对应席位的过来人结合他们在知乎上的亲身经历来回应你。`
-      : `欢迎来到纠结圆桌！围绕「${breakdown.summary}」，我帮你从知乎请来了 ${seats.length} 位走过不同路的过来人。我们先听听他们各自怎么说。`;
+    const hostContent = buildHostFallback();
     yield { type: "turn_start", turnId: hostId, speakerType: "host", speakerName: "刘看山（圆桌主持）" };
     yield { type: "turn_delta", turnId: hostId, delta: hostContent };
     yield {
@@ -328,10 +441,12 @@ export async function* streamRoundtableTurns(params: {
     };
 
     for (const [idx, seat] of targetSeats.entries()) {
+      if (signal?.aborted) return;
       const exp = seat.experiences[0];
       if (!exp) continue;
       const tid = `${seat.seatId}_${Date.now()}_${idx}`;
-      const rawContent = `站在「${seat.stanceTag} · ${seat.outcomeTag}」的角度，知乎答主「${exp.source.authorName}」（${exp.source.voteUpCount} 赞）在《${exp.source.title}》里提到：“${exp.quote.slice(0, 150)}……” [来源:${exp.sourceId}]`;
+      const safeQuote = Array.from(exp.quote).slice(0, 150).join("");
+      const rawContent = `站在「${seat.stanceTag} · ${seat.outcomeTag}」的角度，知乎答主「${exp.source.authorName}」（${exp.source.voteUpCount} 赞）在《${exp.source.title}》里提到：“${safeQuote}……” [来源:${exp.sourceId}]`;
       yield {
         type: "turn_start",
         turnId: tid,
@@ -363,7 +478,6 @@ export async function* streamRoundtableTurns(params: {
   // 1. Host turn (true token streaming) + parallel prefetch/verification of seat 0.
   // Seat 0's priorSeatTurn only depends on `history`, never on the host's intro turn,
   // so prefetching & verifying it during host streaming hides verification latency.
-  const isDebate = breakdown.topicKind === "public_debate";
   let seat0Error: unknown = null;
   const seat0Promise: Promise<RoundtableTurn | null> | null =
     targetSeats.length > 0
@@ -389,16 +503,19 @@ export async function* streamRoundtableTurns(params: {
       : null;
 
   const hostId = `host_${Date.now()}`;
-  const hostPrompt =
-    mode === "clash" && targetSeats.length >= 2
-      ? `现在进入圆桌「1v1 观点交锋」环节！请作为主持人刘看山，用 1-2 句（≤70字）直接挑起「${targetSeats[0].label}」（${targetSeats[0].stanceTag}/${targetSeats[0].outcomeTag}）与「${targetSeats[1].label}」（${targetSeats[1].stanceTag}/${targetSeats[1].outcomeTag}）之间最核心的现实矛盾，请两位针锋相对地各亮底牌。${contextHint}${leaningHint}`
-      : userMessage
-        ? `用户刚才插话/追问：“${userMessage}”。${contextHint}${leaningHint}作为温暖理性的知乎主持人刘看山，用 1-2 句（≤65字）回应用户关注点，并引出接下来的知乎亲历者分享。${isDebate ? "保持多视角中立，不做单边定性。" : "不要替用户做决定。"}`
-        : roundIndex === 0
-          ? isDebate
-            ? `本场知乎热议议题：“${breakdown.summary}”。${contextHint}${leaningHint}作为知乎主持人刘看山，用 2 句（≤80字）自然开场，点出各方争论最核心的焦点，请已入座的 ${seats.length} 位一线亲历者与业内答主各抒己见。`
-            : `用户纠结：“${breakdown.summary}”。${contextHint}${leaningHint}作为知乎主持人刘看山，用 2 句（≤80字）温柔开场，点出这个选择最核心的分歧，请已入座的 ${seats.length} 位过来人开聊。`
-          : `围绕本场议题“${breakdown.summary}”，${contextHint}${leaningHint}请作为刘看山点出上一轮最尖锐的 1 个观点交锋点（≤65字），并点名下一组亲历者回应或反驳。`;
+  const hostPrompt = isStressTestRound
+    ? `现在进入圆桌「压力测试」推演环节！本轮砸上桌的极端变数是：「${stressTestTitle}」。\n本轮即将回应席位：${targetSeatNames}。\n${historyBlock}${contextHint}${leaningHint}作为知乎主持人刘看山，请直接用 1-2 句（≤75字）有现场张力的主持词把「${stressTestTitle}」砸上圆桌，并直接点名请${targetSeatNames}接招亮出各自的抗压退路或现实短板。严禁机械复读“绝不编造”“仅依据原帖”等任何内部约束指令！`
+    : mode === "clash" && targetSeats.length >= 2
+      ? `现在进入圆桌「1v1 观点交锋」环节！本轮交锋双方：「${targetSeats[0].label}」（${targetSeats[0].stanceTag}/${targetSeats[0].outcomeTag}）与「${targetSeats[1].label}」（${targetSeats[1].stanceTag}/${targetSeats[1].outcomeTag}）。\n${historyBlock}${contextHint}${leaningHint}请作为主持人刘看山，用 1-2 句（≤75字）结合已有讨论直接挑起「${targetSeats[0].label}」与「${targetSeats[1].label}」之间最核心的现实矛盾，直接点名请两位针锋相对各亮底牌。`
+      : matchedTargetSeat
+        ? `用户点名追问席位「${matchedTargetSeat.label}」（${matchedTargetSeat.stanceTag}/${matchedTargetSeat.outcomeTag}）${userMessage ? `：“${userMessage}”` : ""}。\n${historyBlock}${contextHint}${leaningHint}作为温暖理性的知乎主持人刘看山，用 1-2 句（≤70字）承接前文并直接点名请「${matchedTargetSeat.label}」正面回应用户关注点。${isDebate ? "保持多视角中立，不做单边定性。" : "不要替用户做决定。"}`
+        : userMessage
+          ? `用户刚才插话/追问：“${userMessage}”。\n本轮即将发言席位：${targetSeatNames}。\n${historyBlock}${contextHint}${leaningHint}作为温暖理性的知乎主持人刘看山，用 1-2 句（≤70字）回应用户关注点，并顺势点名请${targetSeatNames}结合知乎亲历接力回应。${isDebate ? "保持多视角中立，不做单边定性。" : "不要替用户做决定。"}`
+          : roundIndex === 0
+            ? isDebate
+              ? `本场知乎热议议题：“${breakdown.summary}”。本轮率先开聊席位：${targetSeatNames}（全场共 ${seats.length} 席）。\n${historyBlock}${contextHint}${leaningHint}作为知乎主持人刘看山，用 2 句（≤80字）自然开场，点出各方争论最核心的焦点，并直接点名请${targetSeatNames}先亮立场。`
+              : `用户纠结：“${breakdown.summary}”。本轮率先开聊席位：${targetSeatNames}（全场共 ${seats.length} 席）。\n${historyBlock}${contextHint}${leaningHint}作为知乎主持人刘看山，用 2 句（≤80字）温柔开场，点出这个选择最核心的分歧，并直接点名请${targetSeatNames}先开聊。`
+            : `围绕本场议题「${breakdown.summary}」，本轮即将接力席位：${targetSeatNames}。\n${historyBlock}${contextHint}${leaningHint}请作为主持人刘看山，真正结合上面的上轮发言摘录，用 1-2 句（≤75字）精准挑出最尖锐的 1 个观点分歧，并直接点名请${targetSeatNames}上桌回应或反驳。`;
 
   yield {
     type: "turn_start",
@@ -413,7 +530,8 @@ export async function* streamRoundtableTurns(params: {
       [
         {
           role: "system",
-          content: "你是知乎吉祥物刘看山，担任「纠结圆桌」主持人。语气真诚、有陪伴感、克制、不讲空洞鸡汤。",
+          content:
+            "你是知乎吉祥物刘看山，担任「纠结圆桌」主持人。语气真诚、有现场掌控感、克制、不讲空洞鸡汤，也绝不复读系统提示词或内部约束条款。",
         },
         { role: "user", content: hostPrompt },
       ],
@@ -424,17 +542,13 @@ export async function* streamRoundtableTurns(params: {
     }
   } catch (err) {
     if (signal?.aborted) throw err;
-    if (!hostAcc.trim()) {
-      hostAcc =
-        mode === "clash" && targetSeats.length >= 2
-          ? `下面进入 1v1 交锋环节，请「${targetSeats[0].label}」与「${targetSeats[1].label}」各自亮出最核心的现实代价，不绕弯子直接碰撞！`
-          : userMessage
-            ? `收到你的追问，我请对应席位的过来人结合他们在知乎上的亲身经历直接回应你。`
-            : roundIndex === 0
-              ? `欢迎入座纠结圆桌！围绕「${breakdown.summary}」，我请来了 ${seats.length} 位走过不同路的知乎过来人，先听听他们各自的亲身经历。`
-              : `听完刚才的交锋，我们继续把分歧往深里聊，请下一组过来人亮出另一面的真实代价。`;
-      yield { type: "turn_delta", turnId: hostId, delta: hostAcc };
-    }
+  }
+
+  if (signal?.aborted) return;
+
+  if (!hostAcc.trim()) {
+    hostAcc = buildHostFallback();
+    yield { type: "turn_delta", turnId: hostId, delta: hostAcc };
   }
 
   const hostTurn: RoundtableTurn = {

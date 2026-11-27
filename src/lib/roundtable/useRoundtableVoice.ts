@@ -57,6 +57,11 @@ export function useRoundtableVoice() {
     playbackRateRef.current = playbackRate;
   }, [playbackRate]);
 
+  const voiceModeRef = useRef(false);
+  useEffect(() => {
+    voiceModeRef.current = voiceMode;
+  }, [voiceMode]);
+
   useEffect(() => {
     if (!supported) return;
     const synth = window.speechSynthesis;
@@ -72,6 +77,8 @@ export function useRoundtableVoice() {
 
   const queueRef = useRef<VoiceQueueItem[]>([]);
   const isPlayingRef = useRef(false);
+  const playGenRef = useRef(0);
+  const activeUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
   const pumpQueueRef = useRef<() => void>(() => {});
 
   useEffect(() => {
@@ -82,6 +89,7 @@ export function useRoundtableVoice() {
       const next = queueRef.current.shift();
       setQueuedCount(queueRef.current.length);
       if (!next) {
+        activeUtteranceRef.current = null;
         setSpeakingTurnId(null);
         return;
       }
@@ -93,6 +101,7 @@ export function useRoundtableVoice() {
       }
 
       const synth = window.speechSynthesis;
+      const gen = ++playGenRef.current;
       const utterance = new SpeechSynthesisUtterance(cleanText);
       utterance.lang = "zh-CN";
 
@@ -106,25 +115,27 @@ export function useRoundtableVoice() {
       const voice = pickChineseVoice(synth);
       if (voice) utterance.voice = voice;
 
+      activeUtteranceRef.current = utterance;
       isPlayingRef.current = true;
       setSpeakingTurnId(next.turnId);
 
-      utterance.onend = () => {
+      const handleFinish = () => {
+        if (gen !== playGenRef.current) return;
+        activeUtteranceRef.current = null;
         isPlayingRef.current = false;
         setSpeakingTurnId(null);
         pumpQueueRef.current();
       };
-      utterance.onerror = () => {
-        isPlayingRef.current = false;
-        setSpeakingTurnId(null);
-        pumpQueueRef.current();
-      };
+      utterance.onend = handleFinish;
+      utterance.onerror = handleFinish;
 
       synth.speak(utterance);
     };
   }, []);
 
   const stop = useCallback(() => {
+    playGenRef.current += 1;
+    activeUtteranceRef.current = null;
     queueRef.current = [];
     isPlayingRef.current = false;
     setQueuedCount(0);
@@ -166,6 +177,8 @@ export function useRoundtableVoice() {
 
   const skipNext = useCallback(() => {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    playGenRef.current += 1;
+    activeUtteranceRef.current = null;
     isPlayingRef.current = false;
     window.speechSynthesis.cancel();
     pumpQueueRef.current();
@@ -176,15 +189,20 @@ export function useRoundtableVoice() {
   }, []);
 
   const toggleVoiceMode = useCallback(() => {
-    setVoiceMode((prev) => {
-      const next = !prev;
-      if (!next) stop();
-      return next;
-    });
+    const next = !voiceModeRef.current;
+    voiceModeRef.current = next;
+    setVoiceMode(next);
+    if (!next) {
+      stop();
+    }
   }, [stop]);
 
   useEffect(() => {
     return () => {
+      playGenRef.current += 1;
+      activeUtteranceRef.current = null;
+      queueRef.current = [];
+      isPlayingRef.current = false;
       if (typeof window !== "undefined" && "speechSynthesis" in window) {
         window.speechSynthesis.cancel();
       }

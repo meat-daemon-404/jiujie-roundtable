@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { LlmClient } from "@/lib/llm/client";
+import { ZhihuApiError, ZhihuClient } from "@/lib/zhihu/client";
 import { findUnsupportedQuantitativeClaims } from "../citation";
 import {
   analyzeDilemma,
@@ -301,6 +302,302 @@ describe("streamRoundtableTurns broadcast-delay pipeline", () => {
       } else {
         delete process.env.LLM_API_KEY;
       }
+    }
+  });
+
+  it("falls back to normal seat selection on invalid targetSeatId and injects targetSeats + condensed history into host prompt", async () => {
+    const prevLlm = process.env.LLM_API_KEY;
+    process.env.LLM_API_KEY = "test-llm-key";
+
+    const baseSeats = FALLBACK_PRESET.seats.slice(0, 4);
+    const seats =
+      baseSeats.length >= 4
+        ? baseSeats
+        : [
+            ...baseSeats,
+            {
+              ...baseSeats[0],
+              seatId: "seat_extra_4",
+              label: "冷静折中观望派",
+            },
+          ];
+    const longSeatContent =
+      "当年我二战备考压力极大，每天早上六点起床背书到深夜，最消耗人的其实是反复自我怀疑和同龄人已经工作拿高薪带来的巨大心理落差感与家庭催促压力。";
+    const history = [
+      {
+        turnId: "h_1",
+        speakerType: "host" as const,
+        speakerName: "刘看山（圆桌主持）",
+        content: "欢迎入座纠结圆桌，先听听第一轮两位亲历者的真实故事。",
+        citedSourceIds: [],
+      },
+      {
+        turnId: "s_1",
+        speakerType: "seat" as const,
+        seatId: seats[0].seatId,
+        speakerName: seats[0].label,
+        content: `${longSeatContent} [来源:${seats[0].experiences[0].sourceId}]`,
+        citedSourceIds: [seats[0].experiences[0].sourceId],
+      },
+      {
+        turnId: "s_2",
+        speakerType: "seat" as const,
+        seatId: seats[1].seatId,
+        speakerName: seats[1].label,
+        content: `先工作再说其实也能留退路，关键看你能不能承受一线高压节奏 [来源:${seats[1].experiences[0].sourceId}]`,
+        citedSourceIds: [seats[1].experiences[0].sourceId],
+      },
+    ];
+
+    let capturedHostPrompt = "";
+    vi.spyOn(LlmClient.prototype, "streamComplete").mockImplementation(async function* (messages) {
+      capturedHostPrompt = messages.find((m) => m.role === "user")?.content ?? "";
+      yield "刚才两位把心理落差和退路聊得很透，下面请新席位继续接招。";
+    });
+
+    const seatMap = new Map(seats.map((s) => [s.label, s.experiences[0].sourceId]));
+    vi.spyOn(LlmClient.prototype, "complete").mockImplementation(async (messages) => {
+      const sys = messages.find((m) => m.role === "system")?.content ?? "";
+      const speakingLabel = sys.match(/代表席位「([^」]+)」/)?.[1];
+      const sid = (speakingLabel ? seatMap.get(speakingLabel) : undefined) ?? seats[2].experiences[0].sourceId;
+      return `结合我自己真实经历来看，这条路前期需要提前留好缓冲期 [来源:${sid}]`;
+    });
+
+    try {
+      const result = await generateRoundtableTurns({
+        breakdown: FALLBACK_PRESET.breakdown,
+        seats,
+        history,
+        targetSeatId: "seat_does_not_exist",
+        roundIndex: 1,
+      });
+
+      const seatTurns = result.turns.filter((t) => t.speakerType === "seat");
+      expect(seatTurns.length).toBeGreaterThanOrEqual(2);
+      // Unspoken seats [2] and [3] should be selected in round 1
+      expect(seatTurns.map((t) => t.seatId)).toEqual([seats[2].seatId, seats[3].seatId]);
+
+      // Host prompt must contain upcoming targetSeats labels AND condensed history excerpts (<=65 chars)
+      expect(capturedHostPrompt).toContain(`「${seats[2].label}」`);
+      expect(capturedHostPrompt).toContain(`「${seats[3].label}」`);
+      expect(capturedHostPrompt).toContain(seats[0].label);
+      expect(capturedHostPrompt).toContain(seats[1].label);
+      expect(capturedHostPrompt).toContain("当年我二战备考压力极大");
+      expect(capturedHostPrompt).not.toContain(longSeatContent);
+    } finally {
+      vi.restoreAllMocks();
+      if (prevLlm !== undefined) process.env.LLM_API_KEY = prevLlm;
+      else delete process.env.LLM_API_KEY;
+    }
+  });
+
+  it("handles aborted signal, zero-delta host stream fallback, stress-test title extraction, and surrogate-safe seat fallback without self-repair", async () => {
+    const prevLlm = process.env.LLM_API_KEY;
+    process.env.LLM_API_KEY = "test-llm-key";
+
+    const seats = FALLBACK_PRESET.seats.slice(0, 2).map((seat, idx) =>
+      idx === 0
+        ? {
+            ...seat,
+            experiences: [
+              {
+                ...seat.experiences[0],
+                quote: `${"实".repeat(119)}🔥后面还有更多内容`,
+              },
+            ],
+          }
+        : seat
+    );
+
+    // 1. Pre-aborted signal returns immediately with zero events
+    const ac = new AbortController();
+    ac.abort();
+    const abortedEvents: RoundtableStreamEvent[] = [];
+    for await (const ev of streamRoundtableTurns({
+      breakdown: FALLBACK_PRESET.breakdown,
+      seats,
+      history: [],
+      roundIndex: 0,
+      signal: ac.signal,
+    })) {
+      abortedEvents.push(ev);
+    }
+    expect(abortedEvents).toHaveLength(0);
+
+    // 2. Stress test + 0-delta host stream + seat 0 throws error (fallback skips self-repair)
+    let capturedHostPrompt = "";
+    vi.spyOn(LlmClient.prototype, "streamComplete").mockImplementation(async function* (messages) {
+      capturedHostPrompt = messages.find((m) => m.role === "user")?.content ?? "";
+      // Intentionally yield 0 deltas to trigger host fallback
+    });
+
+    const completeSpy = vi
+      .spyOn(LlmClient.prototype, "complete")
+      .mockImplementationOnce(async () => {
+        throw new Error("transient seat 0 error");
+      })
+      .mockImplementationOnce(async () => {
+        return `面对这个变数，我当年靠提前准备副业现金流扛过低谷 [来源:${seats[1].experiences[0].sourceId}]`;
+      });
+
+    try {
+      const res = await generateRoundtableTurns({
+        breakdown: FALLBACK_PRESET.breakdown,
+        seats,
+        history: [],
+        roundIndex: 1,
+        userMessage:
+          "【压力测试】假设遇到「试用期突然裁员」这个现实变数：请仅依据你知乎原帖中的真实经历，说明你当年的抗压退路与止损边界；若原帖未涉及该变数，请坦诚说明经历边界，绝不编造。",
+      });
+
+      expect(capturedHostPrompt).toContain("试用期突然裁员");
+      expect(capturedHostPrompt).toContain("严禁机械复读");
+      expect(capturedHostPrompt).toContain(`「${seats[0].label}」`);
+
+      const hostTurn = res.turns.find((t) => t.speakerType === "host");
+      expect(hostTurn?.content.trim().length).toBeGreaterThan(10);
+      expect(hostTurn?.content).toContain("试用期突然裁员");
+      expect(hostTurn?.content).not.toContain("绝不编造");
+
+      // Only 2 llm.complete calls total (seat 0 threw -> skipped self-repair; seat 1 succeeded)
+      expect(completeSpy).toHaveBeenCalledTimes(2);
+      const seat0Turn = res.turns.find((t) => t.seatId === seats[0].seatId);
+      expect(seat0Turn?.content).toContain("🔥");
+      expect(seat0Turn?.content).not.toContain("\uFFFD");
+      expect(seat0Turn?.content).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+    } finally {
+      vi.restoreAllMocks();
+      if (prevLlm !== undefined) process.env.LLM_API_KEY = prevLlm;
+      else delete process.env.LLM_API_KEY;
+    }
+  });
+});
+
+describe("conveneRoundtable and generateDecisionCard edge hardening", () => {
+  it("preserves real Zhihu records when a supplemental search fails and normalizes http URLs to https", async () => {
+    const prevZhihu = process.env.ZHIHU_ACCESS_SECRET;
+    const prevLlm = process.env.LLM_API_KEY;
+    process.env.ZHIHU_ACCESS_SECRET = "mock-zhihu";
+    delete process.env.LLM_API_KEY;
+
+    const searchSpy = vi
+      .spyOn(ZhihuClient.prototype, "zhihuSearch")
+      .mockResolvedValueOnce({
+        HasMore: false,
+        Items: [
+          {
+            ContentID: "1001",
+            ContentType: "Answer",
+            Title: "大厂加班还是国企养老 - 知乎",
+            Url: "http://www.zhihu.com/question/100/answer/1001",
+            AuthorName: "亲历答主甲",
+            AuthorAvatar: "",
+            AuthorBadge: "",
+            AuthorBadgeText: "互联网从业者",
+            EditTime: 1730000000,
+            VoteUpCount: 320,
+            CommentCount: 45,
+            AuthorityLevel: "2",
+            ContentText:
+              "我当年在大厂干了三年后来跳去国企，亲身体验是现金流短期少了些但作息稳了很多，整体不后悔这个决定。",
+          },
+          {
+            ContentID: "1002",
+            ContentType: "Answer",
+            Title: "国企干了五年真实体验 - 知乎",
+            Url: "http://zhuanlan.zhihu.com/p/1002",
+            AuthorName: "亲历答主乙",
+            AuthorAvatar: "",
+            AuthorBadge: "",
+            AuthorBadgeText: "国企员工",
+            EditTime: 1730000100,
+            VoteUpCount: 210,
+            CommentCount: 30,
+            AuthorityLevel: "2",
+            ContentText:
+              "我自己毕业直接进国企踩坑了，晋升天花板太明显而且杂活太多，后来觉得挺后悔没先去大厂攒几年项目经验。",
+          },
+        ],
+      })
+      .mockRejectedValueOnce(new ZhihuApiError("rate limited", 30001, 429, true));
+
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    try {
+      const res = await conveneRoundtable({
+        ...FALLBACK_PRESET.breakdown,
+        sourceQuestionUrl: undefined,
+        searchQueries: ["大厂 国企 亲历", "大厂 裁员 体验"],
+      });
+
+      expect(searchSpy).toHaveBeenCalledTimes(2);
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+      expect(res.degraded).toBe(false);
+      expect(res.mode).toBe("live_heuristic");
+      expect(res.sources.length).toBeGreaterThanOrEqual(2);
+      expect(res.sources.every((s) => s.url.startsWith("https://"))).toBe(true);
+    } finally {
+      vi.restoreAllMocks();
+      if (prevZhihu !== undefined) process.env.ZHIHU_ACCESS_SECRET = prevZhihu;
+      else delete process.env.ZHIHU_ACCESS_SECRET;
+      if (prevLlm !== undefined) process.env.LLM_API_KEY = prevLlm;
+      else delete process.env.LLM_API_KEY;
+    }
+  });
+
+  it("drops futureLetters with unsupported numbers on single-option breakdowns and uses public_debate leaning wording", async () => {
+    const prevLlm = process.env.LLM_API_KEY;
+    const prevZhihu = process.env.ZHIHU_ACCESS_SECRET;
+    process.env.LLM_API_KEY = "test-llm-key";
+    delete process.env.ZHIHU_ACCESS_SECRET;
+
+    const singleOptionDebateBreakdown = {
+      ...FALLBACK_PRESET.breakdown,
+      rawInput: "如何评价某行业变革，听说今年裁员 80% 并且年薪 200 万？",
+      summary: "如何评价某行业变革（听说年薪 200 万）",
+      options: ["行业长期重构"],
+      topicKind: "public_debate" as const,
+    };
+
+    vi.spyOn(LlmClient.prototype, "completeJson").mockResolvedValueOnce({
+      dilemmaTitle: "某行业变革多方复盘",
+      futureLetters: [
+        {
+          option: "行业长期重构",
+          title: "「行业长期重构」一线答主 · 核心判断提醒",
+          letter:
+            "据一线观察，目前年薪 200 万和裁员 80% 的现象已经非常普遍，大家务必重点关注后续走势。",
+          groundedSeatLabel: FALLBACK_PRESET.seats[0].label,
+          sourceIds: [FALLBACK_PRESET.seats[0].experiences[0].sourceId],
+        },
+      ],
+    });
+
+    try {
+      const cardRes = await generateDecisionCard({
+        breakdown: singleOptionDebateBreakdown,
+        seats: FALLBACK_PRESET.seats,
+        history: [],
+        leaning: {
+          initialValue: 50,
+          currentValue: 70,
+          leftOption: "看好派",
+          rightOption: "质疑派",
+        },
+      });
+
+      // Hearsay numbers in rawInput/summary are sanitized out of whitelist, and because options.length < 2
+      // has no fallbackLetters[0], the ungrounded capsule must be dropped rather than leaked through.
+      expect(cardRes.card.futureLetters).toEqual([]);
+      expect(cardRes.card.leaningShiftSummary).toContain("观点认同倾向");
+      expect(cardRes.card.leaningShiftSummary).not.toContain("内心指针");
+      expect(cardRes.card.hostNote).toContain("热点讨论");
+    } finally {
+      vi.restoreAllMocks();
+      if (prevLlm !== undefined) process.env.LLM_API_KEY = prevLlm;
+      else delete process.env.LLM_API_KEY;
+      if (prevZhihu !== undefined) process.env.ZHIHU_ACCESS_SECRET = prevZhihu;
+      else delete process.env.ZHIHU_ACCESS_SECRET;
     }
   });
 });

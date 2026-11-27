@@ -9,6 +9,77 @@ describe("LLM client", () => {
     expect(parsed.options).toEqual(["考研", "工作"]);
   });
 
+  it("extracts JSON object when model prepends explanatory text", () => {
+    const raw = '好的，以下是结果：\n{"ok":true}';
+    const parsed = parseLooseJson<{ ok: boolean }>(raw);
+    expect(parsed).toEqual({ ok: true });
+  });
+
+  it("flushes trailing SSE chunk without trailing newline and cancels reader on early exit", async () => {
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(
+          encoder.encode('data: {"choices":[{"delta":{"content":"第一段"}}]}\n')
+        );
+        // No trailing newline on final data frame
+        controller.enqueue(
+          encoder.encode('data: {"choices":[{"delta":{"content":"尾段"}}]}')
+        );
+        controller.close();
+      },
+    });
+
+    const mockFetch = vi.fn<typeof fetch>().mockResolvedValueOnce(
+      new Response(stream, {
+        status: 200,
+        headers: { "Content-Type": "text/event-stream" },
+      })
+    );
+
+    const client = new LlmClient({
+      primary: {
+        baseUrl: "https://primary.example.com/v1",
+        apiKey: "key_primary",
+        mainModel: "m1",
+        fastModel: "m1",
+      },
+      fallback: null,
+      fetchImpl: mockFetch,
+    });
+
+    const chunks: string[] = [];
+    for await (const delta of client.streamComplete([{ role: "user", content: "hi" }])) {
+      chunks.push(delta);
+    }
+    expect(chunks.join("")).toBe("第一段尾段");
+
+    // Verify reader.cancel() is invoked when consumer breaks early
+    let cancelled = false;
+    const infiniteStream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        controller.enqueue(
+          encoder.encode('data: {"choices":[{"delta":{"content":"片"}}]}\n')
+        );
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    mockFetch.mockResolvedValueOnce(
+      new Response(infiniteStream, {
+        status: 200,
+        headers: { "Content-Type": "text/event-stream" },
+      })
+    );
+
+    for await (const delta of client.streamComplete([{ role: "user", content: "hi" }])) {
+      expect(delta).toBe("片");
+      break;
+    }
+    expect(cancelled).toBe(true);
+  });
+
   it("automatically fails over to the fallback endpoint when primary returns 503", async () => {
     const mockFetch = vi
       .fn<typeof fetch>()

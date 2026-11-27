@@ -310,4 +310,199 @@ describe("evaluateFocusLens", () => {
     expect(res.factorCoverages[0].weight).toBe(3);
     expect(res.factorCoverages[0].isBlindSpot).toBe(false);
   });
+
+  it("ranks the sole seat covering a 5/5 core-bottom-line factor first with isPriority === true", () => {
+    const regressionSeats: RoundtableSeat[] = [
+      {
+        seatId: "seat_broad_1",
+        label: "全职上岸·省直单位",
+        stanceTag: "继续考公",
+        outcomeTag: "觉得值得",
+        personaSummary: "稳定无裁员风险，准点下班作息健康，晋升和成长节奏清晰",
+        experiences: [
+          {
+            sourceId: "r_1",
+            isFirstPerson: true,
+            hasOutcome: true,
+            chosenOption: "继续考公",
+            outcomeSentiment: "positive",
+            backgroundTag: "上岸省直",
+            keyTakeaway: "体制内稳定、作息好、成长稳健",
+            quote:
+              "考公上岸进体制后非常稳定没有裁员焦虑，每天准点下班双休身体健康不加班，平台履历和晋升能力也有保障。",
+            credibilityScore: 0.9,
+            source: {
+              sourceId: "r_1",
+              title: "考公上岸体验",
+              url: "https://www.zhihu.com/question/10",
+              authorName: "答主1",
+              voteUpCount: 300,
+              commentCount: 20,
+              authorityLevel: "2",
+              excerpt:
+                "考公上岸进体制后非常稳定没有裁员焦虑，每天准点下班双休身体健康不加班，平台履历和晋升能力也有保障。",
+            },
+          },
+        ],
+      },
+      {
+        seatId: "seat_broad_2",
+        label: "转行进厂·稳住履历",
+        stanceTag: "直接就业",
+        outcomeTag: "觉得值得",
+        personaSummary: "放弃备考后专注技术和简历打磨，作息也逐步稳住",
+        experiences: [
+          {
+            sourceId: "r_2",
+            isFirstPerson: true,
+            hasOutcome: true,
+            chosenOption: "直接就业",
+            outcomeSentiment: "positive",
+            backgroundTag: "转行就业",
+            keyTakeaway: "成长上限和抗风险能力并重",
+            quote:
+              "直接就业三年攒下技术能力和跳槽简历，虽然偶尔加班但整体作息和心态稳健，也没那么怕失业风险。",
+            credibilityScore: 0.88,
+            source: {
+              sourceId: "r_2",
+              title: "转行就业复盘",
+              url: "https://www.zhihu.com/question/11",
+              authorName: "答主2",
+              voteUpCount: 240,
+              commentCount: 18,
+              authorityLevel: "2",
+              excerpt:
+                "直接就业三年攒下技术能力和跳槽简历，虽然偶尔加班但整体作息和心态稳健，也没那么怕失业风险。",
+            },
+          },
+        ],
+      },
+      {
+        seatId: "seat_broad_3",
+        label: "国企过渡·边干边考",
+        stanceTag: "在职备考",
+        outcomeTag: "利弊参半",
+        personaSummary: "先找稳定兜底再慢节奏提升能力，兼顾健康作息",
+        experiences: [
+          {
+            sourceId: "r_3",
+            isFirstPerson: true,
+            hasOutcome: true,
+            chosenOption: "在职备考",
+            outcomeSentiment: "mixed",
+            backgroundTag: "在职考公",
+            keyTakeaway: "有退路、作息可控、能力不掉队",
+            quote:
+              "进了国企保底稳妥无失业焦虑，准点下班保证休息精力，同时保持学习提升个人竞争力。",
+            credibilityScore: 0.86,
+            source: {
+              sourceId: "r_3",
+              title: "在职备考实录",
+              url: "https://www.zhihu.com/question/12",
+              authorName: "答主3",
+              voteUpCount: 180,
+              commentCount: 12,
+              authorityLevel: "2",
+              excerpt:
+                "进了国企保底稳妥无失业焦虑，准点下班保证休息精力，同时保持学习提升个人竞争力。",
+            },
+          },
+        ],
+      },
+      {
+        seatId: "seat_sole_family",
+        label: "考公三年未果·家庭压力",
+        stanceTag: "止损转就业",
+        outcomeTag: "提醒止损",
+        personaSummary: "脱产三年后才直面父母期待落空带来的现实拉扯",
+        experiences: [
+          {
+            sourceId: "r_4",
+            isFirstPerson: true,
+            hasOutcome: true,
+            chosenOption: "止损转就业",
+            outcomeSentiment: "regret",
+            backgroundTag: "脱产三年未上岸",
+            keyTakeaway: "家庭期望压力是最容易被低估的隐形成本",
+            quote: "备考三年没上岸，最难扛的是家里父母的催促和期待。",
+            credibilityScore: 0.91,
+            source: {
+              sourceId: "r_4",
+              title: "考公三年未果的真实感受",
+              url: "https://www.zhihu.com/question/13",
+              authorName: "答主4",
+              voteUpCount: 410,
+              commentCount: 64,
+              authorityLevel: "2",
+              excerpt: "备考三年没上岸，最难扛的是家里父母的催促和期待。",
+            },
+          },
+        ],
+      },
+    ];
+
+    const res = evaluateFocusLens({
+      breakdown: {
+        ...SAMPLE_BREAKDOWN,
+        options: ["继续考公", "止损就业"],
+        keyFactors: ["稳定与风险", "职业成长上限", "生活作息与健康", "家庭期望与陪伴"],
+      },
+      seats: regressionSeats,
+      weights: [
+        { factor: "稳定与风险", weight: 3 },
+        { factor: "职业成长上限", weight: 3 },
+        { factor: "生活作息与健康", weight: 3 },
+        { factor: "家庭期望与陪伴", weight: 5 },
+      ],
+    });
+
+    const familyCoverage = res.factorCoverages.find((fc) => fc.factor === "家庭期望与陪伴");
+    expect(familyCoverage?.coveredSeatIds).toEqual(["seat_sole_family"]);
+    expect(familyCoverage?.isBlindSpot).toBe(true);
+
+    expect(res.seatScores[0].seatId).toBe("seat_sole_family");
+    expect(res.seatScores[0].isPriority).toBe(true);
+    expect(res.topSeatIds[0]).toBe("seat_sole_family");
+  });
+
+  it("frames summaryText and suggestedPrompt naturally for public_debate without personal-choice phrasing or duplicate factor names", () => {
+    const debateBreakdown: DilemmaBreakdown = {
+      ...SAMPLE_BREAKDOWN,
+      topicKind: "public_debate",
+      options: ["严格限薪监管", "尊重市场定价"],
+      keyFactors: ["自主与热爱", "城市与家庭关系", "薪资现金流"],
+    };
+
+    const withBlindSpot = evaluateFocusLens({
+      breakdown: debateBreakdown,
+      seats: SAMPLE_SEATS,
+      weights: [
+        { factor: "自主与热爱", weight: 5 },
+        { factor: "城市与家庭关系", weight: 4 },
+        { factor: "薪资现金流", weight: 2 },
+      ],
+    });
+
+    expect(withBlindSpot.summaryText).not.toContain("过来人");
+    expect(withBlindSpot.summaryText).not.toContain("选哪条路");
+    expect(withBlindSpot.suggestedPrompt).not.toContain("过来人");
+    expect(withBlindSpot.suggestedPrompt).not.toContain("亲历");
+    // Ensure primary blind spot factor is not duplicated verbatim in summaryText
+    expect(withBlindSpot.summaryText.split("「自主与热爱」").length - 1).toBe(1);
+
+    const withoutBlindSpot = evaluateFocusLens({
+      breakdown: debateBreakdown,
+      seats: SAMPLE_SEATS,
+      weights: [
+        { factor: "薪资现金流", weight: 5 },
+        { factor: "职业成长上限", weight: 4 },
+      ],
+    });
+
+    expect(withoutBlindSpot.summaryText).toContain("建议优先细听");
+    expect(withoutBlindSpot.summaryText).not.toContain("过来人");
+    expect(withoutBlindSpot.summaryText).not.toContain("亲历");
+    expect(withoutBlindSpot.suggestedPrompt).not.toContain("过来人");
+    expect(withoutBlindSpot.suggestedPrompt).not.toContain("选哪条路");
+  });
 });

@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { connection, NextResponse } from "next/server";
+import { NO_STORE_HEADERS } from "@/lib/http/request-guard";
 import {
   buildZhihuAuthorizeUrl,
   generateRandomToken,
@@ -15,7 +16,7 @@ export async function GET() {
       {
         error: "知乎 OAuth 尚未配置（需在 12 月 5 日创建黑客松项目后配置 ZHIHU_OAUTH_APP_ID / APP_KEY / REDIRECT_URI）。",
       },
-      { status: 503 }
+      { status: 503, headers: NO_STORE_HEADERS }
     );
   }
 
@@ -30,5 +31,5 @@ export async function GET() {
   });
 
   const authorizeUrl = buildZhihuAuthorizeUrl(config, state);
-  return NextResponse.redirect(authorizeUrl);
+  return NextResponse.redirect(authorizeUrl, { headers: NO_STORE_HEADERS });
 }

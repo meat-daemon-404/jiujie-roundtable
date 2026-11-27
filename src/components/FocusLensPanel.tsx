@@ -67,6 +67,7 @@ export function FocusLensPanel({
     [seats]
   );
 
+  const isDebate = breakdown.topicKind === "public_debate";
   const hasCustomWeights = factors.some((f) => (weightMap[f] ?? 3) !== 3);
 
   return (
@@ -78,9 +79,15 @@ export function FocusLensPanel({
             <h3 className="text-xs font-bold text-stone-900">
               🔍 维度覆盖与盲区透视（不替你打分，只帮你看清谁聊过、谁没提）
             </h3>
-            <p className="mt-0.5 text-xs leading-relaxed text-stone-600">
-              {evaluation.summaryText}
-            </p>
+            {evaluation.blindSpotFactors.length === 0 ? (
+              <p className="mt-0.5 text-xs leading-relaxed text-stone-600">
+                {evaluation.summaryText}
+              </p>
+            ) : (
+              <p className="mt-0.5 text-xs leading-relaxed text-stone-600">
+                已按你最看重的维度实时重排下方 {seats.length} 位{isDebate ? "知乎答主" : "知乎过来人"}，并标出样本覆盖盲区。
+              </p>
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
             <button
@@ -134,8 +141,9 @@ export function FocusLensPanel({
         {evaluation.blindSpotFactors.length > 0 && (
           <div className="mt-2.5 rounded-xl border border-amber-300/90 bg-amber-50/80 px-3 py-2 text-xs leading-relaxed text-amber-950">
             ⚠️ <strong>维度盲区提醒：</strong>
-            你非常看重「{evaluation.blindSpotFactors.join("、")}」，但本场 4 位知乎过来人中最多只有 1
-            位真正提及过该维度。建议点右上角「🎯 针对重点发问」追问，或结合自身渠道补充核实。
+            你非常看重「{evaluation.blindSpotFactors.join("、")}」，但本场 {seats.length} 位
+            {isDebate ? "知乎答主" : "知乎过来人"}中最多只有 1 位真正提及过该维度。建议点击上方「🎯
+            针对重点发问」追问，或结合一手渠道补充核实。
           </div>
         )}
 
@@ -143,7 +151,7 @@ export function FocusLensPanel({
         {showSliders && (
           <div className="mt-3 space-y-2 border-t border-stone-100 pt-3">
             <div className="flex items-center justify-between text-[11px] text-stone-500">
-              <span>调高你最在乎的维度（4–5 档），下方 4 张对照卡将实时重排并检测盲区</span>
+              <span>调高你最在乎的维度（4–5 档），下方 {seats.length} 张对照卡将实时重排并检测盲区</span>
               {hasCustomWeights && (
                 <button
                   type="button"
@@ -206,7 +214,9 @@ export function FocusLensPanel({
             : null;
           const isTargeted = targetSeatId === seat.seatId;
           const isTopPriority =
-            hasCustomWeights && evaluation.topSeatIds.includes(seat.seatId) && score.relevanceScore > 0;
+            hasCustomWeights &&
+            (score.isPriority || evaluation.topSeatIds.includes(seat.seatId)) &&
+            score.relevanceScore > 0;
 
           return (
             <div
@@ -220,7 +230,9 @@ export function FocusLensPanel({
                   <div className="flex items-center gap-2">
                     <SeatAvatar index={idx} size={30} />
                     <div className="min-w-0">
-                      <p className="truncate text-xs font-bold text-stone-900">{seat.label}</p>
+                      <p title={seat.label} className="line-clamp-2 text-xs font-bold leading-snug text-stone-900">
+                        {seat.label}
+                      </p>
                       <div className="mt-1 flex flex-wrap gap-1">
                         <span className={`rounded border px-1.5 py-0.5 text-[11px] font-medium ${p.pill}`}>
                           {seat.stanceTag}

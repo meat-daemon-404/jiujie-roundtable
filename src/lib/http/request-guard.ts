@@ -1,0 +1,346 @@
+import type { DilemmaBreakdown, RoundtableTurn } from "@/lib/roundtable/types";
+import { extractZhihuQuestionUrl } from "@/lib/roundtable/url";
+
+export const NO_STORE_HEADERS = {
+  "Cache-Control": "no-store, private",
+} as const;
+
+export type ReadJsonResult<T> =
+  | { ok: true; data: T }
+  | { ok: false; status: 400 | 413; error: string };
+
+const PAYLOAD_TOO_LARGE_ERROR = "请求体过大，请精简输入后重试。";
+const INVALID_JSON_OBJECT_ERROR = "请求体必须是合法 JSON 对象。";
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Reads and parses a JSON object request body with strict byte-size enforcement.
+ * Checks both declared Content-Length and actual UTF-8 byte length while reading.
+ */
+export async function readJsonWithLimit<T>(
+  request: Request,
+  maxBytes: number
+): Promise<ReadJsonResult<T>> {
+  const contentLengthHeader = request.headers.get("content-length");
+  if (contentLengthHeader !== null) {
+    const declaredLength = Number(contentLengthHeader);
+    if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+      return { ok: false, status: 413, error: PAYLOAD_TOO_LARGE_ERROR };
+    }
+  }
+
+  let text = "";
+  try {
+    if (request.body && typeof request.body.getReader === "function") {
+      const reader = request.body.getReader();
+      const chunks: Buffer[] = [];
+      let totalBytes = 0;
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!value) continue;
+
+        totalBytes += value.byteLength;
+        if (totalBytes > maxBytes) {
+          await reader.cancel().catch(() => undefined);
+          return { ok: false, status: 413, error: PAYLOAD_TOO_LARGE_ERROR };
+        }
+        chunks.push(Buffer.from(value));
+      }
+
+      text = Buffer.concat(chunks).toString("utf8");
+    } else {
+      text = await request.text();
+    }
+  } catch {
+    return { ok: false, status: 400, error: INVALID_JSON_OBJECT_ERROR };
+  }
+
+  if (Buffer.byteLength(text, "utf8") > maxBytes) {
+    return { ok: false, status: 413, error: PAYLOAD_TOO_LARGE_ERROR };
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return { ok: false, status: 400, error: INVALID_JSON_OBJECT_ERROR };
+  }
+
+  if (!isPlainObject(parsed)) {
+    return { ok: false, status: 400, error: INVALID_JSON_OBJECT_ERROR };
+  }
+
+  return { ok: true, data: parsed as T };
+}
+
+/**
+ * Validates and bounds roundtable history turns (max 30 recent turns,
+ * content <= 1000 chars, speakerName <= 80 chars).
+ */
+export function sanitizeHistoryInput(
+  raw: unknown
+): { ok: true; history: RoundtableTurn[] } | { ok: false; error: string } {
+  if (raw === undefined || raw === null) {
+    return { ok: true, history: [] };
+  }
+
+  if (!Array.isArray(raw)) {
+    return { ok: false, error: "history 字段格式无效。" };
+  }
+
+  const recent = raw.slice(-30);
+  const history: RoundtableTurn[] = [];
+
+  for (let idx = 0; idx < recent.length; idx += 1) {
+    const item = recent[idx];
+    if (!isPlainObject(item)) {
+      continue;
+    }
+
+    const speakerType: RoundtableTurn["speakerType"] =
+      item.speakerType === "host" || item.speakerType === "seat" || item.speakerType === "user"
+        ? item.speakerType
+        : "seat";
+
+    const turnId =
+      typeof item.turnId === "string" && item.turnId.trim().length > 0
+        ? item.turnId.trim().slice(0, 80)
+        : `turn-${idx + 1}`;
+
+    const speakerName =
+      typeof item.speakerName === "string" ? item.speakerName.trim().slice(0, 80) : "";
+
+    const content = typeof item.content === "string" ? item.content.trim().slice(0, 1000) : "";
+
+    if (!content && !speakerName) {
+      continue;
+    }
+
+    const seatId =
+      typeof item.seatId === "string" && item.seatId.trim().length > 0
+        ? item.seatId.trim().slice(0, 64)
+        : undefined;
+
+    const citedSourceIds = Array.isArray(item.citedSourceIds)
+      ? item.citedSourceIds
+          .filter((id): id is string => typeof id === "string" && id.trim().length > 0)
+          .slice(0, 12)
+          .map((id) => id.trim().slice(0, 64))
+      : [];
+
+    const turn: RoundtableTurn = {
+      turnId,
+      speakerType,
+      ...(seatId ? { seatId } : {}),
+      speakerName,
+      content,
+      citedSourceIds,
+      ...(typeof item.downgradedToSpeculation === "boolean"
+        ? { downgradedToSpeculation: item.downgradedToSpeculation }
+        : {}),
+      ...(typeof item.repairedFromDraft === "boolean"
+        ? { repairedFromDraft: item.repairedFromDraft }
+        : {}),
+    };
+
+    history.push(turn);
+  }
+
+  return { ok: true, history };
+}
+
+/**
+ * Validates and bounds a DilemmaBreakdown payload from client requests.
+ * Returns null if the object is malformed or missing valid summary/rawInput strings.
+ */
+export function sanitizeBreakdownInput(raw: unknown): DilemmaBreakdown | null {
+  if (!isPlainObject(raw)) {
+    return null;
+  }
+
+  const summary = typeof raw.summary === "string" ? raw.summary.trim().slice(0, 200) : "";
+  const rawInput = typeof raw.rawInput === "string" ? raw.rawInput.trim().slice(0, 1200) : "";
+
+  if (summary.length < 2 || rawInput.length === 0) {
+    return null;
+  }
+
+  const options = Array.isArray(raw.options)
+    ? raw.options
+        .filter((x): x is string => typeof x === "string" && x.trim().length > 0)
+        .slice(0, 4)
+        .map((x) => x.trim().slice(0, 40))
+    : [];
+
+  const keyFactors = Array.isArray(raw.keyFactors)
+    ? raw.keyFactors
+        .filter((x): x is string => typeof x === "string" && x.trim().length > 0)
+        .slice(0, 6)
+        .map((x) => x.trim().slice(0, 40))
+    : [];
+
+  const rawProfile = isPlainObject(raw.userProfile) ? raw.userProfile : {};
+  const userProfile: DilemmaBreakdown["userProfile"] = {
+    ...(typeof rawProfile.stage === "string" && rawProfile.stage.trim().length > 0
+      ? { stage: rawProfile.stage.trim().slice(0, 40) }
+      : {}),
+    ...(typeof rawProfile.background === "string" && rawProfile.background.trim().length > 0
+      ? { background: rawProfile.background.trim().slice(0, 120) }
+      : {}),
+    ...(Array.isArray(rawProfile.constraints)
+      ? {
+          constraints: rawProfile.constraints
+            .filter((x): x is string => typeof x === "string" && x.trim().length > 0)
+            .slice(0, 5)
+            .map((x) => x.trim().slice(0, 40)),
+        }
+      : {}),
+  };
+
+  const searchQueries = Array.isArray(raw.searchQueries)
+    ? raw.searchQueries
+        .filter((x): x is string => typeof x === "string" && x.trim().length > 0)
+        .slice(0, 3)
+        .map((x) => x.trim().slice(0, 80))
+    : [];
+
+  const followUpQuestions = Array.isArray(raw.followUpQuestions)
+    ? raw.followUpQuestions
+        .filter((x): x is string => typeof x === "string" && x.trim().length > 0)
+        .slice(0, 3)
+        .map((x) => x.trim().slice(0, 100))
+    : [];
+
+  const sourceQuestionUrl =
+    typeof raw.sourceQuestionUrl === "string"
+      ? (extractZhihuQuestionUrl(raw.sourceQuestionUrl) ?? undefined)
+      : undefined;
+
+  const topicKind =
+    raw.topicKind === "public_debate" || raw.topicKind === "personal_choice"
+      ? raw.topicKind
+      : undefined;
+
+  const quickContextChips = Array.isArray(raw.quickContextChips)
+    ? raw.quickContextChips
+        .filter((x): x is string => typeof x === "string" && x.trim().length > 0)
+        .slice(0, 4)
+        .map((x) => x.trim().slice(0, 24))
+    : undefined;
+
+  const shockScenarios = Array.isArray(raw.shockScenarios)
+    ? raw.shockScenarios
+        .filter((x): x is string => typeof x === "string" && x.trim().length > 0)
+        .slice(0, 3)
+        .map((x) => x.trim().slice(0, 80))
+    : undefined;
+
+  return {
+    rawInput,
+    summary,
+    options: options.length > 0 ? options : ["方案 A", "方案 B"],
+    keyFactors: keyFactors.length > 0 ? keyFactors : ["长期发展空间", "经济与时间成本"],
+    userProfile,
+    searchQueries,
+    followUpQuestions,
+    ...(sourceQuestionUrl ? { sourceQuestionUrl } : {}),
+    ...(topicKind ? { topicKind } : {}),
+    ...(quickContextChips && quickContextChips.length > 0 ? { quickContextChips } : {}),
+    ...(shockScenarios && shockScenarios.length > 0 ? { shockScenarios } : {}),
+  };
+}
+
+function parseHttpOrigin(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed === "null") {
+    return null;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (
+      (parsed.protocol === "http:" || parsed.protocol === "https:") &&
+      parsed.hostname &&
+      parsed.origin !== "null"
+    ) {
+      return parsed.origin.toLowerCase();
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+/**
+ * Checks whether Origin or Referer matches the current request's origin/host.
+ * Allows requests with neither header (e.g., headless scripts / CLI checks),
+ * but rejects cross-origin or malformed Origin/Referer values.
+ */
+export function isSameOriginRequest(request: Request): boolean {
+  const originHeader = request.headers.get("origin");
+  const refererHeader = request.headers.get("referer");
+
+  if (!originHeader && !refererHeader) {
+    return true;
+  }
+
+  const allowedOrigins = new Set<string>();
+  let requestProto = "http:";
+  try {
+    const reqUrl = new URL(request.url);
+    requestProto = reqUrl.protocol;
+    const reqOrigin = parseHttpOrigin(reqUrl.origin);
+    if (reqOrigin) {
+      allowedOrigins.add(reqOrigin);
+    }
+  } catch {
+    // Ignore malformed request.url and rely on Host/Forwarded headers
+  }
+
+  const forwardedProtoRaw = request.headers
+    .get("x-forwarded-proto")
+    ?.split(",")[0]
+    ?.trim()
+    .toLowerCase();
+  const forwardedProto =
+    forwardedProtoRaw === "http" || forwardedProtoRaw === "https"
+      ? `${forwardedProtoRaw}:`
+      : null;
+
+  const hostHeader = request.headers.get("host")?.split(",")[0]?.trim();
+  if (hostHeader) {
+    const directOrigin = parseHttpOrigin(`${requestProto}//${hostHeader}`);
+    if (directOrigin) allowedOrigins.add(directOrigin);
+    if (forwardedProto) {
+      const proxiedOrigin = parseHttpOrigin(`${forwardedProto}//${hostHeader}`);
+      if (proxiedOrigin) allowedOrigins.add(proxiedOrigin);
+    }
+  }
+
+  const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+  if (forwardedHost) {
+    const proto = forwardedProto ?? requestProto;
+    const forwardedOrigin = parseHttpOrigin(`${proto}//${forwardedHost}`);
+    if (forwardedOrigin) allowedOrigins.add(forwardedOrigin);
+  }
+
+  if (allowedOrigins.size === 0) {
+    return false;
+  }
+
+  if (originHeader !== null) {
+    const candidateOrigin = parseHttpOrigin(originHeader);
+    return candidateOrigin !== null && allowedOrigins.has(candidateOrigin);
+  }
+
+  if (refererHeader !== null) {
+    const candidateRefererOrigin = parseHttpOrigin(refererHeader);
+    return candidateRefererOrigin !== null && allowedOrigins.has(candidateRefererOrigin);
+  }
+
+  return true;
+}

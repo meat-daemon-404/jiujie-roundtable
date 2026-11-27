@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import {
   auditSourceCredibility,
   OLDER_CYCLE_MAX_YEAR,
@@ -37,8 +37,22 @@ export function SourceDialog({
   onClose: () => void;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const titleId = useId();
   const [activeIdx, setActiveIdx] = useState(0);
+
+  const handleSourceTabKeyDown = (e: KeyboardEvent<HTMLButtonElement>, idx: number) => {
+    if (sources.length <= 1) return;
+    let nextIdx = idx;
+    if (e.key === "ArrowRight") nextIdx = (idx + 1) % sources.length;
+    else if (e.key === "ArrowLeft") nextIdx = (idx - 1 + sources.length) % sources.length;
+    else if (e.key === "Home") nextIdx = 0;
+    else if (e.key === "End") nextIdx = sources.length - 1;
+    else return;
+    e.preventDefault();
+    setActiveIdx(nextIdx);
+    tabRefs.current[nextIdx]?.focus();
+  };
 
   const sources = payload?.sources ?? [];
   const safeIdx = activeIdx < sources.length ? activeIdx : 0;
@@ -165,9 +179,14 @@ export function SourceDialog({
               {sources.map((s, idx) => (
                 <button
                   key={s.sourceId}
+                  ref={(el) => {
+                    tabRefs.current[idx] = el;
+                  }}
                   type="button"
                   role="tab"
                   aria-selected={idx === safeIdx}
+                  tabIndex={idx === safeIdx ? 0 : -1}
+                  onKeyDown={(e) => handleSourceTabKeyDown(e, idx)}
                   onClick={() => setActiveIdx(idx)}
                   className={`min-h-9 rounded-lg px-3 py-1.5 text-xs font-medium tabular-nums transition ${
                     idx === safeIdx
@@ -175,17 +194,19 @@ export function SourceDialog({
                       : "bg-stone-100 text-stone-600 hover:bg-stone-200"
                   }`}
                 >
-                  支撑原帖 {idx + 1}（{s.voteUpCount}赞）
+                  支撑原帖 {idx + 1}（{s.voteUpCount > 0 ? `${s.voteUpCount}赞` : "原问题答主"}）
                 </button>
               ))}
             </div>
           )}
 
-          <div className="mt-3 flex flex-wrap items-center gap-3 text-xs tabular-nums text-stone-500">
+          <div className="mt-3 flex flex-wrap items-center gap-3 text-xs tabular-nums text-stone-600">
             <span>作者：{current.authorName}</span>
-            <span>赞同：{current.voteUpCount}</span>
-            <span>评论：{current.commentCount}</span>
-            <span className="font-mono text-[11px] text-stone-400">{current.sourceId}</span>
+            <span>
+              {current.voteUpCount > 0 ? `赞同：${current.voteUpCount}` : "来源：原问题直连回答"}
+            </span>
+            {current.commentCount > 0 && <span>评论：{current.commentCount}</span>}
+            <span className="font-mono text-[11px] text-stone-500">{current.sourceId}</span>
           </div>
 
           {audit && (
@@ -270,7 +291,7 @@ export function SourceDialog({
           </div>
 
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-            <span className="text-xs text-stone-400">
+            <span className="text-xs text-stone-500">
               本段仅作摘录核对，完整语境请直达知乎原文
             </span>
             <a

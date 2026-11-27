@@ -1,5 +1,6 @@
 import { connection, NextResponse } from "next/server";
 import { checkRequestRateLimit } from "@/lib/cache/rate-limit";
+import { readJsonWithLimit } from "@/lib/http/request-guard";
 import { analyzeDilemma } from "@/lib/roundtable/pipeline";
 import { checkDilemmaSafety } from "@/lib/roundtable/safety";
 
@@ -12,16 +13,16 @@ export async function POST(request: Request) {
       { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
     );
   }
-  let body: { rawInput?: unknown; questionUrl?: unknown; preferredTopicKind?: unknown };
-  try {
-    body = (await request.json()) as {
-      rawInput?: unknown;
-      questionUrl?: unknown;
-      preferredTopicKind?: unknown;
-    };
-  } catch {
-    return NextResponse.json({ error: "请求体格式无效（需要合法 JSON）。" }, { status: 400 });
+
+  const parsed = await readJsonWithLimit<{
+    rawInput?: unknown;
+    questionUrl?: unknown;
+    preferredTopicKind?: unknown;
+  }>(request, 16 * 1024);
+  if (!parsed.ok) {
+    return NextResponse.json({ error: parsed.error }, { status: parsed.status });
   }
+  const body = parsed.data;
   try {
     const rawInput = typeof body.rawInput === "string" ? body.rawInput.trim() : "";
     const questionUrl = typeof body.questionUrl === "string" ? body.questionUrl.trim() : undefined;

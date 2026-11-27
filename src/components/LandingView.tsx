@@ -18,6 +18,9 @@ export interface HotDilemmaItem {
   kind?: "choice" | "debate";
 }
 
+const SAMPLE_ZHIHU_QUESTION_INPUT =
+  "计算机考研还是直接工作？我也在纠结这个问题 https://www.zhihu.com/question/275359100";
+
 const CATEGORIES: Array<{ key: CategoryFilter; label: string }> = [
   { key: "ALL", label: "全部 (8)" },
   { key: "升学深造", label: "升学深造" },
@@ -174,12 +177,11 @@ export function LandingView({
                 <button
                   type="button"
                   disabled={isBusy}
-                  onClick={() =>
-                    onChangeRawInput("我也在纠结这个问题 https://www.zhihu.com/question/275359100")
-                  }
+                  title="示例知乎问题：计算机考研还是直接工作（zhihu.com/question/275359100）"
+                  onClick={() => onChangeRawInput(SAMPLE_ZHIHU_QUESTION_INPUT)}
                   className="min-h-9 rounded-lg border border-blue-200/80 bg-blue-50/60 px-2.5 py-1 text-xs font-medium text-blue-700 transition hover:bg-blue-100 disabled:opacity-40"
                 >
-                  🔗 试用知乎原问题链接
+                  🔗 试用真实知乎问题
                 </button>
                 <button
                   type="button"
@@ -189,7 +191,7 @@ export function LandingView({
                 >
                   🎲 随机秒开一桌
                 </button>
-                <span className="hidden text-xs tabular-nums text-stone-400 sm:inline">
+                <span className="hidden text-xs tabular-nums text-stone-500 sm:inline">
                   {loadingText || `${t.shortcutHint} · ${rawInput.length}/800`}
                 </span>
               </div>
@@ -213,7 +215,7 @@ export function LandingView({
       <SalonAmbientHero
         disabled={isBusy}
         onTryZhihuUrl={() => {
-          onChangeRawInput("我也在纠结这个问题 https://www.zhihu.com/question/275359100");
+          onChangeRawInput(SAMPLE_ZHIHU_QUESTION_INPUT);
           document.getElementById("dilemma-input")?.focus();
         }}
         onTryRandom={onRandomStarter}
@@ -295,7 +297,7 @@ export function LandingView({
             <h3 className="text-xs font-semibold tracking-wider text-stone-500 uppercase">
               今日知乎热榜 · 直连原问题答主入座
             </h3>
-            <span className="text-[11px] text-stone-400">
+            <span className="text-[11px] text-stone-500">
               自动区分个人抉择与公共观点交锋
             </span>
           </div>

@@ -57,10 +57,24 @@ async function waitForZhihuSlot(): Promise<void> {
 }
 
 function pushBackPacer(backoffMs: number): void {
-  const target = Date.now() + backoffMs;
-  if (target > lastZhihuRequestAt) {
-    lastZhihuRequestAt = target;
-  }
+  lastZhihuRequestAt = Math.max(lastZhihuRequestAt, Date.now()) + backoffMs;
+}
+
+function normalizeZhihuUrl(raw: string): string {
+  const trimmed = raw.trim();
+  return trimmed.replace(/^http:\/\/((?:[a-z0-9-]+\.)?zhihu\.com(?:\/|\?|#|$))/i, "https://$1");
+}
+
+function normalizeItemsUrls<T extends { Items?: Array<{ Url: string }> }>(data: T): T {
+  if (!data || !Array.isArray(data.Items)) return data;
+  return {
+    ...data,
+    Items: data.Items.map((item) =>
+      item && typeof item.Url === "string"
+        ? { ...item, Url: normalizeZhihuUrl(item.Url) }
+        : item
+    ),
+  };
 }
 
 async function parseJsonSafely<T>(resp: Response, label: string): Promise<T> {
@@ -175,10 +189,11 @@ export class ZhihuClient {
     if (cached) return cached;
 
     return runSingleflight(`search:${cacheKey}`, async () => {
-      const data = await this.getJson<ZhihuSearchData>("/api/v1/content/zhihu_search", {
+      const rawData = await this.getJson<ZhihuSearchData>("/api/v1/content/zhihu_search", {
         Query: normalizedQuery,
         Count: clampedCount,
       });
+      const data = normalizeItemsUrls(rawData);
       if (Array.isArray(data?.Items) && data.Items.length > 0) {
         searchCache.set(cacheKey, data);
       }
@@ -193,9 +208,10 @@ export class ZhihuClient {
     if (cached) return cached;
 
     return runSingleflight(`hot:${cacheKey}`, async () => {
-      const data = await this.getJson<HotListData>("/api/v1/content/hot_list", {
+      const rawData = await this.getJson<HotListData>("/api/v1/content/hot_list", {
         Limit: clampedLimit,
       });
+      const data = normalizeItemsUrls(rawData);
       if (Array.isArray(data?.Items) && data.Items.length > 0) {
         hotListCache.set(cacheKey, data);
       }
@@ -215,11 +231,12 @@ export class ZhihuClient {
     if (cached) return cached;
 
     return runSingleflight(`answers:${cacheKey}`, async () => {
-      const data = await this.getJson<QuestionAnswersData>("/api/v1/content/question_answers", {
+      const rawData = await this.getJson<QuestionAnswersData>("/api/v1/content/question_answers", {
         QuestionUrl: questionUrl,
         Offset: clampedOffset,
         Limit: clampedLimit,
       });
+      const data = normalizeItemsUrls(rawData);
       if (Array.isArray(data?.Items) && data.Items.length > 0) {
         answersCache.set(cacheKey, data);
       }
@@ -229,19 +246,20 @@ export class ZhihuClient {
 
   async recommendQuestions(query?: string, count: number = 5): Promise<QuestionRecommendationData> {
     const clampedCount = Math.min(Math.max(1, count), 20);
-    const trimmed = query?.trim();
-    const cacheKey = `${trimmed ?? "__profile__"}::${clampedCount}`;
+    const trimmed = (query || "").trim();
+    const cacheKey = `${trimmed || "__profile__"}::${clampedCount}`;
     const cached = recommendCache.get(cacheKey);
     if (cached) return cached;
 
     return runSingleflight(`rec:${cacheKey}`, async () => {
-      const data = await this.getJson<QuestionRecommendationData>(
+      const rawData = await this.getJson<QuestionRecommendationData>(
         "/api/v1/user/question_recommendations",
         {
-          Query: trimmed,
+          Query: trimmed || undefined,
           Count: clampedCount,
         }
       );
+      const data = normalizeItemsUrls(rawData);
       if (Array.isArray(data?.Items) && data.Items.length > 0) {
         recommendCache.set(cacheKey, data);
       }

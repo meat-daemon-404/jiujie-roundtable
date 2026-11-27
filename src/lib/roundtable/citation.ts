@@ -81,9 +81,11 @@ const CN_NUM_UNIT_PART =
   "(?:[二三四五六七八九]十[一二三四五六七八九]?|十[一二三四五六七八九]?|[一二两三四五六七八九]{1,2})";
 
 const QUANTITATIVE_CLAIM_REGEX = new RegExp(
-  `(?:\\d+(?:\\.\\d+)?\\s*(?:万|亿|千|元|块|[wk](?![a-z]))|\\d+(?:\\.\\d+)?%|百分之(?:${CN_NUM_UNIT_PART}|\\d+(?:\\.\\d+)?)|\\d+(?:\\.\\d+)?\\s*(?:年|个月|小时|岁)|(?<![一二两三四五六七八九十])${CN_NUM_UNIT_PART}(?:万|亿|千|元|块|年|个月|小时|岁)|(?<![0-9])985(?:(?![0-9])|(?=211(?![0-9])))|(?<![0-9])211(?![0-9])|(?<=(?<![0-9])985)211(?![0-9])|(?<![a-z0-9])c9(?![a-z0-9]))`,
+  `(?:\\d+(?:\\.\\d+)?\\s*(?:万|亿|千|元|块|[wk](?![a-z]))|\\d+(?:\\.\\d+)?%|百分之(?:${CN_NUM_UNIT_PART}|\\d+(?:\\.\\d+)?)|\\d+(?:\\.\\d+)?\\s*(?:年|个月|小时|岁|薪|倍|分(?!钟))|(?<![一二两三四五六七八九十])${CN_NUM_UNIT_PART}(?:万|亿|千|元|块|年|个月|小时|岁|薪|倍|分(?!钟))|(?<![0-9])985(?:(?![0-9])|(?=211(?![0-9])))|(?<![0-9])211(?![0-9])|(?<=(?<![0-9])985)211(?![0-9])|(?<![a-z0-9])c9(?![a-z0-9]))`,
   "gi"
 );
+
+const EXEMPT_CHINESE_KUAI_RE = /^[一两二三四]块$/;
 
 const CN_DIGIT_MAP: Readonly<Record<string, number>> = {
   一: 1,
@@ -128,7 +130,7 @@ function normalizeQuantitativeCorpus(raw: string): string {
 
   // Collapse whitespace strictly between numbers and quantitative units
   text = text.replace(
-    /([0-9一二两三四五六七八九十])\s+(万|亿|千|元|块|[wk](?![a-z])|%|年|个月|小时|岁)/g,
+    /([0-9一二两三四五六七八九十])\s+(万|亿|千|元|块|[wk](?![a-z])|%|年|个月|小时|岁|薪|倍|分(?!钟))/g,
     "$1$2"
   );
 
@@ -140,15 +142,24 @@ function normalizeQuantitativeCorpus(raw: string): string {
 
   // Expand Chinese approximate numeral ranges before units ("三五年" -> "3年 5年", "一两年" -> "1年 2年")
   text = text.replace(
-    /(?<![一二两三四五六七八九十])([一二两三四五六七八九])([一二两三四五六七八九])(万|亿|千|元|块|年|个月|小时|岁)/g,
+    /(?<![一二两三四五六七八九十])([一二两三四五六七八九])([一二两三四五六七八九])(万|亿|千|元|块|年|个月|小时|岁|薪|倍|分(?!钟))/g,
     (_, a: string, b: string, unit: string) =>
       `${parseChineseNumeral(a)}${unit} ${parseChineseNumeral(b)}${unit}`
   );
 
-  // Convert Chinese numerals (1-99, including 一二两三四五六七八九十) before units into Arabic digits
+  // Convert Chinese numerals (1-99, including 一二两三四五六七八九十) before units into Arabic digits,
+  // preserving non-monetary classifier phrases like "(这/那)一两三四块" (without "钱") and adverb "十分".
   text = text.replace(
-    /(?<![一二两三四五六七八九十])([二三四五六七八九]十[一二三四五六七八九]?|十[一二三四五六七八九]?|[一二两三四五六七八九])(万|亿|千|元|块|年|个月|小时|岁)/g,
-    (_, cn: string, unit: string) => `${parseChineseNumeral(cn)}${unit}`
+    /(?<![一二两三四五六七八九十])([二三四五六七八九]十[一二三四五六七八九]?|十[一二三四五六七八九]?|[一二两三四五六七八九])(万|亿|千|元|块|年|个月|小时|岁|薪|倍|分(?!钟))(钱)?/g,
+    (full: string, cn: string, unit: string, qian: string | undefined) => {
+      if (unit === "块" && !qian && /^[一两二三四]$/.test(cn)) {
+        return full;
+      }
+      if (unit === "分" && cn === "十") {
+        return full;
+      }
+      return `${parseChineseNumeral(cn)}${unit}${qian ?? ""}`;
+    }
   );
 
   // Canonicalize equivalent quantitative units (w <-> 万, k <-> 千, 块 <-> 元)
@@ -174,8 +185,8 @@ function isClaimSupportedInCorpus(canonicalClaim: string, normalizedCorpus: stri
 
 /**
  * Deterministic zero-latency gatekeeper that detects concrete quantitative or
- * threshold claims (money, percentages, durations/ages, 985/211/C9) appearing
- * in generated content that are NOT backed by retrieved source quotes or user context.
+ * threshold claims (money, percentages, durations/ages, pay months/multipliers/scores, 985/211/C9)
+ * appearing in generated content that are NOT backed by retrieved source quotes or user context.
  */
 export function findUnsupportedQuantitativeClaims(
   content: string,
@@ -192,9 +203,19 @@ export function findUnsupportedQuantitativeClaims(
 
   for (const match of cleanedContent.matchAll(QUANTITATIVE_CLAIM_REGEX)) {
     const rawClaim = match[0].replace(/\s+/g, "");
-    if (!rawClaim || rawClaim === "一块") continue;
+    if (!rawClaim || rawClaim === "十分") continue;
 
-    const canonical = normalizeQuantitativeCorpus(rawClaim);
+    const matchEnd = (match.index ?? 0) + match[0].length;
+    const nextChar = cleanedContent[matchEnd] ?? "";
+    if (EXEMPT_CHINESE_KUAI_RE.test(rawClaim) && nextChar !== "钱") {
+      continue;
+    }
+
+    const canonicalInput =
+      EXEMPT_CHINESE_KUAI_RE.test(rawClaim) && nextChar === "钱"
+        ? `${rawClaim}钱`
+        : rawClaim;
+    const canonical = normalizeQuantitativeCorpus(canonicalInput).replace(/元钱$/, "元");
     if (seenCanonical.has(canonical)) continue;
     seenCanonical.add(canonical);
 

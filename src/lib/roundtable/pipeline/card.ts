@@ -42,10 +42,16 @@ export async function generateDecisionCard(params: {
   ).size;
   const totalSeatCount = seats.length;
 
+  const isDebate = breakdown.topicKind === "public_debate";
+
   const leaningShiftSummary = leaning
-    ? leaning.currentValue === leaning.initialValue
-      ? `听完圆桌前后，你对「${leaning.leftOption}」与「${leaning.rightOption}」的倾斜停留在 ${leaning.currentValue}%`
-      : `你的内心指针从 ${leaning.initialValue}% 移动到了 ${leaning.currentValue}%（更靠近「${leaning.currentValue < 45 ? leaning.leftOption : leaning.currentValue > 55 ? leaning.rightOption : "折中观察"}」）`
+    ? isDebate
+      ? leaning.currentValue === leaning.initialValue
+        ? `听完圆桌前后，你对「${leaning.leftOption}」与「${leaning.rightOption}」的观点认同倾向停留在 ${leaning.currentValue}%`
+        : `你的观点认同倾向从 ${leaning.initialValue}% 移动到了 ${leaning.currentValue}%（更认同「${leaning.currentValue < 45 ? leaning.leftOption : leaning.currentValue > 55 ? leaning.rightOption : "折中观察"}」）`
+      : leaning.currentValue === leaning.initialValue
+        ? `听完圆桌前后，你对「${leaning.leftOption}」与「${leaning.rightOption}」的倾斜停留在 ${leaning.currentValue}%`
+        : `你的内心指针从 ${leaning.initialValue}% 移动到了 ${leaning.currentValue}%（更靠近「${leaning.currentValue < 45 ? leaning.leftOption : leaning.currentValue > 55 ? leaning.rightOption : "折中观察"}」）`
     : undefined;
 
   const zhihu = createZhihuClient();
@@ -73,7 +79,9 @@ export async function generateDecisionCard(params: {
             const resp = await zhihu.askZhida("zhida-fast-1p5", [
               {
                 role: "user",
-                content: `请用 100 字以内客观概括这个纠结最关键的权衡点：${breakdown.summary}`,
+                content: isDebate
+                  ? `请用 100 字以内客观概括这个公共热议议题最核心的多方争议焦点与判断依据：${breakdown.summary}`
+                  : `请用 100 字以内客观概括这个纠结最关键的权衡点：${breakdown.summary}`,
               },
             ]);
             return resp.choices?.[0]?.message?.content?.trim();
@@ -83,8 +91,14 @@ export async function generateDecisionCard(params: {
         })()
       : Promise.resolve(undefined);
 
-  const isDebate = breakdown.topicKind === "public_debate";
   const safeContextWhitelist = sanitizeContextForEvidenceWhitelist(cleanUserContext);
+  const cardEvidenceContext = [
+    sanitizeContextForEvidenceWhitelist(breakdown.rawInput),
+    sanitizeContextForEvidenceWhitelist(breakdown.summary),
+    safeContextWhitelist,
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   const buildFallbackFutureLetters = (): FutureLetter[] => {
     const opts = breakdown.options.slice(0, 2);
@@ -106,7 +120,8 @@ export async function generateDecisionCard(params: {
         letter: isDebate
           ? `围绕「${opt}」这一派视角，真正值得持续跟踪的不是一时情绪，而是「${breakdown.keyFactors[0] ?? "一线真实体感与长期兑现度"}」能否经受时间检验。把一手信源和反方质疑摆在一起看，判断才不会轻易被热搜带偏。`
           : `如果回到当年做决定的那一晚，最想提醒你的不是“选这条路一定会赢”，而是提前看清「${breakdown.keyFactors[0] ?? "眼前代价与长远发展"}」的真实消耗。把最坏情况的兜底线写下来，你走上「${opt}」时心里才不会一直发慌。`,
-        groundedSeatLabel: seat?.label || `过来人席位 ${idx + 1}`,
+        groundedSeatLabel:
+          seat?.label || (isDebate ? `一线立场席位 ${idx + 1}` : `过来人席位 ${idx + 1}`),
         sourceIds: seat ? seat.experiences.map((e) => e.sourceId).slice(0, 2) : [],
       };
     });
@@ -122,7 +137,7 @@ export async function generateDecisionCard(params: {
     const cleaned = raw
       .filter((item) => item && typeof item.option === "string" && typeof item.letter === "string" && item.letter.trim().length >= 24)
       .slice(0, 2)
-      .map((item, idx) => {
+      .map((item, idx): FutureLetter | null => {
         const safeIds = (Array.isArray(item.sourceIds) ? item.sourceIds : []).filter((id) =>
           sourceById.has(id)
         );
@@ -138,25 +153,36 @@ export async function generateDecisionCard(params: {
         const unsupported = findUnsupportedQuantitativeClaims(
           item.letter,
           backingQuotes,
-          `${breakdown.rawInput} ${breakdown.summary} ${safeContextWhitelist}`
+          cardEvidenceContext
         );
+        if (unsupported.length > 0 && !fallbackLetters[idx]) {
+          return null;
+        }
         const safeLetter =
           unsupported.length > 0 && fallbackLetters[idx]
             ? fallbackLetters[idx].letter
             : item.letter.trim();
         return {
           option: item.option.trim(),
-          title: item.title?.trim() || `走过「${item.option.trim()}」的知乎过来人 · 回望提醒`,
+          title:
+            item.title?.trim() ||
+            (isDebate
+              ? `「${item.option.trim()}」一线答主 · 核心判断提醒`
+              : `走过「${item.option.trim()}」的知乎过来人 · 回望提醒`),
           verbatimQuote: primarySrc?.excerpt
             ? extractCompleteSentenceExcerpt(primarySrc.excerpt, 104)
             : undefined,
           sourceAuthor: primarySrc?.authorName,
           sourceVotes: primarySrc?.voteUpCount,
           letter: safeLetter,
-          groundedSeatLabel: item.groundedSeatLabel?.trim() || fallbackSeat?.label || "知乎过来人",
+          groundedSeatLabel:
+            item.groundedSeatLabel?.trim() ||
+            fallbackSeat?.label ||
+            (isDebate ? "知乎一线答主" : "知乎过来人"),
           sourceIds: finalIds,
         };
-      });
+      })
+      .filter((item): item is FutureLetter => item !== null);
     return cleaned.length > 0 ? cleaned : fallbackLetters;
   };
 
@@ -171,27 +197,47 @@ export async function generateDecisionCard(params: {
         dilemmaTitle: breakdown.summary,
         topicKind: breakdown.topicKind,
         topFactors: breakdown.keyFactors.slice(0, 4),
-        consensusPoints: [
-          "无论走哪条路，提前算清底线成本与可逆退路比盲目押注更重要",
-          "别人的高赞成功案例不能直接套用，必须对照自身约束条件做取舍",
-        ],
-        coreDivergence: "这场纠结可查清的是行业门槛与现实成本，真正无法替代你拍板的是个人风险偏好与当下承受力。",
+        consensusPoints: isDebate
+          ? [
+              "各方在核心事实与关键变量上仍有交叉共识，需把一手事实与情绪延伸分开看",
+              "单一高赞立场往往只覆盖局部样本，必须对照对立视角才能看清全貌",
+            ]
+          : [
+              "无论走哪条路，提前算清底线成本与可逆退路比盲目押注更重要",
+              "别人的高赞成功案例不能直接套用，必须对照自身约束条件做取舍",
+            ],
+        coreDivergence: isDebate
+          ? "这场热议可核验的是已发生的行业数据与一线案例，真正的分歧在于各方看重的评估周期与前提假设不同。"
+          : "这场纠结可查清的是行业门槛与现实成本，真正无法替代你拍板的是个人风险偏好与当下承受力。",
         optionFits: breakdown.options.map((opt, idx) => ({
           option: opt,
           bestFor:
             seats[idx]?.personaSummary ||
-            `更看重「${breakdown.keyFactors[idx % breakdown.keyFactors.length] ?? "长期成长"}」并能承受对应代价的人`,
+            (isDebate
+              ? `更看重「${breakdown.keyFactors[idx % breakdown.keyFactors.length] ?? "长期趋势与一手实证"}」这一判断前提的观察视角`
+              : `更看重「${breakdown.keyFactors[idx % breakdown.keyFactors.length] ?? "长期成长"}」并能承受对应代价的人`),
         })),
         futureLetters: buildFallbackFutureLetters(),
-        commonPitfalls: [
-          "只看单一高赞成功案例，忽略幸存者偏差与自身约束条件",
-          "为了逃避当下的焦虑匆忙做决定，没有提前设好时间/财务止损线",
-          "把家人或他人的期待当成自己的目标，事后容易产生怨气",
-        ],
-        unverifiedGaps: [
-          "你自身真实的情绪承压极限与家庭底线支持度，任何过来人原帖都无法替你核实",
-          "目标行业/岗位未来 1–2 年的动态变化，建议结合最新一线招聘数据再做一次交叉验证",
-        ],
+        commonPitfalls: isDebate
+          ? [
+              "只看单一高赞立场或热搜切片，忽略反方一手反例与统计口径",
+              "把短期舆情情绪直接等同于长期基本面或行业终局",
+              "混用不同阶段或不同体量的个案来推导普遍结论",
+            ]
+          : [
+              "只看单一高赞成功案例，忽略幸存者偏差与自身约束条件",
+              "为了逃避当下的焦虑匆忙做决定，没有提前设好时间/财务止损线",
+              "把家人或他人的期待当成自己的目标，事后容易产生怨气",
+            ],
+        unverifiedGaps: isDebate
+          ? [
+              "部分一线内部数据与未公开细节尚未披露，公开讨论无法替代一手信源核验",
+              "该议题涉及的行业与技术格局仍在快速演进，长期兑现度仍待时间检验",
+            ]
+          : [
+              "你自身真实的情绪承压极限与家庭底线支持度，任何过来人原帖都无法替你核实",
+              "目标行业/岗位未来 1–2 年的动态变化，建议结合最新一线招聘数据再做一次交叉验证",
+            ],
         nextStepActions: isDebate
           ? [
               `点开上方 1–2 篇高赞原帖，对照核验「${breakdown.options[0] ?? "主派观点"}」的一手论据`,
@@ -290,31 +336,57 @@ export async function generateDecisionCard(params: {
         topFactors: parsed.topFactors?.length ? parsed.topFactors.slice(0, 4) : breakdown.keyFactors,
         consensusPoints: parsed.consensusPoints?.length
           ? parsed.consensusPoints.slice(0, 2)
-          : ["所有过来人都提醒：先算清现实底线与退路，再决定是否承担试错代价"],
+          : isDebate
+            ? ["正反两派都认同：应把已发生的一手事实与短期情绪判断分开核验"]
+            : ["所有过来人都提醒：先算清现实底线与退路，再决定是否承担试错代价"],
         coreDivergence:
           parsed.coreDivergence ||
-          "客观门槛与现金流可以提前核对，真正的分歧在于你更看重短期确定性还是长期上限。",
+          (isDebate
+            ? "已披露的行业事实与案例可以交叉核对，真正分歧在于各方看重的评估周期与前提假设。"
+            : "客观门槛与现金流可以提前核对，真正的分歧在于你更看重短期确定性还是长期上限。"),
         optionFits: parsed.optionFits?.length
           ? parsed.optionFits
-          : breakdown.options.map((o) => ({ option: o, bestFor: "适合与该路径长期收益匹配的人" })),
+          : breakdown.options.map((o) => ({
+              option: o,
+              bestFor: isDebate
+                ? "更看重该立场核心假设与一线实证的观察视角"
+                : "适合与该路径长期收益匹配的人",
+            })),
         futureLetters: normalizeFutureLetters(parsed.futureLetters),
         commonPitfalls: parsed.commonPitfalls?.length
           ? parsed.commonPitfalls.slice(0, 3)
-          : ["忽略隐性时间成本", "盲目跟风缺乏止损线", "只听单一立场"],
+          : isDebate
+            ? ["只看单一阵营高赞切片", "把短期热搜情绪当长期定局", "忽略统计口径与反方样本"]
+            : ["忽略隐性时间成本", "盲目跟风缺乏止损线", "只听单一立场"],
         unverifiedGaps: parsed.unverifiedGaps?.length
           ? parsed.unverifiedGaps.slice(0, 2)
-          : [
-              "你自身真实的抗压底线与家庭隐性支持度，需结合自身情况坦诚评估",
-              "具体团队/导师/岗位的当下真实氛围，无法仅凭往年帖子替代一线打听",
-            ],
+          : isDebate
+            ? [
+                "部分一线内部数据与未公开细节尚未披露，无法仅凭公开讨论完全核实",
+                "议题涉及的行业或技术格局仍在动态变化，长期结果仍待后续一手进展验证",
+              ]
+            : [
+                "你自身真实的抗压底线与家庭隐性支持度，需结合自身情况坦诚评估",
+                "具体团队/导师/岗位的当下真实氛围，无法仅凭往年帖子替代一线打听",
+              ],
         nextStepActions: parsed.nextStepActions?.length
           ? parsed.nextStepActions.slice(0, 3)
-          : [
-              `今晚花 15 分钟写下「${breakdown.options[0] ?? "首选路径"}」的最坏情况兜底线`,
-              "核对 3 条真实行业数据或前辈复盘，校验最核心的顾虑",
-              "约定 7 天后复盘当前心态，不做情绪化冲动决定",
-            ],
-        hostNote: parsed.hostNote || "听完过来人的故事，最终的罗盘依然在你手里。",
+          : isDebate
+            ? [
+                `点开上方 1–2 篇高赞原帖，对照核验「${breakdown.options[0] ?? "主派观点"}」的一手论据`,
+                "再深读一篇反方席位原帖，标出最容易被忽略的 1 个反例细节",
+                "持续观察 7 天后续一手进展，不被单一热搜情绪带节奏",
+              ]
+            : [
+                `今晚花 15 分钟写下「${breakdown.options[0] ?? "首选路径"}」的最坏情况兜底线`,
+                "核对 3 条真实行业数据或前辈复盘，校验最核心的顾虑",
+                "约定 7 天后复盘当前心态，不做情绪化冲动决定",
+              ],
+        hostNote:
+          parsed.hostNote ||
+          (isDebate
+            ? "热点讨论越喧嚣，越值得把正反两派一线亲历摆在同一张桌上对照看清。"
+            : "听完过来人的故事，最终的罗盘依然在你手里。"),
         zhidaPerspective,
         leaningShiftSummary,
         leaning,
@@ -337,22 +409,41 @@ export async function generateDecisionCard(params: {
         dilemmaTitle: breakdown.summary,
         topicKind: breakdown.topicKind,
         topFactors: breakdown.keyFactors.slice(0, 4),
-        consensusPoints: ["无论选哪条路，提前设好止损期限和底线成本都是共识"],
-        coreDivergence: "客观条件可核对，核心分歧在于各自愿意承受的短期压力与长期不确定性。",
+        consensusPoints: isDebate
+          ? ["各方在核心事实与关键变量上仍有共识底线，需区分一手实证与情绪化外推"]
+          : ["无论选哪条路，提前设好止损期限和底线成本都是共识"],
+        coreDivergence: isDebate
+          ? "公开数据与一线案例可交叉核对，核心分歧在于各方所选的评估周期与价值权重不同。"
+          : "客观条件可核对，核心分歧在于各自愿意承受的短期压力与长期不确定性。",
         optionFits: breakdown.options.map((option) => ({
           option,
-          bestFor: "适合明确知道这条路的核心收益与代价的人",
+          bestFor: isDebate
+            ? "更看重该立场对应核心前提与一线证据的观察视角"
+            : "适合明确知道这条路的核心收益与代价的人",
         })),
         futureLetters: buildFallbackFutureLetters(),
-        commonPitfalls: ["忽略时间与机会成本", "未设置清晰止损线", "过度依赖单一视角"],
-        unverifiedGaps: [
-          "你个人的真实风险承受边界与家庭支持情况，任何历史回答都无法替代你本人核实",
-        ],
-        nextStepActions: [
-          `今晚花 15 分钟写下「${breakdown.options[0] ?? "首选路径"}」的最坏情况止损线`,
-          "深读本场溯源的 2 篇高赞知乎原帖，对照自身约束条件",
-        ],
-        hostNote: "听完不同路径的过来人，愿你做出让自己心安的选择。",
+        commonPitfalls: isDebate
+          ? ["只看单一高赞阵营切片", "把短期热搜情绪当长期终局", "忽略反方样本与前提差异"]
+          : ["忽略时间与机会成本", "未设置清晰止损线", "过度依赖单一视角"],
+        unverifiedGaps: isDebate
+          ? [
+              "部分一线内部数据与未公开细节尚未披露，现有公开讨论仍存在信息缺口，需持续跟踪一手信源",
+            ]
+          : [
+              "你个人的真实风险承受边界与家庭支持情况，任何历史回答都无法替代你本人核实",
+            ],
+        nextStepActions: isDebate
+          ? [
+              `点开本场溯源的 2 篇高赞原帖，对照核验「${breakdown.options[0] ?? "核心观点"}」与反方的一手论据`,
+              "用 7 天时间跟踪后续一手进展，再回头复盘自己的观点认同倾向",
+            ]
+          : [
+              `今晚花 15 分钟写下「${breakdown.options[0] ?? "首选路径"}」的最坏情况止损线`,
+              "深读本场溯源的 2 篇高赞知乎原帖，对照自身约束条件",
+            ],
+        hostNote: isDebate
+          ? "热点讨论越喧嚣，越值得把正反两派一线观察摆在一起独立判断。"
+          : "听完不同路径的过来人，愿你做出让自己心安的选择。",
         zhidaPerspective,
         leaningShiftSummary,
         leaning,

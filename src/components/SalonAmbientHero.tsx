@@ -200,8 +200,10 @@ export function SalonAmbientHero({
 }: SalonAmbientHeroProps) {
   const uid = useId();
 
-  const baseCardClass =
-    "group relative flex h-full min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-[#dcc7a7]/80 bg-gradient-to-b from-[#fffdf9] via-[#fbf7ef] to-[#f6eee0]/75 p-3 text-left shadow-[0_2px_10px_-6px_rgba(92,58,20,0.18)] transition-all duration-200 motion-reduce:transition-none hover:border-[#c89d66] hover:bg-[#fffdf9] hover:shadow-[0_12px_24px_-16px_rgba(120,82,36,0.3)] motion-safe:hover:-translate-y-0.5 sm:p-4";
+  const staticCardClass =
+    "relative flex h-full min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-[#dcc7a7]/80 bg-gradient-to-b from-[#fffdf9] via-[#fbf7ef] to-[#f6eee0]/75 p-3 text-left shadow-[0_2px_10px_-6px_rgba(92,58,20,0.18)] sm:p-4";
+
+  const interactiveCardClass = `${staticCardClass} group cursor-pointer transition-all duration-200 motion-reduce:transition-none hover:border-[#c89d66] hover:bg-[#fffdf9] hover:shadow-[0_12px_24px_-16px_rgba(120,82,36,0.3)] motion-safe:hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-55`;
 
   return (
     <section aria-label="圆桌沙龙特色能力" className="w-full min-w-0">
@@ -223,7 +225,7 @@ export function SalonAmbientHero({
           type="button"
           disabled={disabled}
           onClick={onTryZhihuUrl}
-          className={`${baseCardClass} cursor-pointer disabled:cursor-not-allowed disabled:opacity-55`}
+          className={interactiveCardClass}
         >
           <span
             aria-hidden="true"
@@ -257,7 +259,7 @@ export function SalonAmbientHero({
         </button>
 
         {/* 02: Static Trust Pillar — Anti-Hallucination Fact Guard */}
-        <article className={baseCardClass}>
+        <article className={staticCardClass}>
           <span
             aria-hidden="true"
             className="pointer-events-none absolute inset-x-3 top-0 h-px bg-gradient-to-r from-transparent via-[#d8b784]/75 to-transparent"
@@ -283,7 +285,7 @@ export function SalonAmbientHero({
         </article>
 
         {/* 03: Static Trust Pillar — Blindspot X-Ray */}
-        <article className={baseCardClass}>
+        <article className={staticCardClass}>
           <span
             aria-hidden="true"
             className="pointer-events-none absolute inset-x-3 top-0 h-px bg-gradient-to-r from-transparent via-[#d8b784]/75 to-transparent"
@@ -313,7 +315,7 @@ export function SalonAmbientHero({
           type="button"
           disabled={disabled}
           onClick={onTryRandom}
-          className={`${baseCardClass} cursor-pointer disabled:cursor-not-allowed disabled:opacity-55`}
+          className={interactiveCardClass}
         >
           <span
             aria-hidden="true"

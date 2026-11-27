@@ -24,6 +24,8 @@ export interface FocusLensSeatScore {
   coverageRatio: number;
   /** Normalized priority relevance score in 0..100 */
   relevanceScore: number;
+  /** True when this seat ranks in the priority listening slots under current weights */
+  isPriority: boolean;
 }
 
 /** @deprecated Renamed to FocusLensSeatScore; retained as alias for backwards compatibility */
@@ -344,6 +346,12 @@ function formatFactorList(factors: string[]): string {
   return `「${factors[0]}」和「${factors[1]}」`;
 }
 
+function computePriorityWeight(weight: number): number {
+  // Steep convex priority curve (w^3.5) so user-elevated 4-5 factors dominate
+  // default 3-weight factors even when other seats cover multiple default factors.
+  return Math.pow(weight, 3.5);
+}
+
 /**
  * Deterministic, zero-LLM "Focus Lens & Blind-Spot Radar" engine.
  * Replaces pseudo-precise percentage pointers with honest dimension coverage
@@ -357,6 +365,7 @@ export function evaluateFocusLens(params: {
 }): FocusLensEvaluation {
   const { breakdown, seats, weights } = params;
 
+  const isPublicDebate = breakdown.topicKind === "public_debate";
   const optionA = breakdown.options[0]?.trim() || "方案 A";
   const optionB = breakdown.options[1]?.trim() || "方案 B";
 
@@ -376,9 +385,8 @@ export function evaluateFocusLens(params: {
     }))
     .filter((item) => item.factor.length > 0);
 
-  const totalLinearWeight = normalizedWeights.reduce((acc, item) => acc + item.weight, 0);
   const totalEffectiveWeight = normalizedWeights.reduce(
-    (acc, item) => acc + Math.pow(item.weight, 1.5),
+    (acc, item) => acc + computePriorityWeight(item.weight),
     0
   );
 
@@ -447,16 +455,20 @@ export function evaluateFocusLens(params: {
   // 2. Score every seat deterministically by weighted coverage
   const evaluatedSeats = seatTexts.map((st, sIdx) => {
     let rawScore = 0;
-    let matchedWeightSum = 0;
+    let matchedEffectiveWeightSum = 0;
     const matchedEntries: Array<{ factor: string; contribution: number; fIdx: number }> = [];
 
     for (let fIdx = 0; fIdx < normalizedWeights.length; fIdx++) {
       const fw = normalizedWeights[fIdx];
       const matchStrength = matchMatrix[fIdx][sIdx];
       if (matchStrength > 0) {
-        const contribution = matchStrength * Math.pow(fw.weight, 1.5);
+        const priorityWeight = computePriorityWeight(fw.weight);
+        // Base presence credit (0.6) ensures genuinely touching a user's core-bottom-line
+        // dimension beats seats that merely repeat keywords from lower-priority dimensions,
+        // while depth credit (0.4 * matchStrength) still differentiates tie/same-tier seats.
+        const contribution = priorityWeight * (0.6 + 0.4 * matchStrength);
         rawScore += contribution;
-        matchedWeightSum += fw.weight;
+        matchedEffectiveWeightSum += priorityWeight;
         matchedEntries.push({ factor: fw.factor, contribution, fIdx });
       }
     }
@@ -467,8 +479,8 @@ export function evaluateFocusLens(params: {
     });
 
     const coverageRatio =
-      totalLinearWeight > 0
-        ? Math.round((matchedWeightSum / totalLinearWeight) * 1000) / 1000
+      totalEffectiveWeight > 0
+        ? Math.round((matchedEffectiveWeightSum / totalEffectiveWeight) * 1000) / 1000
         : 0;
 
     return {
@@ -505,6 +517,7 @@ export function evaluateFocusLens(params: {
         matchedFactors: item.matchedFactors,
         coverageRatio: item.coverageRatio,
         relevanceScore,
+        isPriority: false,
       } satisfies FocusLensSeatScore,
     };
   });
@@ -518,9 +531,14 @@ export function evaluateFocusLens(params: {
     return a.seatIdx - b.seatIdx;
   });
 
-  const seatScores = scoredWithMeta.map((item) => item.scoreRecord);
-  const topMatchedSeats = seatScores.filter((s) => s.relevanceScore > 0).slice(0, 2);
+  const rankedScores = scoredWithMeta.map((item) => item.scoreRecord);
+  const topMatchedSeats = rankedScores.filter((s) => s.relevanceScore > 0).slice(0, 2);
   const topSeatIds = topMatchedSeats.map((s) => s.seatId);
+  const topSeatIdSet = new Set(topSeatIds);
+  const seatScores: FocusLensSeatScore[] = rankedScores.map((score) => ({
+    ...score,
+    isPriority: topSeatIdSet.has(score.seatId),
+  }));
 
   // 3. Compose honest summaryText & targeted suggestedPrompt
   const prioritizedFactors = [...normalizedWeights]
@@ -531,6 +549,10 @@ export function evaluateFocusLens(params: {
     .slice(0, 2)
     .map((item) => item.factor);
 
+  const speakerNoun = isPublicDebate ? "知乎答主" : "过来人";
+  const evidenceNoun = isPublicDebate ? "知乎原帖论据" : "知乎亲历";
+  const takeawayNoun = isPublicDebate ? "核心争议与前提" : "真实代价";
+
   let summaryText: string;
   let suggestedPrompt: string;
 
@@ -538,38 +560,53 @@ export function evaluateFocusLens(params: {
     const primary = prioritizedBlindSpotCoverages[0];
     const seatCount = seats.length;
     const coveredCount = primary.coveredSeatIds.length;
+    const leadVerb = isPublicDebate ? "重点关注" : "非常看重";
+    const extraSuffix =
+      prioritizedBlindSpotCoverages.length > 1
+        ? `（以及其余 ${prioritizedBlindSpotCoverages.length - 1} 个高权重维度）`
+        : "";
+    const blindSpotLabel = formatFactorList(blindSpotFactors);
 
-    if (prioritizedBlindSpotCoverages.length === 1) {
-      summaryText = `⚠️ 你非常看重「${primary.factor}」，但本场 ${seatCount} 位过来人中仅有 ${coveredCount} 位真正提及该维度，建议直接追问或另搜专题原帖。`;
-      suggestedPrompt = `我非常看重「${primary.factor}」，但目前大家聊得很少，请结合你们的知乎亲历补充这方面的真实代价。`;
-    } else {
-      const blindSpotLabel = formatFactorList(blindSpotFactors);
-      summaryText = `⚠️ 你非常看重「${primary.factor}」（以及其余 ${prioritizedBlindSpotCoverages.length - 1} 个高权重维度），但本场 ${seatCount} 位过来人中仅有 ${coveredCount} 位真正提及「${primary.factor}」，建议直接追问或另搜专题原帖。`;
-      suggestedPrompt = `我非常看重${blindSpotLabel}，但目前大家聊得很少，请结合你们的知乎亲历补充这方面的真实代价。`;
-    }
+    summaryText = `⚠️ 你${leadVerb}「${primary.factor}」${extraSuffix}，但本场 ${seatCount} 位${speakerNoun}中仅有 ${coveredCount} 位真正提及该维度，建议直接追问或另搜专题原帖。`;
+    suggestedPrompt = isPublicDebate
+      ? `我重点关注${blindSpotLabel}，但目前各席聊得很少，请结合你们的${evidenceNoun}补充这方面的${takeawayNoun}。`
+      : `我非常看重${blindSpotLabel}，但目前大家聊得很少，请结合你们的${evidenceNoun}补充这方面的${takeawayNoun}。`;
   } else if (topMatchedSeats.length >= 2) {
-    summaryText = `按你当前权重，建议优先细听「${topMatchedSeats[0].label}」「${topMatchedSeats[1].label}」的亲历，同时对比其余席位补齐反面视角。`;
     const topFactorPhrase = formatFactorList(prioritizedFactors);
     const seatHint = `（${topMatchedSeats.map((s) => s.label).join("、")}）`;
-    suggestedPrompt =
-      prioritizedFactors.length > 0
-        ? `我最看重${topFactorPhrase}，请最相关的两位过来人${seatHint}结合知乎亲历，告诉我这方面最容易忽略的真实代价。`
-        : `在「${optionA}」和「${optionB}」之间，请最相关的两位过来人${seatHint}结合知乎亲历，告诉我最容易忽略的真实代价。`;
+    summaryText = isPublicDebate
+      ? `按你当前关注重点，建议优先细听「${topMatchedSeats[0].label}」「${topMatchedSeats[1].label}」的论据，同时对比其余席位补齐反面视角。`
+      : `按你当前权重，建议优先细听「${topMatchedSeats[0].label}」「${topMatchedSeats[1].label}」的亲历，同时对比其余席位补齐反面视角。`;
+    suggestedPrompt = isPublicDebate
+      ? prioritizedFactors.length > 0
+        ? `我重点关注${topFactorPhrase}，请最相关的两位答主${seatHint}结合${evidenceNoun}，拆解这方面最容易忽略的${takeawayNoun}。`
+        : `围绕「${optionA}」与「${optionB}」的讨论，请最相关的两位答主${seatHint}结合${evidenceNoun}，拆解最容易忽略的${takeawayNoun}。`
+      : prioritizedFactors.length > 0
+        ? `我最看重${topFactorPhrase}，请最相关的两位过来人${seatHint}结合${evidenceNoun}，告诉我这方面最容易忽略的${takeawayNoun}。`
+        : `在「${optionA}」和「${optionB}」之间，请最相关的两位过来人${seatHint}结合${evidenceNoun}，告诉我最容易忽略的${takeawayNoun}。`;
   } else if (topMatchedSeats.length === 1) {
-    summaryText = `按你当前权重，建议优先细听「${topMatchedSeats[0].label}」的亲历，同时对比其余席位补齐反面视角。`;
     const topFactorPhrase = formatFactorList(prioritizedFactors);
     const seatHint = `（${topMatchedSeats[0].label}）`;
-    suggestedPrompt =
-      prioritizedFactors.length > 0
-        ? `我最看重${topFactorPhrase}，请最相关的这位过来人${seatHint}结合知乎亲历，告诉我这方面最容易忽略的真实代价。`
-        : `在「${optionA}」和「${optionB}」之间，请最相关的这位过来人${seatHint}结合知乎亲历，告诉我最容易忽略的真实代价。`;
+    summaryText = isPublicDebate
+      ? `按你当前关注重点，建议优先细听「${topMatchedSeats[0].label}」的论据，同时对比其余席位补齐反面视角。`
+      : `按你当前权重，建议优先细听「${topMatchedSeats[0].label}」的亲历，同时对比其余席位补齐反面视角。`;
+    suggestedPrompt = isPublicDebate
+      ? prioritizedFactors.length > 0
+        ? `我重点关注${topFactorPhrase}，请最相关的这位答主${seatHint}结合${evidenceNoun}，拆解这方面最容易忽略的${takeawayNoun}。`
+        : `围绕「${optionA}」与「${optionB}」的讨论，请最相关的这位答主${seatHint}结合${evidenceNoun}，拆解最容易忽略的${takeawayNoun}。`
+      : prioritizedFactors.length > 0
+        ? `我最看重${topFactorPhrase}，请最相关的这位过来人${seatHint}结合${evidenceNoun}，告诉我这方面最容易忽略的${takeawayNoun}。`
+        : `在「${optionA}」和「${optionB}」之间，请最相关的这位过来人${seatHint}结合${evidenceNoun}，告诉我最容易忽略的${takeawayNoun}。`;
   } else {
-    summaryText = `按你当前权重，本场 ${seats.length} 位过来人的原帖均未直接命中对应维度，建议直接追问具体细节或另搜专题原帖。`;
     const topFactorPhrase = formatFactorList(prioritizedFactors);
-    suggestedPrompt =
-      prioritizedFactors.length > 0
-        ? `关于${topFactorPhrase}，本场样本目前聊得很少，请各位过来人结合亲历补充这方面的真实代价。`
-        : `在「${optionA}」和「${optionB}」之间，请各位过来人结合亲历补充最容易忽略的真实代价。`;
+    summaryText = `按你当前${isPublicDebate ? "关注重点" : "权重"}，本场 ${seats.length} 位${speakerNoun}的原帖均未直接命中对应维度，建议直接追问具体细节或另搜专题原帖。`;
+    suggestedPrompt = isPublicDebate
+      ? prioritizedFactors.length > 0
+        ? `关于${topFactorPhrase}，本场样本目前聊得很少，请各位答主结合${evidenceNoun}补充这方面的${takeawayNoun}。`
+        : `围绕「${optionA}」与「${optionB}」的讨论，请各位答主结合${evidenceNoun}补充最容易忽略的${takeawayNoun}。`
+      : prioritizedFactors.length > 0
+        ? `关于${topFactorPhrase}，本场样本目前聊得很少，请各位过来人结合亲历补充这方面的${takeawayNoun}。`
+        : `在「${optionA}」和「${optionB}」之间，请各位过来人结合亲历补充最容易忽略的${takeawayNoun}。`;
   }
 
   return {

@@ -53,7 +53,7 @@ export function TimeCapsuleSection({
         </button>
       </div>
 
-      <div className="mt-3.5 grid gap-3 sm:grid-cols-2">
+      <div className="mt-3.5 grid items-start gap-3 sm:grid-cols-2">
         {letters.map((item, idx) => {
           const isOpen = Boolean(openedMap[idx]);
           const linkedSources = item.sourceIds
@@ -66,14 +66,14 @@ export function TimeCapsuleSection({
               className={`rounded-2xl border transition-all ${
                 isOpen
                   ? "border-amber-300/90 bg-white/95 shadow-sm"
-                  : "border-[#d6be9c]/80 bg-[#faf4e8]/90 hover:border-amber-400 hover:bg-white"
+                  : "border-[#d6be9c]/80 bg-[#faf4e8]/90 hover:border-amber-400 hover:bg-white print:border-amber-300/90 print:bg-white"
               }`}
             >
-              {!isOpen ? (
+              {!isOpen && (
                 <button
                   type="button"
                   onClick={() => setOpenedMap((prev) => ({ ...prev, [idx]: true }))}
-                  className="flex w-full flex-col items-start gap-2.5 p-4 text-left"
+                  className="flex w-full flex-col items-start gap-2.5 p-4 text-left print:hidden"
                 >
                   <div className="flex w-full items-center justify-between gap-2">
                     <span className="rounded-full bg-amber-100/90 px-2.5 py-0.5 text-[11px] font-semibold text-amber-950">
@@ -89,58 +89,58 @@ export function TimeCapsuleSection({
                     {item.sourceVotes && item.sourceVotes > 0 ? ` · ${item.sourceVotes}赞` : ""}
                   </p>
                 </button>
-              ) : (
-                <div className="stage-fade-in p-4">
-                  <div className="flex items-start justify-between gap-2 border-b border-amber-100 pb-2.5">
-                    <div>
-                      <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-900">
-                        {isDebate ? "立场" : "路径"} {idx === 0 ? "A" : "B"} · {item.option}
-                      </span>
-                      <h4 className="mt-1.5 text-xs font-bold text-stone-900">{item.title}</h4>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setOpenedMap((prev) => ({ ...prev, [idx]: false }))}
-                      className="print-hide shrink-0 rounded-md px-2 py-0.5 text-xs text-stone-400 hover:bg-stone-100 hover:text-stone-700"
-                    >
-                      收起
-                    </button>
-                  </div>
-
-                  {item.verbatimQuote && (
-                    <blockquote className="mt-3 rounded-xl border-l-2 border-amber-400 bg-[#faf7f2] px-3 py-2 text-xs leading-relaxed text-stone-600">
-                      <span className="font-semibold text-stone-700">
-                        原帖实录（{item.sourceAuthor || "知乎答主"}）：
-                      </span>
-                      “{item.verbatimQuote}”
-                    </blockquote>
-                  )}
-
-                  <p className="mt-2.5 whitespace-pre-wrap text-[13.5px] leading-relaxed text-stone-700">
-                    {item.letter}
-                  </p>
-
-                  <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-stone-100 pt-2.5 text-[11px] text-stone-500">
-                    <span>核对出处「{item.groundedSeatLabel}」：</span>
-                    {linkedSources.length > 0 ? (
-                      linkedSources.map((src) => (
-                        <a
-                          key={src.sourceId}
-                          href={src.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="rounded-md border border-blue-200 bg-blue-50 px-1.5 py-0.5 font-medium text-blue-700 hover:bg-blue-100"
-                        >
-                          {src.authorName}
-                          {src.voteUpCount > 0 ? ` · ${src.voteUpCount}赞` : ""} ↗
-                        </a>
-                      ))
-                    ) : (
-                      <span>本场知乎原帖</span>
-                    )}
-                  </div>
-                </div>
               )}
+
+              <div className={isOpen ? "stage-fade-in p-4" : "hidden p-4 print:block"}>
+                <div className="flex items-start justify-between gap-2 border-b border-amber-100 pb-2.5">
+                  <div>
+                    <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-900">
+                      {isDebate ? "立场" : "路径"} {idx === 0 ? "A" : "B"} · {item.option}
+                    </span>
+                    <h4 className="mt-1.5 text-xs font-bold text-stone-900">{item.title}</h4>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setOpenedMap((prev) => ({ ...prev, [idx]: false }))}
+                    className="print-hide shrink-0 rounded-md px-2 py-0.5 text-xs text-stone-500 hover:bg-stone-100 hover:text-stone-700"
+                  >
+                    收起
+                  </button>
+                </div>
+
+                {item.verbatimQuote && (
+                  <blockquote className="mt-3 rounded-xl border-l-2 border-amber-400 bg-[#faf7f2] px-3 py-2 text-xs leading-relaxed text-stone-600">
+                    <span className="font-semibold text-stone-700">
+                      原帖实录（{item.sourceAuthor || "知乎答主"}）：
+                    </span>
+                    “{item.verbatimQuote}”
+                  </blockquote>
+                )}
+
+                <p className="mt-2.5 whitespace-pre-wrap text-[13.5px] leading-relaxed text-stone-700">
+                  {item.letter}
+                </p>
+
+                <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-stone-100 pt-2.5 text-[11px] text-stone-500">
+                  <span>核对出处「{item.groundedSeatLabel}」：</span>
+                  {linkedSources.length > 0 ? (
+                    linkedSources.map((src) => (
+                      <a
+                        key={src.sourceId}
+                        href={src.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="rounded-md border border-blue-200 bg-blue-50 px-1.5 py-0.5 font-medium text-blue-700 hover:bg-blue-100"
+                      >
+                        {src.authorName}
+                        {src.voteUpCount > 0 ? ` · ${src.voteUpCount}赞` : ""} ↗
+                      </a>
+                    ))
+                  ) : (
+                    <span>本场知乎原帖</span>
+                  )}
+                </div>
+              </div>
             </div>
           );
         })}

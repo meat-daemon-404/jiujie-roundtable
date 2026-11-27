@@ -61,6 +61,9 @@ export interface RoundtableState {
   sourceModal: SourceModalPayload | null;
   loadingText: string | null;
   isConvening: boolean;
+  isSigningSeats: boolean;
+  pendingStream: boolean;
+  activeSavedRecordId: string | null;
   showContextDrawer: boolean;
   errorMsg: string | null;
   linkCopied: boolean;
@@ -110,6 +113,9 @@ export const INITIAL_ROUNDTABLE_STATE: RoundtableState = {
   sourceModal: null,
   loadingText: null,
   isConvening: false,
+  isSigningSeats: false,
+  pendingStream: false,
+  activeSavedRecordId: null,
   showContextDrawer: false,
   errorMsg: null,
   linkCopied: false,
@@ -173,8 +179,8 @@ export type RoundtableAction =
   | { type: "SET_INITIAL_LEANING"; value: number }
   | { type: "SET_LIVE_LEANING"; value: number }
   | { type: "TOGGLE_SELECT_SEAT"; seatId: string }
-  | { type: "CARD_READY"; card: DecisionCard }
-  | { type: "OPEN_SAVED_CARD"; card: DecisionCard }
+  | { type: "CARD_READY"; card: DecisionCard; savedRecordId?: string | null }
+  | { type: "OPEN_SAVED_CARD"; card: DecisionCard; savedRecordId?: string | null }
   | { type: "RESUME_SESSION"; session: ActiveRoundtableSession }
   | { type: "EDIT_DILEMMA" }
   | { type: "RESET_ALL" };
@@ -253,6 +259,9 @@ export function roundtableReducer(
         targetSeatId: "",
         showContextDrawer: false,
         isConvening: false,
+        isSigningSeats: true,
+        pendingStream: false,
+        activeSavedRecordId: null,
         activeShockTitle: null,
         clashPair: null,
         dismissedBiasKeys: [],
@@ -279,6 +288,9 @@ export function roundtableReducer(
         dismissedBiasKeys: [],
         seatShockTags: {},
         isConvening: true,
+        isSigningSeats: false,
+        pendingStream: false,
+        activeSavedRecordId: null,
         stage: "roundtable",
         loadingText: null,
       };
@@ -293,6 +305,7 @@ export function roundtableReducer(
         degradedReason: action.degradedReason !== undefined ? action.degradedReason : state.degradedReason,
         runtimeMode: action.runtimeMode ?? state.runtimeMode,
         isConvening: false,
+        isSigningSeats: false,
       };
 
     case "UPDATE_SEATS_LIVE":
@@ -317,6 +330,7 @@ export function roundtableReducer(
     case "STREAM_TURN_START":
       return {
         ...state,
+        pendingStream: false,
         streamingTurnId: action.turn.turnId,
         speakingSpeakerType:
           action.turn.speakerType === "user" ? null : action.turn.speakerType,
@@ -331,6 +345,7 @@ export function roundtableReducer(
       return {
         ...state,
         safetyBlock: action.safety,
+        pendingStream: false,
         streamingTurnId: null,
         speakingSpeakerType: null,
         speakingSeatId: null,
@@ -339,6 +354,7 @@ export function roundtableReducer(
     case "STREAM_END":
       return {
         ...state,
+        pendingStream: false,
         streamingTurnId: null,
         speakingSpeakerType: null,
         speakingSeatId: null,
@@ -417,6 +433,7 @@ export function roundtableReducer(
       return {
         ...state,
         card: action.card,
+        activeSavedRecordId: action.savedRecordId ?? null,
         stage: "card",
         loadingText: null,
       };
@@ -425,6 +442,7 @@ export function roundtableReducer(
       return {
         ...state,
         card: action.card,
+        activeSavedRecordId: action.savedRecordId ?? null,
         stage: "card",
         errorMsg: null,
       };
@@ -452,7 +470,13 @@ export function roundtableReducer(
         turns: s.turns,
         roundIndex: s.roundIndex,
         leaning: s.leaning,
+        leaningTouched: Boolean(s.leaningTouched),
+        includeZhida: Boolean(s.includeZhida),
         resonatedMap: s.resonatedMap,
+        activeShockTitle: s.activeShockTitle ?? null,
+        seatShockTags: s.seatShockTags ?? {},
+        clashPair: s.clashPair ?? null,
+        dismissedBiasKeys: s.dismissedBiasKeys ?? [],
       };
     }
 

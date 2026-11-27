@@ -126,4 +126,38 @@ describe("findUnsupportedQuantitativeClaims", () => {
     expect(downgraded.speakerType).toBe("host");
     expect(downgraded.content).toContain("未提及的量化细节");
   });
+
+  it("exempts non-monetary Chinese classifier phrases like 这两块/那三块 and adverb 十分", () => {
+    const content =
+      "做这个选择主要看这两块：薪资和成长，另外那三块业务我当时也十分纠结，咱们可以一块拆解 [来源:ans_101]。";
+    const quotes = ["当时确实主要权衡薪资和成长空间，心里也很纠结。"];
+
+    expect(findUnsupportedQuantitativeClaims(content, quotes)).toEqual([]);
+  });
+
+  it("still flags explicit monetary 两块钱 when unsupported", () => {
+    const content = "当年为了省两块钱天天走路上班 [来源:ans_101]。";
+    const quotes = ["当年为了省通勤费每天走路上班。"];
+
+    expect(findUnsupportedQuantitativeClaims(content, quotes)).toEqual(["两块"]);
+  });
+
+  it("catches fabricated 薪, 倍, and 分 claims while accepting backed ones", () => {
+    const fabricated =
+      "那家大厂给到16薪、跳槽涨了3倍，而且考研要考到400分才能稳进复试 [来源:ans_101]。";
+    const quotes = ["大厂待遇还可以，考研复试线逐年上涨。"];
+
+    expect(findUnsupportedQuantitativeClaims(fabricated, quotes)).toEqual([
+      "16薪",
+      "3倍",
+      "400分",
+    ]);
+
+    const backed =
+      "你提到的16薪和400分门槛确实高，原帖也说跳槽翻了3倍 [来源:ans_101]。";
+    const backedQuotes = ["当年跳槽薪资翻了三倍，复试线要 400 分。"];
+    const userContext = "拿到十六薪 offer";
+
+    expect(findUnsupportedQuantitativeClaims(backed, backedQuotes, userContext)).toEqual([]);
+  });
 });

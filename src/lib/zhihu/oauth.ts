@@ -45,9 +45,6 @@ export function getZhihuOAuthConfig(): ZhihuOAuthConfig | null {
   return { appId, appKey, redirectUri };
 }
 
-const VALID_FORWARDED_HOST_RE =
-  /^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*|\[[0-9a-fA-F:]+\])(?::([1-9]\d{0,4}))?$/;
-
 function parseHttpOrigin(rawUrl: string): string | null {
   try {
     const parsed = new URL(rawUrl);
@@ -65,11 +62,11 @@ function parseHttpOrigin(rawUrl: string): string | null {
 }
 
 /**
- * Resolves the public-facing HTTP(S) origin for OAuth redirects behind containers
- * or reverse proxies (avoiding leaking internal bind addresses like 0.0.0.0:3000):
+ * Resolves the public-facing HTTP(S) origin for OAuth redirects safely
+ * (never trusting client-controlled X-Forwarded-Host / Host headers):
  * 1. Valid http(s) origin from `config.redirectUri`
- * 2. Validated `x-forwarded-proto` + `x-forwarded-host` headers
- * 3. Fallback to `new URL(request.url).origin`
+ * 2. Explicit `process.env.APP_PUBLIC_ORIGIN` (if valid http/https URL)
+ * 3. Fallback to `new URL(request.url).origin` (normalizing bind-all hosts `0.0.0.0` / `[::]` to `http://localhost:${port || 3000}`)
  */
 export function resolvePublicOrigin(request: Request, config: ZhihuOAuthConfig | null): string {
   const redirectUri = config?.redirectUri?.trim();
@@ -80,40 +77,24 @@ export function resolvePublicOrigin(request: Request, config: ZhihuOAuthConfig |
     }
   }
 
-  const fallbackOrigin = new URL(request.url).origin;
-
-  const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim() ?? "";
-  const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase() ?? "";
-
-  if (forwardedHost && (forwardedProto === "http" || forwardedProto === "https")) {
-    const hostMatch = VALID_FORWARDED_HOST_RE.exec(forwardedHost);
-    if (hostMatch) {
-      const portStr = hostMatch[1];
-      const portNum = portStr ? Number(portStr) : null;
-      if (portNum === null || (portNum >= 1 && portNum <= 65535)) {
-        try {
-          const candidate = new URL(`${forwardedProto}://${forwardedHost}`);
-          if (
-            candidate.protocol === `${forwardedProto}:` &&
-            candidate.username === "" &&
-            candidate.password === "" &&
-            candidate.pathname === "/" &&
-            candidate.search === "" &&
-            candidate.hash === "" &&
-            candidate.hostname.length > 0 &&
-            candidate.hostname.length <= 253 &&
-            candidate.origin !== "null"
-          ) {
-            return candidate.origin;
-          }
-        } catch {
-          // Fall back safely on invalid forwarded host.
-        }
-      }
+  const envOrigin = process.env.APP_PUBLIC_ORIGIN?.trim();
+  if (envOrigin) {
+    const parsedEnvOrigin = parseHttpOrigin(envOrigin);
+    if (parsedEnvOrigin) {
+      return parsedEnvOrigin;
     }
   }
 
-  return fallbackOrigin;
+  const parsedRequestUrl = new URL(request.url);
+  if (
+    parsedRequestUrl.hostname === "0.0.0.0" ||
+    parsedRequestUrl.hostname === "[::]" ||
+    parsedRequestUrl.hostname === "::"
+  ) {
+    return `http://localhost:${parsedRequestUrl.port || "3000"}`;
+  }
+
+  return parsedRequestUrl.origin;
 }
 
 export function buildZhihuAuthorizeUrl(config: ZhihuOAuthConfig, state: string): string {
@@ -127,6 +108,27 @@ export function buildZhihuAuthorizeUrl(config: ZhihuOAuthConfig, state: string):
 
 export function generateRandomToken(): string {
   return crypto.randomBytes(24).toString("base64url");
+}
+
+const UPSTREAM_TIMEOUT_MS = 10_000;
+const MIN_EXPIRES_IN_SEC = 60;
+const MAX_EXPIRES_IN_SEC = 7 * 86400;
+
+function sanitizeHttpsUrl(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "https:" && parsed.hostname ? parsed.toString() : "";
+  } catch {
+    return "";
+  }
+}
+
+function truncateChars(value: string, maxLen: number): string {
+  const chars = Array.from(value);
+  return chars.length <= maxLen ? value : chars.slice(0, maxLen).join("");
 }
 
 /**
@@ -167,8 +169,8 @@ export function parseZhihuUserLossless(rawJson: string): ZhihuUserProfile | null
     fullname: fullname || "知乎用户",
     gender: typeof candidate.gender === "string" ? candidate.gender : "unknown",
     headline: typeof candidate.headline === "string" ? candidate.headline : "",
-    avatarPath: typeof candidate.avatar_path === "string" ? candidate.avatar_path : "",
-    url: typeof candidate.url === "string" ? candidate.url : "",
+    avatarPath: sanitizeHttpsUrl(candidate.avatar_path),
+    url: sanitizeHttpsUrl(candidate.url),
   };
 }
 
@@ -188,6 +190,7 @@ export async function exchangeAuthorizationCode(
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: form.toString(),
+    signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
     cache: "no-store",
   });
 
@@ -202,7 +205,16 @@ export async function exchangeAuthorizationCode(
       : raw;
 
   const accessToken = typeof data.access_token === "string" ? data.access_token.trim() : "";
-  const expiresIn = typeof data.expires_in === "number" && data.expires_in > 0 ? data.expires_in : 3600;
+  const rawExpiresIn =
+    typeof data.expires_in === "number"
+      ? data.expires_in
+      : typeof data.expires_in === "string" && data.expires_in.trim() !== ""
+        ? Number(data.expires_in.trim())
+        : NaN;
+  const expiresIn =
+    Number.isFinite(rawExpiresIn) && rawExpiresIn > 0
+      ? Math.min(MAX_EXPIRES_IN_SEC, Math.max(MIN_EXPIRES_IN_SEC, Math.floor(rawExpiresIn)))
+      : 3600;
 
   if (!accessToken) {
     throw new Error("Zhihu OAuth token exchange returned no access_token");
@@ -218,6 +230,7 @@ export async function fetchZhihuUserProfile(
   const resp = await fetchImpl(USER_URL, {
     method: "GET",
     headers: { Authorization: `Bearer ${accessToken}` },
+    signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
     cache: "no-store",
   });
 
@@ -236,20 +249,37 @@ export async function fetchZhihuUserProfile(
 const MAX_SESSIONS = 2000;
 
 const globalForRevoked = globalThis as unknown as {
-  __jiujieRevokedSessions?: Set<string>;
+  __jiujieRevokedSessions?: Map<string, number>;
+  __jiujieEphemeralOAuthSecret?: string;
 };
-const revokedSet =
-  globalForRevoked.__jiujieRevokedSessions ??
-  (globalForRevoked.__jiujieRevokedSessions = new Set());
+const revokedMap: Map<string, number> =
+  globalForRevoked.__jiujieRevokedSessions instanceof Map
+    ? globalForRevoked.__jiujieRevokedSessions
+    : (globalForRevoked.__jiujieRevokedSessions = new Map<string, number>());
+
+function tokenFingerprint(sessionId: string): string {
+  return crypto.createHash("sha256").update(sessionId, "utf8").digest("base64url");
+}
 
 function getSessionSecret(): string {
-  return (
+  const configured =
     process.env.SESSION_SECRET?.trim() ||
     process.env.ZHIHU_OAUTH_APP_KEY?.trim() ||
     process.env.ROUNDTABLE_SIGNING_SECRET?.trim() ||
-    process.env.ZHIHU_ACCESS_SECRET?.trim() ||
-    "jiujie-oauth-local-dev-session-secret"
-  );
+    process.env.ZHIHU_ACCESS_SECRET?.trim();
+  if (configured) {
+    return configured;
+  }
+  if (process.env.NODE_ENV === "production") {
+    if (!globalForRevoked.__jiujieEphemeralOAuthSecret) {
+      globalForRevoked.__jiujieEphemeralOAuthSecret = crypto.randomBytes(32).toString("hex");
+      console.warn(
+        "[zhihu/oauth] No signing secret configured in production; generated an ephemeral per-process secret. Set SESSION_SECRET for persistent sessions."
+      );
+    }
+    return globalForRevoked.__jiujieEphemeralOAuthSecret;
+  }
+  return "jiujie-oauth-local-dev-session-secret";
 }
 
 function signSessionPayload(encodedPayload: string): string {
@@ -260,14 +290,26 @@ function signSessionPayload(encodedPayload: string): string {
 }
 
 function encodeStatelessSession(expiresAt: number, user: ZhihuUserProfile): string {
-  const payload = Buffer.from(JSON.stringify({ exp: expiresAt, u: user }), "utf8").toString(
+  const compactUser: ZhihuUserProfile = {
+    uid: user.uid,
+    hashId: user.hashId,
+    fullname: truncateChars(user.fullname, 40),
+    gender: user.gender,
+    headline: truncateChars(user.headline, 80),
+    avatarPath: sanitizeHttpsUrl(user.avatarPath),
+    url: sanitizeHttpsUrl(user.url),
+  };
+  const payload = Buffer.from(JSON.stringify({ exp: expiresAt, u: compactUser }), "utf8").toString(
     "base64url"
   );
   const sig = signSessionPayload(payload);
   return `v1.${payload}.${sig}`;
 }
 
-function decodeStatelessSession(token: string): { expiresAt: number; user: ZhihuUserProfile } | null {
+function decodeStatelessSession(
+  token: string,
+  now: number = Date.now()
+): { expiresAt: number; user: ZhihuUserProfile } | null {
   if (!token.startsWith("v1.")) return null;
   const parts = token.split(".");
   if (parts.length !== 3) return null;
@@ -281,10 +323,18 @@ function decodeStatelessSession(token: string): { expiresAt: number; user: Zhihu
       exp?: number;
       u?: ZhihuUserProfile;
     };
-    if (typeof parsed.exp !== "number" || !parsed.u || parsed.exp <= Date.now()) return null;
+    if (typeof parsed.exp !== "number" || !parsed.u || parsed.exp <= now) return null;
     return { expiresAt: parsed.exp, user: parsed.u };
   } catch {
     return null;
+  }
+}
+
+function pruneRevoked(now: number = Date.now()): void {
+  for (const [key, expiresAt] of revokedMap.entries()) {
+    if (expiresAt <= now) {
+      revokedMap.delete(key);
+    }
   }
 }
 
@@ -299,9 +349,7 @@ function pruneSessions(now: number = Date.now()): void {
     if (oldest === undefined) break;
     sessionStore.delete(oldest);
   }
-  if (revokedSet.size > MAX_SESSIONS) {
-    revokedSet.clear();
-  }
+  pruneRevoked(now);
 }
 
 export function createSession(
@@ -325,16 +373,23 @@ export function createSession(
 }
 
 export function getSession(sessionId: string | undefined): AuthSession | null {
-  if (!sessionId || revokedSet.has(sessionId)) return null;
+  if (!sessionId) return null;
+  const now = Date.now();
+  const fp = tokenFingerprint(sessionId);
+  const revokedUntil = revokedMap.get(fp);
+  if (revokedUntil !== undefined) {
+    if (revokedUntil > now) return null;
+    revokedMap.delete(fp);
+  }
   const inMemory = sessionStore.get(sessionId);
   if (inMemory) {
-    if (inMemory.expiresAt <= Date.now()) {
+    if (inMemory.expiresAt <= now) {
       sessionStore.delete(sessionId);
       return null;
     }
     return inMemory;
   }
-  const stateless = decodeStatelessSession(sessionId);
+  const stateless = decodeStatelessSession(sessionId, now);
   if (!stateless) return null;
   return {
     sessionId,
@@ -345,8 +400,23 @@ export function getSession(sessionId: string | undefined): AuthSession | null {
 }
 
 export function deleteSession(sessionId: string | undefined): void {
-  if (sessionId) {
-    sessionStore.delete(sessionId);
-    revokedSet.add(sessionId);
+  if (!sessionId) return;
+  const now = Date.now();
+  const inMemory = sessionStore.get(sessionId);
+  sessionStore.delete(sessionId);
+
+  let expiresAt: number | null = null;
+  if (inMemory && inMemory.expiresAt > now) {
+    expiresAt = inMemory.expiresAt;
+  } else {
+    const stateless = decodeStatelessSession(sessionId, now);
+    if (stateless && stateless.expiresAt > now) {
+      expiresAt = stateless.expiresAt;
+    }
+  }
+
+  if (expiresAt !== null) {
+    pruneRevoked(now);
+    revokedMap.set(tokenFingerprint(sessionId), expiresAt);
   }
 }

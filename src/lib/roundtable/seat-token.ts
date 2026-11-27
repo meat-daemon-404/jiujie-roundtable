@@ -1,14 +1,29 @@
 import crypto from "node:crypto";
 import type { RoundtableSeat } from "./types";
 
+const globalForSeatSecret = globalThis as unknown as {
+  __jiujieEphemeralSeatSecret?: string;
+};
+
 function getSigningSecret(): string {
-  return (
+  const configured =
     process.env.SESSION_SECRET?.trim() ||
     process.env.ROUNDTABLE_SIGNING_SECRET?.trim() ||
     process.env.ZHIHU_OAUTH_APP_KEY?.trim() ||
-    process.env.ZHIHU_ACCESS_SECRET?.trim() ||
-    "jiujie-roundtable-local-dev-seat-key"
-  );
+    process.env.ZHIHU_ACCESS_SECRET?.trim();
+  if (configured) {
+    return configured;
+  }
+  if (process.env.NODE_ENV === "production") {
+    if (!globalForSeatSecret.__jiujieEphemeralSeatSecret) {
+      globalForSeatSecret.__jiujieEphemeralSeatSecret = crypto.randomBytes(32).toString("hex");
+      console.warn(
+        "[roundtable/seat-token] No signing secret configured in production; generated an ephemeral per-process secret. Set SESSION_SECRET or ROUNDTABLE_SIGNING_SECRET for multi-instance verification."
+      );
+    }
+    return globalForSeatSecret.__jiujieEphemeralSeatSecret;
+  }
+  return "jiujie-roundtable-local-dev-seat-key";
 }
 
 function compareCanonical(a: string, b: string): number {

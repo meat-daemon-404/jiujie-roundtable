@@ -64,7 +64,7 @@ const HEDGED_RE =
   /(可能|也许|取决于|看个人|因人而异|不一定|对我来说|个人经历|仅供参考|前提是|分情况|至少|如果)/g;
 const ABSOLUTE_RE =
   /(绝对|一定|必然|千万别|肯定会|毫无意义|彻底废了|永远|百分之百|100%|只能|唯一出路)/g;
-const EMOTIONAL_PUNCT_RE = /[！!？?]{1,}/g;
+const EMOTIONAL_PUNCT_RE = /[！!]{1,}|[？?]{2,}/g;
 
 export interface CredibilitySegment {
   text: string;

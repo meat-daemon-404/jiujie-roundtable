@@ -96,7 +96,7 @@ export function AgendaWarmupPanel({
                 {isWarmup ? (
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-600 px-2.5 py-0.5 text-[11px] font-semibold text-white">
                     <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-300" />
-                    正在召集 4 位知乎过来人入座…
+                    {isDebate ? "正在召集 4 位知乎答主入座…" : "正在召集 4 位知乎过来人入座…"}
                   </span>
                 ) : (
                   <span className="text-xs font-semibold tracking-wider text-blue-600 uppercase">
@@ -306,8 +306,8 @@ export function AgendaWarmupPanel({
           </div>
 
           {isWarmup ? (
-            <details className="text-xs text-stone-400">
-              <summary className="cursor-pointer select-none hover:text-stone-600">
+            <details className="text-xs text-stone-500">
+              <summary className="cursor-pointer select-none hover:text-stone-700">
                 查看知乎检索词
               </summary>
               <p className="mt-1 text-[11px] text-stone-500">
@@ -322,10 +322,10 @@ export function AgendaWarmupPanel({
                   onClick={onBackToInput}
                   className="rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-xs font-medium text-stone-600 hover:bg-stone-50"
                 >
-                  ← 修改纠结
+                  {isDebate ? "← 修改议题" : "← 修改纠结"}
                 </button>
-                <details className="text-xs text-stone-400">
-                  <summary className="cursor-pointer select-none hover:text-stone-600">
+                <details className="text-xs text-stone-500">
+                  <summary className="cursor-pointer select-none hover:text-stone-700">
                     查看知乎检索词
                   </summary>
                   <p className="mt-1 text-[11px] text-stone-500">
@@ -351,7 +351,11 @@ export function AgendaWarmupPanel({
                     onClick={() => onConvene(false)}
                     className="rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-50"
                   >
-                    {loadingText ? "正在摇铃入座…" : t.ringBellCta}
+                    {loadingText
+                      ? "正在摇铃入座…"
+                      : isDebate
+                        ? "摇铃开桌 · 请答主入座 →"
+                        : t.ringBellCta}
                   </button>
                 )}
               </div>

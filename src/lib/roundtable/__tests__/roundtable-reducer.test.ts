@@ -98,4 +98,70 @@ describe("roundtableReducer FSM atomic transitions", () => {
     expect(resumed.seatSignature).toBe("sig_123");
     expect(resumed.roundIndex).toBe(2);
   });
+
+  it("locks isSigningSeats during OPEN_STARTER_OPTIMISTIC and restores extended session fields on RESUME_SESSION", () => {
+    const optimistic = roundtableReducer(INITIAL_ROUNDTABLE_STATE, {
+      type: "OPEN_STARTER_OPTIMISTIC",
+      rawInput: "考研还是工作",
+      starterId: "kaoyan",
+      breakdown: FALLBACK_PRESET.breakdown,
+      leaning: {
+        initialValue: 50,
+        currentValue: 50,
+        leftOption: "考研",
+        rightOption: "工作",
+      },
+      seats: FALLBACK_PRESET.seats,
+      sources: [],
+      evidenceAudit: {
+        rawFetched: 4,
+        dedupOrFiltered: 0,
+        candidatesKept: 4,
+        firstPersonCount: 4,
+        seatSourceCount: 4,
+        totalVotes: 100,
+      },
+    });
+    expect(optimistic.isSigningSeats).toBe(true);
+
+    const signed = roundtableReducer(optimistic, {
+      type: "SEATS_READY",
+      seats: FALLBACK_PRESET.seats,
+      seatSignature: "sig_ok",
+    });
+    expect(signed.isSigningSeats).toBe(false);
+    expect(signed.seatSignature).toBe("sig_ok");
+
+    const resumed = roundtableReducer(INITIAL_ROUNDTABLE_STATE, {
+      type: "RESUME_SESSION",
+      session: {
+        savedAt: new Date().toISOString(),
+        stage: "roundtable",
+        rawInput: "测试续聊",
+        followUpNote: "有存款压力",
+        breakdown: FALLBACK_PRESET.breakdown,
+        seats: FALLBACK_PRESET.seats,
+        seatSignature: "sig_123",
+        sources: [],
+        evidenceAudit: null,
+        runtimeMode: "preset_instant",
+        degradedReason: null,
+        turns: [],
+        roundIndex: 2,
+        resonatedMap: {},
+        activeShockTitle: "二战落榜且存款见底",
+        seatShockTags: { s1: { badge: "🛡️ 原帖提及应对退路", tone: "shield" } },
+        clashPair: { fromIdx: 0, toIdx: 3, label: "1v1 交锋" },
+        dismissedBiasKeys: ["single_side_resonance:s2"],
+        leaningTouched: true,
+        includeZhida: true,
+      },
+    });
+    expect(resumed.activeShockTitle).toBe("二战落榜且存款见底");
+    expect(resumed.seatShockTags.s1?.tone).toBe("shield");
+    expect(resumed.clashPair).toEqual({ fromIdx: 0, toIdx: 3, label: "1v1 交锋" });
+    expect(resumed.dismissedBiasKeys).toEqual(["single_side_resonance:s2"]);
+    expect(resumed.leaningTouched).toBe(true);
+    expect(resumed.includeZhida).toBe(true);
+  });
 });

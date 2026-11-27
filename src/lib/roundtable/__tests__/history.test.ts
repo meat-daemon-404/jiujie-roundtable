@@ -4,10 +4,14 @@ import {
   appendReturnCheckInByTitle,
   deleteSavedRoundtable,
   getRoundtableHistorySnapshot,
+  isValidSavedRecord,
   saveRoundtableCard,
   updateSavedCardActions,
+  updateSavedCardActionsById,
 } from "../history";
 import type { DecisionCard } from "../types";
+
+const HISTORY_KEY = "jiujie_roundtable_history_v1";
 
 function installMockLocalStorage() {
   const store = new Map<string, string>();
@@ -32,6 +36,7 @@ function installMockLocalStorage() {
     configurable: true,
     writable: true,
   });
+  return mockStorage;
 }
 
 const SAMPLE_CARD: DecisionCard = {
@@ -56,8 +61,10 @@ const SAMPLE_CARD: DecisionCard = {
 };
 
 describe("roundtable history persistence", () => {
+  let mockStorage: ReturnType<typeof installMockLocalStorage>;
+
   beforeEach(() => {
-    installMockLocalStorage();
+    mockStorage = installMockLocalStorage();
   });
 
   it("saves cards, persists actions & return check-in, and deletes cleanly", () => {
@@ -86,5 +93,76 @@ describe("roundtable history persistence", () => {
 
     deleteSavedRoundtable(list[0].id);
     expect(getRoundtableHistorySnapshot()).toHaveLength(0);
+  });
+
+  it("self-heals corrupted JSON without poisoning cache", () => {
+    mockStorage.setItem(HISTORY_KEY, "{broken-json");
+    expect(getRoundtableHistorySnapshot()).toEqual([]);
+    expect(mockStorage.getItem(HISTORY_KEY)).toBeNull();
+
+    // Subsequent valid save must work normally after self-heal
+    saveRoundtableCard({
+      card: SAMPLE_CARD,
+      options: ["去大厂", "留国企"],
+      seatCount: 4,
+    });
+    expect(getRoundtableHistorySnapshot()).toHaveLength(1);
+  });
+
+  it("filters out malformed array entries via isValidSavedRecord", () => {
+    const validRecord = {
+      id: "rt_valid_1",
+      savedAt: "2026-11-26T00:00:00.000Z",
+      dilemmaTitle: SAMPLE_CARD.dilemmaTitle,
+      options: ["去大厂", "留国企"],
+      seatCount: 4,
+      sourceCount: 0,
+      card: SAMPLE_CARD,
+    };
+    const badEntries = [
+      null,
+      "not-an-object",
+      { id: "", dilemmaTitle: "空ID", card: SAMPLE_CARD },
+      { id: "rt_no_title", dilemmaTitle: "", card: SAMPLE_CARD },
+      { id: "rt_no_card", dilemmaTitle: "无卡片" },
+      { id: "rt_bad_sources", dilemmaTitle: "坏信源", card: { ...SAMPLE_CARD, sources: "invalid" } },
+    ];
+
+    expect(isValidSavedRecord(validRecord)).toBe(true);
+    for (const bad of badEntries) {
+      expect(isValidSavedRecord(bad)).toBe(false);
+    }
+
+    mockStorage.setItem(HISTORY_KEY, JSON.stringify([validRecord, ...badEntries]));
+    const loaded = getRoundtableHistorySnapshot();
+    expect(loaded).toHaveLength(1);
+    expect(loaded[0].id).toBe("rt_valid_1");
+  });
+
+  it("keeps duplicate-title dilemmas separate and updates actions accurately by id", () => {
+    const first = saveRoundtableCard({
+      card: { ...SAMPLE_CARD, hostNote: "第一次复盘" },
+      options: ["去大厂", "留国企"],
+      seatCount: 4,
+    });
+    const second = saveRoundtableCard({
+      card: { ...SAMPLE_CARD, hostNote: "第二次复盘" },
+      options: ["去大厂", "留国企"],
+      seatCount: 4,
+    });
+
+    expect(first).not.toBeNull();
+    expect(second).not.toBeNull();
+    expect(first?.id).not.toBe(second?.id);
+
+    const list = getRoundtableHistorySnapshot();
+    expect(list).toHaveLength(2);
+    expect(list[0].card.hostNote).toBe("第二次复盘");
+    expect(list[1].card.hostNote).toBe("第一次复盘");
+
+    updateSavedCardActionsById(first!.id, [1]);
+    const afterUpdate = getRoundtableHistorySnapshot();
+    expect(afterUpdate.find((x) => x.id === first!.id)?.completedActionIndices).toEqual([1]);
+    expect(afterUpdate.find((x) => x.id === second!.id)?.completedActionIndices).toBeUndefined();
   });
 });

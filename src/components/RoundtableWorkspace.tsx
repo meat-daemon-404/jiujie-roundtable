@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import { MESSAGES } from "@/lib/i18n/messages";
 import { useRoundtableController } from "@/lib/roundtable/useRoundtableController";
 import { AgendaWarmupPanel } from "./AgendaWarmupPanel";
@@ -15,6 +16,17 @@ export function RoundtableWorkspace() {
   const t = MESSAGES;
   const ctrl = useRoundtableController();
 
+  useEffect(() => {
+    document.documentElement.classList.toggle("demo-mode", ctrl.demoMode);
+    return () => {
+      document.documentElement.classList.remove("demo-mode");
+    };
+  }, [ctrl.demoMode]);
+
+  const isPublicDebate =
+    ctrl.breakdown?.topicKind === "public_debate" ||
+    ctrl.card?.topicKind === "public_debate";
+
   const warmupProps = ctrl.breakdown
     ? {
         t, kanshanMood: ctrl.kanshanMood, breakdown: ctrl.breakdown, leaning: ctrl.leaning,
@@ -27,6 +39,12 @@ export function RoundtableWorkspace() {
 
   return (
     <div className={`mx-auto flex w-full ${ctrl.containerWidth} ${ctrl.demoMode ? "demo-mode" : ""} flex-1 flex-col gap-5 px-4 py-5 sm:px-6`}>
+      <a
+        href="#main-content"
+        className="print-hide sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-xl focus:bg-stone-900 focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-white focus:shadow-lg"
+      >
+        跳至主内容
+      </a>
       {/* Salon Top Bar + Meeting Progress Stepper */}
       <header className="flex flex-col gap-3 border-b border-stone-200/80 pb-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -55,7 +73,11 @@ export function RoundtableWorkspace() {
             )}
             {ctrl.stage !== "input" && (
               <button type="button" onClick={ctrl.stage === "card" ? ctrl.handleRestart : ctrl.handleEditDilemma} className="rounded-xl border border-stone-200 bg-white px-3.5 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-50">
-                {ctrl.stage === "card" ? t.switchDilemma : "← 修改议题"}
+                {ctrl.stage === "card"
+                  ? isPublicDebate
+                    ? "← 换个议题"
+                    : t.switchDilemma
+                  : "← 修改议题"}
               </button>
             )}
           </div>
@@ -79,16 +101,16 @@ export function RoundtableWorkspace() {
                     aria-current={isCurrent ? "step" : undefined}
                     onClick={() => canClickBack && ctrl.handleStepClick(key)}
                     className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-medium transition ${
-                      isCurrent ? "bg-stone-900 text-white" : isDone ? "bg-emerald-50 text-emerald-800" : "bg-stone-100 text-stone-400"
+                      isCurrent ? "bg-stone-900 text-white" : isDone ? "bg-emerald-50 text-emerald-800" : "bg-stone-100 text-stone-500"
                     } ${canClickBack ? "cursor-pointer hover:ring-1 hover:ring-stone-400" : "cursor-default"}`}
                   >
                     <span>{isDone ? "✓" : idx + 1}</span>
                     <span>
-                      {idx === 2 &&
-                      (ctrl.breakdown?.topicKind === "public_debate" ||
-                        ctrl.card?.topicKind === "public_debate")
-                        ? "观点复盘卡"
-                        : t.steps[idx]}
+                      {idx === 0 && isPublicDebate
+                        ? "抛出议题"
+                        : idx === 2 && isPublicDebate
+                          ? "观点复盘卡"
+                          : t.steps[idx]}
                     </span>
                   </button>
                   {idx < ctrl.stageKeys.length - 1 && <span className="text-stone-300" aria-hidden="true">→</span>}
@@ -99,11 +121,12 @@ export function RoundtableWorkspace() {
         )}
       </header>
 
+      <main id="main-content" className="flex flex-1 flex-col gap-5">
       {/* OAuth / Error / Safety Banner */}
       {ctrl.authNotice && (
         <div
           role="status"
-          className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-2.5 text-xs font-medium ${
+          className={`print-hide flex items-center justify-between gap-3 rounded-2xl border px-4 py-2.5 text-xs font-medium ${
             ctrl.authNotice.ok ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-amber-200 bg-amber-50 text-amber-900"
           }`}
         >
@@ -113,13 +136,13 @@ export function RoundtableWorkspace() {
       )}
 
       {ctrl.errorMsg && (
-        <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+        <div role="alert" className="print-hide rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
           {ctrl.errorMsg}
         </div>
       )}
 
       {ctrl.safetyBlock && !ctrl.safetyBlock.safe && (
-        <div role="alert" className="rounded-2xl border border-amber-300 bg-amber-50 p-5 text-sm leading-relaxed text-amber-950">
+        <div role="alert" className="print-hide rounded-2xl border border-amber-300 bg-amber-50 p-5 text-sm leading-relaxed text-amber-950">
           <p className="font-semibold">刘看山的特别提醒</p>
           <p className="mt-2">{ctrl.safetyBlock.guidance}</p>
         </div>
@@ -204,7 +227,7 @@ export function RoundtableWorkspace() {
                           已选 {ctrl.selectedContextParts.length} 项
                         </span>
                       )}
-                      <span className="text-stone-400">{ctrl.showContextDrawer ? "▴" : "▾"}</span>
+                      <span className="text-stone-500">{ctrl.showContextDrawer ? "▴" : "▾"}</span>
                     </button>
                     {ctrl.breakdown.sourceQuestionUrl && (
                       <a
@@ -317,6 +340,7 @@ export function RoundtableWorkspace() {
                 {/* RIGHT: Live Salon Minutes & Interactive Console */}
                 <MinutesPanel
                   t={t}
+                  topicKind={ctrl.breakdown?.topicKind}
                   turns={ctrl.turns}
                   seats={ctrl.seats}
                   seatIndexMap={ctrl.seatIndexMap}
@@ -352,15 +376,17 @@ export function RoundtableWorkspace() {
       {/* === STAGE 4: DECISION CARD === */}
       {ctrl.stage === "card" && ctrl.card && (
         <div className="stage-fade-in mx-auto w-full max-w-3xl space-y-4">
-          <KanshanHost
-            mood="dribble"
-            message={
-              ctrl.card.topicKind === "public_debate"
-                ? "本场圆桌已为你整理成一张多方观点复盘卡，并自动收进本地圆桌档案。你可以保存高清海报、导出文字纪要、顺着原帖深读一手信源，或回到圆桌继续追问。"
-                : "本场圆桌已经帮你浓缩成一张个人决策卡，并自动收进了你的本地圆桌档案。你可以保存高清图片、导出文字纪要、加入 7 日复盘日历，或回到圆桌继续追问。"
-            }
-            compact
-          />
+          <div className="print-hide">
+            <KanshanHost
+              mood="dribble"
+              message={
+                ctrl.card.topicKind === "public_debate"
+                  ? "本场圆桌已为你整理成一张多方观点复盘卡，并自动收进本地圆桌档案。你可以保存高清海报、导出文字纪要、顺着原帖深读一手信源，或回到圆桌继续追问。"
+                  : "本场圆桌已经帮你浓缩成一张个人决策卡，并自动收进了你的本地圆桌档案。你可以保存高清图片、导出文字纪要、加入 7 日复盘日历，或回到圆桌继续追问。"
+              }
+              compact
+            />
+          </div>
           <DecisionCardView
             key={ctrl.card.generatedAt}
             card={ctrl.card}
@@ -375,6 +401,7 @@ export function RoundtableWorkspace() {
           />
         </div>
       )}
+      </main>
 
       <SourceDialog payload={ctrl.sourceModal} onClose={() => ctrl.setSourceModal(null)} />
     </div>

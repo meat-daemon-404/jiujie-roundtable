@@ -18,6 +18,22 @@ import {
   scoreAndClassifyHeuristic,
 } from "./shared";
 
+function normalizeHttpsUrl(url: string): string {
+  return url.replace(/^http:\/\//i, "https://");
+}
+
+function normalizeRecordUrl(record: ExperienceRecord): ExperienceRecord {
+  const normalizedUrl = normalizeHttpsUrl(record.source.url);
+  if (normalizedUrl === record.source.url) return record;
+  return {
+    ...record,
+    source: {
+      ...record.source,
+      url: normalizedUrl,
+    },
+  };
+}
+
 export async function conveneRoundtable(
   breakdown: DilemmaBreakdown,
   followUpNote?: string,
@@ -100,22 +116,35 @@ export async function conveneRoundtable(
 
     const usedDirectQuestionUrl = directRecords.length >= 4;
     const allItems: ZhihuSearchItem[] = [];
+    let lastSearchError: unknown = null;
     if (directRecords.length < 8) {
       // 2 high-signal search queries yield ~20 real Zhihu posts — 33% faster & lower quota burn
       const queries = breakdown.searchQueries.slice(0, usedDirectQuestionUrl ? 1 : 2);
       for (const q of queries) {
-        const res = await zhihu.zhihuSearch(q, 10);
-        allItems.push(...(res.Items || []));
+        try {
+          const res = await zhihu.zhihuSearch(q, 10);
+          allItems.push(...(res.Items || []));
+        } catch (err) {
+          lastSearchError = err;
+          console.warn(
+            `[conveneRoundtable] zhihuSearch failed for query "${q}":`,
+            err instanceof Error ? err.message : err
+          );
+        }
       }
     }
 
     const rawFetched = directRawCount + allItems.length;
     const searchRecords = scoreAndClassifyHeuristic(allItems, breakdown.options);
     const mergedMap = new Map<string, ExperienceRecord>();
-    for (const r of [...directRecords, ...searchRecords]) {
+    for (const rawRecord of [...directRecords, ...searchRecords]) {
+      const r = normalizeRecordUrl(rawRecord);
       if (!mergedMap.has(r.sourceId)) mergedMap.set(r.sourceId, r);
     }
     const validCandidates = Array.from(mergedMap.values());
+    if (validCandidates.length === 0 && lastSearchError) {
+      throw lastSearchError;
+    }
     const dedupOrFiltered = Math.max(0, rawFetched - validCandidates.length);
     const ranked = validCandidates.slice(0, 14);
 
@@ -140,6 +169,7 @@ export async function conveneRoundtable(
     }
 
     const llm = createLlmClient();
+    const isDebate = breakdown.topicKind === "public_debate";
 
     if (llm.isConfigured && ranked.length >= 2) {
       try {
@@ -165,7 +195,13 @@ export async function conveneRoundtable(
           [
             {
               role: "system",
-              content: `你是「纠结圆桌」的席位聚类引擎。根据用户纠结和知乎真实回答摘要列表，选出 3-4 个观点/结局有明显差异的“过来人”席位。
+              content: isDebate
+                ? `你是「纠结圆桌」的席位聚类引擎。根据本场知乎热议议题和真实回答摘要列表，选出 3-4 个观点/判断有明显差异的“一线亲历者/不同观察立场”席位。
+严格要求：
+1. 只能使用输入里真实存在的 sourceId，每个席位绑定 1-3 个 sourceId，尽量不重复分配。
+2. 优先选择一线从业者、真实亲历者或论据扎实的业内答主，过滤营销号；不要强行套用“人生选择过来人”话术；如果原帖未明确交代事件结果，hasOutcome 填 false 且 outcomeTag 诚实标为“一线观察”，严禁编造结论。
+3. 输出 JSON: { "seats": [{ "label": "≤10字立场席位名", "stanceTag": "≤6字观察立场", "outcomeTag": "≤6字判断或一线观察", "hasOutcome": true/false, "personaSummary": "≤28字简介", "matchReason": "≤16字说明与用户关注焦点的契合点（无明显契合则留空）", "sourceIds": ["zh_..."] }] }`
+                : `你是「纠结圆桌」的席位聚类引擎。根据用户纠结和知乎真实回答摘要列表，选出 3-4 个观点/结局有明显差异的“过来人”席位。
 严格要求：
 1. 只能使用输入里真实存在的 sourceId，每个席位绑定 1-3 个 sourceId，尽量不重复分配。
 2. 优先选择亲历型、有结果交代、非营销号的回答；如果原帖未明确交代最终结局，hasOutcome 填 false 且 outcomeTag 诚实标为“过程分享”，严禁编造结局。
@@ -175,6 +211,7 @@ export async function conveneRoundtable(
               role: "user",
               content: JSON.stringify({
                 dilemma: breakdown.summary,
+                topicKind: breakdown.topicKind ?? "personal_choice",
                 userProfile: breakdown.userProfile,
                 options: breakdown.options,
                 followUpNote: followUpNote || "",
@@ -193,10 +230,14 @@ export async function conveneRoundtable(
             .map((id) => byId.get(id))
             .filter((x): x is ExperienceRecord => Boolean(x));
           if (exps.length === 0) continue;
-          const honestOutcome = s.hasOutcome === false ? "过程分享" : s.outcomeTag || "过程分享";
+          const defaultOutcomeTag = isDebate ? "一线观察" : "过程分享";
+          const honestOutcome =
+            s.hasOutcome === false ? defaultOutcomeTag : s.outcomeTag || defaultOutcomeTag;
           llmSeats.push({
             seatId: `seat_${llmSeats.length + 1}`,
-            label: s.label || `过来人 ${llmSeats.length + 1}`,
+            label:
+              s.label ||
+              (isDebate ? `观察立场 ${llmSeats.length + 1}` : `过来人 ${llmSeats.length + 1}`),
             stanceTag: s.stanceTag || exps[0].chosenOption,
             outcomeTag: honestOutcome,
             personaSummary: s.personaSummary || exps[0].keyTakeaway.slice(0, 28),

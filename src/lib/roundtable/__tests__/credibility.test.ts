@@ -34,6 +34,20 @@ describe("auditSourceCredibility", () => {
     expect(res.toneLabel).toBe("情绪较强");
     expect(res.verdict).toBe("观点型 · 建议核对");
   });
+
+  it("does not count calm single question marks as high emotion while still counting repeated question marks", () => {
+    const calmQuestions = auditSourceCredibility(
+      "我当年也在纠结这件事，你算过三年的机会成本吗？如果行情下行有退路吗？家里能接受这个波动吗？"
+    );
+    expect(calmQuestions.emotionalPunctCount).toBe(0);
+    expect(calmQuestions.toneLabel).toBe("冷静克制");
+
+    const emphaticQuestions = auditSourceCredibility(
+      "这也能信？？你确定没看错吗？？真敢去吗？？"
+    );
+    expect(emphaticQuestions.emotionalPunctCount).toBe(3);
+    expect(emphaticQuestions.toneLabel).toBe("情绪较强");
+  });
 });
 
 describe("segmentCredibilityExcerpt", () => {
