@@ -13,7 +13,7 @@ import {
   sanitizeContextForEvidenceWhitelist,
   streamRoundtableTurns,
 } from "../pipeline";
-import { FALLBACK_PRESET } from "../presets";
+import { FALLBACK_PRESET } from "./fixtures";
 import { signRoundtableSeats, verifyRoundtableSeatsSignature } from "../seat-token";
 import { enrichSeatSimilarity } from "../similarity";
 

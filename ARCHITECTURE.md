@@ -30,7 +30,7 @@
 
 | 目录 / 文件 | 职责 |
 |---|---|
-| `src/lib/roundtable/pipeline/` | 服务端 4 阶段编排（`analyze.ts` / `convene.ts` / `turn.ts` / `card.ts` / `shared.ts`），由 `pipeline.ts` 统一 barrel 导出 |
+| `src/lib/roundtable/pipeline/` | 服务端 4 阶段编排（`analyze.ts` / `convene.ts` / `turn.ts` / `card.ts` / `shared.ts`），由 `pipeline/index.ts` 统一导出 |
 | `src/lib/roundtable/citation.ts` | `[来源:ID]` 强制校验 + 中/阿数字全覆盖防引用洗白守门员（`findUnsupportedQuantitativeClaims`） |
 | `src/lib/roundtable/seat-token.ts` | 席位不可变内容 SHA-256 + HMAC 防篡改签名（`/turn` 与 `/card` 强制必验，缺签/篡改即 `403`） |
 | `src/lib/roundtable/safety.ts` | 心理危机（12356）/ 医疗 / 法律高风险前置与中途安全熔断 |
@@ -67,7 +67,7 @@
 ## 四、改完代码后的标准验收口令
 
 ```bash
-pnpm test          # 20 组 / 125 项单元测试
+pnpm test          # 20 组 / 126 项单元测试
 pnpm typecheck     # next typegen + tsc --noEmit
 pnpm lint          # ESLint 0 警告
 pnpm check:submit  # 全仓库 Git 跟踪文件静态密钥零泄漏与合规门禁

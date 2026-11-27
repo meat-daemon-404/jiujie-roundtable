@@ -298,10 +298,10 @@ export function MinutesPanel({
         </div>
       )}
 
-      {showFirstGuide && turns.length <= 6 && (
-        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-blue-100 bg-blue-50/60 px-4 py-2 text-xs text-blue-900">
+      {showFirstGuide && turns.length <= 3 && (
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-blue-100/80 bg-blue-50/50 px-4 py-1.5 text-[11px] text-blue-900">
           <span>
-            💡 三步用透圆桌：① 点 [来源] 核对原帖 → ② 点「⚡ 找人反驳」或切理性对照查盲区 → ③{" "}
+            💡 点 [来源] 核对原帖 · 点 👍 触发防偏听 · 砸入变数沙盘或直接
             {isDebate ? "生成观点复盘卡" : "生成决策卡"}
           </span>
           <button
@@ -653,7 +653,10 @@ export function MinutesPanel({
             </button>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <label className="inline-flex cursor-pointer items-center gap-1 text-[11px] text-stone-600">
+            <label
+              title="勾选后将在决策卡中附带「知乎直答 · 理性补充视角」"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-1.5 py-1 text-[11px] text-stone-500 transition hover:bg-stone-100 hover:text-stone-700"
+            >
               <input
                 type="checkbox"
                 checked={includeZhida}
@@ -666,7 +669,7 @@ export function MinutesPanel({
               type="button"
               disabled={isBusy}
               onClick={onGenerateCard}
-              className="min-h-9 rounded-xl bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-blue-700 disabled:opacity-50"
+              className="min-h-9 rounded-xl bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-blue-700 disabled:opacity-50"
             >
               {isDebate ? "生成观点复盘卡 →" : t.generateCardBtn}
             </button>

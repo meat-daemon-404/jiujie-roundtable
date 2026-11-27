@@ -6,7 +6,7 @@ import type { DecisionCard, SavedRoundtableRecord } from "@/lib/roundtable/types
 interface ArchiveSectionProps {
   items: SavedRoundtableRecord[];
   title: string;
-  onOpenCard: (card: DecisionCard) => void;
+  onOpenCard: (card: DecisionCard, recordId: string) => void;
   onDelete: (id: string) => void;
   onCheckIn: (id: string, value: number) => void;
 }
@@ -47,7 +47,7 @@ export function ArchiveSection({
               <div className="flex items-start justify-between gap-2">
                 <button
                   type="button"
-                  onClick={() => onOpenCard(item.card)}
+                  onClick={() => onOpenCard(item.card, item.id)}
                   className="min-w-0 flex-1 text-left"
                 >
                   <p className="line-clamp-1 text-xs font-bold text-stone-900 hover:text-blue-700">

@@ -16,13 +16,11 @@ import { CITATION_SPLIT } from "@/lib/roundtable/constants";
 import type { ZhihuUserProfile } from "@/lib/zhihu/oauth";
 import {
   appendReturnCheckIn,
-  appendReturnCheckInByTitle,
   deleteSavedRoundtable,
   getRoundtableHistorySnapshot,
   getServerHistorySnapshot,
   saveRoundtableCard,
   subscribeRoundtableHistory,
-  updateSavedCardActions,
   updateSavedCardActionsById,
 } from "@/lib/roundtable/history";
 import type { RoundtableStreamEvent } from "@/lib/roundtable/pipeline";
@@ -1288,12 +1286,15 @@ export function useRoundtableController() {
     dispatch({ type: "PATCH", patch: { authNotice: notice } });
 
   const handleChangeRawInput = (value: string) => dispatch({ type: "CHANGE_RAW_INPUT", value });
-  const handleOpenSavedCard = (savedCard: DecisionCard) => {
-    const matched = savedHistory.find((h) => h.card.generatedAt === savedCard.generatedAt);
+  const handleOpenSavedCard = (savedCard: DecisionCard, recordId?: string) => {
+    const resolvedId =
+      recordId ??
+      savedHistory.find((h) => h.card.generatedAt === savedCard.generatedAt)?.id ??
+      null;
     dispatch({
       type: "OPEN_SAVED_CARD",
       card: savedCard,
-      savedRecordId: matched?.id ?? null,
+      savedRecordId: resolvedId,
     });
   };
   const handleChangeInitialLeaning = (value: number) =>
@@ -1306,15 +1307,12 @@ export function useRoundtableController() {
     void handleNextTurn(prompt, "normal", topSeatId);
   };
   const handleToggleCardAction = (indices: number[]) => {
-    if (!card) return;
-    if (activeSavedRecordId && updateSavedCardActionsById(activeSavedRecordId, indices)) return;
-    updateSavedCardActions(card.dilemmaTitle, indices);
+    if (!card || !activeSavedRecordId) return;
+    updateSavedCardActionsById(activeSavedRecordId, indices);
   };
   const handleRecordReturnCheckIn = (val: number) => {
-    if (!card) return;
-    const updated =
-      (activeSavedRecordId ? appendReturnCheckIn(activeSavedRecordId, val) : null) ??
-      appendReturnCheckInByTitle(card.dilemmaTitle, val);
+    if (!card || !activeSavedRecordId) return;
+    const updated = appendReturnCheckIn(activeSavedRecordId, val);
     if (updated) dispatch({ type: "PATCH", patch: { card: updated } });
   };
   const handleReopenTopic = (title: string) => {

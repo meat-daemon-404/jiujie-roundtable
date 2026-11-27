@@ -1,12 +1,10 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   appendReturnCheckIn,
-  appendReturnCheckInByTitle,
   deleteSavedRoundtable,
   getRoundtableHistorySnapshot,
   isValidSavedRecord,
   saveRoundtableCard,
-  updateSavedCardActions,
   updateSavedCardActionsById,
 } from "../history";
 import type { DecisionCard } from "../types";
@@ -78,7 +76,7 @@ describe("roundtable history persistence", () => {
     expect(list).toHaveLength(1);
     expect(list[0].dilemmaTitle).toBe(SAMPLE_CARD.dilemmaTitle);
 
-    updateSavedCardActions(SAMPLE_CARD.dilemmaTitle, [2, 0, 2]);
+    updateSavedCardActionsById(list[0].id, [2, 0, 2]);
     list = getRoundtableHistorySnapshot();
     expect(list[0].completedActionIndices).toEqual([0, 2]);
 
@@ -87,7 +85,7 @@ describe("roundtable history persistence", () => {
     expect(list[0].card.leaning?.currentValue).toBe(78);
     expect(list[0].card.leaning?.history?.at(-1)).toEqual({ label: "回访复盘", value: 78 });
 
-    const updated = appendReturnCheckInByTitle(SAMPLE_CARD.dilemmaTitle, 115);
+    const updated = appendReturnCheckIn(list[0].id, 115);
     expect(updated?.leaning?.currentValue).toBe(100);
     expect(updated?.leaning?.history?.filter((h) => h.label === "回访复盘")).toHaveLength(1);
 

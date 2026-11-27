@@ -28,9 +28,6 @@ export interface FocusLensSeatScore {
   isPriority: boolean;
 }
 
-/** @deprecated Renamed to FocusLensSeatScore; retained as alias for backwards compatibility */
-export type CompassSeatScore = FocusLensSeatScore;
-
 export interface FocusLensEvaluation {
   factorCoverages: FactorCoverage[];
   blindSpotFactors: string[];
@@ -210,6 +207,52 @@ const SEMANTIC_CLUSTERS: readonly (readonly string[])[] = [
     "盲从",
     "妥协",
   ],
+  // 7. 技术演进与 AI 生态（公共科技议题）
+  [
+    "大模型",
+    "人工智能",
+    "算力",
+    "芯片",
+    "开源",
+    "编程",
+    "代码",
+    "自动化",
+    "效率",
+    "工具",
+    "生态",
+    "架构",
+    "产品",
+    "商业化",
+    "落地",
+    "基础设施",
+    "模型",
+    "推理",
+    "替代",
+    "红利",
+  ],
+  // 8. 市场竞争与公共治理（公共行业与社会议题）
+  [
+    "市场",
+    "竞争",
+    "价格战",
+    "垄断",
+    "政策",
+    "监管",
+    "合规",
+    "伦理",
+    "隐私",
+    "公平",
+    "周期",
+    "泡沫",
+    "供需",
+    "产业链",
+    "出海",
+    "全球化",
+    "消费者",
+    "体验",
+    "舆情",
+    "共识",
+  ],
 ];
 
 /**
@@ -243,20 +286,18 @@ function clampWeight(weight: number): number {
   return Math.max(MIN_WEIGHT, Math.min(MAX_WEIGHT, weight));
 }
 
-function normalizeText(text: string): string {
-  return text.replace(/[^\u4e00-\u9fa5a-zA-Z0-9]/g, "").toLowerCase();
-}
-
 function extractFilteredBigrams(text: string): Set<string> {
-  const segments = text
-    .toLowerCase()
-    .split(/[与和及、/，,\s·（）()]+/)
-    .map((seg) => normalizeText(seg))
-    .filter((seg) => seg.length > 0);
-
+  const lower = text.toLowerCase();
   const grams = new Set<string>();
-  for (const seg of segments) {
-    if (seg.length === 1) continue;
+
+  // Preserve whole alphanumeric/Latin tokens (e.g. "ai", "tpu", "llm", "ev", "roi", "985")
+  for (const m of lower.matchAll(/[a-z0-9]{2,}/g)) {
+    grams.add(m[0]);
+  }
+
+  // Extract pure Chinese bigrams per contiguous Han segment so Latin+Han boundaries never yield noise like "i编"
+  for (const m of lower.matchAll(/[\u4e00-\u9fa5]{2,}/g)) {
+    const seg = m[0];
     for (let i = 0; i < seg.length - 1; i++) {
       const gram = seg.slice(i, i + 2);
       if (!GENERIC_STOP_BIGRAMS.has(gram)) {
@@ -267,7 +308,10 @@ function extractFilteredBigrams(text: string): Set<string> {
   return grams;
 }
 
-function expandFactorTerms(factor: string): {
+function expandFactorTerms(
+  factor: string,
+  isPublicDebate = false
+): {
   rawLower: string;
   directBigrams: Set<string>;
   clusterTerms: Set<string>;
@@ -284,10 +328,12 @@ function expandFactorTerms(factor: string): {
     }
   }
 
-  // Only fall back to arbitrary bigrams when the factor does not map to a
-  // curated semantic domain (e.g. niche custom factors like "导师人品").
+  // For open-domain public debates or unclustered custom factors, always include exact
+  // factor bigrams & alphanumeric tokens so terms like "AI"/"TPU"/"价格战" match directly.
   const directBigrams =
-    clusterTerms.size === 0 ? extractFilteredBigrams(rawLower) : new Set<string>();
+    isPublicDebate || clusterTerms.size === 0
+      ? extractFilteredBigrams(rawLower)
+      : new Set<string>();
 
   return { rawLower, directBigrams, clusterTerms };
 }
@@ -295,9 +341,10 @@ function expandFactorTerms(factor: string): {
 function computeFactorSeatMatch(
   factor: string,
   metaText: string,
-  quoteText: string
+  quoteText: string,
+  isPublicDebate = false
 ): number {
-  const { rawLower, directBigrams, clusterTerms } = expandFactorTerms(factor);
+  const { rawLower, directBigrams, clusterTerms } = expandFactorTerms(factor, isPublicDebate);
   if (!rawLower) return 0;
 
   let strength = 0;
@@ -410,7 +457,9 @@ export function evaluateFocusLens(params: {
   // Precompute factor x seat match matrix so FactorCoverage and FocusLensSeatScore
   // stay 100% consistent.
   const matchMatrix: number[][] = normalizedWeights.map((fw) =>
-    seatTexts.map((st) => computeFactorSeatMatch(fw.factor, st.metaText, st.quoteText))
+    seatTexts.map((st) =>
+      computeFactorSeatMatch(fw.factor, st.metaText, st.quoteText, isPublicDebate)
+    )
   );
 
   // 1. Audit per-factor coverage and detect blind spots

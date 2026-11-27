@@ -50,7 +50,7 @@ interface LandingViewProps {
   onRandomStarter: () => void;
   onResumeActiveSession: () => void;
   onClearActiveSession: () => void;
-  onOpenSavedCard: (card: DecisionCard) => void;
+  onOpenSavedCard: (card: DecisionCard, recordId: string) => void;
   onDeleteSavedCard: (id: string) => void;
   onCheckInSavedCard: (id: string, value: number) => void;
   onChangeCategoryFilter: (category: CategoryFilter) => void;

@@ -7,7 +7,7 @@ import {
   pickClashSeatIndices,
 } from "../bias-mirror";
 import { normalizeShockScenarios } from "../pipeline/shared";
-import { FALLBACK_PRESET } from "../presets";
+import { FALLBACK_PRESET } from "./fixtures";
 import type { DilemmaBreakdown, ResonatedPoint, RoundtableSeat, RoundtableTurn } from "../types";
 
 const SEATS: RoundtableSeat[] = FALLBACK_PRESET.seats;

@@ -280,7 +280,7 @@ ${sourceContext}`,
             content: `原草稿：${finalSeatContent}\n\n【可用知乎原帖】：\n${sourceContext}`,
           },
         ],
-        { tier: "fast", temperature: 0.15, maxTokens: 340, timeoutMs: 14_000, signal }
+        { tier: "fast", temperature: 0.15, maxTokens: 340, timeoutMs: 8_000, signal }
       );
       const repairedTrimmed = repaired.trim();
       const repairedCheck = verifyCitations(repairedTrimmed, allowedIds);

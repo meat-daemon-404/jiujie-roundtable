@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FALLBACK_PRESET } from "../presets";
+import { FALLBACK_PRESET } from "./fixtures";
 import { INITIAL_ROUNDTABLE_STATE, roundtableReducer } from "../roundtable-reducer";
 
 describe("roundtableReducer FSM atomic transitions", () => {

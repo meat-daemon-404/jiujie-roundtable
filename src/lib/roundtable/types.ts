@@ -135,9 +135,6 @@ export interface FutureLetter {
   sourceIds: string[];
 }
 
-/** 语义化别名：过来人时间胶囊（与 `FutureLetter` 完全等价） */
-export type VeteranTimeCapsule = FutureLetter;
-
 export interface ListeningMirrorSummary {
   spokenCount: number;
   totalSeats: number;

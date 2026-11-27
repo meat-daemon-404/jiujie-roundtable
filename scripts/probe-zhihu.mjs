@@ -8,7 +8,7 @@ import path from "node:path";
 
 const ROOT = process.cwd();
 const ENV_LOCAL = path.join(ROOT, ".env.local");
-const DILEMMAS_PATH = path.join(ROOT, "data", "eval", "dilemmas-10.json");
+const DILEMMAS_PATH = path.join(ROOT, "data", "eval", "dilemmas-20.json");
 const OUT_PATH = path.join(ROOT, "devlog", "probe-latest.json");
 
 function loadEnvLocal() {
@@ -64,13 +64,13 @@ async function main() {
     console.warn("   额度查询返回异常：", quotaResp.Code, quotaResp.Message);
   }
 
-  const dilemmas = JSON.parse(fs.readFileSync(DILEMMAS_PATH, "utf8"));
+  const dilemmas = JSON.parse(fs.readFileSync(DILEMMAS_PATH, "utf8")).slice(0, 10);
   const report = [];
 
   console.log(`\n2) 开始验证 ${dilemmas.length} 个纠结话题（每题只跑第 1 条主检索词以节省额度，共 ~${dilemmas.length} 次搜索）...\n`);
 
   for (const item of dilemmas) {
-    const query = item.queries[0];
+    const query = item.queries?.[0] ?? `${item.category} ${String(item.dilemma || "").slice(0, 18)}`;
     try {
       const res = await zhihuGet("/api/v1/content/zhihu_search", { Query: query, Count: 10 }, secret);
       const items = res.Code === 0 ? res.Data?.Items ?? [] : [];

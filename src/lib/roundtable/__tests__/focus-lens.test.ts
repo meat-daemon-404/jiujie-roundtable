@@ -505,4 +505,89 @@ describe("evaluateFocusLens", () => {
     expect(withoutBlindSpot.suggestedPrompt).not.toContain("过来人");
     expect(withoutBlindSpot.suggestedPrompt).not.toContain("选哪条路");
   });
+
+  it("matches open-domain public_debate AI/tech and market-competition factors without false blind spots", () => {
+    const aiDebateSeats: RoundtableSeat[] = [
+      {
+        seatId: "ai_1",
+        label: "算力全栈派",
+        stanceTag: "看好效率红利",
+        outcomeTag: "一线观察",
+        personaSummary: "资深架构师分析 AI 编程工具与 TPU 算力生态红利。",
+        experiences: [
+          {
+            sourceId: "s_ai_1",
+            isFirstPerson: true,
+            hasOutcome: true,
+            chosenOption: "看好效率红利",
+            outcomeSentiment: "positive",
+            backgroundTag: "架构师",
+            keyTakeaway: "AI 编程工具大幅提升代码交付效率，底层算力和开源生态决定长期壁垒。",
+            quote: "团队接入 AI 编程工具后基础代码效率提升明显，TPU 算力成本与开源模型生态正在形成复利。",
+            credibilityScore: 0.9,
+            source: {
+              sourceId: "s_ai_1",
+              title: "AI 编程与算力生态观察",
+              url: "https://www.zhihu.com/question/1001/answer/1",
+              authorName: "一线架构师",
+              voteUpCount: 320,
+              commentCount: 20,
+              authorityLevel: "3",
+              excerpt: "AI 编程效率与算力生态",
+            },
+          },
+        ],
+      },
+      {
+        seatId: "ai_2",
+        label: "工程审慎派",
+        stanceTag: "警惕泡沫与监管",
+        outcomeTag: "一线观察",
+        personaSummary: "关注商业化落地、市场价格战与数据隐私合规边界。",
+        experiences: [
+          {
+            sourceId: "s_ai_2",
+            isFirstPerson: true,
+            hasOutcome: true,
+            chosenOption: "警惕泡沫与监管",
+            outcomeSentiment: "regret",
+            backgroundTag: "研发总监",
+            keyTakeaway: "大模型价格战压缩利润，AI 编程生成代码的合规审计与隐私监管不容忽视。",
+            quote: "现在行业卷价格战和商业化落地，AI 生成代码的伦理合规、隐私监管与维护成本还没算清。",
+            credibilityScore: 0.88,
+            source: {
+              sourceId: "s_ai_2",
+              title: "大模型商业化与合规隐患",
+              url: "https://www.zhihu.com/question/1001/answer/2",
+              authorName: "研发总监",
+              voteUpCount: 260,
+              commentCount: 18,
+              authorityLevel: "3",
+              excerpt: "价格战、合规监管与 AI 代码维护",
+            },
+          },
+        ],
+      },
+    ];
+
+    const res = evaluateFocusLens({
+      breakdown: {
+        ...SAMPLE_BREAKDOWN,
+        topicKind: "public_debate",
+        options: ["看好效率红利", "警惕泡沫与监管"],
+        keyFactors: ["AI编程效率与算力生态", "价格战与合规监管"],
+      },
+      seats: aiDebateSeats,
+      weights: [
+        { factor: "AI编程效率与算力生态", weight: 5 },
+        { factor: "价格战与合规监管", weight: 5 },
+      ],
+    });
+
+    const aiCov = res.factorCoverages.find((f) => f.factor === "AI编程效率与算力生态");
+    const marketCov = res.factorCoverages.find((f) => f.factor === "价格战与合规监管");
+    expect(aiCov?.coveredSeatIds).toEqual(["ai_1", "ai_2"]);
+    expect(aiCov?.isBlindSpot).toBe(false);
+    expect(marketCov?.coveredSeatIds).toContain("ai_2");
+  });
 });

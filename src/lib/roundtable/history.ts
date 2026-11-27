@@ -184,23 +184,6 @@ export function buildCardWithReturnCheckIn(
   };
 }
 
-export function appendReturnCheckInByTitle(
-  dilemmaTitle: string,
-  newLeaningValue: number
-): DecisionCard | null {
-  if (typeof window === "undefined") return null;
-  const existing = getRoundtableHistorySnapshot();
-  const target = existing.find((rec) => rec.dilemmaTitle === dilemmaTitle);
-  if (!target) return null;
-  const updatedCard = buildCardWithReturnCheckIn(target.card, newLeaningValue);
-  if (!updatedCard) return null;
-  const next = existing.map((rec) =>
-    rec.id === target.id ? { ...rec, card: updatedCard } : rec
-  );
-  persistHistory(next);
-  return updatedCard;
-}
-
 export function updateSavedCardActionsById(
   recordId: string,
   completedIndices: number[]
@@ -215,17 +198,4 @@ export function updateSavedCardActionsById(
     x.id === recordId ? { ...x, completedActionIndices: clean } : x
   );
   return persistHistory(next);
-}
-
-export function updateSavedCardActions(dilemmaTitle: string, completedIndices: number[]): void {
-  if (typeof window === "undefined") return;
-  const existing = getRoundtableHistorySnapshot();
-  if (!existing.some((x) => x.dilemmaTitle === dilemmaTitle)) return;
-  const clean = Array.from(
-    new Set(completedIndices.filter((n) => Number.isInteger(n) && n >= 0))
-  ).sort((a, b) => a - b);
-  const next = existing.map((x) =>
-    x.dilemmaTitle === dilemmaTitle ? { ...x, completedActionIndices: clean } : x
-  );
-  persistHistory(next);
 }
