@@ -13,15 +13,15 @@
   pipeline/analyze.ts  ──▶  安全熔断(safety.ts) + 拆解 DilemmaBreakdown
         │                   (topicKind: personal_choice | public_debate,
         │                    quickContextChips, 精准 2 条 searchQueries)
-        ▼  自动进入圆桌舞台（4s 零键盘热身卡）+ POST /api/roundtable/convene
+        ▼  POST /api/roundtable/convene（预置 8 题走 0ms presetId 直达，完全跳过 /convene）
   pipeline/convene.ts  ──▶  知乎原问题直连 / zhihu_search(节流+LRU+singleflight)
-        │                   ──▶ 聚出 4 席 + 签发不可变内容 HMAC (seatSignature)
-        ▼  POST /api/roundtable/turn (Broadcast-Delay SSE 零撤回流式)
-  pipeline/turn.ts     ──▶  主持真流式 + Seat 0 并行预取核校，100% 核校通过后再平滑吐字
-        │                   ──▶ 强制验签 + 危机熔断 + 数值防洗白自修复(citation.ts)
+        │                   ──▶ 聚出 4 席 + 签发 server sessionId 与不可变 HMAC (seatSignature)
+        ▼  POST /api/roundtable/turn (Broadcast-Delay SSE 零撤回流式 + 4 席并行压测)
+  pipeline/turn.ts     ──▶  主持真流式 + 席位发射重叠预取核校（压力测试 4 席分两波并行）
+        │                   ──▶ 三层零伪造验席(session-store.ts) + 危机熔断 + 数值防洗白自修复(citation.ts)
         ▼  POST /api/roundtable/card
   pipeline/card.ts     ──▶  决策卡 / 多方观点复盘卡（首屏 30 秒核心结论 + 深度复盘双 Tab）
-                            ──▶ 前端 2× Canvas 海报 / Markdown / .ics / A4 全展开打印 / 本地档案
+                            ──▶ 单一数据源声明式 PosterBlock 2× Canvas 海报 / Markdown / .ics / A4 全展开打印 / 本地档案
 ```
 
 ---
@@ -32,7 +32,8 @@
 |---|---|
 | `src/lib/roundtable/pipeline/` | 服务端 4 阶段编排（`analyze.ts` / `convene.ts` / `turn.ts` / `card.ts` / `shared.ts`），由 `pipeline/index.ts` 统一导出 |
 | `src/lib/roundtable/citation.ts` | `[来源:ID]` 强制校验 + 中/阿数字全覆盖防引用洗白守门员（`findUnsupportedQuantitativeClaims`） |
-| `src/lib/roundtable/seat-token.ts` | 席位不可变内容 SHA-256 + HMAC 防篡改签名（`/turn` 与 `/card` 强制必验，缺签/篡改即 `403`） |
+| `src/lib/roundtable/seat-token.ts` & `session-store.ts` | 三层零伪造席位鉴权：静置真原帖包 `presetId` 0ms 秒开 + 进程内 `sessionId` 瘦身缓存（省 95% 请求体）+ 不可变内容 SHA-256 HMAC `seatSignature` 兜底（缺签/篡改即 `403`，非知乎链接即 `400`） |
+| `src/lib/roundtable/card-export.ts` | 单一数据源声明式 `PosterBlock / stackPosterBlocks()` 2× 高清 Canvas 海报引擎（含 CJK 避头标点、多色压测胶囊与黄铜档案印章）、Markdown 与 `.ics` 导出 |
 | `src/lib/roundtable/safety.ts` | 心理危机（12356）/ 医疗 / 法律高风险前置与中途安全熔断 |
 | `src/lib/roundtable/focus-lens.ts` | 纯本地维度覆盖与盲区透视演算（绝不画伪精确打分指针） |
 | `src/lib/roundtable/similarity.ts` | 浏览器安全 0ms 定性处境相似度计算（`处境高度相似 / 部分相近`） |
@@ -41,8 +42,8 @@
 | `src/lib/llm/client.ts` | OpenAI 兼容双模型客户端（支持 SSE 流式 + `LLM_FALLBACK_*` 双端点自动容灾） |
 | `src/lib/roundtable/credibility.ts` | 非模型客观可信度体检、词级证据高亮与跨周期年份提取（`extractMentionedYear`、`<= 2022` 温和衰减与提醒） |
 | `src/lib/roundtable/bias-mirror.ts` | 零 API 确定性「反确认偏误防偏听觉察」+「本场倾听镜像」+「3 张动态现实变数沙盘与抗压姿态分类」纯引擎 |
-| `src/lib/roundtable/roundtable-reducer.ts` | 前端圆桌显式有限状态机纯 Reducer（`RESET_ALL`/`EDIT_DILEMMA`/`SEATS_READY` 等原子跃迁，彻底消灭残影状态） |
-| `src/lib/roundtable/useRoundtableController.ts` | 基于 `roundtableReducer` 的圆桌控制器 Hook（SSE 流消费、`AbortController` 生命周期与 0ms 处境相似度编排） |
+| `src/lib/roundtable/roundtable-reducer.ts` | 前端圆桌显式有限状态机纯 Reducer（`RESET_ALL`/`EDIT_DILEMMA`/`RECORD_SHOCK_RESULT`/`DISMISS_BIAS_NUDGE` 等原子跃迁，彻底消灭残影状态与闭包竞态） |
+| `src/lib/roundtable/useRoundtableController.ts` | 基于 `roundtableReducer` 的圆桌控制器 Hook，拆出 `useRoundtableStream.ts`（SSE 流消费与 403 自动 HMAC 回退）与 `useRoundtableEffects.ts`（OAuth/深链/续聊持久化/快捷键） |
 | `src/components/` | `RoundtableWorkspace`（极简顶层壳）+ `LandingView` / `AgendaWarmupPanel` / `RoundtableStage` / `FocusLensPanel` / `MinutesPanel` / `DecisionCardView`（两层渐进披露）/ `TimeCapsuleSection` |
 
 ---
@@ -67,7 +68,7 @@
 ## 四、改完代码后的标准验收口令
 
 ```bash
-pnpm test          # 20 组 / 126 项单元测试
+pnpm test          # 21 组 / 135 项单元测试
 pnpm typecheck     # next typegen + tsc --noEmit
 pnpm lint          # ESLint 0 警告
 pnpm check:submit  # 全仓库 Git 跟踪文件静态密钥零泄漏与合规门禁

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildMinutesMarkdown } from "../card-export";
+import { buildMinutesMarkdown, stackPosterBlocks, wrapCanvasText } from "../card-export";
 import type { DecisionCard, RoundtableTurn } from "../types";
 
 const SAMPLE_CARD: DecisionCard = {
@@ -199,5 +199,37 @@ describe("buildMinutesMarkdown", () => {
     expect(md).toContain("## 💥 现实变数压力测试实录");
     expect(md).toContain("「入职半年遭遇业务裁撤」");
     expect(md).toContain("大厂冲刺派：🛡️ 原帖有缓冲退路");
+  });
+});
+
+describe("stackPosterBlocks", () => {
+  it("computes single-source vertical placement and skips zero-height blocks without drift", () => {
+    const noop = () => {};
+    const { placed, totalHeight } = stackPosterBlocks(
+      [
+        { id: "title", gapTop: 0, height: 44, draw: noop },
+        { id: "empty", gapTop: 20, height: 0, draw: noop },
+        { id: "shock", gapTop: 14, height: 120, draw: noop },
+        { id: "footer", gapTop: 22, height: 80, draw: noop },
+      ],
+      124,
+      52
+    );
+    expect(placed.map((p) => ({ id: p.block.id, topY: p.topY }))).toEqual([
+      { id: "title", topY: 124 },
+      { id: "shock", topY: 182 },
+      { id: "footer", topY: 324 },
+    ]);
+    expect(totalHeight).toBe(456);
+  });
+
+  it("prevents orphan closing punctuation at line starts (CJK kinsoku)", () => {
+    // 10px per char -> maxWidth 50 allows 5 chars; 6th char '。' must pull the 5th char with it
+    const fakeCtx = {
+      measureText: (s: string) => ({ width: Array.from(s).length * 10 }) as TextMetrics,
+    };
+    const lines = wrapCanvasText(fakeCtx, "一二三四五。", 50);
+    expect(lines).toEqual(["一二三四", "五。"]);
+    expect(lines.every((l) => !l.startsWith("。"))).toBe(true);
   });
 });

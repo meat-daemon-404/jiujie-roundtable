@@ -18,6 +18,7 @@ export interface ActiveRoundtableSession {
   breakdown: DilemmaBreakdown;
   seats: RoundtableSeat[];
   seatSignature?: string;
+  serverSessionId?: string;
   sources: SourceReference[];
   evidenceAudit: EvidenceAudit | null;
   runtimeMode: string;
@@ -95,6 +96,12 @@ function isValidActiveSession(value: unknown): value is ActiveRoundtableSession 
     typeof record.resonatedMap !== "object" ||
     record.resonatedMap === null ||
     Array.isArray(record.resonatedMap)
+  ) {
+    return false;
+  }
+  if (
+    record.serverSessionId !== undefined &&
+    typeof record.serverSessionId !== "string"
   ) {
     return false;
   }

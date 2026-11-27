@@ -471,6 +471,44 @@ describe("streamRoundtableTurns broadcast-delay pipeline", () => {
       else delete process.env.LLM_API_KEY;
     }
   });
+
+  it("evaluates all 4 seats in staggered parallel waves during What-If Reality Shock rounds", async () => {
+    const prevLlm = process.env.LLM_API_KEY;
+    process.env.LLM_API_KEY = "test-llm-key";
+
+    const seats = FALLBACK_PRESET.seats.slice(0, 4);
+    expect(seats.length).toBeGreaterThanOrEqual(4);
+
+    vi.spyOn(LlmClient.prototype, "streamComplete").mockImplementation(async function* () {
+      yield "我们把这个现实变数直接砸上桌，请四位过来人同时接招！";
+    });
+
+    const seatMap = new Map(seats.map((s) => [s.label, s.experiences[0].sourceId]));
+    const completeSpy = vi.spyOn(LlmClient.prototype, "complete").mockImplementation(async (messages) => {
+      const sys = messages.find((m) => m.role === "system")?.content ?? "";
+      const speakingLabel = sys.match(/代表席位「([^」]+)」/)?.[1];
+      const sid = (speakingLabel ? seatMap.get(speakingLabel) : undefined) ?? seats[0].experiences[0].sourceId;
+      return `结合我原帖里的亲历边界，遇到这个变数我会先保住基本盘再调整节奏 [来源:${sid}]`;
+    });
+
+    try {
+      const res = await generateRoundtableTurns({
+        breakdown: FALLBACK_PRESET.breakdown,
+        seats,
+        history: [],
+        roundIndex: 1,
+        userMessage: "【压力测试】假设遇到「行业突发裁员 30%」这个现实变数，请结合原帖回应。",
+      });
+      const seatTurns = res.turns.filter((t) => t.speakerType === "seat");
+      expect(seatTurns).toHaveLength(4);
+      expect(new Set(seatTurns.map((t) => t.seatId)).size).toBe(4);
+      expect(completeSpy).toHaveBeenCalledTimes(4);
+    } finally {
+      vi.restoreAllMocks();
+      if (prevLlm !== undefined) process.env.LLM_API_KEY = prevLlm;
+      else delete process.env.LLM_API_KEY;
+    }
+  });
 });
 
 describe("conveneRoundtable and generateDecisionCard edge hardening", () => {

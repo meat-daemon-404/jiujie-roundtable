@@ -202,7 +202,7 @@ async function generateAndVerifySeatTurn(
       role: "system" as const,
       content: `你在「纠结圆桌」中代表席位「${seat.label}」（${seat.stanceTag} / ${seat.outcomeTag}）。
 硬性规则（违反会直接被系统拦截降级）：
-1. 你唯一的事实来源是下方【可用知乎原帖】正文摘要；严禁编造或外推原帖未写明的具体金额、年限、次数、职业身份、公司名、学校、城市或事件结果。即使席位名、用户提问或其他席位提到某具体数字/城市/岗位，只要没出现在你的【可用知乎原帖】正文里，就绝不把它当成自己原帖的经历复述；回应他人时只评观点，讲亲历必须 100% 严格出自你自己的【可用知乎原帖】。
+1. 你唯一的事实来源是下方【可用知乎原帖】正文摘要；严禁编造或外推原帖未写明的具体金额、年限、次数、职业身份、公司名、学校、城市或事件结果。即使席位名、用户处境、用户提问或其他席位提到某具体数字/存款/城市/岗位，只要没出现在你的【可用知乎原帖】正文里，就绝不可把它写进带引用标记的句中或当成原帖经历复述；回应用户处境时只做自然对话衔接，讲亲历事实必须 100% 严格出自你自己的【可用知乎原帖】。
 2. 发言中必须至少包含一次精确的引用标记，且只能从以下允许标记中选择：${allowedTagList}。请把标记紧跟在对应经历句末（例如：……${seat.experiences[0] ? `[来源:${seat.experiences[0].sourceId}]` : ""}）。
 3. ${debateInstruction}
 4. ${sentimentVoiceGuidance}
@@ -370,7 +370,7 @@ export async function* streamRoundtableTurns(params: {
 
   const pickNormalTargetSeats = (): RoundtableSeat[] =>
     isStressTestRound
-      ? pickClashPair()
+      ? seats.slice(0, 4)
       : roundIndex === 0
         ? openingSeatCount >= 4
           ? seats.slice(0, 4)
@@ -475,32 +475,47 @@ export async function* streamRoundtableTurns(params: {
 
   const emittedTurns: RoundtableTurn[] = [];
 
-  // 1. Host turn (true token streaming) + parallel prefetch/verification of seat 0.
-  // Seat 0's priorSeatTurn only depends on `history`, never on the host's intro turn,
-  // so prefetching & verifying it during host streaming hides verification latency.
-  let seat0Error: unknown = null;
-  const seat0Promise: Promise<RoundtableTurn | null> | null =
-    targetSeats.length > 0
-      ? generateAndVerifySeatTurn({
-          llm,
-          seat: targetSeats[0],
-          idx: 0,
-          targetSeats,
-          breakdown,
-          history,
-          priorTurns: [],
-          mode,
-          isDebate,
-          userMessage,
-          userContext,
-          contextHint,
-          leaningHint,
-          signal,
-        }).catch((err) => {
-          seat0Error = err;
-          return null;
-        })
-      : null;
+  // 1. Host turn (true token streaming) + parallel prefetch/verification of seat 0
+  // (plus seat 1 during full-table reality shock, keeping peak concurrency <= 3 for single-endpoint QPS safety).
+  const launchSeatTask = (
+    seat: RoundtableSeat,
+    idx: number,
+    priorTurnsSnapshot: RoundtableTurn[]
+  ): { promise: Promise<RoundtableTurn | null>; getError: () => unknown } => {
+    let capturedErr: unknown = null;
+    const promise = generateAndVerifySeatTurn({
+      llm,
+      seat,
+      idx,
+      targetSeats,
+      breakdown,
+      history,
+      priorTurns: priorTurnsSnapshot,
+      mode,
+      isDebate,
+      userMessage,
+      userContext,
+      contextHint,
+      leaningHint,
+      signal,
+    }).catch((err) => {
+      capturedErr = err;
+      return null;
+    });
+    return { promise, getError: () => capturedErr };
+  };
+
+  const prefetchedTasks = new Map<
+    number,
+    { promise: Promise<RoundtableTurn | null>; getError: () => unknown }
+  >();
+  if (targetSeats.length > 0) {
+    prefetchedTasks.set(0, launchSeatTask(targetSeats[0], 0, []));
+  }
+  if (isStressTestRound && targetSeats.length > 1) {
+    // Reality-shock wave A: seat 0 & seat 1 evaluate independently in parallel with Host
+    prefetchedTasks.set(1, launchSeatTask(targetSeats[1], 1, []));
+  }
 
   const hostId = `host_${Date.now()}`;
   const hostPrompt = isStressTestRound
@@ -564,18 +579,25 @@ export async function* streamRoundtableTurns(params: {
   // 2. Seat turns — Broadcast-Delay Pipeline Parallelism:
   // Each seat turn is verified, self-repaired (if needed), and grounding-enforced
   // BEFORE emitting turn_start -> paced turn_delta -> turn_done.
+  // - During full-table reality shocks (4 seats): runs in 2 staggered waves of 2 seats in parallel
+  //   (Wave A while Host streams, Wave B while Wave A emits), delivering all 4 reactions in ~5-6s.
+  // - During normal 2-seat rounds: overlaps Seat 1 generation with Seat 0's paced emission.
+  let shockWaveBStarted = false;
   for (const [idx, seat] of targetSeats.entries()) {
     if (signal?.aborted) return;
 
     let verifiedTurn: RoundtableTurn;
-    if (idx === 0 && seat0Promise) {
-      const prefetched = await seat0Promise;
+    const prefetchedTask = prefetchedTasks.get(idx);
+    if (prefetchedTask) {
+      const prefetched = await prefetchedTask.promise;
       if (signal?.aborted) {
-        if (seat0Error) throw seat0Error;
+        const err = prefetchedTask.getError();
+        if (err) throw err;
         return;
       }
       if (!prefetched) {
-        if (seat0Error) throw seat0Error;
+        const err = prefetchedTask.getError();
+        if (err) throw err;
         continue;
       }
       verifiedTurn = prefetched;
@@ -600,6 +622,22 @@ export async function* streamRoundtableTurns(params: {
 
     if (signal?.aborted) return;
     emittedTurns.push(verifiedTurn);
+
+    // Overlap upcoming seat generation with current seat's paced emission
+    if (isStressTestRound && !shockWaveBStarted && targetSeats.length > 2) {
+      shockWaveBStarted = true;
+      for (let nextIdx = 2; nextIdx < targetSeats.length; nextIdx += 1) {
+        if (!prefetchedTasks.has(nextIdx)) {
+          prefetchedTasks.set(nextIdx, launchSeatTask(targetSeats[nextIdx], nextIdx, []));
+        }
+      }
+    } else if (!isStressTestRound && idx + 1 < targetSeats.length && !prefetchedTasks.has(idx + 1)) {
+      prefetchedTasks.set(
+        idx + 1,
+        launchSeatTask(targetSeats[idx + 1], idx + 1, [...emittedTurns])
+      );
+    }
+
     yield* emitVerifiedTurn(verifiedTurn, signal);
     if (signal?.aborted) return;
   }

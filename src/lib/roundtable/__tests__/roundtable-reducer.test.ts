@@ -99,11 +99,11 @@ describe("roundtableReducer FSM atomic transitions", () => {
     expect(resumed.roundIndex).toBe(2);
   });
 
-  it("locks isSigningSeats during OPEN_STARTER_OPTIMISTIC and restores extended session fields on RESUME_SESSION", () => {
+  it("opens preset immediately without signing lock and records shocks atomically", () => {
     const optimistic = roundtableReducer(INITIAL_ROUNDTABLE_STATE, {
       type: "OPEN_STARTER_OPTIMISTIC",
       rawInput: "考研还是工作",
-      starterId: "kaoyan",
+      starterId: "ky-vs-work",
       breakdown: FALLBACK_PRESET.breakdown,
       leaning: {
         initialValue: 50,
@@ -122,15 +122,35 @@ describe("roundtableReducer FSM atomic transitions", () => {
         totalVotes: 100,
       },
     });
-    expect(optimistic.isSigningSeats).toBe(true);
+    expect(optimistic.isSigningSeats).toBe(false);
+    expect(optimistic.selectedStarterId).toBe("ky-vs-work");
 
-    const signed = roundtableReducer(optimistic, {
-      type: "SEATS_READY",
-      seats: FALLBACK_PRESET.seats,
-      seatSignature: "sig_ok",
+    const withShock1 = roundtableReducer(optimistic, {
+      type: "RECORD_SHOCK_RESULT",
+      title: "二战落榜且存款见底",
+      seatShockTags: { s1: { badge: "🛡️ 原帖提及应对退路", tone: "shield" } },
+      reactions: [{ seatLabel: "席位1", badge: "🛡️ 原帖提及应对退路", tone: "shield" }],
     });
-    expect(signed.isSigningSeats).toBe(false);
-    expect(signed.seatSignature).toBe("sig_ok");
+    const withShock2 = roundtableReducer(withShock1, {
+      type: "RECORD_SHOCK_RESULT",
+      title: "秋招突发降薪 30%",
+      seatShockTags: { s2: { badge: "⚠️ 暴露隐性代价", tone: "warn" } },
+      reactions: [{ seatLabel: "席位2", badge: "⚠️ 暴露隐性代价", tone: "warn" }],
+    });
+    expect(withShock2.testedShocks.map((s) => s.title)).toEqual([
+      "二战落榜且存款见底",
+      "秋招突发降薪 30%",
+    ]);
+
+    const dismissed = roundtableReducer(withShock2, {
+      type: "DISMISS_BIAS_NUDGE",
+      key: "single_side_resonance:s2",
+    });
+    const dismissedAgain = roundtableReducer(dismissed, {
+      type: "DISMISS_BIAS_NUDGE",
+      key: "single_side_resonance:s2",
+    });
+    expect(dismissedAgain.dismissedBiasKeys).toEqual(["single_side_resonance:s2"]);
 
     const resumed = roundtableReducer(INITIAL_ROUNDTABLE_STATE, {
       type: "RESUME_SESSION",
@@ -142,6 +162,7 @@ describe("roundtableReducer FSM atomic transitions", () => {
         breakdown: FALLBACK_PRESET.breakdown,
         seats: FALLBACK_PRESET.seats,
         seatSignature: "sig_123",
+        serverSessionId: "rt_s_abc123",
         sources: [],
         evidenceAudit: null,
         runtimeMode: "preset_instant",
@@ -157,6 +178,7 @@ describe("roundtableReducer FSM atomic transitions", () => {
         includeZhida: true,
       },
     });
+    expect(resumed.serverSessionId).toBe("rt_s_abc123");
     expect(resumed.activeShockTitle).toBe("二战落榜且存款见底");
     expect(resumed.seatShockTags.s1?.tone).toBe("shield");
     expect(resumed.clashPair).toEqual({ fromIdx: 0, toIdx: 3, label: "1v1 交锋" });

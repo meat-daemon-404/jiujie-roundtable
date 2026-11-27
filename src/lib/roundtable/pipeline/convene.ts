@@ -3,6 +3,7 @@ import { createZhihuClient, ZhihuApiError } from "@/lib/zhihu/client";
 import type { ZhihuSearchItem } from "@/lib/zhihu/types";
 import { findMatchingPreset } from "../presets";
 import { signRoundtableSeats } from "../seat-token";
+import { saveServerRoundtableSession } from "../session-store";
 import { enrichSeatSimilarity } from "../similarity";
 import type {
   DilemmaBreakdown,
@@ -43,6 +44,7 @@ export async function conveneRoundtable(
   sources: SourceReference[];
   evidenceAudit: EvidenceAudit;
   seatSignature: string;
+  sessionId: string;
   degraded: boolean;
   degradedReason?: string;
   mode:
@@ -53,6 +55,11 @@ export async function conveneRoundtable(
     | "preset_instant"
     | "preset_fallback";
 }> {
+  const attachAuth = (targetSeats: RoundtableSeat[]) => ({
+    seatSignature: signRoundtableSeats(targetSeats),
+    sessionId: saveServerRoundtableSession(targetSeats),
+  });
+
   if (options?.preferPresetId) {
     const preset = findMatchingPreset(options.preferPresetId, breakdown.rawInput);
     if (preset && preset.id === options.preferPresetId && preset.isRealZhihuPack) {
@@ -67,7 +74,7 @@ export async function conveneRoundtable(
         seats: enriched,
         sources,
         evidenceAudit: audit,
-        seatSignature: signRoundtableSeats(enriched),
+        ...attachAuth(enriched),
         degraded: false,
         mode: "preset_instant",
       };
@@ -89,7 +96,7 @@ export async function conveneRoundtable(
       seats: enriched,
       sources,
       evidenceAudit: audit,
-      seatSignature: signRoundtableSeats(enriched),
+      ...attachAuth(enriched),
       degraded: true,
       degradedReason: "当前为离线示例模式，展示预置真实知乎原帖圆桌供体验。",
       mode: "preset_fallback",
@@ -161,7 +168,7 @@ export async function conveneRoundtable(
         seats: enriched,
         sources,
         evidenceAudit: audit,
-        seatSignature: signRoundtableSeats(enriched),
+        ...attachAuth(enriched),
         degraded: true,
         degradedReason: "当前检索词未命中足够的知乎回答，已切换预置真实示例供体验，建议换个更具体的说法再试。",
         mode: "preset_fallback",
@@ -277,7 +284,7 @@ export async function conveneRoundtable(
             seats: enrichedSeats,
             sources: allSources,
             evidenceAudit,
-            seatSignature: signRoundtableSeats(enrichedSeats),
+            ...attachAuth(enrichedSeats),
             degraded: false,
             mode: resolvedMode,
           };
@@ -314,7 +321,7 @@ export async function conveneRoundtable(
       seats,
       sources,
       evidenceAudit,
-      seatSignature: signRoundtableSeats(seats),
+      ...attachAuth(seats),
       degraded: false,
       mode: resolvedMode,
     };
@@ -332,7 +339,7 @@ export async function conveneRoundtable(
       seats: enriched,
       sources,
       evidenceAudit: audit,
-      seatSignature: signRoundtableSeats(enriched),
+      ...attachAuth(enriched),
       degraded: true,
       degradedReason: isRateLimit
         ? "知乎开放平台当前触发限流或额度上限（30001），已切换预置真实示例供继续体验。"

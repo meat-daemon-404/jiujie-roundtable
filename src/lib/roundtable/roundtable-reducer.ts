@@ -37,6 +37,7 @@ export interface RoundtableState {
   // Roundtable seats & evidence
   seats: RoundtableSeat[];
   seatSignature?: string;
+  serverSessionId?: string;
   sources: SourceReference[];
   evidenceAudit: EvidenceAudit | null;
   degradedReason: string | null;
@@ -93,6 +94,7 @@ export const INITIAL_ROUNDTABLE_STATE: RoundtableState = {
 
   seats: [],
   seatSignature: undefined,
+  serverSessionId: undefined,
   sources: [],
   evidenceAudit: null,
   degradedReason: null,
@@ -161,6 +163,7 @@ export type RoundtableAction =
       type: "SEATS_READY";
       seats: RoundtableSeat[];
       seatSignature?: string;
+      serverSessionId?: string;
       sources?: SourceReference[];
       evidenceAudit?: EvidenceAudit | null;
       degradedReason?: string | null;
@@ -182,6 +185,17 @@ export type RoundtableAction =
   | { type: "SET_INITIAL_LEANING"; value: number }
   | { type: "SET_LIVE_LEANING"; value: number }
   | { type: "TOGGLE_SELECT_SEAT"; seatId: string }
+  | {
+      type: "RECORD_SHOCK_RESULT";
+      title: string;
+      seatShockTags: Record<string, { badge: string; tone: "shield" | "warn" | "honest" | "neutral" }>;
+      reactions: Array<{
+        seatLabel: string;
+        badge: string;
+        tone: "shield" | "warn" | "honest" | "neutral";
+      }>;
+    }
+  | { type: "DISMISS_BIAS_NUDGE"; key: string }
   | { type: "CARD_READY"; card: DecisionCard; savedRecordId?: string | null }
   | { type: "OPEN_SAVED_CARD"; card: DecisionCard; savedRecordId?: string | null }
   | { type: "RESUME_SESSION"; session: ActiveRoundtableSession }
@@ -253,6 +267,7 @@ export function roundtableReducer(
         leaning: action.leaning,
         seats: action.seats,
         seatSignature: undefined,
+        serverSessionId: undefined,
         sources: action.sources,
         evidenceAudit: action.evidenceAudit,
         degradedReason: null,
@@ -262,7 +277,7 @@ export function roundtableReducer(
         targetSeatId: "",
         showContextDrawer: false,
         isConvening: false,
-        isSigningSeats: true,
+        isSigningSeats: false,
         pendingStream: false,
         activeSavedRecordId: null,
         activeShockTitle: null,
@@ -280,6 +295,7 @@ export function roundtableReducer(
         resonatedMap: {},
         seats: [],
         seatSignature: undefined,
+        serverSessionId: undefined,
         sources: [],
         evidenceAudit: null,
         degradedReason: null,
@@ -305,6 +321,8 @@ export function roundtableReducer(
         ...state,
         seats: action.seats,
         seatSignature: action.seatSignature,
+        serverSessionId:
+          action.serverSessionId !== undefined ? action.serverSessionId : state.serverSessionId,
         sources: action.sources ?? state.sources,
         evidenceAudit: action.evidenceAudit !== undefined ? action.evidenceAudit : state.evidenceAudit,
         degradedReason: action.degradedReason !== undefined ? action.degradedReason : state.degradedReason,
@@ -434,6 +452,25 @@ export function roundtableReducer(
         targetSeatId: state.targetSeatId === action.seatId ? "" : action.seatId,
       };
 
+    case "RECORD_SHOCK_RESULT": {
+      const nextTestedShocks = [
+        ...state.testedShocks.filter((item) => item.title !== action.title),
+        { title: action.title, reactions: action.reactions },
+      ].slice(-3);
+      return {
+        ...state,
+        seatShockTags: action.seatShockTags,
+        testedShocks: nextTestedShocks,
+      };
+    }
+
+    case "DISMISS_BIAS_NUDGE":
+      if (state.dismissedBiasKeys.includes(action.key)) return state;
+      return {
+        ...state,
+        dismissedBiasKeys: [...state.dismissedBiasKeys, action.key],
+      };
+
     case "CARD_READY":
       return {
         ...state,
@@ -468,6 +505,7 @@ export function roundtableReducer(
         breakdown: s.breakdown,
         seats: s.seats,
         seatSignature: s.seatSignature,
+        serverSessionId: s.serverSessionId,
         sources: s.sources,
         evidenceAudit: s.evidenceAudit,
         runtimeMode: s.runtimeMode,

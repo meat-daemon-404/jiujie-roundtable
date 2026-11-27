@@ -160,4 +160,14 @@ describe("findUnsupportedQuantitativeClaims", () => {
 
     expect(findUnsupportedQuantitativeClaims(backed, backedQuotes, userContext)).toEqual([]);
   });
+
+  it("catches fabricated Chinese 成 percentage claims (e.g. 涨薪四成) while matching 40% sources and exempting 成本/成长", () => {
+    const fabricated = "出海跳槽直接涨薪四成、房租却低了三成 [来源:ans_101]。";
+    const quotes = ["出海之后生活成本和个人成长都要综合衡量。"];
+    expect(findUnsupportedQuantitativeClaims(fabricated, quotes)).toEqual(["四成", "三成"]);
+
+    // Matches equivalent 40% in source cleanly and never flags "成本/成长/成熟"
+    const backed = "原帖提到涨薪四成但隐性成本很高、成长曲线很陡 [来源:ans_101]。";
+    expect(findUnsupportedQuantitativeClaims(backed, ["当年跳槽涨薪40%，但前期适应很辛苦。"])).toEqual([]);
+  });
 });

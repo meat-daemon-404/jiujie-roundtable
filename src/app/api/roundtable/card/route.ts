@@ -7,10 +7,7 @@ import {
 } from "@/lib/http/request-guard";
 import { generateDecisionCard } from "@/lib/roundtable/pipeline";
 import { checkDilemmaSafety } from "@/lib/roundtable/safety";
-import {
-  hasOnlyValidZhihuUrls,
-  verifyRoundtableSeatsSignature,
-} from "@/lib/roundtable/seat-token";
+import { resolveVerifiedRoundtableSeats } from "@/lib/roundtable/session-store";
 import type {
   ResonatedPoint,
   RoundtableSeat,
@@ -52,6 +49,8 @@ export async function POST(request: Request) {
   const parsed = await readJsonWithLimit<{
     breakdown?: unknown;
     seats?: RoundtableSeat[];
+    presetId?: unknown;
+    sessionId?: unknown;
     history?: unknown;
     includeZhida?: unknown;
     leaning?: UserLeaningSnapshot;
@@ -66,7 +65,7 @@ export async function POST(request: Request) {
 
   try {
     const sanitizedBreakdown = sanitizeBreakdownInput(body.breakdown);
-    if (!sanitizedBreakdown || !Array.isArray(body.seats) || body.seats.length === 0) {
+    if (!sanitizedBreakdown) {
       return NextResponse.json({ error: "请先完成一轮圆桌讨论后再生成决策卡。" }, { status: 400 });
     }
 
@@ -75,20 +74,18 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: sanitizedHistory.error }, { status: 400 });
     }
 
-    const boundedSeats = body.seats.slice(0, 6);
-    if (!hasOnlyValidZhihuUrls(boundedSeats)) {
-      return NextResponse.json(
-        { error: "决策卡来源校验未通过（仅允许合法知乎链接）。" },
-        { status: 400 }
-      );
+    const seatAuth = resolveVerifiedRoundtableSeats({
+      presetId: body.presetId,
+      sessionId: body.sessionId,
+      seats: body.seats,
+      seatSignature: body.seatSignature,
+      emptySeatsMessage: "请先完成一轮圆桌讨论后再生成决策卡。",
+      invalidUrlMessage: "决策卡来源校验未通过（仅允许合法知乎链接）。",
+    });
+    if (!seatAuth.ok) {
+      return NextResponse.json({ error: seatAuth.error }, { status: seatAuth.status });
     }
-    if (
-      typeof body.seatSignature !== "string" ||
-      !body.seatSignature ||
-      !verifyRoundtableSeatsSignature(boundedSeats, body.seatSignature)
-    ) {
-      return NextResponse.json({ error: "席位签名缺失或校验失败，请重新召集圆桌。" }, { status: 403 });
-    }
+    const boundedSeats = seatAuth.seats;
 
     const cleanUserContext =
       typeof body.userContext === "string"

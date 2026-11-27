@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useReducer, useRef, useSyncExternalStore } from "react";
 import type { KanshanMood } from "@/components/KanshanHost";
-import type { CategoryFilter, HotDilemmaItem } from "@/components/LandingView";
+import type { CategoryFilter } from "@/components/LandingView";
 import type { SourceModalPayload } from "@/components/SourceDialog";
 import {
   buildListeningMirror,
@@ -23,7 +23,6 @@ import {
   subscribeRoundtableHistory,
   updateSavedCardActionsById,
 } from "@/lib/roundtable/history";
-import type { RoundtableStreamEvent } from "@/lib/roundtable/pipeline";
 import { getPresetById, STARTER_DILEMMAS } from "@/lib/roundtable/presets";
 import {
   INITIAL_ROUNDTABLE_STATE,
@@ -34,7 +33,6 @@ import {
   clearActiveSession,
   getActiveSessionSnapshot,
   getServerActiveSessionSnapshot,
-  saveActiveSession,
   subscribeActiveSession,
 } from "@/lib/roundtable/session";
 import { enrichSeatSimilarity } from "@/lib/roundtable/similarity";
@@ -46,6 +44,12 @@ import type {
   UserLeaningSnapshot,
 } from "@/lib/roundtable/types";
 import { extractZhihuQuestionUrl } from "@/lib/roundtable/url";
+import { useRoundtableEffects } from "@/lib/roundtable/useRoundtableEffects";
+import {
+  buildCompactAuthBody,
+  executeRoundtableTurnStream,
+  type TurnStreamPayload,
+} from "@/lib/roundtable/useRoundtableStream";
 import { useRoundtableVoice } from "@/lib/roundtable/useRoundtableVoice";
 
 export type { RoundtableStageKey };
@@ -67,7 +71,7 @@ function deriveContextChips(bd: DilemmaBreakdown | null): string[] {
 
 /**
  * Top-level client orchestration hook backed by the atomic `roundtableReducer` FSM.
- * Handles SSE turn streaming, AbortController lifecycle, session resume, and live 0ms similarity.
+ * Delegates SSE streaming to `useRoundtableStream` and lifecycle side-effects to `useRoundtableEffects`.
  */
 export function useRoundtableController() {
   const [state, dispatch] = useReducer(roundtableReducer, INITIAL_ROUNDTABLE_STATE);
@@ -82,6 +86,7 @@ export function useRoundtableController() {
     safetyBlock,
     seats,
     seatSignature,
+    serverSessionId,
     sources,
     evidenceAudit,
     degradedReason,
@@ -164,6 +169,23 @@ export function useRoundtableController() {
     };
   }, []);
 
+  useEffect(() => {
+    userContextRef.current = userContext;
+  }, [userContext]);
+
+  useEffect(() => {
+    leaningRef.current = leaning;
+  }, [leaning]);
+
+  useRoundtableEffects({
+    state,
+    dispatch,
+    voiceSpeakingTurnId: voice.speakingTurnId,
+    voiceStopRef,
+    deepLinkAppliedRef,
+    openStarterRef,
+  });
+
   const beginNewSessionEpoch = () => {
     sessionEpochRef.current += 1;
     analyzeAbortRef.current?.abort();
@@ -178,144 +200,7 @@ export function useRoundtableController() {
     return sessionEpochRef.current;
   };
 
-  useEffect(() => {
-    userContextRef.current = userContext;
-  }, [userContext]);
-
-  useEffect(() => {
-    leaningRef.current = leaning;
-  }, [leaning]);
-
-  useEffect(() => {
-    if (
-      stage !== "roundtable" ||
-      !breakdown ||
-      seats.length === 0 ||
-      !seatSignature ||
-      isSigningSeats ||
-      pendingStream ||
-      streamingTurnId ||
-      loadingText
-    ) {
-      return;
-    }
-    saveActiveSession({
-      stage: "roundtable",
-      rawInput,
-      selectedStarterId,
-      followUpNote: userContext,
-      breakdown,
-      seats,
-      seatSignature,
-      sources,
-      evidenceAudit,
-      runtimeMode,
-      degradedReason,
-      turns,
-      roundIndex,
-      leaning,
-      leaningTouched,
-      includeZhida,
-      resonatedMap,
-      activeShockTitle,
-      seatShockTags,
-      testedShocks,
-      clashPair,
-      dismissedBiasKeys,
-    });
-  }, [
-    stage,
-    breakdown,
-    seats,
-    seatSignature,
-    sources,
-    evidenceAudit,
-    runtimeMode,
-    degradedReason,
-    turns,
-    roundIndex,
-    leaning,
-    leaningTouched,
-    includeZhida,
-    resonatedMap,
-    activeShockTitle,
-    seatShockTags,
-    testedShocks,
-    clashPair,
-    dismissedBiasKeys,
-    rawInput,
-    selectedStarterId,
-    userContext,
-    isSigningSeats,
-    pendingStream,
-    streamingTurnId,
-    loadingText,
-  ]);
-
   const detectedQuestionUrl = useMemo(() => extractZhihuQuestionUrl(rawInput), [rawInput]);
-
-  useEffect(() => {
-    const url = new URL(window.location.href);
-    const auth = url.searchParams.get("auth");
-    const err = url.searchParams.get("auth_error");
-    if (!auth && !err) return;
-
-    url.searchParams.delete("auth");
-    url.searchParams.delete("auth_error");
-    window.history.replaceState({}, "", url.pathname + url.search);
-
-    const map: Record<string, string> = {
-      unconfigured: "知乎 OAuth 凭证尚未配置，你可以继续免登录完整体验。",
-      invalid_state: "登录校验已过期，请重新点击知乎账号登录。",
-      missing_code: "未收到知乎授权码，已取消登录，你可以继续免登录体验。",
-      exchange_failed: "知乎登录凭证交换失败，请稍后重试或继续免登录体验。",
-    };
-    const nextNotice =
-      auth === "ok"
-        ? { ok: true, text: "知乎账号登录成功，欢迎入座纠结圆桌！" }
-        : { ok: false, text: map[err ?? ""] || "知乎登录未完成，你可以继续免登录体验。" };
-
-    queueMicrotask(() => dispatch({ type: "PATCH", patch: { authNotice: nextNotice } }));
-  }, []);
-
-  useEffect(() => {
-    if (deepLinkAppliedRef.current) return;
-    const url = new URL(window.location.href);
-    const starterParam = url.searchParams.get("starter")?.trim();
-    const queryParam = url.searchParams.get("q")?.trim();
-    const demoParam = url.searchParams.get("demo")?.trim();
-    if (!starterParam && !queryParam && demoParam !== "1") return;
-
-    let cancelled = false;
-    // Defer via macrotask so React 19 Strict Mode's mount-1 cleanup cancels cleanly
-    // before stripping query params or launching seat-sign / SSE fetches.
-    const timer = setTimeout(() => {
-      if (cancelled || deepLinkAppliedRef.current) return;
-      deepLinkAppliedRef.current = true;
-
-      if (demoParam === "1") {
-        dispatch({ type: "PATCH", patch: { demoMode: true } });
-      }
-      if (!starterParam && !queryParam) return;
-
-      const cleanUrl = new URL(window.location.href);
-      cleanUrl.searchParams.delete("starter");
-      cleanUrl.searchParams.delete("q");
-      window.history.replaceState({}, "", cleanUrl.pathname + cleanUrl.search);
-
-      if (starterParam && getPresetById(starterParam)) {
-        openStarterRef.current(starterParam, true);
-      } else if (queryParam) {
-        dispatch({ type: "CHANGE_RAW_INPUT", value: queryParam.slice(0, 800) });
-      }
-    }, 0);
-
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, []);
-
   const sourceMap = useMemo(() => new Map(sources.map((s) => [s.sourceId, s])), [sources]);
   const seatIndexMap = useMemo(() => new Map(seats.map((s, idx) => [s.seatId, idx])), [seats]);
 
@@ -329,7 +214,7 @@ export function useRoundtableController() {
     return ids;
   }, [turns, streamingTurnId]);
 
-  const dynamicFollowUps = useMemo(() => {
+  const activePromptChips = useMemo(() => {
     if (!breakdown) {
       return [
         "你当时最难熬的瞬间是什么？",
@@ -354,8 +239,6 @@ export function useRoundtableController() {
     ];
   }, [breakdown]);
 
-  const activePromptChips = dynamicFollowUps;
-
   const voiceActiveTurn = useMemo(
     () => (voice.speakingTurnId ? turns.find((item) => item.turnId === voice.speakingTurnId) : undefined),
     [voice.speakingTurnId, turns]
@@ -376,29 +259,6 @@ export function useRoundtableController() {
         : STARTER_DILEMMAS.filter((s) => s.category === categoryFilter),
     [categoryFilter]
   );
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      if (sourceModal) return;
-      if (showContextDrawer) dispatch({ type: "PATCH", patch: { showContextDrawer: false } });
-      if (targetSeatId) dispatch({ type: "PATCH", patch: { targetSeatId: "" } });
-      if (voice.speakingTurnId) voiceStopRef.current();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [sourceModal, targetSeatId, showContextDrawer, voice.speakingTurnId]);
-
-  useEffect(() => {
-    fetch("/api/hot-dilemmas")
-      .then((r) => r.json())
-      .then((d: { items?: HotDilemmaItem[] }) => {
-        if (Array.isArray(d.items)) {
-          dispatch({ type: "PATCH", patch: { hotDilemmas: d.items } });
-        }
-      })
-      .catch(() => {});
-  }, []);
 
   const isBusy =
     Boolean(loadingText) ||
@@ -435,163 +295,20 @@ export function useRoundtableController() {
     followUpInputRef.current?.focus();
   };
 
-  const consumeTurnStream = async (
-    payload: {
-      breakdown: DilemmaBreakdown;
-      seats: RoundtableSeat[];
-      seatSignature?: string;
-      history: RoundtableTurn[];
-      userMessage?: string;
-      targetSeatId?: string;
-      roundIndex: number;
-      mode?: "normal" | "clash";
-      leaning?: UserLeaningSnapshot;
-    },
+  const consumeTurnStream = (
+    payload: TurnStreamPayload,
     baseTurns: RoundtableTurn[],
     expectedEpoch: number
-  ): Promise<{ turns: RoundtableTurn[]; aborted: boolean; safetyBlocked: boolean }> => {
-    streamAbortRef.current?.abort();
-    const controller = new AbortController();
-    streamAbortRef.current = controller;
-    dispatch({ type: "PATCH", patch: { pendingStream: true } });
-
-    let workingTurns = [...baseTurns];
-    let aborted = false;
-    let safetyBlocked = false;
-
-    const processEventChunk = (chunk: string): boolean => {
-      const line = chunk
-        .split(/\r?\n/)
-        .map((l) => l.trim())
-        .find((l) => l.startsWith("data:"));
-      if (!line) return false;
-      let event: RoundtableStreamEvent;
-      try {
-        event = JSON.parse(line.slice(5).trim()) as RoundtableStreamEvent;
-      } catch {
-        return false;
-      }
-      if (expectedEpoch !== sessionEpochRef.current || controller.signal.aborted) {
-        aborted = true;
-        return true;
-      }
-
-      if (event.type === "turn_start") {
-        const placeholder: RoundtableTurn = {
-          turnId: event.turnId,
-          speakerType: event.speakerType,
-          seatId: event.seatId,
-          speakerName: event.speakerName,
-          content: "",
-          citedSourceIds: [],
-        };
-        workingTurns = [...workingTurns, placeholder];
-        dispatch({ type: "STREAM_TURN_START", turn: placeholder, turns: workingTurns });
-      } else if (event.type === "turn_delta") {
-        workingTurns = workingTurns.map((item) =>
-          item.turnId === event.turnId ? { ...item, content: item.content + event.delta } : item
-        );
-        dispatch({ type: "STREAM_TURNS_UPDATE", turns: workingTurns });
-      } else if (event.type === "turn_done") {
-        workingTurns = workingTurns.map((item) =>
-          item.turnId === event.turn.turnId ? event.turn : item
-        );
-        dispatch({
-          type: "PATCH",
-          patch: {
-            turns: workingTurns,
-            speakingSpeakerType: null,
-            speakingSeatId: null,
-          },
-        });
-        if (voiceModeRef.current && event.turn.speakerType !== "user") {
-          const sIdx = event.turn.seatId
-            ? payload.seats.findIndex((s) => s.seatId === event.turn.seatId)
-            : -1;
-          voice.enqueue({
-            turnId: event.turn.turnId,
-            speakerType: event.turn.speakerType,
-            seatIndex: sIdx >= 0 ? sIdx : undefined,
-            text: event.turn.content,
-          });
-        }
-      } else if (event.type === "safety_block") {
-        voice.stop();
-        safetyBlocked = true;
-        dispatch({ type: "STREAM_SAFETY_BLOCK", safety: event.safety });
-        return true;
-      } else if (event.type === "error") {
-        throw new Error(event.message);
-      }
-      return false;
-    };
-
-    try {
-      const resp = await fetch("/api/roundtable/turn", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "text/event-stream",
-        },
-        body: JSON.stringify({
-          ...payload,
-          userContext: userContextRef.current.trim() || undefined,
-          stream: true,
-        }),
-        signal: controller.signal,
-      });
-
-      if (!resp.ok || !resp.body) {
-        const err = await resp.json().catch(() => ({ error: "发言生成失败" }));
-        throw new Error(err.error || "发言生成失败");
-      }
-
-      const reader = resp.body.getReader();
-      const decoder = new TextDecoder("utf-8");
-      let buffer = "";
-
-      try {
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-
-          const chunks = buffer.split(/\r?\n\r?\n/);
-          buffer = chunks.pop() ?? "";
-
-          for (const chunk of chunks) {
-            if (processEventChunk(chunk)) {
-              return { turns: workingTurns, aborted, safetyBlocked };
-            }
-          }
-        }
-        buffer += decoder.decode();
-        if (buffer.trim()) {
-          processEventChunk(buffer);
-        }
-      } finally {
-        await reader.cancel().catch(() => {});
-        reader.releaseLock();
-      }
-    } catch (err) {
-      if (
-        (err instanceof DOMException && err.name === "AbortError") ||
-        controller.signal.aborted
-      ) {
-        aborted = true;
-        return { turns: workingTurns, aborted: true, safetyBlocked };
-      }
-      throw err;
-    } finally {
-      if (streamAbortRef.current === controller) {
-        streamAbortRef.current = null;
-        if (expectedEpoch === sessionEpochRef.current) {
-          dispatch({ type: "STREAM_END" });
-        }
-      }
-    }
-    return { turns: workingTurns, aborted, safetyBlocked };
-  };
+  ) =>
+    executeRoundtableTurnStream(payload, baseTurns, expectedEpoch, {
+      dispatch,
+      sessionEpochRef,
+      streamAbortRef,
+      userContextRef,
+      voiceModeRef,
+      voiceEnqueue: voice.enqueue,
+      voiceStop: voice.stop,
+    });
 
   const contextChips = useMemo(() => deriveContextChips(breakdown), [breakdown]);
   const selectedContextParts = useMemo(
@@ -669,6 +386,7 @@ export function useRoundtableController() {
         type: "SEATS_READY",
         seats: enrichedSeats,
         seatSignature: convened.seatSignature || undefined,
+        serverSessionId: convened.sessionId || undefined,
         sources: convened.sources || [],
         evidenceAudit: convened.evidenceAudit ?? null,
         degradedReason: convened.degraded ? convened.degradedReason : null,
@@ -679,6 +397,8 @@ export function useRoundtableController() {
         {
           breakdown: bd,
           seats: enrichedSeats,
+          presetId: convened.mode === "preset_instant" ? opts?.preferPresetId : undefined,
+          sessionId: convened.sessionId || undefined,
           seatSignature: convened.seatSignature || undefined,
           history: [],
           roundIndex: 0,
@@ -807,6 +527,11 @@ export function useRoundtableController() {
     }
   };
 
+  /**
+   * True 0ms Preset Fast-Path: opens static real-Zhihu packs immediately on client
+   * and starts streaming `/api/roundtable/turn` directly with `presetId`, skipping
+   * the redundant `/api/roundtable/convene` round-trip completely.
+   */
   const handleOpenStarter = async (starterId: string, directConvene: boolean) => {
     const pack = getPresetById(starterId);
     const starter = STARTER_DILEMMAS.find((s) => s.id === starterId);
@@ -837,9 +562,13 @@ export function useRoundtableController() {
       return;
     }
 
+    const enrichedSeats = enrichSeatSimilarity(pack.seats, pack.breakdown, {
+      followUpNote: "",
+      hasUserBackground: false,
+    });
     const packSources = Array.from(
       new Map(
-        pack.seats.flatMap((s) => s.experiences.map((e) => [e.sourceId, e.source]))
+        enrichedSeats.flatMap((s) => s.experiences.map((e) => [e.sourceId, e.source]))
       ).values()
     );
     dispatch({
@@ -848,13 +577,13 @@ export function useRoundtableController() {
       starterId,
       breakdown: pack.breakdown,
       leaning: initialLeaning,
-      seats: pack.seats,
+      seats: enrichedSeats,
       sources: packSources,
       evidenceAudit: pack.evidenceAudit ?? {
         rawFetched: packSources.length,
         dedupOrFiltered: 0,
         candidatesKept: packSources.length,
-        firstPersonCount: pack.seats
+        firstPersonCount: enrichedSeats
           .flatMap((s) => s.experiences)
           .filter((e) => e.isFirstPerson).length,
         seatSourceCount: packSources.length,
@@ -862,38 +591,12 @@ export function useRoundtableController() {
       },
     });
 
-    const controller = new AbortController();
-    conveneAbortRef.current = controller;
-
     try {
-      const conveneResp = await fetch("/api/roundtable/convene", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          breakdown: pack.breakdown,
-          preferPresetId: starterId,
-        }),
-        signal: controller.signal,
-      });
-      const convened = await conveneResp.json();
-      if (epoch !== sessionEpochRef.current || controller.signal.aborted) return;
-      if (!conveneResp.ok) throw new Error(convened.error || "预置圆桌入座校验失败");
-
-      const signedSeats = (convened.seats as RoundtableSeat[] | undefined) ?? pack.seats;
-      const sig = convened.seatSignature as string | undefined;
-      dispatch({
-        type: "SEATS_READY",
-        seats: signedSeats,
-        seatSignature: sig,
-        sources: Array.isArray(convened.sources) ? convened.sources : undefined,
-        evidenceAudit: convened.evidenceAudit ?? undefined,
-      });
-
       const streamRes = await consumeTurnStream(
         {
           breakdown: pack.breakdown,
-          seats: signedSeats,
-          seatSignature: sig,
+          seats: enrichedSeats,
+          presetId: starterId,
           history: [],
           roundIndex: 0,
           leaning: initialLeaning,
@@ -914,14 +617,9 @@ export function useRoundtableController() {
       dispatch({
         type: "PATCH",
         patch: {
-          isSigningSeats: false,
           errorMsg: err instanceof Error ? err.message : "开场发言失败",
         },
       });
-    } finally {
-      if (conveneAbortRef.current === controller) {
-        conveneAbortRef.current = null;
-      }
     }
   };
 
@@ -969,11 +667,18 @@ export function useRoundtableController() {
 
   const handleConvene = async (forceLive = false) => {
     if (!breakdown) return;
+    if (!forceLive && selectedStarterId && getPresetById(selectedStarterId)) {
+      await handleOpenStarter(selectedStarterId, true);
+      return;
+    }
     await runConveneAndStream(breakdown, {
       preferPresetId: forceLive ? undefined : selectedStarterId,
       initialLeaning: leaning,
     });
   };
+
+  const activePresetAuthId =
+    selectedStarterId && runtimeMode === "preset_instant" ? selectedStarterId : undefined;
 
   const handleNextTurn = async (
     customMessage?: string,
@@ -1037,6 +742,8 @@ export function useRoundtableController() {
         {
           breakdown,
           seats,
+          presetId: activePresetAuthId,
+          sessionId: serverSessionId,
           seatSignature,
           history: nextHistory,
           userMessage: msg || undefined,
@@ -1133,13 +840,11 @@ export function useRoundtableController() {
           });
         }
       }
-      const nextTestedShocks = [
-        ...testedShocks.filter((item) => item.title !== scenario.title),
-        { title: scenario.title, reactions },
-      ].slice(-3);
       dispatch({
-        type: "PATCH",
-        patch: { seatShockTags: nextTags, testedShocks: nextTestedShocks },
+        type: "RECORD_SHOCK_RESULT",
+        title: scenario.title,
+        seatShockTags: nextTags,
+        reactions,
       });
     }
   };
@@ -1176,21 +881,42 @@ export function useRoundtableController() {
             history: [...baseLeaningHistory, { label: "散会", value: leaning.currentValue }],
           }
         : undefined;
-      const resp = await fetch("/api/roundtable/card", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          breakdown,
-          seats,
-          seatSignature,
-          history: turns,
-          includeZhida,
-          leaning: finalLeaning,
-          resonatedPoints,
-          userContext: userContextRef.current.trim() || undefined,
-        }),
-        signal: controller.signal,
-      });
+
+      const sendCardRequest = (forceStatelessHmac: boolean) =>
+        fetch("/api/roundtable/card", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            breakdown,
+            ...buildCompactAuthBody(
+              {
+                presetId: activePresetAuthId,
+                sessionId: serverSessionId,
+                seats,
+                seatSignature,
+              },
+              forceStatelessHmac
+            ),
+            history: turns,
+            includeZhida,
+            leaning: finalLeaning,
+            resonatedPoints,
+            userContext: userContextRef.current.trim() || undefined,
+          }),
+          signal: controller.signal,
+        });
+
+      let resp = await sendCardRequest(false);
+      if (
+        (resp.status === 403 || resp.status === 400) &&
+        !activePresetAuthId &&
+        serverSessionId &&
+        seatSignature &&
+        seats.length > 0
+      ) {
+        resp = await sendCardRequest(true);
+      }
+
       const data = await resp.json();
       if (epoch !== sessionEpochRef.current || controller.signal.aborted) return;
       if (!resp.ok) {
@@ -1253,7 +979,6 @@ export function useRoundtableController() {
     dispatch({ type: "RESUME_SESSION", session: activeSession });
   };
 
-  /** Returns to homepage preserving rawInput so users can tweak typos without retyping */
   const handleEditDilemma = () => {
     beginNewSessionEpoch();
     clearActiveSession();
@@ -1374,18 +1099,12 @@ export function useRoundtableController() {
 
   const handleDismissBiasNudge = () => {
     if (!biasNudge) return;
-    dispatch({
-      type: "PATCH",
-      patch: { dismissedBiasKeys: [...dismissedBiasKeys, biasNudge.key] },
-    });
+    dispatch({ type: "DISMISS_BIAS_NUDGE", key: biasNudge.key });
   };
 
   const handleAcceptBiasNudge = (prompt: string, seatId: string) => {
     if (biasNudge) {
-      dispatch({
-        type: "PATCH",
-        patch: { dismissedBiasKeys: [...dismissedBiasKeys, biasNudge.key] },
-      });
+      dispatch({ type: "DISMISS_BIAS_NUDGE", key: biasNudge.key });
     }
     const toIdx = seats.findIndex((s) => s.seatId === seatId);
     const fromIdx = seats.findIndex((s) => s.seatId !== seatId && spokenSeatIds.has(s.seatId));

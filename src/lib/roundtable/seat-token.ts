@@ -30,7 +30,7 @@ function compareCanonical(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-function canonicalSeatDigest(seats: RoundtableSeat[]): string {
+export function canonicalSeatDigest(seats: RoundtableSeat[]): string {
   const canonicalSeats = seats
     .map((s) => {
       const experiences = (Array.isArray(s.experiences) ? s.experiences : [])
