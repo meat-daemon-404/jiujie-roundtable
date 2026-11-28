@@ -326,7 +326,6 @@ export function RoundtableWorkspace() {
                 {/* LEFT: Sticky Spatial Circular Roundtable */}
                 <div className="min-[960px]:sticky min-[960px]:top-4 min-[960px]:col-span-7">
                   <RoundtableStage
-                    mode="live"
                     breakdown={ctrl.breakdown}
                     topicSummary={ctrl.breakdown?.summary}
                     seats={ctrl.seats}
@@ -393,7 +392,7 @@ export function RoundtableWorkspace() {
         </section>
       )}
 
-      {/* === STAGE 4: DECISION CARD === */}
+      {/* === STAGE 3: DECISION CARD === */}
       {ctrl.stage === "card" && ctrl.card && (
         <div className="stage-fade-in mx-auto w-full max-w-3xl space-y-4">
           <div className="print-hide">

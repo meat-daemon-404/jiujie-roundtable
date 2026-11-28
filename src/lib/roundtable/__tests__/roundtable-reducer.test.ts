@@ -99,7 +99,50 @@ describe("roundtableReducer FSM atomic transitions", () => {
     expect(resumed.roundIndex).toBe(2);
   });
 
-  it("opens preset immediately without signing lock and records shocks atomically", () => {
+  it("opens preset immediately, preserves agenda context when requested, and records shocks atomically", () => {
+    const agendaState = roundtableReducer(
+      roundtableReducer(INITIAL_ROUNDTABLE_STATE, {
+        type: "PREPARE_STARTER_AGENDA",
+        rawInput: "考研还是工作",
+        starterId: "ky-vs-work",
+        breakdown: FALLBACK_PRESET.breakdown,
+        leaning: {
+          initialValue: 50,
+          currentValue: 50,
+          leftOption: "考研",
+          rightOption: "工作",
+        },
+      }),
+      { type: "PATCH", patch: { userContext: "存款只有3万", leaningTouched: true } }
+    );
+
+    const preserved = roundtableReducer(agendaState, {
+      type: "OPEN_STARTER_OPTIMISTIC",
+      rawInput: "考研还是工作",
+      starterId: "ky-vs-work",
+      breakdown: FALLBACK_PRESET.breakdown,
+      leaning: {
+        initialValue: 80,
+        currentValue: 80,
+        leftOption: "考研",
+        rightOption: "工作",
+      },
+      seats: FALLBACK_PRESET.seats,
+      sources: [],
+      preserveContext: true,
+      evidenceAudit: {
+        rawFetched: 4,
+        dedupOrFiltered: 0,
+        candidatesKept: 4,
+        firstPersonCount: 4,
+        seatSourceCount: 4,
+        totalVotes: 100,
+      },
+    });
+    expect(preserved.userContext).toBe("存款只有3万");
+    expect(preserved.leaning?.initialValue).toBe(80);
+    expect(preserved.leaningTouched).toBe(true);
+
     const optimistic = roundtableReducer(INITIAL_ROUNDTABLE_STATE, {
       type: "OPEN_STARTER_OPTIMISTIC",
       rawInput: "考研还是工作",
@@ -122,7 +165,6 @@ describe("roundtableReducer FSM atomic transitions", () => {
         totalVotes: 100,
       },
     });
-    expect(optimistic.isSigningSeats).toBe(false);
     expect(optimistic.selectedStarterId).toBe("ky-vs-work");
 
     const withShock1 = roundtableReducer(optimistic, {

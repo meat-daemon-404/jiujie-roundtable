@@ -57,7 +57,7 @@ export async function conveneRoundtable(
 }> {
   const attachAuth = (targetSeats: RoundtableSeat[]) => ({
     seatSignature: signRoundtableSeats(targetSeats),
-    sessionId: saveServerRoundtableSession(targetSeats),
+    sessionId: saveServerRoundtableSession(targetSeats, breakdown),
   });
 
   if (options?.preferPresetId) {

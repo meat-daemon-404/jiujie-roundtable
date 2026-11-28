@@ -13,28 +13,32 @@ describe("session-store & 3-tier verified seat resolution", () => {
     clearServerRoundtableSessionsForTests();
   });
 
-  it("resolves static preset packs in 0ms without client seats or HMAC signature", () => {
+  it("resolves static preset packs in 0ms with authoritative breakdown without client seats or HMAC signature", () => {
     const res = resolveVerifiedRoundtableSeats({ presetId: "ky-vs-work" });
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     expect(res.trustSource).toBe("preset");
     expect(res.seats.length).toBe(4);
+    expect(res.authoritativeBreakdown?.summary).toBeTruthy();
+    expect(res.authoritativeBreakdown?.rawInput).not.toContain("年薪500万");
   });
 
-  it("saves and resolves live sessions via server sessionId without echoing seats", () => {
+  it("saves and resolves live sessions with authoritative seats + breakdown via server sessionId", () => {
     const pack = getPresetById("bigtech-vs-soe");
     expect(pack).toBeTruthy();
     if (!pack) return;
 
-    const sessionId = saveServerRoundtableSession(pack.seats);
+    const sessionId = saveServerRoundtableSession(pack.seats, pack.breakdown);
     expect(sessionId.startsWith("rt_s_")).toBe(true);
-    expect(getServerRoundtableSession(sessionId)?.length).toBe(4);
+    expect(getServerRoundtableSession(sessionId)?.seats.length).toBe(4);
+    expect(getServerRoundtableSession(sessionId)?.breakdown?.summary).toBe(pack.breakdown.summary);
 
     const res = resolveVerifiedRoundtableSeats({ sessionId });
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     expect(res.trustSource).toBe("session");
     expect(res.seats.length).toBe(4);
+    expect(res.authoritativeBreakdown?.summary).toBe(pack.breakdown.summary);
   });
 
   it("rejects evil non-Zhihu URLs with 400 even when presetId or sessionId is supplied", () => {

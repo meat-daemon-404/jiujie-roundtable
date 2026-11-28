@@ -6,8 +6,8 @@ import type { ActiveRoundtableSession } from "@/lib/roundtable/session";
 import type { DecisionCard, SavedRoundtableRecord } from "@/lib/roundtable/types";
 import { ArchiveSection } from "./ArchiveSection";
 import { KanshanHost, type KanshanMood } from "./KanshanHost";
-import { RoundtableStage } from "./RoundtableStage";
 import { SalonAmbientHero } from "./SalonAmbientHero";
+import { StagePreviewCard } from "./StagePreviewCard";
 
 export type CategoryFilter = "ALL" | StarterDilemmaMeta["category"];
 
@@ -208,7 +208,7 @@ export function LandingView({
         </div>
 
         <div className="lg:col-span-5">
-          <RoundtableStage mode="preview" kanshanMood={kanshanMood} />
+          <StagePreviewCard kanshanMood={kanshanMood} />
         </div>
       </section>
 

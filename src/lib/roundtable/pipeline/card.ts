@@ -186,6 +186,79 @@ export async function generateDecisionCard(params: {
     return cleaned.length > 0 ? cleaned : fallbackLetters;
   };
 
+  const buildHeuristicDecisionCard = (
+    relatedQuestions: Array<{ title: string; url: string }>,
+    zhidaPerspective: string | undefined
+  ): DecisionCard => ({
+    dilemmaTitle: breakdown.summary,
+    topicKind: breakdown.topicKind,
+    topFactors: breakdown.keyFactors.slice(0, 4),
+    consensusPoints: isDebate
+      ? [
+          "各方在核心事实与关键变量上仍有交叉共识，需把一手事实与情绪延伸分开看",
+          "单一高赞立场往往只覆盖局部样本，必须对照对立视角才能看清全貌",
+        ]
+      : [
+          "无论走哪条路，提前算清底线成本与可逆退路比盲目押注更重要",
+          "别人的高赞成功案例不能直接套用，必须对照自身约束条件做取舍",
+        ],
+    coreDivergence: isDebate
+      ? "这场热议可核验的是已发生的行业数据与一线案例，真正的分歧在于各方看重的评估周期与前提假设不同。"
+      : "这场纠结可查清的是行业门槛与现实成本，真正无法替代你拍板的是个人风险偏好与当下承受力。",
+    optionFits: breakdown.options.map((opt, idx) => ({
+      option: opt,
+      bestFor:
+        seats[idx]?.personaSummary ||
+        (isDebate
+          ? `更看重「${breakdown.keyFactors[idx % breakdown.keyFactors.length] ?? "长期趋势与一手实证"}」这一判断前提的观察视角`
+          : `更看重「${breakdown.keyFactors[idx % breakdown.keyFactors.length] ?? "长期成长"}」并能承受对应代价的人`),
+    })),
+    futureLetters: buildFallbackFutureLetters(),
+    commonPitfalls: isDebate
+      ? [
+          "只看单一高赞立场或热搜切片，忽略反方一手反例与统计口径",
+          "把短期舆情情绪直接等同于长期基本面或行业终局",
+          "混用不同阶段或不同体量的个案来推导普遍结论",
+        ]
+      : [
+          "只看单一高赞成功案例，忽略幸存者偏差与自身约束条件",
+          "为了逃避当下的焦虑匆忙做决定，没有提前设好时间/财务止损线",
+          "把家人或他人的期待当成自己的目标，事后容易产生怨气",
+        ],
+    unverifiedGaps: isDebate
+      ? [
+          "部分一线内部数据与未公开细节尚未披露，公开讨论无法替代一手信源核验",
+          "该议题涉及的行业与技术格局仍在快速演进，长期兑现度仍待时间检验",
+        ]
+      : [
+          "你自身真实的情绪承压极限与家庭底线支持度，任何过来人原帖都无法替你核实",
+          "目标行业/岗位未来 1–2 年的动态变化，建议结合最新一线招聘数据再做一次交叉验证",
+        ],
+    nextStepActions: isDebate
+      ? [
+          `点开上方 1–2 篇高赞原帖，对照核验「${breakdown.options[0] ?? "主派观点"}」的一手论据`,
+          `再深读一篇反方席位原帖，标出最让你意外的 1 个盲区事实`,
+          "用 7 天时间观察后续一手进展，不被单一热搜情绪带节奏",
+        ]
+      : [
+          `今晚花 15 分钟写下选「${breakdown.options[0] ?? "方案 A"}」最坏情况的兜底方案`,
+          `找一位真实走过「${breakdown.options[1] ?? "方案 B"}」的前辈或知乎高赞答主深读其复盘`,
+          "给自己定一个明确的 7 天决策截止日，避免无限期精神内耗",
+        ],
+    hostNote: isDebate
+      ? "热点讨论越喧嚣，越值得把正反两派一线亲历摆在同一张桌上对照看清。"
+      : "没有完美无缺的路，只有你愿意承担其代价、也享受其收获的路。把决定权握在自己手里。",
+    zhidaPerspective,
+    leaningShiftSummary,
+    leaning,
+    resonatedPoints,
+    relatedQuestions,
+    participatingSeatCount,
+    totalSeatCount,
+    sources,
+    generatedAt: new Date().toISOString(),
+  });
+
   if (!llm.isConfigured) {
     const [relatedQuestions, zhidaPerspective] = await Promise.all([
       relatedPromise,
@@ -193,75 +266,7 @@ export async function generateDecisionCard(params: {
     ]);
     return {
       mode: "heuristic",
-      card: {
-        dilemmaTitle: breakdown.summary,
-        topicKind: breakdown.topicKind,
-        topFactors: breakdown.keyFactors.slice(0, 4),
-        consensusPoints: isDebate
-          ? [
-              "各方在核心事实与关键变量上仍有交叉共识，需把一手事实与情绪延伸分开看",
-              "单一高赞立场往往只覆盖局部样本，必须对照对立视角才能看清全貌",
-            ]
-          : [
-              "无论走哪条路，提前算清底线成本与可逆退路比盲目押注更重要",
-              "别人的高赞成功案例不能直接套用，必须对照自身约束条件做取舍",
-            ],
-        coreDivergence: isDebate
-          ? "这场热议可核验的是已发生的行业数据与一线案例，真正的分歧在于各方看重的评估周期与前提假设不同。"
-          : "这场纠结可查清的是行业门槛与现实成本，真正无法替代你拍板的是个人风险偏好与当下承受力。",
-        optionFits: breakdown.options.map((opt, idx) => ({
-          option: opt,
-          bestFor:
-            seats[idx]?.personaSummary ||
-            (isDebate
-              ? `更看重「${breakdown.keyFactors[idx % breakdown.keyFactors.length] ?? "长期趋势与一手实证"}」这一判断前提的观察视角`
-              : `更看重「${breakdown.keyFactors[idx % breakdown.keyFactors.length] ?? "长期成长"}」并能承受对应代价的人`),
-        })),
-        futureLetters: buildFallbackFutureLetters(),
-        commonPitfalls: isDebate
-          ? [
-              "只看单一高赞立场或热搜切片，忽略反方一手反例与统计口径",
-              "把短期舆情情绪直接等同于长期基本面或行业终局",
-              "混用不同阶段或不同体量的个案来推导普遍结论",
-            ]
-          : [
-              "只看单一高赞成功案例，忽略幸存者偏差与自身约束条件",
-              "为了逃避当下的焦虑匆忙做决定，没有提前设好时间/财务止损线",
-              "把家人或他人的期待当成自己的目标，事后容易产生怨气",
-            ],
-        unverifiedGaps: isDebate
-          ? [
-              "部分一线内部数据与未公开细节尚未披露，公开讨论无法替代一手信源核验",
-              "该议题涉及的行业与技术格局仍在快速演进，长期兑现度仍待时间检验",
-            ]
-          : [
-              "你自身真实的情绪承压极限与家庭底线支持度，任何过来人原帖都无法替你核实",
-              "目标行业/岗位未来 1–2 年的动态变化，建议结合最新一线招聘数据再做一次交叉验证",
-            ],
-        nextStepActions: isDebate
-          ? [
-              `点开上方 1–2 篇高赞原帖，对照核验「${breakdown.options[0] ?? "主派观点"}」的一手论据`,
-              `再深读一篇反方席位原帖，标出最让你意外的 1 个盲区事实`,
-              "用 7 天时间观察后续一手进展，不被单一热搜情绪带节奏",
-            ]
-          : [
-              `今晚花 15 分钟写下选「${breakdown.options[0] ?? "方案 A"}」最坏情况的兜底方案`,
-              `找一位真实走过「${breakdown.options[1] ?? "方案 B"}」的前辈或知乎高赞答主深读其复盘`,
-              "给自己定一个明确的 7 天决策截止日，避免无限期精神内耗",
-            ],
-        hostNote: isDebate
-          ? "热点讨论越喧嚣，越值得把正反两派一线亲历摆在同一张桌上对照看清。"
-          : "没有完美无缺的路，只有你愿意承担其代价、也享受其收获的路。把决定权握在自己手里。",
-        zhidaPerspective,
-        leaningShiftSummary,
-        leaning,
-        resonatedPoints,
-        relatedQuestions,
-        participatingSeatCount,
-        totalSeatCount,
-        sources,
-        generatedAt: new Date().toISOString(),
-      },
+      card: buildHeuristicDecisionCard(relatedQuestions, zhidaPerspective),
     };
   }
 
@@ -322,7 +327,7 @@ export async function generateDecisionCard(params: {
             }),
           },
         ],
-        { tier: "main", temperature: 0.55, maxTokens: 1450 }
+        { tier: "main", temperature: 0.55, maxTokens: 1450, timeoutMs: 22_000 }
       ),
       relatedPromise,
       zhidaPromise,
@@ -405,55 +410,7 @@ export async function generateDecisionCard(params: {
     ]);
     return {
       mode: "heuristic",
-      card: {
-        dilemmaTitle: breakdown.summary,
-        topicKind: breakdown.topicKind,
-        topFactors: breakdown.keyFactors.slice(0, 4),
-        consensusPoints: isDebate
-          ? ["各方在核心事实与关键变量上仍有共识底线，需区分一手实证与情绪化外推"]
-          : ["无论选哪条路，提前设好止损期限和底线成本都是共识"],
-        coreDivergence: isDebate
-          ? "公开数据与一线案例可交叉核对，核心分歧在于各方所选的评估周期与价值权重不同。"
-          : "客观条件可核对，核心分歧在于各自愿意承受的短期压力与长期不确定性。",
-        optionFits: breakdown.options.map((option) => ({
-          option,
-          bestFor: isDebate
-            ? "更看重该立场对应核心前提与一线证据的观察视角"
-            : "适合明确知道这条路的核心收益与代价的人",
-        })),
-        futureLetters: buildFallbackFutureLetters(),
-        commonPitfalls: isDebate
-          ? ["只看单一高赞阵营切片", "把短期热搜情绪当长期终局", "忽略反方样本与前提差异"]
-          : ["忽略时间与机会成本", "未设置清晰止损线", "过度依赖单一视角"],
-        unverifiedGaps: isDebate
-          ? [
-              "部分一线内部数据与未公开细节尚未披露，现有公开讨论仍存在信息缺口，需持续跟踪一手信源",
-            ]
-          : [
-              "你个人的真实风险承受边界与家庭支持情况，任何历史回答都无法替代你本人核实",
-            ],
-        nextStepActions: isDebate
-          ? [
-              `点开本场溯源的 2 篇高赞原帖，对照核验「${breakdown.options[0] ?? "核心观点"}」与反方的一手论据`,
-              "用 7 天时间跟踪后续一手进展，再回头复盘自己的观点认同倾向",
-            ]
-          : [
-              `今晚花 15 分钟写下「${breakdown.options[0] ?? "首选路径"}」的最坏情况止损线`,
-              "深读本场溯源的 2 篇高赞知乎原帖，对照自身约束条件",
-            ],
-        hostNote: isDebate
-          ? "热点讨论越喧嚣，越值得把正反两派一线观察摆在一起独立判断。"
-          : "听完不同路径的过来人，愿你做出让自己心安的选择。",
-        zhidaPerspective,
-        leaningShiftSummary,
-        leaning,
-        resonatedPoints,
-        relatedQuestions,
-        participatingSeatCount,
-        totalSeatCount,
-        sources,
-        generatedAt: new Date().toISOString(),
-      },
+      card: buildHeuristicDecisionCard(relatedQuestions, zhidaPerspective),
     };
   }
 }

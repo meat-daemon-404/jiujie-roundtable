@@ -32,8 +32,8 @@
 |---|---|
 | `src/lib/roundtable/pipeline/` | 服务端 4 阶段编排（`analyze.ts` / `convene.ts` / `turn.ts` / `card.ts` / `shared.ts`），由 `pipeline/index.ts` 统一导出 |
 | `src/lib/roundtable/citation.ts` | `[来源:ID]` 强制校验 + 中/阿数字全覆盖防引用洗白守门员（`findUnsupportedQuantitativeClaims`） |
-| `src/lib/roundtable/seat-token.ts` & `session-store.ts` | 三层零伪造席位鉴权：静置真原帖包 `presetId` 0ms 秒开 + 进程内 `sessionId` 瘦身缓存（省 95% 请求体）+ 不可变内容 SHA-256 HMAC `seatSignature` 兜底（缺签/篡改即 `403`，非知乎链接即 `400`） |
-| `src/lib/roundtable/card-export.ts` | 单一数据源声明式 `PosterBlock / stackPosterBlocks()` 2× 高清 Canvas 海报引擎（含 CJK 避头标点、多色压测胶囊与黄铜档案印章）、Markdown 与 `.ics` 导出 |
+| `src/lib/roundtable/seat-token.ts` & `session-store.ts` | 三层零伪造鉴权：静态真原帖包 `presetId` 0ms 秒开 + 进程内 `sessionId` 缓存同时锁定 `seats` 与 `breakdown`（省 95% 请求体且防篡改 `rawInput` 污染数字白名单）+ 不可变内容 SHA-256 HMAC `seatSignature` 兜底（缺签/篡改即 `403`，非知乎链接即 `400`） |
+| `src/lib/roundtable/card-poster.ts` & `card-markdown.ts` | 由 `card-export.ts` 统一导出的双导出模块：`card-poster.ts` 承载单一数据源 `PosterBlock / stackPosterBlocks()` 2× 高清 Canvas 海报引擎（含 CJK 避头标点与多色压测胶囊），`card-markdown.ts` 承载 Markdown 纪要与 `.ics` 日历导出 |
 | `src/lib/roundtable/safety.ts` | 心理危机（12356）/ 医疗 / 法律高风险前置与中途安全熔断 |
 | `src/lib/roundtable/focus-lens.ts` | 纯本地维度覆盖与盲区透视演算（绝不画伪精确打分指针） |
 | `src/lib/roundtable/similarity.ts` | 浏览器安全 0ms 定性处境相似度计算（`处境高度相似 / 部分相近`） |
@@ -44,7 +44,7 @@
 | `src/lib/roundtable/bias-mirror.ts` | 零 API 确定性「反确认偏误防偏听觉察」+「本场倾听镜像」+「3 张动态现实变数沙盘与抗压姿态分类」纯引擎 |
 | `src/lib/roundtable/roundtable-reducer.ts` | 前端圆桌显式有限状态机纯 Reducer（`RESET_ALL`/`EDIT_DILEMMA`/`RECORD_SHOCK_RESULT`/`DISMISS_BIAS_NUDGE` 等原子跃迁，彻底消灭残影状态与闭包竞态） |
 | `src/lib/roundtable/useRoundtableController.ts` | 基于 `roundtableReducer` 的圆桌控制器 Hook，拆出 `useRoundtableStream.ts`（SSE 流消费与 403 自动 HMAC 回退）与 `useRoundtableEffects.ts`（OAuth/深链/续聊持久化/快捷键） |
-| `src/components/` | `RoundtableWorkspace`（极简顶层壳）+ `LandingView` / `AgendaWarmupPanel` / `RoundtableStage` / `FocusLensPanel` / `MinutesPanel` / `DecisionCardView`（两层渐进披露）/ `TimeCapsuleSection` |
+| `src/components/` | `RoundtableWorkspace`（顶层壳）+ `LandingView` + `StagePreviewCard` / `AgendaWarmupPanel` / `RoundtableStage`（纯实时舞台）+ `SeatChairCard` / `FocusLensPanel` / `MinutesPanel` / `DecisionCardView`（两层渐进披露）/ `TimeCapsuleSection` |
 
 ---
 
@@ -68,7 +68,7 @@
 ## 四、改完代码后的标准验收口令
 
 ```bash
-pnpm test          # 21 组 / 135 项单元测试
+pnpm test          # 21 组 / 136 项单元测试
 pnpm typecheck     # next typegen + tsc --noEmit
 pnpm lint          # ESLint 0 警告
 pnpm check:submit  # 全仓库 Git 跟踪文件静态密钥零泄漏与合规门禁

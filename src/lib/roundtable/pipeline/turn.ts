@@ -127,7 +127,8 @@ interface GenerateAndVerifySeatTurnParams {
   breakdown: DilemmaBreakdown;
   history: RoundtableTurn[];
   priorTurns: RoundtableTurn[];
-  mode: "normal" | "clash";
+  mode: "normal" | "clash" | "shock";
+  isStressTest: boolean;
   isDebate: boolean;
   userMessage?: string;
   userContext?: string;
@@ -153,6 +154,7 @@ async function generateAndVerifySeatTurn(
     history,
     priorTurns,
     mode,
+    isStressTest,
     isDebate,
     userMessage,
     userContext,
@@ -180,7 +182,6 @@ async function generateAndVerifySeatTurn(
 
   const tid = `${seat.seatId}_${Date.now()}_${idx}`;
 
-  const isStressTest = Boolean(userMessage && userMessage.includes("压力测试"));
   const sentimentVoiceGuidance = getSentimentVoiceGuidance(
     seat.experiences[0]?.outcomeSentiment
   );
@@ -326,7 +327,8 @@ export async function* streamRoundtableTurns(params: {
   userContext?: string;
   targetSeatId?: string;
   roundIndex: number;
-  mode?: "normal" | "clash";
+  mode?: "normal" | "clash" | "shock";
+  shockTitle?: string;
   leaning?: UserLeaningSnapshot;
   /** Number of seats to speak in roundIndex === 0 (default 2 for fast opening clash; 4 for full eval) */
   openingSeatCount?: number;
@@ -341,6 +343,7 @@ export async function* streamRoundtableTurns(params: {
     targetSeatId,
     roundIndex,
     mode = "normal",
+    shockTitle,
     leaning,
     openingSeatCount = 2,
     signal,
@@ -356,9 +359,14 @@ export async function* streamRoundtableTurns(params: {
   };
 
   const isDebate = breakdown.topicKind === "public_debate";
-  const isStressTestRound = Boolean(userMessage && userMessage.includes("压力测试"));
-  const stressTestTitle =
-    isStressTestRound && userMessage ? extractStressTestTitle(userMessage) : "";
+  const isStressTestRound =
+    mode === "shock" || Boolean(userMessage && /^【压力测试】/.test(userMessage.trim()));
+  const stressTestTitle = isStressTestRound
+    ? truncateByCodePoints(
+        shockTitle?.trim() || (userMessage ? extractStressTestTitle(userMessage) : "这个突发变数"),
+        28
+      )
+    : "";
   const spokenIdsInHistory = new Set(
     history.filter((h) => h.speakerType === "seat" && h.seatId).map((h) => h.seatId as string)
   );
@@ -492,6 +500,7 @@ export async function* streamRoundtableTurns(params: {
       history,
       priorTurns: priorTurnsSnapshot,
       mode,
+      isStressTest: isStressTestRound,
       isDebate,
       userMessage,
       userContext,
@@ -611,6 +620,7 @@ export async function* streamRoundtableTurns(params: {
         history,
         priorTurns: [...emittedTurns],
         mode,
+        isStressTest: isStressTestRound,
         isDebate,
         userMessage,
         userContext,
@@ -653,7 +663,8 @@ export async function generateRoundtableTurns(params: {
   userContext?: string;
   targetSeatId?: string;
   roundIndex: number;
-  mode?: "normal" | "clash";
+  mode?: "normal" | "clash" | "shock";
+  shockTitle?: string;
   leaning?: UserLeaningSnapshot;
   openingSeatCount?: number;
 }): Promise<{ turns: RoundtableTurn[]; mode: "llm" | "heuristic" }> {

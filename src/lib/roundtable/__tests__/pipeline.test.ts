@@ -497,12 +497,52 @@ describe("streamRoundtableTurns broadcast-delay pipeline", () => {
         seats,
         history: [],
         roundIndex: 1,
+        mode: "shock",
+        shockTitle: "行业突发裁员 30%",
         userMessage: "【压力测试】假设遇到「行业突发裁员 30%」这个现实变数，请结合原帖回应。",
       });
       const seatTurns = res.turns.filter((t) => t.speakerType === "seat");
       expect(seatTurns).toHaveLength(4);
       expect(new Set(seatTurns.map((t) => t.seatId)).size).toBe(4);
       expect(completeSpy).toHaveBeenCalledTimes(4);
+    } finally {
+      vi.restoreAllMocks();
+      if (prevLlm !== undefined) process.env.LLM_API_KEY = prevLlm;
+      else delete process.env.LLM_API_KEY;
+    }
+  });
+
+  it("does NOT false-trigger shock mode when normal user chat casually mentions 压力测试", async () => {
+    const prevLlm = process.env.LLM_API_KEY;
+    process.env.LLM_API_KEY = "test-llm-key";
+
+    const seats = FALLBACK_PRESET.seats.slice(0, 4);
+    let capturedHostPrompt = "";
+    vi.spyOn(LlmClient.prototype, "streamComplete").mockImplementation(async function* (messages) {
+      capturedHostPrompt = messages.find((m) => m.role === "user")?.content ?? "";
+      yield "收到你的追问，请两位过来人结合亲历来聊。";
+    });
+    const seatMap = new Map(seats.map((s) => [s.label, s.experiences[0].sourceId]));
+    const completeSpy = vi.spyOn(LlmClient.prototype, "complete").mockImplementation(async (messages) => {
+      const sys = messages.find((m) => m.role === "system")?.content ?? "";
+      const speakingLabel = sys.match(/代表席位「([^」]+)」/)?.[1];
+      const sid = (speakingLabel ? seatMap.get(speakingLabel) : undefined) ?? seats[0].experiences[0].sourceId;
+      return `结合我自己真实经历来看，转岗要提前看清核心门槛 [来源:${sid}]`;
+    });
+
+    try {
+      const res = await generateRoundtableTurns({
+        breakdown: FALLBACK_PRESET.breakdown,
+        seats,
+        history: [],
+        roundIndex: 1,
+        mode: "normal",
+        userMessage: "我现在在测开岗天天做压力测试，要不要转后端开发？",
+      });
+      const seatTurns = res.turns.filter((t) => t.speakerType === "seat");
+      expect(seatTurns).toHaveLength(2);
+      expect(completeSpy).toHaveBeenCalledTimes(2);
+      expect(capturedHostPrompt).not.toContain("极端变数");
     } finally {
       vi.restoreAllMocks();
       if (prevLlm !== undefined) process.env.LLM_API_KEY = prevLlm;

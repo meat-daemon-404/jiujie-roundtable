@@ -12,35 +12,9 @@ import type {
 } from "@/lib/roundtable/types";
 import { FocusLensPanel } from "./FocusLensPanel";
 import type { KanshanMood } from "./KanshanHost";
-import { SeatAvatar } from "./SeatAvatar";
+import { SeatChairCard, VoiceBars, type SeatShockTag } from "./SeatChairCard";
+import { KANSHAN_MOOD_GIF } from "./StagePreviewCard";
 import { TabletopArt } from "./TabletopArt";
-
-const MOOD_GIF: Record<KanshanMood, string> = {
-  wave: "/assets/kanshan/wave.gif",
-  laptop: "/assets/kanshan/laptop.gif",
-  idle: "/assets/kanshan/idle.gif",
-  sway: "/assets/kanshan/sway.gif",
-  dribble: "/assets/kanshan/dribble.gif",
-};
-
-function VoiceBars({ colorClass }: { colorClass: string }) {
-  return (
-    <span className="inline-flex h-3 items-end gap-[2px]" aria-hidden="true">
-      <span
-        className={`voice-bar voice-bar-active h-full w-[2.5px] rounded-full ${colorClass}`}
-        style={{ animationDelay: "0ms" }}
-      />
-      <span
-        className={`voice-bar voice-bar-active h-full w-[2.5px] rounded-full ${colorClass}`}
-        style={{ animationDelay: "180ms" }}
-      />
-      <span
-        className={`voice-bar voice-bar-active h-full w-[2.5px] rounded-full ${colorClass}`}
-        style={{ animationDelay: "360ms" }}
-      />
-    </span>
-  );
-}
 
 interface BiasNudgeInfo {
   key: string;
@@ -66,16 +40,10 @@ interface ClashPairInfo {
   label?: string;
 }
 
-interface SeatShockTag {
-  badge: string;
-  tone: "shield" | "warn" | "honest" | "neutral";
-}
-
 interface RoundtableStageProps {
-  mode: "preview" | "live";
   breakdown?: DilemmaBreakdown | null;
   topicSummary?: string;
-  seats?: RoundtableSeat[];
+  seats: RoundtableSeat[];
   spokenSeatIds?: ReadonlySet<string>;
   kanshanMood: KanshanMood;
   speakingSpeakerType?: "host" | "seat" | null;
@@ -108,13 +76,6 @@ const RAY_POINTS = [
   { idx: 2, x1: 170, y1: 220 },
   { idx: 3, x1: 430, y1: 220 },
 ] as const;
-
-const SHOCK_TAG_TONE: Record<SeatShockTag["tone"], string> = {
-  shield: "border-emerald-300/90 bg-emerald-50 text-emerald-800",
-  warn: "border-amber-300/90 bg-amber-50 text-amber-900",
-  honest: "border-indigo-300/90 bg-indigo-50 text-indigo-800",
-  neutral: "border-stone-200 bg-stone-100 text-stone-700",
-};
 
 function BiasNudgeCard({
   nudge,
@@ -159,165 +120,10 @@ function BiasNudgeCard({
   );
 }
 
-const PREVIEW_CHAIRS = [
-  { title: "正向亲历席", tag: "走过且觉得值" },
-  { title: "踩坑复盘席", tag: "提醒隐性代价" },
-  { title: "另一条路席", tag: "相反路径样本" },
-  { title: "折中策略席", tag: "先试错再决定" },
-];
-
-function SeatChairCard({
-  seat,
-  idx,
-  isSpeaking,
-  hasSpoken,
-  isTargeted,
-  isBestMatch,
-  isBusy,
-  activeQuote,
-  shockTag,
-  onSelectSeat,
-  onOpenSources,
-}: {
-  seat: RoundtableSeat;
-  idx: number;
-  isSpeaking: boolean;
-  hasSpoken: boolean;
-  isTargeted: boolean;
-  isBestMatch: boolean;
-  isBusy: boolean;
-  activeQuote?: string;
-  shockTag?: SeatShockTag;
-  onSelectSeat?: (seatId: string) => void;
-  onOpenSources?: (sources: SourceReference[], seatLabel?: string) => void;
-}) {
-  const p = SEAT_PALETTE[idx % SEAT_PALETTE.length];
-  const t = MESSAGES;
-  const allSources = seat.experiences.map((e) => e.source);
-  const firstSrc = allSources[0];
-
-  return (
-    <div
-      className={`relative rounded-2xl border p-3 backdrop-blur transition-all ${p.bg} ${p.border} ${
-        isSpeaking || isTargeted ? p.ring : "shadow-sm hover:shadow-md"
-      }`}
-    >
-      {isSpeaking && (
-        <span
-          aria-hidden="true"
-          className={`seat-speaking-halo pointer-events-none absolute -inset-1 rounded-[18px] border-2 ${p.border}`}
-        />
-      )}
-      {isBestMatch && seat.matchTier === "high" && (
-        <div
-          title={seat.matchReason || "与你补充的背景条件最相近"}
-          className="mb-2 rounded-lg border border-rose-200/80 bg-rose-50/90 px-2 py-1 text-xs leading-tight text-rose-800"
-        >
-          <div className="font-semibold">🎯 处境高度相似</div>
-          {seat.matchReason && (
-            <p className="mt-0.5 line-clamp-1 text-[11px] font-normal text-rose-700/90">
-              {seat.matchReason}
-            </p>
-          )}
-        </div>
-      )}
-      <div className="flex items-center gap-2">
-        <SeatAvatar index={idx} size={30} speaking={isSpeaking} />
-        <div className="min-w-0 flex-1">
-          <div
-            title={seat.label}
-            className="line-clamp-2 text-xs font-bold leading-snug text-stone-900"
-          >
-            {seat.label}
-          </div>
-        </div>
-      </div>
-
-      <div className="mt-1.5 flex flex-wrap items-center gap-1">
-        <span className={`rounded border px-1.5 py-0.5 text-[11px] font-medium ${p.pill}`}>
-          {seat.stanceTag}
-        </span>
-        <span className="rounded bg-stone-100 px-1.5 py-0.5 text-[11px] text-stone-600">
-          {seat.outcomeTag}
-        </span>
-        {shockTag && (
-          <span
-            className={`stage-fade-in rounded border px-1.5 py-0.5 text-[11px] font-semibold ${SHOCK_TAG_TONE[shockTag.tone]}`}
-          >
-            {shockTag.badge}
-          </span>
-        )}
-        {isSpeaking ? (
-          <span className="ml-auto inline-flex items-center">
-            <VoiceBars colorClass={p.dot} />
-          </span>
-        ) : hasSpoken ? (
-          <span
-            title="已在本场圆桌发言"
-            className="ml-auto shrink-0 text-xs font-medium text-emerald-600"
-          >
-            ✓
-          </span>
-        ) : (
-          <span
-            title="待命接力发言"
-            className="ml-auto shrink-0 rounded-full bg-stone-100 px-1.5 py-0.5 text-[11px] font-medium text-stone-500"
-          >
-            待命
-          </span>
-        )}
-      </div>
-
-      <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-stone-600">
-        {seat.personaSummary}
-      </p>
-
-      {isSpeaking && activeQuote && (
-        <div className="stage-fade-in mt-2 rounded-xl border border-blue-200/80 bg-blue-50/80 px-2.5 py-1.5 text-[11px] leading-snug text-blue-950 shadow-2xs">
-          <p className="line-clamp-2">“{activeQuote}”</p>
-        </div>
-      )}
-
-      <div className="mt-2.5 flex items-center justify-between gap-1.5 border-t border-stone-100 pt-2">
-        {firstSrc ? (
-          <button
-            type="button"
-            onClick={() => onOpenSources?.(allSources, seat.label)}
-            className="truncate text-xs font-medium text-blue-700 hover:underline"
-          >
-            {allSources.length > 1
-              ? firstSrc.voteUpCount > 0
-                ? `${allSources.length}篇原帖 · ${firstSrc.voteUpCount}赞 ↗`
-                : `${allSources.length}篇原问题回答 ↗`
-              : firstSrc.voteUpCount > 0
-                ? `原帖 · ${firstSrc.voteUpCount}赞 ↗`
-                : "原问题回答 ↗"}
-          </button>
-        ) : (
-          <span />
-        )}
-        <button
-          type="button"
-          disabled={isBusy}
-          onClick={() => onSelectSeat?.(seat.seatId)}
-          className={`min-h-8 shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
-            isTargeted
-              ? "bg-stone-900 text-white"
-              : "bg-stone-100 text-stone-700 hover:bg-stone-200"
-          }`}
-        >
-          {isTargeted ? t.chairActionCalled : t.chairActionCall}
-        </button>
-      </div>
-    </div>
-  );
-}
-
 export function RoundtableStage({
-  mode,
   breakdown = null,
   topicSummary,
-  seats = [],
+  seats,
   spokenSeatIds,
   kanshanMood,
   speakingSpeakerType = null,
@@ -418,118 +224,6 @@ export function RoundtableStage({
     },
     { positive: 0, mixed: 0, regret: 0 }
   );
-
-  // === PREVIEW MODE (Landing Hero) — Container-query responsive (375px safe!) ===
-  if (mode === "preview") {
-    return (
-      <div className="preview-arena-wrap rounded-[28px] border border-stone-200/90 bg-[#fbf8f2] p-4 shadow-sm sm:p-5">
-        <div className="mb-4 flex items-center justify-between gap-2">
-          <span className="text-[11px] font-semibold tracking-wider text-stone-500">
-            {t.previewTitle}
-          </span>
-          <span className="shrink-0 whitespace-nowrap rounded-full bg-amber-100/80 px-2.5 py-0.5 text-[11px] font-medium text-amber-900">
-            {t.previewBadge}
-          </span>
-        </div>
-
-        {/* Wide preview (>= 340px container) */}
-        <div className="preview-spatial">
-          <div className="grid grid-cols-[minmax(0,1fr)_132px_minmax(0,1fr)] items-center gap-2.5">
-            <div className="space-y-2.5">
-              {[0, 2].map((i) => (
-                <div
-                  key={PREVIEW_CHAIRS[i].title}
-                  className="flex items-center gap-2 rounded-2xl border border-stone-200/90 bg-white px-2.5 py-2 shadow-2xs"
-                >
-                  <SeatAvatar index={i} size={26} />
-                  <div className="min-w-0">
-                    <p className="truncate text-xs font-bold text-stone-800">
-                      {PREVIEW_CHAIRS[i].title}
-                    </p>
-                    <p className="truncate text-[11px] text-stone-500">
-                      {PREVIEW_CHAIRS[i].tag}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="salon-tabletop relative mx-auto flex h-[132px] w-[132px] flex-col items-center justify-center rounded-full border-4 border-[#d6be9c] p-2 text-center">
-              <div className="pointer-events-none absolute inset-2 rounded-full border border-dashed border-[#b69262]/45" />
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={MOOD_GIF[kanshanMood]}
-                alt="刘看山主持"
-                width={50}
-                height={50}
-                className="relative z-10 h-12 w-12 rounded-full bg-white/85 object-contain p-0.5 shadow-2xs"
-              />
-              <span className="relative z-10 mt-1 text-[11px] font-bold text-stone-800">
-                刘看山 · 主持
-              </span>
-            </div>
-
-            <div className="space-y-2.5">
-              {[1, 3].map((i) => (
-                <div
-                  key={PREVIEW_CHAIRS[i].title}
-                  className="flex items-center gap-2 rounded-2xl border border-stone-200/90 bg-white px-2.5 py-2 shadow-2xs"
-                >
-                  <SeatAvatar index={i} size={26} />
-                  <div className="min-w-0">
-                    <p className="truncate text-xs font-bold text-stone-800">
-                      {PREVIEW_CHAIRS[i].title}
-                    </p>
-                    <p className="truncate text-[11px] text-stone-500">
-                      {PREVIEW_CHAIRS[i].tag}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        {/* Compact mobile preview (< 340px container) */}
-        <div className="preview-compact space-y-3">
-          <div className="salon-tabletop mx-auto flex items-center gap-3 rounded-2xl border-2 border-[#d6be9c] px-4 py-2.5">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={MOOD_GIF[kanshanMood]}
-              alt="刘看山主持"
-              width={44}
-              height={44}
-              className="h-11 w-11 shrink-0 rounded-full bg-white/85 object-contain p-0.5"
-            />
-            <div>
-              <p className="text-xs font-bold text-stone-900">刘看山 · 圆桌主持</p>
-              <p className="text-[11px] text-stone-600">抛出纠结，4 位知乎过来人即刻入座</p>
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            {PREVIEW_CHAIRS.map((chair, i) => (
-              <div
-                key={chair.title}
-                className="flex items-center gap-2 rounded-2xl border border-stone-200/90 bg-white px-2.5 py-2"
-              >
-                <SeatAvatar index={i} size={24} />
-                <div className="min-w-0">
-                  <p className="truncate text-xs font-bold text-stone-800">{chair.title}</p>
-                  <p className="truncate text-[11px] text-stone-500">{chair.tag}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="mt-4 flex justify-center">
-          <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-blue-200 bg-blue-50 px-3.5 py-1 text-[11px] font-semibold text-blue-800">
-            {t.yourSeatBadge}
-          </span>
-        </div>
-      </div>
-    );
-  }
 
   const leftSeats = [seats[0], seats[2]].filter((s): s is RoundtableSeat => Boolean(s));
   const rightSeats = [seats[1], seats[3]].filter((s): s is RoundtableSeat => Boolean(s));
@@ -713,7 +407,7 @@ export function RoundtableStage({
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={MOOD_GIF[kanshanMood]}
+              src={KANSHAN_MOOD_GIF[kanshanMood]}
               alt="刘看山主持人"
               width={44}
               height={44}
@@ -917,7 +611,7 @@ export function RoundtableStage({
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={MOOD_GIF[kanshanMood]}
+            src={KANSHAN_MOOD_GIF[kanshanMood]}
             alt="刘看山主持"
             width={44}
             height={44}

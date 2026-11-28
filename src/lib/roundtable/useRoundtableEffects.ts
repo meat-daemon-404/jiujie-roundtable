@@ -55,7 +55,6 @@ export function useRoundtableEffects({
     rawInput,
     selectedStarterId,
     userContext,
-    isSigningSeats,
     pendingStream,
     streamingTurnId,
     loadingText,
@@ -72,7 +71,6 @@ export function useRoundtableEffects({
       !breakdown ||
       seats.length === 0 ||
       !hasAuthHandle ||
-      isSigningSeats ||
       pendingStream ||
       streamingTurnId ||
       loadingText
@@ -128,7 +126,6 @@ export function useRoundtableEffects({
     rawInput,
     selectedStarterId,
     userContext,
-    isSigningSeats,
     pendingStream,
     streamingTurnId,
     loadingText,

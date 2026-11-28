@@ -107,7 +107,6 @@ export function useRoundtableController() {
     hotDilemmas,
     loadingText,
     isConvening,
-    isSigningSeats,
     pendingStream,
     activeSavedRecordId,
     showContextDrawer,
@@ -263,7 +262,6 @@ export function useRoundtableController() {
   const isBusy =
     Boolean(loadingText) ||
     isConvening ||
-    isSigningSeats ||
     pendingStream ||
     Boolean(streamingTurnId);
 
@@ -532,7 +530,11 @@ export function useRoundtableController() {
    * and starts streaming `/api/roundtable/turn` directly with `presetId`, skipping
    * the redundant `/api/roundtable/convene` round-trip completely.
    */
-  const handleOpenStarter = async (starterId: string, directConvene: boolean) => {
+  const handleOpenStarter = async (
+    starterId: string,
+    directConvene: boolean,
+    opts?: { preserveContext?: boolean }
+  ) => {
     const pack = getPresetById(starterId);
     const starter = STARTER_DILEMMAS.find((s) => s.id === starterId);
     if (!pack || !starter) {
@@ -541,14 +543,20 @@ export function useRoundtableController() {
     }
 
     const epoch = beginNewSessionEpoch();
-    userContextRef.current = "";
-    const initialLeaning: UserLeaningSnapshot = {
+    const keepContext = Boolean(opts?.preserveContext);
+    const activeNote = keepContext ? userContextRef.current.trim() : "";
+    if (!keepContext) {
+      userContextRef.current = "";
+    }
+    const defaultLeaning: UserLeaningSnapshot = {
       initialValue: 50,
       currentValue: 50,
       leftOption: pack.breakdown.options[0] || "路径 A",
       rightOption: pack.breakdown.options[1] || "路径 B",
       history: [{ label: "开桌前", value: 50 }],
     };
+    const initialLeaning: UserLeaningSnapshot =
+      keepContext && leaningRef.current ? leaningRef.current : defaultLeaning;
     leaningRef.current = initialLeaning;
 
     if (!directConvene) {
@@ -557,14 +565,14 @@ export function useRoundtableController() {
         rawInput: starter.prompt,
         starterId,
         breakdown: pack.breakdown,
-        leaning: initialLeaning,
+        leaning: defaultLeaning,
       });
       return;
     }
 
     const enrichedSeats = enrichSeatSimilarity(pack.seats, pack.breakdown, {
-      followUpNote: "",
-      hasUserBackground: false,
+      followUpNote: activeNote,
+      hasUserBackground: activeNote.length >= 2,
     });
     const packSources = Array.from(
       new Map(
@@ -579,6 +587,7 @@ export function useRoundtableController() {
       leaning: initialLeaning,
       seats: enrichedSeats,
       sources: packSources,
+      preserveContext: keepContext,
       evidenceAudit: pack.evidenceAudit ?? {
         rawFetched: packSources.length,
         dedupOrFiltered: 0,
@@ -668,7 +677,7 @@ export function useRoundtableController() {
   const handleConvene = async (forceLive = false) => {
     if (!breakdown) return;
     if (!forceLive && selectedStarterId && getPresetById(selectedStarterId)) {
-      await handleOpenStarter(selectedStarterId, true);
+      await handleOpenStarter(selectedStarterId, true, { preserveContext: true });
       return;
     }
     await runConveneAndStream(breakdown, {
@@ -682,7 +691,7 @@ export function useRoundtableController() {
 
   const handleNextTurn = async (
     customMessage?: string,
-    turnMode: "normal" | "clash" = "normal",
+    turnMode: "normal" | "clash" | "shock" = "normal",
     overrideTargetSeatId?: string,
     stageMeta?: {
       shockTitle?: string | null;
@@ -750,6 +759,7 @@ export function useRoundtableController() {
           targetSeatId: turnMode === "clash" ? undefined : effectiveTargetId || undefined,
           roundIndex,
           mode: turnMode,
+          shockTitle: nextShockTitle ?? undefined,
           leaning,
         },
         nextHistory,
@@ -811,7 +821,7 @@ export function useRoundtableController() {
     if (!breakdown || seats.length === 0 || isBusy) return;
     const epoch = sessionEpochRef.current;
     const priorCount = turns.length + 1;
-    const streamRes = await handleNextTurn(scenario.prompt, "normal", "", {
+    const streamRes = await handleNextTurn(scenario.prompt, "shock", "", {
       shockTitle: scenario.title,
       displayContent: `💥 现实变数推演：如果遇到「${scenario.title}」？`,
       clashPair: null,
@@ -1158,7 +1168,6 @@ export function useRoundtableController() {
     breakdown,
     safetyBlock,
     seats,
-    sources,
     evidenceAudit,
     degradedReason,
     turns,
@@ -1219,8 +1228,6 @@ export function useRoundtableController() {
     currentStepIdx,
     showLeaningNudge,
     initialCompletedActions,
-    consumeTurnStream,
-    runConveneAndStream,
     handleAnalyze,
     handleOpenStarter,
     handleConvene,

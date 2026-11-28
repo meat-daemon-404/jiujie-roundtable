@@ -18,7 +18,6 @@ export interface ZhihuUserProfile {
 
 export interface AuthSession {
   sessionId: string;
-  accessToken: string;
   expiresAt: number;
   user: ZhihuUserProfile;
 }
@@ -29,13 +28,6 @@ const USER_URL = "https://openapi.zhihu.com/user";
 
 export const SESSION_COOKIE_NAME = "jiujie_sid";
 export const OAUTH_STATE_COOKIE_NAME = "jiujie_oauth_state";
-
-// Keep server-side session map on globalThis so Next.js dev HMR doesn't wipe active logins.
-const globalForAuth = globalThis as unknown as {
-  __jiujieAuthSessions?: Map<string, AuthSession>;
-};
-const sessionStore =
-  globalForAuth.__jiujieAuthSessions ?? (globalForAuth.__jiujieAuthSessions = new Map());
 
 export function getZhihuOAuthConfig(): ZhihuOAuthConfig | null {
   const appId = process.env.ZHIHU_OAUTH_APP_ID?.trim() ?? "";
@@ -246,7 +238,7 @@ export async function fetchZhihuUserProfile(
   return profile;
 }
 
-const MAX_SESSIONS = 2000;
+const MAX_REVOKED = 4000;
 
 const globalForRevoked = globalThis as unknown as {
   __jiujieRevokedSessions?: Map<string, number>;
@@ -336,40 +328,28 @@ function pruneRevoked(now: number = Date.now()): void {
       revokedMap.delete(key);
     }
   }
-}
-
-function pruneSessions(now: number = Date.now()): void {
-  for (const [id, sess] of sessionStore.entries()) {
-    if (sess.expiresAt <= now) {
-      sessionStore.delete(id);
-    }
-  }
-  while (sessionStore.size >= MAX_SESSIONS) {
-    const oldest = sessionStore.keys().next().value;
+  while (revokedMap.size >= MAX_REVOKED) {
+    const oldest = revokedMap.keys().next().value;
     if (oldest === undefined) break;
-    sessionStore.delete(oldest);
+    revokedMap.delete(oldest);
   }
-  pruneRevoked(now);
 }
 
-export function createSession(
-  accessToken: string,
-  expiresInSec: number,
-  user: ZhihuUserProfile
-): AuthSession {
+/**
+ * Issues a purely stateless HMAC-signed session token (`v1.<payload>.<sig>`).
+ * No OAuth access_token is ever retained in server RAM or exposed in cookies.
+ */
+export function createSession(expiresInSec: number, user: ZhihuUserProfile): AuthSession {
   const now = Date.now();
-  pruneSessions(now);
+  pruneRevoked(now);
   const expiresAt = now + expiresInSec * 1000;
-  // Stateless signed token works across serverless/multi-instance deployments without leaking accessToken
   const sessionId = encodeStatelessSession(expiresAt, user);
-  const session: AuthSession = {
+  const decoded = decodeStatelessSession(sessionId, now);
+  return {
     sessionId,
-    accessToken,
     expiresAt,
-    user,
+    user: decoded?.user ?? user,
   };
-  sessionStore.set(sessionId, session);
-  return session;
 }
 
 export function getSession(sessionId: string | undefined): AuthSession | null {
@@ -381,19 +361,10 @@ export function getSession(sessionId: string | undefined): AuthSession | null {
     if (revokedUntil > now) return null;
     revokedMap.delete(fp);
   }
-  const inMemory = sessionStore.get(sessionId);
-  if (inMemory) {
-    if (inMemory.expiresAt <= now) {
-      sessionStore.delete(sessionId);
-      return null;
-    }
-    return inMemory;
-  }
   const stateless = decodeStatelessSession(sessionId, now);
   if (!stateless) return null;
   return {
     sessionId,
-    accessToken: "",
     expiresAt: stateless.expiresAt,
     user: stateless.user,
   };
@@ -402,21 +373,9 @@ export function getSession(sessionId: string | undefined): AuthSession | null {
 export function deleteSession(sessionId: string | undefined): void {
   if (!sessionId) return;
   const now = Date.now();
-  const inMemory = sessionStore.get(sessionId);
-  sessionStore.delete(sessionId);
-
-  let expiresAt: number | null = null;
-  if (inMemory && inMemory.expiresAt > now) {
-    expiresAt = inMemory.expiresAt;
-  } else {
-    const stateless = decodeStatelessSession(sessionId, now);
-    if (stateless && stateless.expiresAt > now) {
-      expiresAt = stateless.expiresAt;
-    }
-  }
-
-  if (expiresAt !== null) {
+  const stateless = decodeStatelessSession(sessionId, now);
+  if (stateless && stateless.expiresAt > now) {
     pruneRevoked(now);
-    revokedMap.set(tokenFingerprint(sessionId), expiresAt);
+    revokedMap.set(tokenFingerprint(sessionId), stateless.expiresAt);
   }
 }

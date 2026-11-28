@@ -79,8 +79,8 @@ describe("Zhihu OAuth helpers", () => {
     expect(profile.fullname).toBe("测试答主");
   });
 
-  it("creates, reads, and deletes server-side sessions cleanly", () => {
-    const sess = createSession("tok_abc", 60, {
+  it("creates, reads, and deletes stateless sessions cleanly without storing accessToken in memory", () => {
+    const sess = createSession(60, {
       uid: "1",
       hashId: "h1",
       fullname: "泽火革",
@@ -171,8 +171,8 @@ describe("Zhihu OAuth helpers", () => {
     deleteSession("v1.eyJleHAiOjk5OTk5OTk5OTk5OTl9.bad-sig");
     expect(globalAuth.__jiujieRevokedSessions?.size ?? 0).toBe(revokedSizeBefore);
 
-    // Valid stateless session removed from memory store can still be revoked via signature check
-    const sess = createSession("tok_stateless", 300, {
+    // Valid stateless session can be read and revoked cleanly via signature check
+    const sess = createSession(300, {
       uid: "2",
       hashId: "h2",
       fullname: "无状态用户",
@@ -181,7 +181,6 @@ describe("Zhihu OAuth helpers", () => {
       avatarPath: "https://picx.zhimg.com/b.jpg",
       url: "https://www.zhihu.com/people/test",
     });
-    globalAuth.__jiujieAuthSessions?.delete(sess.sessionId);
     expect(getSession(sess.sessionId)?.user.fullname).toBe("无状态用户");
 
     deleteSession(sess.sessionId);
@@ -230,11 +229,7 @@ describe("Zhihu OAuth helpers", () => {
     expect(profile.url).toBe("");
 
     // Stateless cookie truncates fullname (<=40) and headline (<=80)
-    const sess = createSession(token.accessToken, 120, profile);
-    const globalAuth = globalThis as unknown as {
-      __jiujieAuthSessions?: Map<string, unknown>;
-    };
-    globalAuth.__jiujieAuthSessions?.delete(sess.sessionId);
+    const sess = createSession(120, profile);
     const decoded = getSession(sess.sessionId);
     expect(decoded?.user.fullname.length).toBe(40);
     expect(decoded?.user.headline.length).toBe(80);
@@ -257,7 +252,7 @@ describe("Zhihu OAuth helpers", () => {
       delete process.env.ZHIHU_ACCESS_SECRET;
       (process.env as Record<string, string | undefined>).NODE_ENV = "production";
 
-      const s1 = createSession("tok_p1", 60, {
+      const s1 = createSession(60, {
         uid: "10",
         hashId: "h10",
         fullname: "生产用户",
@@ -266,7 +261,7 @@ describe("Zhihu OAuth helpers", () => {
         avatarPath: "",
         url: "",
       });
-      const s2 = createSession("tok_p2", 60, {
+      const s2 = createSession(60, {
         uid: "11",
         hashId: "h11",
         fullname: "生产用户2",

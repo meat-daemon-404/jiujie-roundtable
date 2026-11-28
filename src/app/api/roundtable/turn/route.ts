@@ -31,6 +31,7 @@ export async function POST(request: Request) {
     targetSeatId?: unknown;
     roundIndex?: unknown;
     mode?: unknown;
+    shockTitle?: unknown;
     leaning?: UserLeaningSnapshot;
     seatSignature?: unknown;
     openingSeatCount?: unknown;
@@ -64,6 +65,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: seatAuth.error }, { status: seatAuth.status });
     }
     const boundedSeats = seatAuth.seats;
+    const effectiveBreakdown = seatAuth.authoritativeBreakdown ?? sanitizedBreakdown;
 
     const wantsStream =
       body.stream !== false &&
@@ -77,12 +79,18 @@ export async function POST(request: Request) {
       typeof body.userContext === "string"
         ? body.userContext.trim().slice(0, 400) || undefined
         : undefined;
+    const cleanShockTitle =
+      typeof body.shockTitle === "string"
+        ? body.shockTitle.trim().slice(0, 48) || undefined
+        : undefined;
 
     const safetyTarget = [
+      effectiveBreakdown.rawInput,
+      effectiveBreakdown.summary,
       sanitizedBreakdown.rawInput,
-      sanitizedBreakdown.summary,
       cleanUserMessage,
       cleanUserContext,
+      cleanShockTitle,
     ]
       .filter(Boolean)
       .join("\n");
@@ -115,8 +123,11 @@ export async function POST(request: Request) {
       }
     }
 
+    const resolvedMode: "normal" | "clash" | "shock" =
+      body.mode === "clash" ? "clash" : body.mode === "shock" ? "shock" : "normal";
+
     const params = {
-      breakdown: sanitizedBreakdown,
+      breakdown: effectiveBreakdown,
       seats: boundedSeats,
       history: sanitizedHistory.history,
       userMessage: cleanUserMessage,
@@ -126,7 +137,8 @@ export async function POST(request: Request) {
           ? body.targetSeatId.trim().slice(0, 64)
           : undefined,
       roundIndex: Math.max(0, Math.min(20, Number(body.roundIndex) || 0)),
-      mode: body.mode === "clash" ? ("clash" as const) : ("normal" as const),
+      mode: resolvedMode,
+      shockTitle: cleanShockTitle,
       leaning: body.leaning,
       openingSeatCount:
         body.openingSeatCount === 4 ? (4 as const) : body.openingSeatCount === 2 ? (2 as const) : undefined,

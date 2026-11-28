@@ -86,6 +86,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: seatAuth.error }, { status: seatAuth.status });
     }
     const boundedSeats = seatAuth.seats;
+    const effectiveBreakdown = seatAuth.authoritativeBreakdown ?? sanitizedBreakdown;
 
     const cleanUserContext =
       typeof body.userContext === "string"
@@ -93,8 +94,9 @@ export async function POST(request: Request) {
         : undefined;
 
     const safetyTarget = [
+      effectiveBreakdown.rawInput,
+      effectiveBreakdown.summary,
       sanitizedBreakdown.rawInput,
-      sanitizedBreakdown.summary,
       cleanUserContext,
     ]
       .filter(Boolean)
@@ -114,7 +116,7 @@ export async function POST(request: Request) {
     }
 
     const result = await generateDecisionCard({
-      breakdown: sanitizedBreakdown,
+      breakdown: effectiveBreakdown,
       seats: boundedSeats,
       history: sanitizedHistory.history,
       includeZhida: Boolean(body.includeZhida),

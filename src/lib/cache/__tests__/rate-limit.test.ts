@@ -21,25 +21,48 @@ describe("checkSlidingWindowLimit", () => {
 });
 
 describe("extractClientIp", () => {
-  it("prioritizes cf-connecting-ip over x-real-ip and x-forwarded-for", () => {
-    const req = new Request("https://example.com/api/test", {
-      headers: {
-        "cf-connecting-ip": " 198.51.100.9 ",
-        "x-real-ip": "203.0.113.7",
-        "x-forwarded-for": "10.0.0.1, 203.0.113.8",
-      },
-    });
-    expect(extractClientIp(req)).toBe("198.51.100.9");
+  it("ignores spoofed cf-connecting-ip and x-real-ip by default when TRUSTED_PROXY_IP_HEADER is unset", () => {
+    const prev = process.env.TRUSTED_PROXY_IP_HEADER;
+    delete process.env.TRUSTED_PROXY_IP_HEADER;
+    try {
+      const req = new Request("https://example.com/api/test", {
+        headers: {
+          "cf-connecting-ip": " 198.51.100.9 ",
+          "x-real-ip": "203.0.113.7",
+          "x-forwarded-for": "10.0.0.1, 203.0.113.8",
+        },
+      });
+      expect(extractClientIp(req)).toBe("203.0.113.8");
+    } finally {
+      if (prev !== undefined) process.env.TRUSTED_PROXY_IP_HEADER = prev;
+    }
   });
 
-  it("uses x-real-ip when cf-connecting-ip is absent", () => {
-    const req = new Request("https://example.com/api/test", {
-      headers: {
-        "x-real-ip": "203.0.113.7",
-        "x-forwarded-for": "10.0.0.1, 203.0.113.8",
-      },
-    });
-    expect(extractClientIp(req)).toBe("203.0.113.7");
+  it("honors cf-connecting-ip or x-real-ip only when explicitly configured via TRUSTED_PROXY_IP_HEADER", () => {
+    const prev = process.env.TRUSTED_PROXY_IP_HEADER;
+    try {
+      process.env.TRUSTED_PROXY_IP_HEADER = "cf-connecting-ip";
+      const req1 = new Request("https://example.com/api/test", {
+        headers: {
+          "cf-connecting-ip": " 198.51.100.9 ",
+          "x-forwarded-for": "10.0.0.1, 203.0.113.8",
+        },
+      });
+      expect(extractClientIp(req1)).toBe("198.51.100.9");
+
+      process.env.TRUSTED_PROXY_IP_HEADER = "x-real-ip";
+      const req2 = new Request("https://example.com/api/test", {
+        headers: {
+          "cf-connecting-ip": "198.51.100.9",
+          "x-real-ip": "203.0.113.7",
+          "x-forwarded-for": "10.0.0.1, 203.0.113.8",
+        },
+      });
+      expect(extractClientIp(req2)).toBe("203.0.113.7");
+    } finally {
+      if (prev === undefined) delete process.env.TRUSTED_PROXY_IP_HEADER;
+      else process.env.TRUSTED_PROXY_IP_HEADER = prev;
+    }
   });
 
   it("extracts the last non-empty IP from x-forwarded-for instead of spoofed leading IPs", () => {

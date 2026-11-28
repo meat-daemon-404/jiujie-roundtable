@@ -63,7 +63,6 @@ export interface RoundtableState {
   sourceModal: SourceModalPayload | null;
   loadingText: string | null;
   isConvening: boolean;
-  isSigningSeats: boolean;
   pendingStream: boolean;
   activeSavedRecordId: string | null;
   showContextDrawer: boolean;
@@ -117,7 +116,6 @@ export const INITIAL_ROUNDTABLE_STATE: RoundtableState = {
   sourceModal: null,
   loadingText: null,
   isConvening: false,
-  isSigningSeats: false,
   pendingStream: false,
   activeSavedRecordId: null,
   showContextDrawer: false,
@@ -157,6 +155,7 @@ export type RoundtableAction =
       seats: RoundtableSeat[];
       sources: SourceReference[];
       evidenceAudit: EvidenceAudit;
+      preserveContext?: boolean;
     }
   | { type: "START_CONVENING" }
   | {
@@ -258,8 +257,8 @@ export function roundtableReducer(
         ...state,
         rawInput: action.rawInput,
         selectedStarterId: action.starterId,
-        userContext: "",
-        leaningTouched: false,
+        userContext: action.preserveContext ? state.userContext : "",
+        leaningTouched: action.preserveContext ? state.leaningTouched : false,
         errorMsg: null,
         safetyBlock: null,
         resonatedMap: {},
@@ -277,7 +276,6 @@ export function roundtableReducer(
         targetSeatId: "",
         showContextDrawer: false,
         isConvening: false,
-        isSigningSeats: false,
         pendingStream: false,
         activeSavedRecordId: null,
         activeShockTitle: null,
@@ -309,7 +307,6 @@ export function roundtableReducer(
         seatShockTags: {},
         testedShocks: [],
         isConvening: true,
-        isSigningSeats: false,
         pendingStream: false,
         activeSavedRecordId: null,
         stage: "roundtable",
@@ -328,7 +325,6 @@ export function roundtableReducer(
         degradedReason: action.degradedReason !== undefined ? action.degradedReason : state.degradedReason,
         runtimeMode: action.runtimeMode ?? state.runtimeMode,
         isConvening: false,
-        isSigningSeats: false,
       };
 
     case "UPDATE_SEATS_LIVE":

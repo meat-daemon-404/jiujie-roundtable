@@ -58,7 +58,7 @@ export async function GET(request: NextRequest) {
   try {
     const { accessToken, expiresInSec } = await exchangeAuthorizationCode(config, code);
     const profile = await fetchZhihuUserProfile(accessToken);
-    const session = createSession(accessToken, expiresInSec, profile);
+    const session = createSession(expiresInSec, profile);
 
     cookieStore.set(SESSION_COOKIE_NAME, session.sessionId, {
       httpOnly: true,

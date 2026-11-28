@@ -20,7 +20,8 @@ export interface TurnStreamPayload {
   userMessage?: string;
   targetSeatId?: string;
   roundIndex: number;
-  mode?: "normal" | "clash";
+  mode?: "normal" | "clash" | "shock";
+  shockTitle?: string;
   leaning?: UserLeaningSnapshot;
 }
 
@@ -186,6 +187,7 @@ export async function executeRoundtableTurnStream(
         targetSeatId: payload.targetSeatId,
         roundIndex: payload.roundIndex,
         mode: payload.mode,
+        shockTitle: payload.shockTitle,
         leaning: payload.leaning,
         userContext: userContextRef.current.trim() || undefined,
         stream: true,

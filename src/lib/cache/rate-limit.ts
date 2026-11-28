@@ -12,12 +12,20 @@ interface BucketRecord {
 const MAX_BUCKETS = 4000;
 const globalBuckets = new Map<string, BucketRecord>();
 
-export function extractClientIp(request: Request): string {
-  const cfIp = request.headers.get("cf-connecting-ip")?.trim();
-  if (cfIp) return cfIp;
+const ALLOWED_TRUSTED_IP_HEADERS = new Set(["cf-connecting-ip", "x-real-ip"]);
 
-  const realIp = request.headers.get("x-real-ip")?.trim();
-  if (realIp) return realIp;
+/**
+ * Extracts client IP without blindly trusting spoofable single-vendor headers.
+ * - Only trusts `cf-connecting-ip` / `x-real-ip` when explicitly opted in via
+ *   `TRUSTED_PROXY_IP_HEADER` (matching the actual edge proxy in front of Node).
+ * - Otherwise uses the trailing (rightmost proxy-appended) `x-forwarded-for` entry.
+ */
+export function extractClientIp(request: Request): string {
+  const configuredHeader = process.env.TRUSTED_PROXY_IP_HEADER?.trim().toLowerCase();
+  if (configuredHeader && ALLOWED_TRUSTED_IP_HEADERS.has(configuredHeader)) {
+    const trustedIp = request.headers.get(configuredHeader)?.trim();
+    if (trustedIp) return trustedIp;
+  }
 
   const xff = request.headers.get("x-forwarded-for");
   if (xff) {
