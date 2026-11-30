@@ -1,6 +1,6 @@
 "use client";
 
-import type { AppMessages } from "@/lib/i18n/messages";
+import { MESSAGES } from "@/lib/i18n/messages";
 import type { StarterDilemmaMeta } from "@/lib/roundtable/presets";
 import type { ActiveRoundtableSession } from "@/lib/roundtable/session";
 import type { DecisionCard, SavedRoundtableRecord } from "@/lib/roundtable/types";
@@ -29,7 +29,6 @@ const CATEGORIES: Array<{ key: CategoryFilter; label: string }> = [
 ];
 
 interface LandingViewProps {
-  t: AppMessages;
   kanshanMood: KanshanMood;
   rawInput: string;
   detectedQuestionUrl: string | null;
@@ -62,7 +61,6 @@ interface LandingViewProps {
  * editorial capability showcase, saved archive, 8 categorized presets, and stratified Zhihu hot list.
  */
 export function LandingView({
-  t,
   kanshanMood,
   rawInput,
   detectedQuestionUrl,
@@ -84,6 +82,7 @@ export function LandingView({
   onChangeCategoryFilter,
   onOpenStarter,
 }: LandingViewProps) {
+  const t = MESSAGES;
   return (
     <div className="stage-fade-in space-y-7">
       {activeSession && activeSession.seats.length > 0 && (

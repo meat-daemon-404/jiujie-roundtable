@@ -25,7 +25,6 @@ export async function GET() {
     );
   }
 
-  // Never return accessToken to the browser; only return public profile fields.
   return NextResponse.json(
     {
       configured,

@@ -2,7 +2,7 @@
 
 import { useId } from "react";
 
-export interface SalonAmbientHeroProps {
+interface SalonAmbientHeroProps {
   onTryZhihuUrl: () => void;
   onTryRandom: () => void;
   disabled?: boolean;

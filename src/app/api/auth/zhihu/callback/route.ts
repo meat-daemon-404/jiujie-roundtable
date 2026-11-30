@@ -63,7 +63,7 @@ export async function GET(request: NextRequest) {
     cookieStore.set(SESSION_COOKIE_NAME, session.sessionId, {
       httpOnly: true,
       sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
+      secure: origin.startsWith("https://"),
       path: "/",
       maxAge: expiresInSec,
     });

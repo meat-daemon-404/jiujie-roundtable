@@ -213,8 +213,8 @@ export function toSourceReference(item: ZhihuSearchItem): SourceReference {
     voteUpCount: item.VoteUpCount || 0,
     commentCount: item.CommentCount || 0,
     authorityLevel: item.AuthorityLevel || "1",
-    // Keep public-facing UI excerpt concise while full quote stays server-side for rich LLM grounding
-    excerpt: fullCleanText.slice(0, 220),
+    // Retain up to 480 chars cut cleanly on a sentence boundary so SourceDialog displays the facts cited by seats
+    excerpt: extractCompleteSentenceExcerpt(fullCleanText, 480),
     origin: "search_supplement",
     ...(mentionedYear !== undefined ? { mentionedYear } : {}),
   };
@@ -397,7 +397,7 @@ export function questionAnswersToRecords(
       voteUpCount: 0,
       commentCount: 0,
       authorityLevel: "1",
-      excerpt: excerpt.slice(0, 360),
+      excerpt: extractCompleteSentenceExcerpt(excerpt, 360),
       origin: "direct_question",
       ...(mentionedYear !== undefined ? { mentionedYear } : {}),
     };

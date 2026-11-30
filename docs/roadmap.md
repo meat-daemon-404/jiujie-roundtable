@@ -47,12 +47,12 @@
 | 接口 | 方法 | 输入 | 输出 | 关键约束 |
 |---|---|---|---|---|
 | `/api/health` | GET | — | 能力配置状态（脱敏） | 已实现，动态路由 |
-| `/api/roundtable/analyze` | POST | `{ rawInput: string }` | `{ safe, safetyGuidance?, breakdown }` | 安全护栏优先，快模型 JSON 输出（< 2s） |
-| `/api/roundtable/convene` | POST | `{ breakdown, followUpAnswers? }` | `{ seats, sources, degraded?, degradedReason? }` | 3 组查询并发 `zhihu_search` + 不足 8 条时补 `question_answers` |
-| `/api/roundtable/turn` | POST | `{ seats, history, userMessage?, targetSeatId?, mode }` | `text/event-stream` | 席位隔离上下文 + `enforceTurnGrounding()` 强制防编造 |
-| `/api/roundtable/card` | POST | `{ breakdown, seats, history, includeZhida? }` | `{ card, relatedQuestions }` | 结构化决策卡；`includeZhida` 失败静默降级 |
+| `/api/roundtable/analyze` | POST | `{ rawInput: string }` | `{ safe, safetyGuidance?, breakdown }` | 安全护栏优先 + `isSameOriginRequest` 防跨站，快模型 JSON 输出（< 2s） |
+| `/api/roundtable/convene` | POST | `{ breakdown, followUpNote?, preferPresetId? }` | `{ seats, sources, sessionId, seatSignature, degraded? }` | 2 组查询并发 `zhihu_search` + 原问题直连 `question_answers` + 签发服务端会话与 HMAC |
+| `/api/roundtable/turn` | POST | `{ seats?, sessionId?, presetId?, seatSignature?, history, userMessage?, targetSeatId?, mode }` | `text/event-stream` | 三层零伪造验席 + `isSameOriginRequest` + 席位隔离上下文 + `enforceTurnGrounding()` 防编造 |
+| `/api/roundtable/card` | POST | `{ breakdown, seats?, sessionId?, presetId?, seatSignature?, history, includeZhida? }` | `{ card, relatedQuestions }` | 结构化决策卡（全数组字段去重）；`includeZhida` 失败静默降级 |
 | `/api/hot-dilemmas` | GET | — | `{ items }` | `hot_list` 60 分钟缓存（≤ 24 次/天） |
-| `/api/auth/zhihu/*` | GET | OAuth 参数 | `HttpOnly` Cookie + 用户基础信息 | 校验 `state`；原始 JSON 无损解析 `uid` 为 string |
+| `/api/auth/zhihu/*` | GET/POST | OAuth 参数 | `HttpOnly` Cookie（按公网 Origin 推导 `Secure`）+ 用户基础信息 | 校验 `state`；原始 JSON 无损解析 `uid` 为 string，无状态会话不落盘 `accessToken` |
 
 ---
 

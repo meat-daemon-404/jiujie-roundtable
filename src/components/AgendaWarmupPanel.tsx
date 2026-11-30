@@ -1,13 +1,12 @@
 "use client";
 
 import type { CSSProperties } from "react";
-import type { AppMessages } from "@/lib/i18n/messages";
+import { MESSAGES } from "@/lib/i18n/messages";
 import type { DilemmaBreakdown, UserLeaningSnapshot } from "@/lib/roundtable/types";
 import { KanshanHost, type KanshanMood } from "./KanshanHost";
 
 interface AgendaWarmupPanelProps {
   mode: "agenda" | "warmup";
-  t: AppMessages;
   kanshanMood: KanshanMood;
   breakdown: DilemmaBreakdown;
   leaning?: UserLeaningSnapshot;
@@ -32,7 +31,6 @@ interface AgendaWarmupPanelProps {
  */
 export function AgendaWarmupPanel({
   mode,
-  t,
   kanshanMood,
   breakdown,
   leaning,
@@ -49,6 +47,7 @@ export function AgendaWarmupPanel({
   onCancelWarmup,
   onConvene,
 }: AgendaWarmupPanelProps) {
+  const t = MESSAGES;
   const isWarmup = mode === "warmup";
   const isDebate = breakdown.topicKind === "public_debate";
   const sliderId = isWarmup ? "warmup-leaning" : "initial-leaning";

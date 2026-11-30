@@ -2,7 +2,7 @@
 
 import { useId } from "react";
 
-export interface TabletopArtProps {
+interface TabletopArtProps {
   topicSummary?: string;
   activeQuote?: string;
   speakingSeatLabel?: string;

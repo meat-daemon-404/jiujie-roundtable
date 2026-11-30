@@ -678,4 +678,50 @@ describe("conveneRoundtable and generateDecisionCard edge hardening", () => {
       else delete process.env.ZHIHU_ACCESS_SECRET;
     }
   });
+
+  it("deduplicates repeated LLM decision-card arrays so React keys and posters never collide", async () => {
+    const prevLlm = process.env.LLM_API_KEY;
+    const prevZhihu = process.env.ZHIHU_ACCESS_SECRET;
+    process.env.LLM_API_KEY = "test-llm-key";
+    delete process.env.ZHIHU_ACCESS_SECRET;
+
+    vi.spyOn(LlmClient.prototype, "completeJson").mockResolvedValueOnce({
+      dilemmaTitle: "去重测试议题",
+      topFactors: ["现金流", "现金流", "成长空间"],
+      consensusPoints: ["留足备用金", "留足备用金"],
+      optionFits: [
+        { option: "考研", bestFor: "能接受延迟就业的人" },
+        { option: "考研", bestFor: "重复项应被丢弃" },
+        { option: "直接工作", bestFor: "想尽快积累现金流的人" },
+      ],
+      commonPitfalls: ["忽略沉没成本", "忽略沉没成本", "盲目跟风"],
+      unverifiedGaps: ["个人家庭兜底能力", "个人家庭兜底能力"],
+      nextStepActions: ["列出半年开销", "列出半年开销", "找前辈聊 15 分钟"],
+      hostNote: "把选择权握在手里。",
+    });
+
+    try {
+      const cardRes = await generateDecisionCard({
+        breakdown: FALLBACK_PRESET.breakdown,
+        seats: FALLBACK_PRESET.seats,
+        history: [],
+      });
+
+      expect(cardRes.card.topFactors).toEqual(["现金流", "成长空间"]);
+      expect(cardRes.card.consensusPoints).toEqual(["留足备用金"]);
+      expect(cardRes.card.optionFits).toEqual([
+        { option: "考研", bestFor: "能接受延迟就业的人" },
+        { option: "直接工作", bestFor: "想尽快积累现金流的人" },
+      ]);
+      expect(cardRes.card.commonPitfalls).toEqual(["忽略沉没成本", "盲目跟风"]);
+      expect(cardRes.card.unverifiedGaps).toEqual(["个人家庭兜底能力"]);
+      expect(cardRes.card.nextStepActions).toEqual(["列出半年开销", "找前辈聊 15 分钟"]);
+    } finally {
+      vi.restoreAllMocks();
+      if (prevLlm !== undefined) process.env.LLM_API_KEY = prevLlm;
+      else delete process.env.LLM_API_KEY;
+      if (prevZhihu !== undefined) process.env.ZHIHU_ACCESS_SECRET = prevZhihu;
+      else delete process.env.ZHIHU_ACCESS_SECRET;
+    }
+  });
 });

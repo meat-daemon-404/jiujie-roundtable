@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type RefObject } from "react";
-import type { AppMessages } from "@/lib/i18n/messages";
+import { MESSAGES } from "@/lib/i18n/messages";
 import { CITATION_ID, CITATION_SPLIT, SEAT_PALETTE } from "@/lib/roundtable/constants";
 import type {
   ResonatedPoint,
@@ -28,7 +28,6 @@ interface MinutesVoiceControls {
 }
 
 interface MinutesPanelProps {
-  t: AppMessages;
   turns: RoundtableTurn[];
   seats: RoundtableSeat[];
   seatIndexMap: Map<string, number>;
@@ -53,12 +52,15 @@ interface MinutesPanelProps {
   onToggleResonate: (turn: RoundtableTurn) => void;
   onChallengeTurn: (turn: RoundtableTurn) => void;
   onOpenSource: (source: SourceReference) => void;
-  onNextTurn: (customPrompt?: string, mode?: "normal" | "clash") => void;
+  onNextTurn: (
+    customPrompt?: string,
+    mode?: "normal" | "clash",
+    overrideTargetSeatId?: string
+  ) => void;
   onGenerateCard: () => void;
 }
 
 export function MinutesPanel({
-  t,
   turns,
   seats,
   seatIndexMap,
@@ -86,6 +88,7 @@ export function MinutesPanel({
   onNextTurn,
   onGenerateCard,
 }: MinutesPanelProps) {
+  const t = MESSAGES;
   const [showFirstGuide, setShowFirstGuide] = useState(true);
   const [speakerFilter, setSpeakerFilter] = useState<string>("all");
   const [showJumpLatest, setShowJumpLatest] = useState(false);
@@ -632,7 +635,10 @@ export function MinutesPanel({
             <button
               type="button"
               disabled={isBusy}
-              onClick={() => onNextTurn("", "normal")}
+              onClick={() => {
+                if (targetSeatId) onClearTargetSeat();
+                onNextTurn("", "normal", "");
+              }}
               className={`min-h-9 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition disabled:opacity-40 ${
                 unspokenCount > 0 && turns.length > 0
                   ? "border-amber-300 bg-amber-50 text-amber-950 hover:bg-amber-100"

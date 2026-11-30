@@ -129,6 +129,7 @@ export function useRoundtableVoice() {
   }, [supported]);
 
   const queueRef = useRef<VoiceQueueItem[]>([]);
+  const currentItemRef = useRef<VoiceQueueItem | null>(null);
   const isPlayingRef = useRef(false);
   const playGenRef = useRef(0);
   const activeUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
@@ -142,6 +143,7 @@ export function useRoundtableVoice() {
       const next = queueRef.current.shift();
       setQueuedCount(queueRef.current.length);
       if (!next) {
+        currentItemRef.current = null;
         activeUtteranceRef.current = null;
         setSpeakingTurnId(null);
         return;
@@ -169,12 +171,14 @@ export function useRoundtableVoice() {
       utterance.pitch = pool.length >= 2 ? Number((1 + (profile.pitch - 1) * 0.45).toFixed(2)) : profile.pitch;
       utterance.rate = Math.min(2, Number((profile.rate * playbackRateRef.current).toFixed(2)));
 
+      currentItemRef.current = next;
       activeUtteranceRef.current = utterance;
       isPlayingRef.current = true;
       setSpeakingTurnId(next.turnId);
 
       const handleFinish = () => {
         if (gen !== playGenRef.current) return;
+        currentItemRef.current = null;
         activeUtteranceRef.current = null;
         isPlayingRef.current = false;
         setSpeakingTurnId(null);
@@ -189,6 +193,7 @@ export function useRoundtableVoice() {
 
   const stop = useCallback(() => {
     playGenRef.current += 1;
+    currentItemRef.current = null;
     activeUtteranceRef.current = null;
     queueRef.current = [];
     isPlayingRef.current = false;
@@ -232,6 +237,7 @@ export function useRoundtableVoice() {
   const skipNext = useCallback(() => {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
     playGenRef.current += 1;
+    currentItemRef.current = null;
     activeUtteranceRef.current = null;
     isPlayingRef.current = false;
     window.speechSynthesis.cancel();
@@ -239,7 +245,26 @@ export function useRoundtableVoice() {
   }, []);
 
   const cyclePlaybackRate = useCallback(() => {
-    setPlaybackRate((prev) => (prev === 1 ? 1.25 : prev === 1.25 ? 1.5 : 1));
+    const nextRate: PlaybackSpeed =
+      playbackRateRef.current === 1 ? 1.25 : playbackRateRef.current === 1.25 ? 1.5 : 1;
+    playbackRateRef.current = nextRate;
+    setPlaybackRate(nextRate);
+    // Apply speed immediately if an utterance is currently speaking, preserving remaining queue
+    if (
+      isPlayingRef.current &&
+      currentItemRef.current &&
+      typeof window !== "undefined" &&
+      "speechSynthesis" in window
+    ) {
+      const activeItem = currentItemRef.current;
+      queueRef.current.unshift(activeItem);
+      playGenRef.current += 1;
+      currentItemRef.current = null;
+      activeUtteranceRef.current = null;
+      isPlayingRef.current = false;
+      window.speechSynthesis.cancel();
+      pumpQueueRef.current();
+    }
   }, []);
 
   const toggleVoiceMode = useCallback(() => {
@@ -254,6 +279,7 @@ export function useRoundtableVoice() {
   useEffect(() => {
     return () => {
       playGenRef.current += 1;
+      currentItemRef.current = null;
       activeUtteranceRef.current = null;
       queueRef.current = [];
       isPlayingRef.current = false;

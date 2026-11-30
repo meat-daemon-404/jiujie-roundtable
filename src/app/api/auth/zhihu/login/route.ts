@@ -6,9 +6,10 @@ import {
   generateRandomToken,
   getZhihuOAuthConfig,
   OAUTH_STATE_COOKIE_NAME,
+  resolvePublicOrigin,
 } from "@/lib/zhihu/oauth";
 
-export async function GET() {
+export async function GET(request: Request) {
   await connection();
   const config = getZhihuOAuthConfig();
   if (!config) {
@@ -20,12 +21,14 @@ export async function GET() {
     );
   }
 
+  const origin = resolvePublicOrigin(request, config);
+  const isHttps = origin.startsWith("https://");
   const state = generateRandomToken();
   const cookieStore = await cookies();
   cookieStore.set(OAUTH_STATE_COOKIE_NAME, state, {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    secure: isHttps,
     path: "/",
     maxAge: 600,
   });

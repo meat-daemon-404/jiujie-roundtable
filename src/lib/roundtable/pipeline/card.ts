@@ -15,6 +15,40 @@ import {
   sanitizeContextForEvidenceWhitelist,
 } from "./shared";
 
+function dedupeStrings(items: unknown, limit: number): string[] {
+  if (!Array.isArray(items)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of items) {
+    if (typeof raw !== "string") continue;
+    const trimmed = raw.trim();
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    out.push(trimmed);
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+function dedupeOptionFits(
+  items: unknown
+): Array<{ option: string; bestFor: string }> {
+  if (!Array.isArray(items)) return [];
+  const seen = new Set<string>();
+  const out: Array<{ option: string; bestFor: string }> = [];
+  for (const raw of items) {
+    if (!raw || typeof raw !== "object") continue;
+    const rec = raw as { option?: unknown; bestFor?: unknown };
+    const option = typeof rec.option === "string" ? rec.option.trim() : "";
+    const bestFor = typeof rec.bestFor === "string" ? rec.bestFor.trim() : "";
+    if (!option || !bestFor || seen.has(option)) continue;
+    seen.add(option);
+    out.push({ option, bestFor });
+    if (out.length >= 4) break;
+  }
+  return out;
+}
+
 export async function generateDecisionCard(params: {
   breakdown: DilemmaBreakdown;
   seats: RoundtableSeat[];
@@ -333,60 +367,72 @@ export async function generateDecisionCard(params: {
       zhidaPromise,
     ]);
 
+    const parsedFactors = dedupeStrings(parsed.topFactors, 4);
+    const parsedConsensus = dedupeStrings(parsed.consensusPoints, 2);
+    const parsedFits = dedupeOptionFits(parsed.optionFits);
+    const parsedPitfalls = dedupeStrings(parsed.commonPitfalls, 3);
+    const parsedGaps = dedupeStrings(parsed.unverifiedGaps, 2);
+    const parsedActions = dedupeStrings(parsed.nextStepActions, 3);
+
     return {
       mode: "llm",
       card: {
         dilemmaTitle: parsed.dilemmaTitle || breakdown.summary,
         topicKind: breakdown.topicKind,
-        topFactors: parsed.topFactors?.length ? parsed.topFactors.slice(0, 4) : breakdown.keyFactors,
-        consensusPoints: parsed.consensusPoints?.length
-          ? parsed.consensusPoints.slice(0, 2)
-          : isDebate
-            ? ["正反两派都认同：应把已发生的一手事实与短期情绪判断分开核验"]
-            : ["所有过来人都提醒：先算清现实底线与退路，再决定是否承担试错代价"],
+        topFactors: parsedFactors.length > 0 ? parsedFactors : breakdown.keyFactors,
+        consensusPoints:
+          parsedConsensus.length > 0
+            ? parsedConsensus
+            : isDebate
+              ? ["正反两派都认同：应把已发生的一手事实与短期情绪判断分开核验"]
+              : ["所有过来人都提醒：先算清现实底线与退路，再决定是否承担试错代价"],
         coreDivergence:
           parsed.coreDivergence ||
           (isDebate
             ? "已披露的行业事实与案例可以交叉核对，真正分歧在于各方看重的评估周期与前提假设。"
             : "客观门槛与现金流可以提前核对，真正的分歧在于你更看重短期确定性还是长期上限。"),
-        optionFits: parsed.optionFits?.length
-          ? parsed.optionFits
-          : breakdown.options.map((o) => ({
-              option: o,
-              bestFor: isDebate
-                ? "更看重该立场核心假设与一线实证的观察视角"
-                : "适合与该路径长期收益匹配的人",
-            })),
+        optionFits:
+          parsedFits.length > 0
+            ? parsedFits
+            : breakdown.options.map((o) => ({
+                option: o,
+                bestFor: isDebate
+                  ? "更看重该立场核心假设与一线实证的观察视角"
+                  : "适合与该路径长期收益匹配的人",
+              })),
         futureLetters: normalizeFutureLetters(parsed.futureLetters),
-        commonPitfalls: parsed.commonPitfalls?.length
-          ? parsed.commonPitfalls.slice(0, 3)
-          : isDebate
-            ? ["只看单一阵营高赞切片", "把短期热搜情绪当长期定局", "忽略统计口径与反方样本"]
-            : ["忽略隐性时间成本", "盲目跟风缺乏止损线", "只听单一立场"],
-        unverifiedGaps: parsed.unverifiedGaps?.length
-          ? parsed.unverifiedGaps.slice(0, 2)
-          : isDebate
-            ? [
-                "部分一线内部数据与未公开细节尚未披露，无法仅凭公开讨论完全核实",
-                "议题涉及的行业或技术格局仍在动态变化，长期结果仍待后续一手进展验证",
-              ]
-            : [
-                "你自身真实的抗压底线与家庭隐性支持度，需结合自身情况坦诚评估",
-                "具体团队/导师/岗位的当下真实氛围，无法仅凭往年帖子替代一线打听",
-              ],
-        nextStepActions: parsed.nextStepActions?.length
-          ? parsed.nextStepActions.slice(0, 3)
-          : isDebate
-            ? [
-                `点开上方 1–2 篇高赞原帖，对照核验「${breakdown.options[0] ?? "主派观点"}」的一手论据`,
-                "再深读一篇反方席位原帖，标出最容易被忽略的 1 个反例细节",
-                "持续观察 7 天后续一手进展，不被单一热搜情绪带节奏",
-              ]
-            : [
-                `今晚花 15 分钟写下「${breakdown.options[0] ?? "首选路径"}」的最坏情况兜底线`,
-                "核对 3 条真实行业数据或前辈复盘，校验最核心的顾虑",
-                "约定 7 天后复盘当前心态，不做情绪化冲动决定",
-              ],
+        commonPitfalls:
+          parsedPitfalls.length > 0
+            ? parsedPitfalls
+            : isDebate
+              ? ["只看单一阵营高赞切片", "把短期热搜情绪当长期定局", "忽略统计口径与反方样本"]
+              : ["忽略隐性时间成本", "盲目跟风缺乏止损线", "只听单一立场"],
+        unverifiedGaps:
+          parsedGaps.length > 0
+            ? parsedGaps
+            : isDebate
+              ? [
+                  "部分一线内部数据与未公开细节尚未披露，无法仅凭公开讨论完全核实",
+                  "议题涉及的行业或技术格局仍在动态变化，长期结果仍待后续一手进展验证",
+                ]
+              : [
+                  "你自身真实的抗压底线与家庭隐性支持度，需结合自身情况坦诚评估",
+                  "具体团队/导师/岗位的当下真实氛围，无法仅凭往年帖子替代一线打听",
+                ],
+        nextStepActions:
+          parsedActions.length > 0
+            ? parsedActions
+            : isDebate
+              ? [
+                  `点开上方 1–2 篇高赞原帖，对照核验「${breakdown.options[0] ?? "主派观点"}」的一手论据`,
+                  "再深读一篇反方席位原帖，标出最容易被忽略的 1 个反例细节",
+                  "持续观察 7 天后续一手进展，不被单一热搜情绪带节奏",
+                ]
+              : [
+                  `今晚花 15 分钟写下「${breakdown.options[0] ?? "首选路径"}」的最坏情况兜底线`,
+                  "核对 3 条真实行业数据或前辈复盘，校验最核心的顾虑",
+                  "约定 7 天后复盘当前心态，不做情绪化冲动决定",
+                ],
         hostNote:
           parsed.hostNote ||
           (isDebate

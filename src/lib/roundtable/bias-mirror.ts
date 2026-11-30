@@ -46,7 +46,8 @@ const MAX_NUDGE_MESSAGE_LEN = 68;
 
 const HONEST_BOUNDARY_RE =
   /(原帖未|原帖没|帖里没|原帖里没|未涉及|未提及|没写过|没交代|不敢编|不敢替你|没有遇到|没遇到|没碰上|没经历|经历的边界|经历边界|无法替你|没法替|没法保证|不好说|不同场景|不适用|无法验证)/;
-const WARN_PAIN_RE = /(后悔|裁员|踩坑|吃亏|失利|扛不住|惨痛|劝退|很难回头|崩了|硬伤)/;
+const STRONG_WARN_PAIN_RE = /(后悔|踩坑|吃亏|扛不住|惨痛|劝退|很难回头|崩了|硬伤)/;
+const MILD_SHOCK_WORD_RE = /(裁员|失利|落榜)/;
 const SHIELD_BUFFER_RE =
   /(退路|缓冲|止损|兜底|保底|备选|储蓄|存款|生活费|副业|转行|切换|试错|提前准备|提前留|积累|熬过|稳住|实习项目|背书)/;
 
@@ -587,10 +588,17 @@ export function classifyShockReaction(
   if (downgradedToSpeculation || HONEST_BOUNDARY_RE.test(turnContent)) {
     return { badge: "🧭 原帖未遇此变数", tone: "honest" };
   }
-  if (WARN_PAIN_RE.test(turnContent)) {
+  const hasStrongWarn = STRONG_WARN_PAIN_RE.test(turnContent);
+  const hasShield = SHIELD_BUFFER_RE.test(turnContent);
+  // Echoing shock prompt words like "裁员/落榜" while describing a concrete fallback buffer
+  // must classify as resilient shield, not mislabeled as a hard warning.
+  if (hasShield && !hasStrongWarn) {
+    return { badge: "🛡️ 原帖提及应对退路", tone: "shield" };
+  }
+  if (hasStrongWarn || MILD_SHOCK_WORD_RE.test(turnContent)) {
     return { badge: "⚠️ 亲历硬伤预警", tone: "warn" };
   }
-  if (SHIELD_BUFFER_RE.test(turnContent)) {
+  if (hasShield) {
     return { badge: "🛡️ 原帖提及应对退路", tone: "shield" };
   }
   return { badge: "💬 原帖视角回应", tone: "neutral" };

@@ -29,7 +29,7 @@ export function RoundtableWorkspace() {
 
   const warmupProps = ctrl.breakdown
     ? {
-        t, kanshanMood: ctrl.kanshanMood, breakdown: ctrl.breakdown, leaning: ctrl.leaning,
+        kanshanMood: ctrl.kanshanMood, breakdown: ctrl.breakdown, leaning: ctrl.leaning,
         contextChips: ctrl.contextChips, selectedContextParts: ctrl.selectedContextParts,
         userContext: ctrl.userContext, isBusy: ctrl.isBusy, loadingText: ctrl.loadingText,
         onChangeInitialLeaning: ctrl.handleChangeInitialLeaning,
@@ -164,7 +164,6 @@ export function RoundtableWorkspace() {
       {/* === STAGE 1: SALON INVITATION LANDING === */}
       {ctrl.stage === "input" && (
         <LandingView
-          t={t}
           kanshanMood={ctrl.kanshanMood}
           rawInput={ctrl.rawInput}
           detectedQuestionUrl={ctrl.detectedQuestionUrl}
@@ -358,7 +357,6 @@ export function RoundtableWorkspace() {
 
                 {/* RIGHT: Live Salon Minutes & Interactive Console */}
                 <MinutesPanel
-                  t={t}
                   topicKind={ctrl.breakdown?.topicKind}
                   turns={ctrl.turns}
                   seats={ctrl.seats}

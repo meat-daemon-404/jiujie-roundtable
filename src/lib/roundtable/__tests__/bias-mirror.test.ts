@@ -343,6 +343,13 @@ describe("classifyShockReaction", () => {
       badge: "🛡️ 原帖提及应对退路",
       tone: "shield",
     });
+    // Echoing shock prompt keywords ("裁员"/"落榜") while describing a concrete fallback buffer must classify as shield, not warn
+    expect(
+      classifyShockReaction("当年遇到裁员后我靠提前留好的半年存款和副业退路稳住了节奏。")
+    ).toEqual({
+      badge: "🛡️ 原帖提及应对退路",
+      tone: "shield",
+    });
     // No buffer, pain, or boundary keywords -> must NOT falsely award green shield
     expect(classifyShockReaction("按我原帖的经历，当时就是按部就班推进工作节奏。")).toEqual({
       badge: "💬 原帖视角回应",

@@ -1,11 +1,18 @@
 import { connection, NextResponse } from "next/server";
 import { checkRequestRateLimit } from "@/lib/cache/rate-limit";
-import { readJsonWithLimit, sanitizeBreakdownInput } from "@/lib/http/request-guard";
+import {
+  isSameOriginRequest,
+  readJsonWithLimit,
+  sanitizeBreakdownInput,
+} from "@/lib/http/request-guard";
 import { conveneRoundtable } from "@/lib/roundtable/pipeline";
 import { checkDilemmaSafety } from "@/lib/roundtable/safety";
 
 export async function POST(request: Request) {
   await connection();
+  if (!isSameOriginRequest(request)) {
+    return NextResponse.json({ error: "拒绝跨站调用。" }, { status: 403 });
+  }
   const rl = checkRequestRateLimit(request, "convene", 30, 10 * 60 * 1000);
   if (!rl.allowed) {
     return NextResponse.json(

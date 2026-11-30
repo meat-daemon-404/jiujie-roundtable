@@ -158,7 +158,7 @@ export function appendReturnCheckIn(id: string, newLeaningValue: number): Decisi
   return updatedCard;
 }
 
-export function buildCardWithReturnCheckIn(
+function buildCardWithReturnCheckIn(
   card: DecisionCard,
   newLeaningValue: number
 ): DecisionCard | null {

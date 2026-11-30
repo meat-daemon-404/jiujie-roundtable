@@ -542,9 +542,9 @@ export function DecisionCardView({
             </span>
           </div>
           <div className="mt-2 space-y-1.5">
-            {card.testedShocks.map((shock) => (
+            {card.testedShocks.map((shock, sIdx) => (
               <div
-                key={shock.title}
+                key={`${shock.title}_${sIdx}`}
                 className="flex flex-wrap items-center gap-1.5 rounded-xl border border-amber-200/70 bg-white/90 px-2.5 py-1.5 text-xs"
               >
                 <span className="font-semibold text-stone-900">「{shock.title}」</span>
@@ -573,7 +573,7 @@ export function DecisionCardView({
       <div className="mt-5 flex flex-wrap gap-2">
         {card.topFactors.map((factor, i) => (
           <span
-            key={factor}
+            key={`${factor}_${i}`}
             className="rounded-lg border border-stone-200 bg-white px-3 py-1 text-xs font-semibold text-stone-800"
           >
             #{i + 1} {factor}
@@ -593,8 +593,8 @@ export function DecisionCardView({
                   : `🤝 ${card.totalSeatCount && card.totalSeatCount < 4 ? `${card.totalSeatCount} 席` : "四席"}共识底线（各方都承认）`}
               </h3>
               <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-stone-700">
-                {card.consensusPoints.map((pt) => (
-                  <li key={pt}>• {pt}</li>
+                {card.consensusPoints.map((pt, idx) => (
+                  <li key={`${pt}_${idx}`}>• {pt}</li>
                 ))}
               </ul>
             </div>
@@ -626,7 +626,7 @@ export function DecisionCardView({
             {card.nextStepActions.map((act, idx) => {
               const done = Boolean(checkedActions[idx]);
               return (
-                <li key={act}>
+                <li key={`${act}_${idx}`}>
                   <label className="flex cursor-pointer items-start gap-2.5 rounded-xl bg-white/85 px-3 py-2 text-xs leading-relaxed text-stone-800 transition hover:bg-white">
                     <input
                       type="checkbox"
@@ -755,9 +755,9 @@ export function DecisionCardView({
 
           {card.optionFits.length > 0 && (
             <div className="grid gap-3 sm:grid-cols-2">
-              {card.optionFits.map((item) => (
+              {card.optionFits.map((item, idx) => (
                 <div
-                  key={item.option}
+                  key={`${item.option}_${idx}`}
                   className="rounded-2xl border border-stone-200/90 bg-white/95 p-4"
                 >
                   <h3 className="text-sm font-bold text-stone-900">{item.option}</h3>
@@ -791,8 +791,8 @@ export function DecisionCardView({
               {isDebate ? "⚠️ 讨论中最容易踩的 3 个认知误区" : t.pitfallsTitle}
             </h3>
             <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-sm text-amber-950/90">
-              {card.commonPitfalls.map((pit) => (
-                <li key={pit}>{pit}</li>
+              {card.commonPitfalls.map((pit, idx) => (
+                <li key={`${pit}_${idx}`}>{pit}</li>
               ))}
             </ol>
           </div>
@@ -805,8 +805,8 @@ export function DecisionCardView({
                   : "❓ 过来人替你定不了的盲区（诚实边界 · 需亲自核实）"}
               </h3>
               <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-stone-600">
-                {card.unverifiedGaps.map((gap) => (
-                  <li key={gap}>• {gap}</li>
+                {card.unverifiedGaps.map((gap, idx) => (
+                  <li key={`${gap}_${idx}`}>• {gap}</li>
                 ))}
               </ul>
             </div>
@@ -881,8 +881,8 @@ export function DecisionCardView({
                 {isDebate ? "延伸讨论 · 知乎上大家还在热议的相关问题" : t.relatedTitle}
               </p>
               <ul className="mt-2 space-y-1.5">
-                {card.relatedQuestions.map((q) => (
-                  <li key={q.url} className="break-words text-xs leading-relaxed">
+                {card.relatedQuestions.map((q, idx) => (
+                  <li key={`${q.url}_${idx}`} className="break-words text-xs leading-relaxed">
                     <a
                       href={q.url}
                       target="_blank"
