@@ -9,8 +9,9 @@ export function deriveSpokenSeatIds(
 ): Set<string> {
   const ids = new Set<string>();
   for (const item of turns) {
-    if (item.seatId && item.turnId !== streamingTurnId) {
-      ids.add(item.seatId);
+    const sid = item.seatId ?? item.originSeatId;
+    if (sid && item.turnId !== streamingTurnId) {
+      ids.add(sid);
     }
   }
   return ids;

@@ -737,4 +737,55 @@ describe("conveneRoundtable and generateDecisionCard edge hardening", () => {
     expect(seats[0].personaSummary).toContain("原问题直连回答");
     expect(seats[0].personaSummary).not.toContain("0 赞");
   });
+
+  it("generateDecisionCard keeps LLM futureLetters that cite a numeric source authorName", async () => {
+    const prevLlm = process.env.LLM_API_KEY;
+    const prevZhihu = process.env.ZHIHU_ACCESS_SECRET;
+    process.env.LLM_API_KEY = "test-llm-key";
+    delete process.env.ZHIHU_ACCESS_SECRET;
+
+    const customSeats = structuredClone(FALLBACK_PRESET.seats.slice(0, 2));
+    customSeats[0].experiences[0].source.authorName = "985上岸学长";
+    const srcId0 = customSeats[0].experiences[0].sourceId;
+
+    const expectedLetter =
+      "正如「985上岸学长」在知乎原帖里反复强调的那样，做决定前先把底线和缓冲期算清楚，比盲目焦虑更有用。";
+
+    vi.spyOn(LlmClient.prototype, "completeJson").mockResolvedValueOnce({
+      dilemmaTitle: "考研还是工作",
+      topFactors: ["长期成长"],
+      optionFits: [
+        { option: "考研", bestFor: "能接受延迟就业的人" },
+        { option: "直接工作", bestFor: "看重现金流的人" },
+      ],
+      commonPitfalls: ["忽略时间成本"],
+      futureLetters: [
+        {
+          option: "考研",
+          title: "走过考研的回望提醒",
+          letter: expectedLetter,
+          groundedSeatLabel: customSeats[0].label,
+          sourceIds: [srcId0],
+        },
+      ],
+      hostNote: "把选择权握在自己手里。",
+    });
+
+    try {
+      const cardRes = await generateDecisionCard({
+        breakdown: FALLBACK_PRESET.breakdown,
+        seats: customSeats,
+        history: [],
+      });
+
+      expect(cardRes.card.futureLetters?.[0]?.letter).toBe(expectedLetter);
+      expect(cardRes.card.futureLetters?.[0]?.sourceAuthor).toBe("985上岸学长");
+    } finally {
+      vi.restoreAllMocks();
+      if (prevLlm !== undefined) process.env.LLM_API_KEY = prevLlm;
+      else delete process.env.LLM_API_KEY;
+      if (prevZhihu !== undefined) process.env.ZHIHU_ACCESS_SECRET = prevZhihu;
+      else delete process.env.ZHIHU_ACCESS_SECRET;
+    }
+  });
 });

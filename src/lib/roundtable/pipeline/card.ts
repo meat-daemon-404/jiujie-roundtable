@@ -163,7 +163,9 @@ export async function generateDecisionCard(params: {
 
   const sourceById = new Map(sources.map((s) => [s.sourceId, s]));
   const quoteById = new Map(
-    seats.flatMap((s) => s.experiences.map((e) => [e.sourceId, `${e.source.title} ${e.quote}`]))
+    seats.flatMap((s) =>
+      s.experiences.map((e) => [e.sourceId, `${e.source.title} ${e.source.authorName} ${e.quote}`])
+    )
   );
   const normalizeFutureLetters = (raw?: FutureLetter[]): FutureLetter[] => {
     const fallbackLetters = buildFallbackFutureLetters();

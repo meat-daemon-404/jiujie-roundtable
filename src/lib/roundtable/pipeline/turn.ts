@@ -370,7 +370,9 @@ export async function* streamRoundtableTurns(params: {
       )
     : "";
   const spokenIdsInHistory = new Set(
-    history.filter((h) => h.speakerType === "seat" && h.seatId).map((h) => h.seatId as string)
+    history
+      .map((h) => h.seatId ?? h.originSeatId)
+      .filter((id): id is string => Boolean(id))
   );
   const unspokenSeats = seats.filter((s) => !spokenIdsInHistory.has(s.seatId));
   const matchedTargetSeats = targetSeatId

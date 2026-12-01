@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, type Dispatch, type MutableRefObject } from "react";
+import { useEffect, useRef, type Dispatch, type MutableRefObject } from "react";
 import type { HotDilemmaItem } from "@/components/LandingView";
 import { getPresetById } from "./presets";
 import type { RoundtableAction, RoundtableState } from "./roundtable-reducer";
@@ -22,6 +22,7 @@ export interface RoundtableEffectsParams {
  * - Deep-link (`?starter=`, `?q=`, `?demo=1`) hydration (React 19 Strict Mode safe)
  * - Global Escape shortcut (closes context drawer, clears target seat, stops voice)
  * - Zhihu hot-list dilemma loader
+ * - Smooth scroll-to-top on stage transitions (respects prefers-reduced-motion)
  */
 export function useRoundtableEffects({
   state,
@@ -220,4 +221,15 @@ export function useRoundtableEffects({
       .catch(() => {});
     return () => controller.abort();
   }, [dispatch]);
+
+  // 6. Scroll viewport to top on stage transitions (skipping initial mount)
+  const prevStageRef = useRef(stage);
+  useEffect(() => {
+    if (prevStageRef.current === stage) return;
+    prevStageRef.current = stage;
+    const prefersReduced =
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.scrollTo({ top: 0, behavior: prefersReduced ? "auto" : "smooth" });
+  }, [stage]);
 }

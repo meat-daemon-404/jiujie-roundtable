@@ -97,10 +97,10 @@ function collectSpokenSeatIds(seats: RoundtableSeat[], turns: RoundtableTurn[]):
   const spoken = new Set<string>();
 
   for (const turn of turns) {
-    if (turn.speakerType !== "seat") continue;
-    if (turn.seatId && validSeatIds.has(turn.seatId)) {
-      spoken.add(turn.seatId);
-    } else if (seatIdByLabel.has(turn.speakerName)) {
+    const attributedSeatId = turn.seatId ?? turn.originSeatId;
+    if (attributedSeatId && validSeatIds.has(attributedSeatId)) {
+      spoken.add(attributedSeatId);
+    } else if (turn.speakerType === "seat" && seatIdByLabel.has(turn.speakerName)) {
       spoken.add(seatIdByLabel.get(turn.speakerName)!);
     }
   }

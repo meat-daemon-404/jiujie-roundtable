@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { buildListeningMirror } from "../bias-mirror";
 import { buildShareDeepLink } from "../clipboard";
 import { sampleLeaningMilestones } from "../leaning";
 import {
@@ -87,10 +88,44 @@ describe("roundtable-view-model, clipboard deep links & leaning sampling", () =>
           content: "正在流式吐字",
           citedSourceIds: [],
         },
+        {
+          turnId: "t3",
+          speakerType: "host",
+          originSeatId: "seat_3",
+          speakerName: "刘看山（圆桌主持）",
+          content: "这位席位原帖未涉及该变数，诚实说明经历边界。",
+          citedSourceIds: [],
+          downgradedToSpeculation: true,
+        },
       ],
       "t2"
     );
-    expect(Array.from(spoken)).toEqual(["seat_1"]);
+    expect(Array.from(spoken)).toEqual(["seat_1", "seat_3"]);
+
+    const mirror = buildListeningMirror({
+      seats: FALLBACK_PRESET.seats.slice(0, 3),
+      turns: [
+        {
+          turnId: "m1",
+          speakerType: "seat",
+          seatId: FALLBACK_PRESET.seats[0].seatId,
+          speakerName: FALLBACK_PRESET.seats[0].label,
+          content: "亲历分享",
+          citedSourceIds: [],
+        },
+        {
+          turnId: "m2",
+          speakerType: "host",
+          originSeatId: FALLBACK_PRESET.seats[1].seatId,
+          speakerName: "刘看山（圆桌主持）",
+          content: "原帖未遇此变数",
+          citedSourceIds: [],
+          downgradedToSpeculation: true,
+        },
+      ],
+      resonatedMap: {},
+    });
+    expect(mirror.spokenCount).toBe(2);
     expect(
       deriveActiveQuote([
         {

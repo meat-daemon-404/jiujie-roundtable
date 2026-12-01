@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { MESSAGES } from "@/lib/i18n/messages";
 import { CITATION_ID, CITATION_SPLIT, SEAT_PALETTE } from "@/lib/roundtable/constants";
+import { deriveSpokenSeatIds } from "@/lib/roundtable/roundtable-view-model";
 import type {
   ResonatedPoint,
   RoundtableSeat,
@@ -114,11 +115,7 @@ export function MinutesPanel({
   const lastHostTurnId = [...turns].reverse().find((item) => item.speakerType === "host")?.turnId;
 
   const playableTurns = turns.filter((item) => item.speakerType !== "user" && item.content.trim().length > 0);
-  const spokenSeatIdSet = new Set(
-    turns
-      .filter((item) => item.speakerType === "seat" && item.seatId && item.turnId !== streamingTurnId)
-      .map((item) => item.seatId as string)
-  );
+  const spokenSeatIdSet = deriveSpokenSeatIds(turns, streamingTurnId);
   const unspokenCount = seats.filter((s) => !spokenSeatIdSet.has(s.seatId)).length;
   const hostTurnCount = turns.filter((item) => item.speakerType === "host").length;
   const seatTurnCounts = new Map<string, number>();
@@ -279,7 +276,7 @@ export function MinutesPanel({
             <button
               type="button"
               onClick={voice.cyclePlaybackRate}
-              className="rounded-md bg-white/15 px-2 py-0.5 text-[11px] font-semibold hover:bg-white/25"
+              className="min-h-7 rounded-md bg-white/15 px-2.5 py-1 text-[11px] font-semibold hover:bg-white/25"
             >
               {voice.playbackRate}×
             </button>
@@ -287,7 +284,7 @@ export function MinutesPanel({
               <button
                 type="button"
                 onClick={voice.skipNext}
-                className="rounded-md bg-white/15 px-2 py-0.5 text-[11px] font-semibold hover:bg-white/25"
+                className="min-h-7 rounded-md bg-white/15 px-2.5 py-1 text-[11px] font-semibold hover:bg-white/25"
               >
                 ⏭ 下一位
               </button>
@@ -295,7 +292,7 @@ export function MinutesPanel({
             <button
               type="button"
               onClick={voice.stop}
-              className="rounded-md bg-white/20 px-2 py-0.5 text-[11px] font-semibold hover:bg-white/30"
+              className="min-h-7 rounded-md bg-white/20 px-2.5 py-1 text-[11px] font-semibold hover:bg-white/30"
             >
               ⏹ 停止
             </button>
@@ -313,7 +310,7 @@ export function MinutesPanel({
             type="button"
             onClick={() => setShowFirstGuide(false)}
             aria-label="关闭引导提示"
-            className="shrink-0 rounded px-1.5 py-0.5 text-blue-600 hover:bg-blue-100"
+            className="inline-flex min-h-8 min-w-8 shrink-0 items-center justify-center rounded-md text-blue-600 hover:bg-blue-100"
           >
             ✕
           </button>
