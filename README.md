@@ -64,6 +64,7 @@ pnpm check:submit       # 提交前合规、品牌资产与静态密钥零泄漏
 - 全周期项目规划与排期：[docs/roadmap.md](./docs/roadmap.md)
 - 3 分钟演示视频脚本 & 5 分钟决赛路演手册：[docs/demo-and-pitch.md](./docs/demo-and-pitch.md)
 - 12 月 5 日上线发布、人气冲刺与决赛演示作战手册：[docs/launch-day-kit.md](./docs/launch-day-kit.md)
+- 12 月 19 日决赛 6 页离线可放映路演幻灯片（1920×1080，支持键盘/全屏/打印 PDF）：[docs/pitch-deck.html](./docs/pitch-deck.html)
 - 原创研发日志：[devlog/](./devlog/)
 
 ## 合规声明

@@ -269,6 +269,10 @@ async function main() {
 
   console.log("\n=== 双指标评测汇总 ===");
   console.log(summary);
+  if (ok.length === 0) {
+    console.error("❌ 本次评测全部用例均失败，已保留历史报告不覆盖 devlog/eval-latest.json。");
+    process.exit(1);
+  }
   fs.writeFileSync(OUT_PATH, JSON.stringify({ summary, results }, null, 2), "utf8");
   console.log(`✅ 报告已保存：${path.relative(ROOT, OUT_PATH)}`);
 }

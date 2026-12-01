@@ -1,0 +1,1367 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>纠结圆桌（Jiujie Roundtable）· 2026 知乎黑客松 S3 决赛路演</title>
+  <style>
+    /* ===========================================
+       FIXED 16:9 STAGE: MANDATORY BASE STYLES
+       Include this ENTIRE file in every presentation.
+       Slides are authored at 1920×1080 and scaled as a whole.
+       =========================================== */
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background: var(--stage-bg, #161310);
+    }
+
+    .deck-viewport {
+      position: fixed;
+      inset: 0;
+      overflow: hidden;
+      background: var(--stage-bg, #161310);
+    }
+
+    .deck-stage {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      transform-origin: 0 0;
+      background: var(--slide-bg, #f6f2ea);
+      box-shadow: 0 36px 96px rgba(0, 0, 0, 0.55);
+    }
+
+    .slide {
+      position: absolute;
+      inset: 0;
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      display: block;
+      visibility: hidden;
+      opacity: 0;
+      pointer-events: none;
+      background: var(--slide-bg, #f6f2ea);
+      transition: opacity 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .slide.active,
+    .slide.visible {
+      visibility: visible;
+      opacity: 1;
+      pointer-events: auto;
+      z-index: 1;
+    }
+
+    img,
+    video,
+    canvas,
+    svg {
+      max-width: 100%;
+      max-height: 100%;
+    }
+
+    .deck-controls {
+      position: fixed;
+      left: 50%;
+      bottom: 22px;
+      transform: translateX(-50%);
+      z-index: 1000;
+    }
+
+    @media print {
+      @page {
+        size: 1920px 1080px;
+        margin: 0;
+      }
+
+      html,
+      body {
+        width: 1920px;
+        height: auto;
+        overflow: visible;
+        background: #fff;
+      }
+
+      .deck-viewport {
+        position: static;
+        overflow: visible;
+        background: #fff;
+      }
+
+      .deck-stage {
+        position: static;
+        width: auto;
+        height: auto;
+        transform: none !important;
+        background: none;
+        box-shadow: none;
+      }
+
+      .slide {
+        position: relative;
+        display: block !important;
+        visibility: visible !important;
+        opacity: 1 !important;
+        pointer-events: auto !important;
+        width: 1920px;
+        height: 1080px;
+        break-after: page;
+        page-break-after: always;
+      }
+
+      .slide:last-child {
+        break-after: auto;
+        page-break-after: auto;
+      }
+
+      .deck-controls,
+      .speaker-notes-drawer,
+      .progress-rail {
+        display: none !important;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *,
+      *::before,
+      *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.2s !important;
+      }
+    }
+
+    /* ===========================================
+       WARM OAK & ZHIHU EDITORIAL DESIGN SYSTEM
+       =========================================== */
+
+    :root {
+      --stage-bg: #17130f;
+      --slide-bg: #f6f2ea;
+      --paper-card: #fffdf9;
+      --paper-soft: #fbf7ef;
+      --ink: #1c1917;
+      --ink-muted: #57534e;
+      --ink-faint: #8a8177;
+      --brass: #c89d66;
+      --brass-deep: #8b5e2b;
+      --brass-line: rgba(200, 157, 102, 0.34);
+      --zhihu: #1763e8;
+      --zhihu-soft: #eaf2ff;
+      --emerald: #047857;
+      --emerald-soft: #ecfdf5;
+      --rose: #e11d48;
+      --rose-soft: #fff1f2;
+      --amber: #b45309;
+      --amber-soft: #fffbeb;
+      --dark-bg: #1b1713;
+      --dark-card: #26201a;
+      --dark-line: rgba(216, 183, 132, 0.24);
+      --font-display: "Songti SC", "Noto Serif SC", "STSong", "Source Han Serif CN", "SimSun", Georgia, serif;
+      --font-sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+      --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, "SFMono-Regular", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    .slide {
+      font-family: var(--font-sans);
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 12% 8%, rgba(200, 157, 102, 0.14), transparent 40%),
+        radial-gradient(circle at 92% 88%, rgba(23, 99, 232, 0.08), transparent 42%),
+        var(--slide-bg);
+    }
+
+    .slide-dark {
+      color: #f7f3eb;
+      background:
+        radial-gradient(circle at 86% 12%, rgba(23, 99, 232, 0.22), transparent 38%),
+        radial-gradient(circle at 14% 86%, rgba(200, 157, 102, 0.18), transparent 42%),
+        var(--dark-bg);
+    }
+
+    .slide-inner {
+      position: relative;
+      width: 1920px;
+      height: 1080px;
+      padding: 68px 88px 84px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    /* Editorial hairline border */
+    .slide-frame {
+      position: absolute;
+      inset: 28px;
+      border: 1px solid var(--brass-line);
+      border-radius: 28px;
+      pointer-events: none;
+    }
+
+    .slide-dark .slide-frame {
+      border-color: var(--dark-line);
+    }
+
+    /* Top kicker bar */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+    }
+
+    .kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--brass-deep);
+      text-transform: uppercase;
+    }
+
+    .slide-dark .kicker {
+      color: #e4c392;
+    }
+
+    .kicker-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      background: var(--zhihu);
+    }
+
+    .slide-dark .kicker-dot {
+      background: #60a5fa;
+    }
+
+    .page-meta {
+      display: inline-flex;
+      align-items: center;
+      gap: 14px;
+      font-family: var(--font-mono);
+      font-size: 19px;
+      font-weight: 600;
+      color: var(--ink-faint);
+    }
+
+    .slide-dark .page-meta {
+      color: rgba(247, 243, 235, 0.56);
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 18px;
+      border-radius: 999px;
+      font-size: 18px;
+      font-weight: 700;
+      line-height: 1.2;
+      white-space: nowrap;
+    }
+
+    .pill-blue {
+      background: var(--zhihu-soft);
+      color: var(--zhihu);
+      border: 1px solid rgba(23, 99, 232, 0.22);
+    }
+
+    .pill-oak {
+      background: #f5ebd8;
+      color: var(--brass-deep);
+      border: 1px solid rgba(200, 157, 102, 0.45);
+    }
+
+    .pill-emerald {
+      background: var(--emerald-soft);
+      color: var(--emerald);
+      border: 1px solid rgba(4, 120, 87, 0.22);
+    }
+
+    .pill-rose {
+      background: var(--rose-soft);
+      color: var(--rose);
+      border: 1px solid rgba(225, 29, 72, 0.22);
+    }
+
+    .pill-dark {
+      background: rgba(255, 255, 255, 0.08);
+      color: #f3dfbd;
+      border: 1px solid rgba(228, 195, 146, 0.28);
+    }
+
+    /* Typography */
+    h1.hero-title {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: 86px;
+      font-weight: 800;
+      line-height: 1.12;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+    }
+
+    h2.slide-title {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: 58px;
+      font-weight: 800;
+      line-height: 1.16;
+      letter-spacing: -0.015em;
+    }
+
+    .subtitle {
+      margin: 18px 0 0;
+      font-size: 26px;
+      line-height: 1.55;
+      color: var(--ink-muted);
+    }
+
+    .slide-dark .subtitle {
+      color: rgba(247, 243, 235, 0.78);
+    }
+
+    .accent-blue {
+      color: var(--zhihu);
+    }
+
+    .accent-brass {
+      color: var(--brass-deep);
+    }
+
+    .slide-dark .accent-brass {
+      color: #e9c793;
+    }
+
+    /* Cards & Grids */
+    .card {
+      background: var(--paper-card);
+      border: 1px solid rgba(200, 157, 102, 0.35);
+      border-radius: 26px;
+      padding: 32px 34px;
+      box-shadow: 0 14px 36px -22px rgba(72, 46, 18, 0.22);
+    }
+
+    .card-dark {
+      background: var(--dark-card);
+      border: 1px solid var(--dark-line);
+      border-radius: 24px;
+      padding: 28px 32px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 32px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 28px;
+    }
+
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 22px;
+    }
+
+    /* Footer bar */
+    .footer-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-top: 1px solid var(--brass-line);
+      padding-top: 18px;
+      font-size: 19px;
+      color: var(--ink-faint);
+    }
+
+    .slide-dark .footer-bar {
+      border-top-color: var(--dark-line);
+      color: rgba(247, 243, 235, 0.52);
+    }
+
+    /* Staggered reveal on active slide */
+    .slide .reveal {
+      opacity: 0;
+      transform: translateY(18px);
+      transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1), transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .slide.active .reveal {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .slide.active .reveal-d1 { transition-delay: 0.06s; }
+    .slide.active .reveal-d2 { transition-delay: 0.14s; }
+    .slide.active .reveal-d3 { transition-delay: 0.22s; }
+    .slide.active .reveal-d4 { transition-delay: 0.30s; }
+
+    /* Slide-specific polish */
+    .hero-split {
+      display: grid;
+      grid-template-columns: 1.12fr 0.88fr;
+      gap: 54px;
+      align-items: center;
+      margin: auto 0;
+    }
+
+    .metric-strip {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 18px;
+      margin-top: 38px;
+    }
+
+    .metric-mini {
+      background: var(--paper-card);
+      border: 1px solid rgba(200, 157, 102, 0.38);
+      border-radius: 20px;
+      padding: 20px 22px;
+    }
+
+    .metric-mini-val {
+      font-family: var(--font-mono);
+      font-size: 38px;
+      font-weight: 800;
+      color: var(--ink);
+      line-height: 1.1;
+    }
+
+    .metric-mini-lbl {
+      margin-top: 8px;
+      font-size: 17px;
+      color: var(--ink-muted);
+    }
+
+    .compare-row {
+      display: grid;
+      grid-template-columns: 0.92fr 1.08fr;
+      gap: 36px;
+      margin-top: 28px;
+    }
+
+    .feature-list {
+      list-style: none;
+      margin: 22px 0 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .feature-list li {
+      display: flex;
+      align-items: flex-start;
+      gap: 14px;
+      font-size: 22px;
+      line-height: 1.5;
+      color: var(--ink-muted);
+    }
+
+    .feature-list strong {
+      color: var(--ink);
+    }
+
+    .demo-step-num {
+      font-family: var(--font-mono);
+      font-size: 20px;
+      font-weight: 800;
+      color: var(--zhihu);
+      background: var(--zhihu-soft);
+      border: 1px solid rgba(23, 99, 232, 0.22);
+      border-radius: 12px;
+      padding: 6px 14px;
+      display: inline-block;
+    }
+
+    .demo-card-title {
+      margin: 18px 0 12px;
+      font-size: 30px;
+      font-weight: 800;
+      color: var(--ink);
+      line-height: 1.25;
+    }
+
+    .demo-card-desc {
+      margin: 0;
+      font-size: 21px;
+      line-height: 1.58;
+      color: var(--ink-muted);
+    }
+
+    .demo-tag-row {
+      margin-top: 22px;
+      padding-top: 18px;
+      border-top: 1px dashed rgba(200, 157, 102, 0.45);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .kpi-big {
+      font-family: var(--font-mono);
+      font-size: 56px;
+      font-weight: 800;
+      line-height: 1.08;
+      color: #f8e5c6;
+    }
+
+    .kpi-blue {
+      color: #60a5fa;
+    }
+
+    .kpi-green {
+      color: #34d399;
+    }
+
+    .kpi-sub {
+      margin-top: 10px;
+      font-size: 19px;
+      line-height: 1.45;
+      color: rgba(247, 243, 235, 0.72);
+    }
+
+    .eco-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 20px;
+      margin-top: 24px;
+    }
+
+    .eco-card {
+      background: var(--paper-card);
+      border: 1px solid rgba(200, 157, 102, 0.34);
+      border-radius: 22px;
+      padding: 24px 24px 22px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 220px;
+    }
+
+    .eco-api {
+      font-family: var(--font-mono);
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--zhihu);
+      background: var(--zhihu-soft);
+      padding: 5px 12px;
+      border-radius: 999px;
+      align-self: flex-start;
+    }
+
+    .eco-name {
+      margin: 14px 0 8px;
+      font-size: 24px;
+      font-weight: 800;
+      color: var(--ink);
+    }
+
+    .eco-desc {
+      margin: 0;
+      font-size: 18px;
+      line-height: 1.5;
+      color: var(--ink-muted);
+    }
+
+    .quote-banner {
+      margin-top: 32px;
+      background: linear-gradient(135deg, #211b15 0%, #2d241b 100%);
+      color: #f9efe0;
+      border: 1px solid rgba(216, 183, 132, 0.42);
+      border-radius: 28px;
+      padding: 42px 52px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 44px;
+    }
+
+    .quote-text {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: 42px;
+      font-weight: 700;
+      line-height: 1.38;
+      color: #fff6e8;
+    }
+
+    /* Chrome outside fixed stage */
+    .progress-rail {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: rgba(255, 255, 255, 0.1);
+      z-index: 1001;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 16.67%;
+      background: linear-gradient(90deg, #c89d66, #1763e8);
+      transition: width 0.3s ease;
+    }
+
+    .deck-controls {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: rgba(24, 20, 16, 0.84);
+      border: 1px solid rgba(216, 183, 132, 0.32);
+      backdrop-filter: blur(10px);
+      color: #f6efe4;
+      font-family: var(--font-sans);
+      font-size: 13px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4);
+    }
+
+    .ctrl-btn {
+      border: none;
+      background: rgba(255, 255, 255, 0.08);
+      color: #f6efe4;
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.16s ease;
+    }
+
+    .ctrl-btn:hover {
+      background: rgba(255, 255, 255, 0.18);
+    }
+
+    .ctrl-btn[aria-pressed="true"] {
+      background: #1763e8;
+      color: #fff;
+    }
+
+    .dot-nav {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 0 6px;
+    }
+
+    .dot-btn {
+      width: 8px;
+      height: 8px;
+      padding: 0;
+      border-radius: 999px;
+      border: none;
+      background: rgba(255, 255, 255, 0.32);
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .dot-btn.active {
+      width: 24px;
+      background: #e9c793;
+    }
+
+    .slide-counter {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      color: rgba(246, 239, 228, 0.8);
+      min-width: 56px;
+      text-align: center;
+    }
+
+    .speaker-notes-drawer {
+      position: fixed;
+      right: 22px;
+      bottom: 78px;
+      width: min(460px, calc(100vw - 44px));
+      padding: 18px 20px;
+      border-radius: 18px;
+      background: rgba(24, 20, 16, 0.94);
+      border: 1px solid rgba(216, 183, 132, 0.38);
+      color: #f5ede1;
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.6;
+      z-index: 1001;
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.45);
+      display: none;
+    }
+
+    .speaker-notes-drawer.open {
+      display: block;
+    }
+
+    .notes-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #e9c793;
+      letter-spacing: 0.06em;
+    }
+  </style>
+</head>
+<body>
+  <div class="progress-rail" aria-hidden="true">
+    <div class="progress-fill" id="progressFill"></div>
+  </div>
+
+  <div class="deck-viewport" id="deckViewport">
+    <main class="deck-stage" id="deckStage" aria-label="纠结圆桌决赛路演幻灯片">
+
+      <!-- =========================================================
+           SLIDE 1 — COVER: PROBLEM & BRAND IDENTITY (0:30)
+           ========================================================= -->
+      <section class="slide active" data-title="封面与破题" data-pace="0:00 – 0:30" data-notes="开场 30 秒直接抓痛点：面对考研/就业/城市/转型这类没有标准答案的人生选择，在知乎翻 200 条回答越看越分裂，通用 AI 又只给四平八稳的端水清单。我一个人两周做出『纠结圆桌』，让刘看山把知乎上真正走过不同路的过来人请到一张橡木圆桌前当面交锋。">
+        <div class="slide-frame"></div>
+        <div class="slide-inner">
+          <div class="topbar">
+            <div class="kicker">
+              <span class="kicker-dot"></span>
+              <span>2026 知乎黑客松 S3 · 湾区共创季</span>
+            </div>
+            <div class="page-meta">
+              <span class="pill pill-blue">赛道：AI × 陪伴与交互</span>
+              <span class="pill pill-oak">Team 90301 · 泽火革</span>
+              <span>01 / 06</span>
+            </div>
+          </div>
+
+          <div class="hero-split">
+            <div class="reveal reveal-d1">
+              <div class="pill pill-oak" style="margin-bottom: 24px;">◯ 空间橡木圆桌 × 知乎真实过来人</div>
+              <h1 class="hero-title">
+                纠结圆桌<br />
+                <span style="font-size: 56px; font-weight: 700; color: var(--brass-deep);">别让一个人的纠结，困在 200 条碎片回答里</span>
+              </h1>
+              <p class="subtitle" style="margin-top: 28px; max-width: 820px;">
+                说出你的纠结，或粘贴任意一条知乎问题链接——<strong>刘看山</strong>将知乎上真正走过每条路的“过来人”请到一张圆形实木桌前，围坐交锋、每句可溯源原帖，30 秒沉淀可执行的个人决策卡。
+              </p>
+
+              <div class="metric-strip reveal reveal-d2">
+                <div class="metric-mini">
+                  <div class="metric-mini-val accent-blue">100%</div>
+                  <div class="metric-mini-lbl">20 题实网 4 席覆盖与立场分化</div>
+                </div>
+                <div class="metric-mini">
+                  <div class="metric-mini-val" style="color: var(--emerald);">96.2%</div>
+                  <div class="metric-mini-lbl">双指标事实忠实度 · 0 撤回闪烁</div>
+                </div>
+                <div class="metric-mini">
+                  <div class="metric-mini-val accent-brass">0ms / 5.3s</div>
+                  <div class="metric-mini-lbl">8 场预置秒开 · 实时入座 P50</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Custom Editorial Oak Roundtable Emblem -->
+            <div class="reveal reveal-d3" style="display: flex; justify-content: center; align-items: center;">
+              <svg viewBox="0 0 680 680" width="640" height="640" role="img" aria-label="纠结圆桌空间座位示意图">
+                <defs>
+                  <radialGradient id="oakTable" cx="42%" cy="38%" r="60%">
+                    <stop offset="0%" stop-color="#f5dfb9" />
+                    <stop offset="58%" stop-color="#d7ae77" />
+                    <stop offset="100%" stop-color="#9e6d36" />
+                  </radialGradient>
+                  <linearGradient id="clashArc" x1="150" y1="210" x2="530" y2="470" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#e11d48" />
+                    <stop offset="100%" stop-color="#1763e8" />
+                  </linearGradient>
+                  <filter id="softShadow" x="-15%" y="-15%" width="130%" height="130%">
+                    <feDropShadow dx="0" dy="16" stdDeviation="18" flood-color="#4e3315" flood-opacity="0.22" />
+                  </filter>
+                </defs>
+
+                <!-- Ambient concentric brass rings -->
+                <circle cx="340" cy="340" r="312" fill="none" stroke="#c89d66" stroke-opacity="0.24" stroke-dasharray="6 8" stroke-width="2" />
+                <circle cx="340" cy="340" r="245" fill="none" stroke="#c89d66" stroke-opacity="0.35" stroke-width="1.5" />
+
+                <!-- Sight lines -->
+                <line x1="138" y1="205" x2="340" y2="340" stroke="#1763e8" stroke-width="2.5" stroke-opacity="0.7" />
+                <line x1="542" y1="205" x2="340" y2="340" stroke="#c89d66" stroke-width="1.8" stroke-dasharray="5 5" stroke-opacity="0.65" />
+                <line x1="138" y1="475" x2="340" y2="340" stroke="#c89d66" stroke-width="1.8" stroke-dasharray="5 5" stroke-opacity="0.65" />
+                <line x1="542" y1="475" x2="340" y2="340" stroke="#e11d48" stroke-width="2.5" stroke-opacity="0.7" />
+
+                <!-- Oak table -->
+                <circle cx="340" cy="340" r="154" fill="url(#oakTable)" stroke="#7a4e21" stroke-width="5" filter="url(#softShadow)" />
+                <circle cx="340" cy="340" r="134" fill="none" stroke="#fff4de" stroke-opacity="0.52" stroke-width="1.5" />
+                <circle cx="340" cy="340" r="92" fill="none" stroke="#8b5e2b" stroke-opacity="0.24" stroke-width="1.5" />
+                <circle cx="340" cy="340" r="46" fill="#fffdf9" fill-opacity="0.88" stroke="#c89d66" stroke-width="2" />
+                <text x="340" y="335" text-anchor="middle" font-size="22" font-weight="800" fill="#1c1917">圆桌</text>
+                <text x="340" y="359" text-anchor="middle" font-size="14" font-weight="700" fill="#8b5e2b">100% 溯源</text>
+
+                <!-- Clash arc -->
+                <path d="M 155 215 Q 340 280 525 465" fill="none" stroke="url(#clashArc)" stroke-width="3.5" stroke-dasharray="8 6" stroke-linecap="round" />
+                <rect x="294" y="254" width="92" height="30" rx="15" fill="#fff1f2" stroke="#fda4af" stroke-width="1.5" />
+                <text x="340" y="274" text-anchor="middle" font-size="14" font-weight="800" fill="#be123c">⚔ 立场交锋</text>
+
+                <!-- 12 o'clock Host: Liu Kanshan -->
+                <g transform="translate(232, 34)">
+                  <rect width="216" height="72" rx="20" fill="#fffdf9" stroke="#1763e8" stroke-width="2.5" filter="url(#softShadow)" />
+                  <circle cx="38" cy="36" r="20" fill="#eaf2ff" />
+                  <text x="38" y="43" text-anchor="middle" font-size="22">🦊</text>
+                  <text x="70" y="32" font-size="19" font-weight="800" fill="#1c1917">刘看山主持</text>
+                  <text x="70" y="54" font-size="14" font-weight="600" fill="#1763e8">防偏听 · 控节奏</text>
+                </g>
+
+                <!-- 4 Seat Cards -->
+                <g transform="translate(18, 152)">
+                  <rect width="212" height="104" rx="22" fill="#fffdf9" stroke="#1763e8" stroke-width="2.5" filter="url(#softShadow)" />
+                  <text x="20" y="34" font-size="14" font-weight="800" fill="#047857">正向走通 · 1,280赞</text>
+                  <text x="20" y="64" font-size="20" font-weight="800" fill="#1c1917">先就业攒经验派</text>
+                  <text x="20" y="88" font-size="14" fill="#57534e">🛡️ 原帖提及应对退路</text>
+                </g>
+
+                <g transform="translate(450, 152)">
+                  <rect width="212" height="104" rx="22" fill="#fffdf9" stroke="#c89d66" stroke-width="2" filter="url(#softShadow)" />
+                  <text x="20" y="34" font-size="14" font-weight="800" fill="#1763e8">理性中立 · 860赞</text>
+                  <text x="20" y="64" font-size="20" font-weight="800" fill="#1c1917">边工作边申硕派</text>
+                  <text x="20" y="88" font-size="14" fill="#57534e">🧭 原帖未遇此变数</text>
+                </g>
+
+                <g transform="translate(18, 424)">
+                  <rect width="212" height="104" rx="22" fill="#fffdf9" stroke="#c89d66" stroke-width="2" filter="url(#softShadow)" />
+                  <text x="20" y="34" font-size="14" font-weight="800" fill="#8b5e2b">二战上岸 · 640赞</text>
+                  <text x="20" y="64" font-size="20" font-weight="800" fill="#1c1917">名校学历跃迁派</text>
+                  <text x="20" y="88" font-size="14" fill="#57534e">💬 亲历扎实 · 可核验</text>
+                </g>
+
+                <g transform="translate(450, 424)">
+                  <rect width="212" height="104" rx="22" fill="#fffdf9" stroke="#e11d48" stroke-width="2.5" filter="url(#softShadow)" />
+                  <text x="20" y="34" font-size="14" font-weight="800" fill="#e11d48">避坑警示 · 2,140赞</text>
+                  <text x="20" y="64" font-size="20" font-weight="800" fill="#1c1917">二战失利代价派</text>
+                  <text x="20" y="88" font-size="14" fill="#57534e">⚠️ 亲历硬伤预警</text>
+                </g>
+
+                <!-- 6 o'clock User Seat -->
+                <g transform="translate(226, 578)">
+                  <rect width="228" height="66" rx="18" fill="#1c1917" />
+                  <text x="114" y="41" text-anchor="middle" font-size="20" font-weight="800" fill="#f8e5c6">🪑 你的专属主位 · 决策权归你</text>
+                </g>
+              </svg>
+            </div>
+          </div>
+
+          <div class="footer-bar">
+            <span>纠结圆桌 · Jiujie Roundtable</span>
+            <span>听完走过每条路的人怎么说，把决定权留给自己</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           SLIDE 2 — PRODUCT REIMAGINATION (0:45)
+           ========================================================= -->
+      <section class="slide" data-title="产品重构：从AI端水到空间圆桌" data-pace="0:30 – 1:15" data-notes="核心差异化 45 秒讲透：通用 AI 面对人生开放题只会端水或顺着哄，知乎海量一手经历又散落难辨真假。我们用极简 3 步直达空间圆桌，独创『反确认偏误防偏听觉察』与『现实黑天鹅压力沙盘』，把知乎多元讨论变成可点名、可听会、可复盘的陪伴体验。">
+        <div class="slide-frame"></div>
+        <div class="slide-inner">
+          <div class="topbar">
+            <div class="kicker"><span class="kicker-dot"></span><span>01 · 产品洞察与交互重构</span></div>
+            <div class="page-meta"><span>痛点破局</span><span>02 / 06</span></div>
+          </div>
+
+          <div class="reveal reveal-d1">
+            <h2 class="slide-title">不是“AI 给 1234 端水清单”，而是<span class="accent-blue">请真实过来人坐一桌交锋</span></h2>
+            <p class="subtitle">知乎痛点调研显示：「情绪当干货 / 可信度难辨」与「收藏后不再看」高居榜首——我们把阅读流重构为 <strong>3 步直达圆桌剧场</strong>。</p>
+          </div>
+
+          <div class="compare-row reveal reveal-d2">
+            <div class="card" style="background: #f2ece2; border-style: dashed;">
+              <span class="pill pill-rose">传统解法困局</span>
+              <h3 style="margin: 18px 0 8px; font-size: 32px; font-weight: 800;">通用 AI 摘要 vs 碎片翻帖</h3>
+              <ul class="feature-list">
+                <li><span>✕</span><span><strong>顺着用户哄（确认偏误）：</strong>只放大你本来想听的理由，越聊越自我说服。</span></li>
+                <li><span>✕</span><span><strong>编造假经历与假数据：</strong>随意杜撰“月薪 3 万 / 录取率 80%”，缺乏出处核验。</span></li>
+                <li><span>✕</span><span><strong>无边界端水：</strong>既不敢亮明硬伤代价，也不知道哪些盲区其实没人替你定得了。</span></li>
+                <li><span>✕</span><span><strong>看完即忘：</strong>刷完 200 条回答依旧焦虑，缺少今晚就能迈出的最小验证行动。</span></li>
+              </ul>
+            </div>
+
+            <div class="card" style="border-color: rgba(23, 99, 232, 0.35); border-width: 2px;">
+              <span class="pill pill-blue">纠结圆桌 · 4 大交互代差</span>
+              <h3 style="margin: 18px 0 8px; font-size: 32px; font-weight: 800;">抛出纠结 → 空间圆桌交锋 → 30 秒个人决策卡</h3>
+              <ul class="feature-list">
+                <li><span>🪞</span><span><strong>刘看山 · 反确认偏误防偏听：</strong>捕捉单边共鸣或偏听，温和邀请被冷落的对立席位泼盆冷水，沉淀「本场倾听镜像」。</span></li>
+                <li><span>💥</span><span><strong>现实黑天鹅压力沙盘：</strong>一键砸入贴题极端变数，4 席并行亮明 <code style="font-family: var(--font-mono); font-size: 19px;">🛡️退路 / ⚠️硬伤 / 🧭未遇此变数</code>。</span></li>
+                <li><span>📊</span><span><strong>围坐圆桌 ⇄ 理性对照双视图：</strong>1–5 维度权重重排 + 维度盲区提醒，并支持 0ms 实时重算「🎯 处境高度相似」。</span></li>
+                <li><span>🎙️</span><span><strong>多声线有声播客 + 防忘闭环：</strong>分段朗读防 15s 断流，散会导出 2× 杂志海报、7 日 <code style="font-family: var(--font-mono); font-size: 19px;">.ics</code> 日历与回访心路折线。</span></li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="footer-bar">
+            <span>极简 3 步直达 · 桌面 1440px &amp; 移动 375px 双端零溢出实机验收</span>
+            <span>支持个人抉择（personal_choice）与知乎热点辩论（public_debate）双语境</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           SLIDE 3 — LIVE DEMO 3-HIT PLAYBOOK (1:45)
+           ========================================================= -->
+      <section class="slide" data-title="现场实操演示 · 3 连击" data-pace="1:15 – 3:00" data-notes="此时直接切到浏览器真机实操（打开 ?demo=1 投屏模式）：① 点『⚡ 秒入圆桌』0ms 进桌；② 给正向席点『👍 说到点上了』当场触发刘看山防偏听提醒；③ 点底部现实黑天鹅变数卡，5 秒看 4 席亮出 🛡️/⚠️/🧭 并点开 [来源] 核对原帖与客观体检；④ 一键生成决策卡导出 2× 高清海报。">
+        <div class="slide-frame"></div>
+        <div class="slide-inner">
+          <div class="topbar">
+            <div class="kicker"><span class="kicker-dot"></span><span>02 · 现场真机 LIVE DEMO 路线</span></div>
+            <div class="page-meta"><span class="pill pill-emerald">?demo=1 投屏大字模式已就绪</span><span>03 / 06</span></div>
+          </div>
+
+          <div class="reveal reveal-d1">
+            <h2 class="slide-title">105 秒真机实操：评委一眼看懂的 <span class="accent-brass">3 个高光时刻</span></h2>
+            <p class="subtitle">8 场 100% 真实知乎原帖预置包 <strong>0ms 秒入座</strong>，同时支持现场粘贴任意知乎问题 URL 或点击热榜实时聚席。</p>
+          </div>
+
+          <div class="grid-3 reveal reveal-d2" style="margin-top: 28px; flex: 1;">
+            <div class="card" style="display: flex; flex-direction: column; justify-content: space-between;">
+              <div>
+                <span class="demo-step-num">DEMO 01 · 0:25</span>
+                <h3 class="demo-card-title">0ms 秒入圆桌 + 客观原帖体检</h3>
+                <p class="demo-card-desc">
+                  一键点开高频真实议题，2 席对立过来人 ~3.5 秒闪击交锋；点开任意 <strong>[来源 · N赞]</strong> 弹窗，展示<strong>不靠 LLM 的客观可数指标</strong>（第一人称 / 数据时间线 / 留余地 / 绝对化）与词级彩色高亮，一键直跳知乎原文。
+                </p>
+              </div>
+              <div class="demo-tag-row">
+                <span class="pill pill-blue">🔍 原帖客观体检</span>
+                <span class="pill pill-oak">🎯 0ms 相似重算</span>
+              </div>
+            </div>
+
+            <div class="card" style="display: flex; flex-direction: column; justify-content: space-between; border-color: rgba(225, 29, 72, 0.34);">
+              <div>
+                <span class="demo-step-num" style="color: var(--rose); background: var(--rose-soft); border-color: rgba(225, 29, 72, 0.24);">DEMO 02 · 0:45</span>
+                <h3 class="demo-card-title">触发防偏听 🪞 + 黑天鹅压力沙盘 💥</h3>
+                <p class="demo-card-desc">
+                  故意只给正向席点 <strong>👍 共鸣</strong>，12 点位即刻弹出 <strong>刘看山防偏听提醒</strong>，点一下跨桌射出 <strong>⚔️ 碰撞弧线</strong>；再砸入「二战落榜 / 试用期裁员」变数卡，5 秒看 4 席全桌并行亮明抗压姿态——原帖没遇过绝不编造！
+                </p>
+              </div>
+              <div class="demo-tag-row">
+                <span class="pill pill-rose">🪞 反确认偏误</span>
+                <span class="pill pill-oak">🛡️ / ⚠️ / 🧭 边界</span>
+              </div>
+            </div>
+
+            <div class="card" style="display: flex; flex-direction: column; justify-content: space-between; border-color: rgba(4, 120, 87, 0.32);">
+              <div>
+                <span class="demo-step-num" style="color: var(--emerald); background: var(--emerald-soft); border-color: rgba(4, 120, 87, 0.24);">DEMO 03 · 0:35</span>
+                <h3 class="demo-card-title">30 秒决策卡 + 2× 杂志海报闭环</h3>
+                <p class="demo-card-desc">
+                  一键散会：首屏 30 秒直达<strong>倾听镜像、实时 SVG 心路折线、共识分歧、今晚 15 分钟行动</strong>；下方双 Tab 收纳带真实原话的时间胶囊；导出 <strong>2× 高清 PNG（3.5MB+）</strong>、<strong>7 日 .ics 复盘日历</strong>与知乎想法分享文案。
+                </p>
+              </div>
+              <div class="demo-tag-row">
+                <span class="pill pill-emerald">🐾 复盘曲线演化</span>
+                <span class="pill pill-blue">📅 RFC 5545 日历</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="footer-bar">
+            <span>现场 3 级零翻车预案：在线 ?demo=1 首选 → 双端点自动容灾 + 8 场预置包零配额兜底 → 本地离线容器 + 1080p 录屏</span>
+            <span>切屏演示结束 → 回到 P4 讲技术壁垒</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           SLIDE 4 — TECHNICAL MOAT & VERIFIED METRICS (1:00) [DARK]
+           ========================================================= -->
+      <section class="slide slide-dark" data-title="技术壁垒与实测工程成绩" data-pace="3:00 – 4:00" data-notes="这一页专攻『核心技术实现（30%）』得分：讲清楚三个硬核工程机制——① 上下文物理隔离 + 三层零伪造鉴权（presetId / sessionId / 全量 SHA-256 HMAC）；② Broadcast-Delay 广播延迟发射重叠流水线 + 中/阿数字单位边界防洗白自修复，实现物理 0 幻觉撤回闪烁；③ 20 题实网双指标评测与 197 项自动化单测 + 9 项生产契约全绿。">
+        <div class="slide-frame"></div>
+        <div class="slide-inner">
+          <div class="topbar">
+            <div class="kicker"><span class="kicker-dot"></span><span>03 · 核心技术实现与工程硬指标</span></div>
+            <div class="page-meta"><span class="pill pill-dark">Broadcast-Delay · 防洗白六层防线</span><span>04 / 06</span></div>
+          </div>
+
+          <div class="reveal reveal-d1">
+            <h2 class="slide-title">不靠玄学提示词：用<span class="accent-brass">确定性防线</span>把忠实度做到 96.2%</h2>
+            <p class="subtitle">所有席位发言 100% 离线核校通过后才流式上屏，物理消灭“先吐幻觉、再撤回闪烁”的行业顽疾。</p>
+          </div>
+
+          <!-- Architecture Pipeline Diagram -->
+          <div class="card-dark reveal reveal-d2" style="margin-top: 22px; padding: 26px 32px;">
+            <svg viewBox="0 0 1680 185" width="1680" height="185" role="img" aria-label="Broadcast-Delay 防洗白零撤回流水线架构图">
+              <defs>
+                <marker id="arrowGold" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#e9c793" />
+                </marker>
+              </defs>
+              <!-- Box 1 -->
+              <rect x="4" y="20" width="356" height="145" rx="20" fill="#2f271f" stroke="#d8b784" stroke-opacity="0.45" stroke-width="2" />
+              <text x="28" y="58" font-size="18" font-weight="800" fill="#e9c793">STEP 1 · 三层零伪造验席</text>
+              <text x="28" y="92" font-size="18" fill="#f7f3eb">presetId (0ms) / sessionId 锁议题</text>
+              <text x="28" y="120" font-size="17" fill="#c7bdb2">全量 SHA-256 HMAC + URL 白名单</text>
+              <text x="28" y="146" font-size="16" fill="#60a5fa">篡改原话 / 缺签 → HTTP 403</text>
+
+              <line x1="364" y1="92" x2="430" y2="92" stroke="#e9c793" stroke-width="2.5" marker-end="url(#arrowGold)" />
+
+              <!-- Box 2 -->
+              <rect x="438" y="20" width="388" height="145" rx="20" fill="#1e2b42" stroke="#60a5fa" stroke-opacity="0.6" stroke-width="2" />
+              <text x="462" y="58" font-size="18" font-weight="800" fill="#93c5fd">STEP 2 · Broadcast-Delay 重叠发射</text>
+              <text x="462" y="92" font-size="18" fill="#f7f3eb">刘看山开场真流式播报（~3s）同时</text>
+              <text x="462" y="120" font-size="17" fill="#cbd5e1">后台并行预取席位草稿（压测 4 席两波并行）</text>
+              <text x="462" y="146" font-size="16" fill="#34d399">首轮并发提速 16.5% · 压测全桌仅 ~5.6s</text>
+
+              <line x1="830" y1="92" x2="896" y2="92" stroke="#e9c793" stroke-width="2.5" marker-end="url(#arrowGold)" />
+
+              <!-- Box 3 -->
+              <rect x="904" y="20" width="388" height="145" rx="20" fill="#2f211e" stroke="#fb7185" stroke-opacity="0.55" stroke-width="2" />
+              <text x="928" y="58" font-size="18" font-weight="800" fill="#fda4af">STEP 3 · 数值防引用洗白守门员</text>
+              <text x="928" y="92" font-size="18" fill="#f7f3eb">强制 [来源:ID] + 中/阿数字单位边界核验</text>
+              <text x="928" y="120" font-size="17" fill="#d6c6c4">拦截 2千元↔2千万 / 30多万 / 传闻洗白</text>
+              <text x="928" y="146" font-size="16" fill="#fbbf24">越界自动定向自修复 · 失败硬降级不带徽章</text>
+
+              <line x1="1296" y1="92" x2="1362" y2="92" stroke="#e9c793" stroke-width="2.5" marker-end="url(#arrowGold)" />
+
+              <!-- Box 4 -->
+              <rect x="1370" y="20" width="304" height="145" rx="20" fill="#1b2f28" stroke="#34d399" stroke-opacity="0.55" stroke-width="2" />
+              <text x="1394" y="58" font-size="18" font-weight="800" fill="#6ee7b7">STEP 4 · 零撤回平滑吐字</text>
+              <text x="1394" y="92" font-size="18" fill="#f7f3eb">核校通过后再吐 turn_delta</text>
+              <text x="1394" y="120" font-size="17" fill="#b7d9cc">全链路 4 入口危机安全熔断</text>
+              <text x="1394" y="146" font-size="16" fill="#6ee7b7">双端点 LLM 自动容灾 + SSE 断连清理</text>
+            </svg>
+          </div>
+
+          <!-- Verified KPI Row -->
+          <div class="grid-4 reveal reveal-d3" style="margin-top: 24px;">
+            <div class="card-dark">
+              <div class="kpi-big kpi-green">96.2%</div>
+              <div class="kpi-sub"><strong>双指标事实忠实度</strong><br />75/78 条被审发言忠实，审计覆盖率 100%，17/20 题满分忠实</div>
+            </div>
+            <div class="card-dark">
+              <div class="kpi-big kpi-blue">100%</div>
+              <div class="kpi-sub"><strong>实时 4 席覆盖与立场分化</strong><br />20/20 实网题聚满 4 席，均值 3.85 独立立场/题</div>
+            </div>
+            <div class="card-dark">
+              <div class="kpi-big">5.31s</div>
+              <div class="kpi-sub"><strong>实时知乎入座 P50 耗时</strong><br />P90 = 5.73s；8 场真原帖预置包真 0ms 跳过 /convene</div>
+            </div>
+            <div class="card-dark">
+              <div class="kpi-big" style="color: #93c5fd;">197 / 9</div>
+              <div class="kpi-sub"><strong>工程门禁全绿</strong><br />25 组 197 项单测 + 9 项生产 E2E 契约 + 0 警告离线构建</div>
+            </div>
+          </div>
+
+          <div class="footer-bar">
+            <span>Next.js 16 standalone 国内零外网字体构建 · 非 root Docker + 动态 PORT HEALTHCHECK · 136 跟踪文件静态密钥零泄漏</span>
+            <span>支持 EVAL_JUDGE_* 异构裁判交叉复核</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           SLIDE 5 — ZHIHU ECOSYSTEM INTEGRATION (0:40)
+           ========================================================= -->
+      <section class="slide" data-title="知乎开放生态深度共生" data-pace="4:00 – 4:40" data-notes="强调『离开知乎生态本产品不成立』：全面接入 7 项知乎官方能力与刘看山 IP，并内置 650ms 有界节流、singleflight 去重与混合 TTL LRU 缓存保护额度；同时所有发言直链原文、延伸推荐导回社区、决策卡自带知乎想法反哺，为答主与社区带来真实回流而非截留。">
+        <div class="slide-frame"></div>
+        <div class="slide-inner">
+          <div class="topbar">
+            <div class="kicker"><span class="kicker-dot"></span><span>04 · 实用价值与知乎生态深度绑定</span></div>
+            <div class="page-meta"><span class="pill pill-blue">离开知乎生态，本产品不成立</span><span>05 / 06</span></div>
+          </div>
+
+          <div class="reveal reveal-d1">
+            <h2 class="slide-title">深度整合 <span class="accent-blue">7 项知乎官方能力</span>，为创作者与社区反哺真实流量</h2>
+            <p class="subtitle">每一席人设、观点、避坑点均 100% 源自知乎真实回答与文章，配 <strong>650ms 有界节流 + singleflight + 混合 TTL LRU</strong> 稳扛赛期并发。</p>
+          </div>
+
+          <div class="eco-grid reveal reveal-d2">
+            <div class="eco-card">
+              <div>
+                <span class="eco-api">zhihu_search</span>
+                <h3 class="eco-name">核心经验检索引擎</h3>
+                <p class="eco-desc">2 词精准经验检索（省 33% 额度），去营销号后聚出 4 个对立真实过来人席位。</p>
+              </div>
+              <span style="font-size: 15px; font-weight: 700; color: var(--emerald);">5,000/天 · 30min LRU + 去重</span>
+            </div>
+
+            <div class="eco-card">
+              <div>
+                <span class="eco-api">question_answers</span>
+                <h3 class="eco-name">原问题 URL 直连通道</h3>
+                <p class="eco-desc">粘贴任意 <code style="font-family: var(--font-mono); font-size: 15px;">zhihu.com/question/</code> 链接直拉该题真实答主入座，URL 规范化防重复。</p>
+              </div>
+              <span style="font-size: 15px; font-weight: 700; color: var(--emerald);">标注「原问题直连」血统</span>
+            </div>
+
+            <div class="eco-card">
+              <div>
+                <span class="eco-api">hot_list</span>
+                <h3 class="eco-name">分层热榜直开圆桌</h3>
+                <p class="eco-desc">首页动态筛选今日知乎热议抉择与公共议题，一键开启个人/热点双语境圆桌。</p>
+              </div>
+              <span style="font-size: 15px; font-weight: 700; color: var(--brass-deep);">60min 缓存 + 60s 失败冷却</span>
+            </div>
+
+            <div class="eco-card">
+              <div>
+                <span class="eco-api">question_recommendations</span>
+                <h3 class="eco-name">社区延伸讨论回流</h3>
+                <p class="eco-desc">决策卡底部并发推荐 3 个知乎延伸问题，把深度阅读需求自然导回知乎社区。</p>
+              </div>
+              <span style="font-size: 15px; font-weight: 700; color: var(--brass-deep);">反哺站内留存与关注</span>
+            </div>
+
+            <div class="eco-card">
+              <div>
+                <span class="eco-api">zhida-fast-1p5</span>
+                <h3 class="eco-name">知乎直答 · 理性补充</h3>
+                <p class="eco-desc">决策卡按需叠加「理性补充视角」，形成“感性过来人圆桌 + 理性直答总结”互补。</p>
+              </div>
+              <span style="font-size: 15px; font-weight: 700; color: var(--zhihu);">30min LRU · 按需触发</span>
+            </div>
+
+            <div class="eco-card">
+              <div>
+                <span class="eco-api">Zhihu OAuth + /user</span>
+                <h3 class="eco-name">无状态账号与简介带入</h3>
+                <p class="eco-desc">无损解析 64 位 <code style="font-family: var(--font-mono); font-size: 15px;">uid</code>，登录后一键带入真实 <code style="font-family: var(--font-mono); font-size: 15px;">headline</code> 简介做 0ms 处境匹配。</p>
+              </div>
+              <span style="font-size: 15px; font-weight: 700; color: var(--zhihu);">HMAC HttpOnly Cookie</span>
+            </div>
+
+            <div class="eco-card" style="grid-column: span 2; background: linear-gradient(135deg, #fffdf9 0%, #f5ebd8 100%);">
+              <div>
+                <span class="eco-api" style="background: #1c1917; color: #f8e5c6;">刘看山官方 IP × 创作者尊重</span>
+                <h3 class="eco-name">有温度的思辨陪伴，而非冷冰冰的工具</h3>
+                <p class="eco-desc" style="font-size: 19px;">
+                  6 套官方动图（wave / laptop / idle / sway / dribble）随圆桌阶段实时联动；每句观点附带 <strong>[来源 · N赞]</strong> 与答主署名直跳知乎全文，决策卡自带 <strong>知乎想法一键分享文案</strong> 与同款圆桌邀请链接，形成「优质回答 → 被圆桌引用 → 获赞关注 → 社区回流」正循环。
+                </p>
+              </div>
+              <div style="display: flex; gap: 12px; margin-top: 12px;">
+                <span class="pill pill-oak">严格遵守赛期非商用授权</span>
+                <span class="pill pill-emerald">单实例 replicas=1 稳态架构</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="footer-bar">
+            <span>/api/health?quota=1 实时观测 5 类缓存命中与知乎额度余量</span>
+            <span>全链路心理危机 12356 / 医疗 / 法律安全熔断</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           SLIDE 6 — ROADMAP & CLOSING VISION (0:20)
+           ========================================================= -->
+      <section class="slide" data-title="演进规划与结语" data-pace="4:40 – 5:00" data-notes="最后 20 秒干脆利落收尾：点明知乎站内『问题页圆桌模式』与『创作者认领席位』的清晰演进路径，以核心金句收官——『AI 不该替你活，但可以陪你把每条路的代价看清。』请评委提问。">
+        <div class="slide-frame"></div>
+        <div class="slide-inner">
+          <div class="topbar">
+            <div class="kicker"><span class="kicker-dot"></span><span>05 · 商业演进路径与结语</span></div>
+            <div class="page-meta"><span class="pill pill-oak">Q&amp;A Ready</span><span>06 / 06</span></div>
+          </div>
+
+          <div class="reveal reveal-d1">
+            <h2 class="slide-title">从黑客松独立原型，走向<span class="accent-blue">知乎站内原生消费新形态</span></h2>
+            <p class="subtitle">盘活知乎沉淀多年的长尾高赞真实经历，让开放问题页从“刷不完的文字流”升级为“可对话、可推演的决策沙龙”。</p>
+          </div>
+
+          <div class="grid-3 reveal reveal-d2" style="margin-top: 26px;">
+            <div class="card">
+              <span class="pill pill-emerald">NOW · 赛期已交付</span>
+              <h3 style="margin: 18px 0 10px; font-size: 28px; font-weight: 800;">完整 Web 产品闭环</h3>
+              <p style="margin: 0; font-size: 20px; line-height: 1.6; color: var(--ink-muted);">
+                3 步直达空间圆桌、防偏听镜像、黑天鹅压力沙盘、2× 杂志海报、.ics 7 日复盘与知乎 OAuth 登录，单实例开箱即用。
+              </p>
+            </div>
+
+            <div class="card">
+              <span class="pill pill-blue">V1 · 赛后 1 个月</span>
+              <h3 style="margin: 18px 0 10px; font-size: 28px; font-weight: 800;">云端档案 &amp; 3 个月结局回访</h3>
+              <p style="margin: 0; font-size: 20px; line-height: 1.6; color: var(--ink-muted);">
+                基于知乎 OAuth 持久化云端决策档案，到期推送回访，邀请当年纠结的用户把真实结局沉淀为新的知乎高赞回答。
+              </p>
+            </div>
+
+            <div class="card">
+              <span class="pill pill-oak">V2 · 赛后 3 个月</span>
+              <h3 style="margin: 18px 0 10px; font-size: 28px; font-weight: 800;">站内「圆桌模式」&amp; 创作者激励</h3>
+              <p style="margin: 0; font-size: 20px; line-height: 1.6; color: var(--ink-muted);">
+                嵌入知乎问题页/毕业季专题作为原生互动组件，开放答主“认领席位”与被引用曝光激励，放大真实经验长尾价值。
+              </p>
+            </div>
+          </div>
+
+          <div class="quote-banner reveal reveal-d3">
+            <p class="quote-text">
+              “AI 不该替你做决定，<br />但可以陪你把每条路的真实代价看清。”
+            </p>
+            <div style="text-align: right; flex-shrink: 0;">
+              <div style="font-family: var(--font-display); font-size: 36px; font-weight: 800; color: #f8e5c6;">纠结圆桌</div>
+              <div style="margin-top: 8px; font-size: 19px; color: rgba(249, 239, 224, 0.78);">Team 90301 · 泽火革 · AI × 陪伴与交互</div>
+              <div style="margin-top: 14px; font-size: 18px; color: #93c5fd; font-weight: 700;">感谢各位评委 · 欢迎现场体验与提问！</div>
+            </div>
+          </div>
+
+          <div class="footer-bar">
+            <span>2026 知乎黑客松第三期（S3 · 湾区共创季）</span>
+            <span>按 ← / → 翻页 · F 全屏放映 · N 开关演讲提词器 · Ctrl+P 导出 16:9 PDF</span>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- Presenter Controls (outside fixed 1920x1080 stage) -->
+  <nav class="deck-controls" aria-label="幻灯片播放控制">
+    <button type="button" class="ctrl-btn" id="prevBtn" aria-label="上一页">← 上一页</button>
+    <div class="dot-nav" id="dotNav" role="tablist" aria-label="页码快速跳转"></div>
+    <span class="slide-counter" id="slideCounter">01 / 06</span>
+    <button type="button" class="ctrl-btn" id="nextBtn" aria-label="下一页">下一页 →</button>
+    <button type="button" class="ctrl-btn" id="notesBtn" aria-pressed="false" title="快捷键 N">提词器 (N)</button>
+    <button type="button" class="ctrl-btn" id="fsBtn" title="快捷键 F">全屏 (F)</button>
+  </nav>
+
+  <aside class="speaker-notes-drawer" id="notesDrawer" aria-live="polite">
+    <div class="notes-header">
+      <span id="notesTitle">演讲提词器</span>
+      <span id="notesPace">0:00 – 0:30</span>
+    </div>
+    <div id="notesBody"></div>
+  </aside>
+
+  <script>
+    (function () {
+      const STAGE_W = 1920;
+      const STAGE_H = 1080;
+      const stage = document.getElementById("deckStage");
+      const slides = Array.from(document.querySelectorAll(".slide"));
+      const progressFill = document.getElementById("progressFill");
+      const slideCounter = document.getElementById("slideCounter");
+      const dotNav = document.getElementById("dotNav");
+      const prevBtn = document.getElementById("prevBtn");
+      const nextBtn = document.getElementById("nextBtn");
+      const notesBtn = document.getElementById("notesBtn");
+      const fsBtn = document.getElementById("fsBtn");
+      const notesDrawer = document.getElementById("notesDrawer");
+      const notesTitle = document.getElementById("notesTitle");
+      const notesPace = document.getElementById("notesPace");
+      const notesBody = document.getElementById("notesBody");
+
+      let current = 0;
+
+      function fitStage() {
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const scale = Math.min(vw / STAGE_W, vh / STAGE_H);
+        const offsetX = (vw - STAGE_W * scale) / 2;
+        const offsetY = (vh - STAGE_H * scale) / 2;
+        stage.style.transform = `translate(${offsetX}px, ${offsetY}px) scale(${scale})`;
+      }
+
+      const dots = slides.map((s, idx) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "dot-btn" + (idx === 0 ? " active" : "");
+        btn.setAttribute("aria-label", `第 ${idx + 1} 页：${s.dataset.title || ""}`);
+        btn.addEventListener("click", () => goTo(idx));
+        dotNav.appendChild(btn);
+        return btn;
+      });
+
+      function goTo(index) {
+        const nextIdx = Math.max(0, Math.min(slides.length - 1, index));
+        current = nextIdx;
+        slides.forEach((s, i) => s.classList.toggle("active", i === current));
+        dots.forEach((d, i) => d.classList.toggle("active", i === current));
+        const pct = ((current + 1) / slides.length) * 100;
+        progressFill.style.width = `${pct}%`;
+        slideCounter.textContent = `${String(current + 1).padStart(2, "0")} / ${String(slides.length).padStart(2, "0")}`;
+        const activeSlide = slides[current];
+        notesTitle.textContent = `P${current + 1} · ${activeSlide.dataset.title || ""}`;
+        notesPace.textContent = activeSlide.dataset.pace || "";
+        notesBody.textContent = activeSlide.dataset.notes || "";
+        if (history.replaceState) {
+          history.replaceState(null, "", `#slide-${current + 1}`);
+        }
+      }
+
+      function toggleNotes() {
+        const open = notesDrawer.classList.toggle("open");
+        notesBtn.setAttribute("aria-pressed", String(open));
+      }
+
+      function toggleFullscreen() {
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen?.().catch(() => {});
+        } else {
+          document.exitFullscreen?.().catch(() => {});
+        }
+      }
+
+      prevBtn.addEventListener("click", () => goTo(current - 1));
+      nextBtn.addEventListener("click", () => goTo(current + 1));
+      notesBtn.addEventListener("click", toggleNotes);
+      fsBtn.addEventListener("click", toggleFullscreen);
+
+      window.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowRight" || e.key === " " || e.key === "PageDown") {
+          e.preventDefault();
+          goTo(current + 1);
+        } else if (e.key === "ArrowLeft" || e.key === "PageUp") {
+          e.preventDefault();
+          goTo(current - 1);
+        } else if (e.key === "Home") {
+          e.preventDefault();
+          goTo(0);
+        } else if (e.key === "End") {
+          e.preventDefault();
+          goTo(slides.length - 1);
+        } else if (e.key === "n" || e.key === "N") {
+          e.preventDefault();
+          toggleNotes();
+        } else if (e.key === "f" || e.key === "F") {
+          e.preventDefault();
+          toggleFullscreen();
+        }
+      });
+
+      let touchStartX = null;
+      window.addEventListener("touchstart", (e) => {
+        touchStartX = e.changedTouches[0]?.clientX ?? null;
+      }, { passive: true });
+      window.addEventListener("touchend", (e) => {
+        if (touchStartX === null) return;
+        const dx = (e.changedTouches[0]?.clientX ?? touchStartX) - touchStartX;
+        touchStartX = null;
+        if (Math.abs(dx) > 48) {
+          goTo(dx < 0 ? current + 1 : current - 1);
+        }
+      }, { passive: true });
+
+      window.addEventListener("resize", fitStage);
+      fitStage();
+
+      const hashMatch = window.location.hash.match(/^#slide-(\d+)$/);
+      const initial = hashMatch ? Number(hashMatch[1]) - 1 : 0;
+      goTo(Number.isFinite(initial) ? initial : 0);
+    })();
+  </script>
+</body>
+</html>

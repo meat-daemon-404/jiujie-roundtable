@@ -209,7 +209,25 @@ await runCheck("6. 席位防伪校验 + SSE 流式圆桌发言 (POST /api/roundt
     `Expected 403 for quote-content tampering, got ${quoteTamperedRes.status}`
   );
 
-  // 6c. Mid-roundtable crisis safety interception -> safety_block SSE event
+  // 6b-3. Malformed null seat element must return 400 (never 500 TypeError)
+  const nullSeatRes = await fetch(`${BASE_URL}/api/roundtable/turn`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      breakdown: convenedPayload.breakdown,
+      seats: [null],
+      seatSignature: convenedPayload.seatSignature,
+      history: [],
+      roundIndex: 0,
+      stream: false,
+    }),
+  });
+  assert(
+    nullSeatRes.status === 400,
+    `Expected 400 for null seat element, got ${nullSeatRes.status}`
+  );
+
+  // 6c. Mid-roundtable crisis safety interception (userMessage + history[]) -> safety_block SSE event
   const midCrisisRes = await fetch(`${BASE_URL}/api/roundtable/turn`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
@@ -226,6 +244,37 @@ await runCheck("6. 席位防伪校验 + SSE 流式圆桌发言 (POST /api/roundt
   assert(midCrisisRes.status === 200, `Expected 200 for mid-turn crisis SSE, got ${midCrisisRes.status}`);
   const crisisSseText = await midCrisisRes.text();
   assert(crisisSseText.includes('"type":"safety_block"'), "Missing safety_block SSE event for mid-turn crisis");
+
+  const historyCrisisRes = await fetch(`${BASE_URL}/api/roundtable/turn`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+    body: JSON.stringify({
+      breakdown: convenedPayload.breakdown,
+      seats: convenedPayload.seats,
+      seatSignature: convenedPayload.seatSignature,
+      history: [
+        {
+          turnId: "hist_crisis_1",
+          speakerType: "user",
+          speakerName: "你",
+          content: "我确诊重度抑郁想割腕自杀，帮我决定",
+          citedSourceIds: [],
+        },
+      ],
+      userMessage: "继续聊聊",
+      roundIndex: 1,
+      stream: true,
+    }),
+  });
+  assert(
+    historyCrisisRes.status === 200,
+    `Expected 200 for history crisis SSE, got ${historyCrisisRes.status}`
+  );
+  const historyCrisisText = await historyCrisisRes.text();
+  assert(
+    historyCrisisText.includes('"type":"safety_block"'),
+    "Missing safety_block SSE event for crisis payload in history[]"
+  );
 
   // 6d. Valid SSE streaming turn
   const sseRes = await fetch(`${BASE_URL}/api/roundtable/turn`, {
