@@ -162,11 +162,15 @@ export function RoundtableStage({
   const comparePanelId = `${stageUid}-panel-compare`;
   const t = MESSAGES;
   const isDebate = breakdown?.topicKind === "public_debate";
+  const hasCompareView = Boolean(breakdown);
+  const effectiveViewMode: "spatial" | "compare" =
+    viewMode === "compare" && hasCompareView ? "compare" : "spatial";
 
   const handleViewTabKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
+    if (!hasCompareView) return;
     if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
       e.preventDefault();
-      const next: "spatial" | "compare" = viewMode === "spatial" ? "compare" : "spatial";
+      const next: "spatial" | "compare" = effectiveViewMode === "spatial" ? "compare" : "spatial";
       setViewMode(next);
       (next === "spatial" ? spatialTabRef : compareTabRef).current?.focus();
     } else if (e.key === "Home") {
@@ -204,7 +208,7 @@ export function RoundtableStage({
     hasValidClash && clashPair !== null && clashPair.fromIdx % 2 === 1 && clashPair.toIdx % 2 === 1;
   const clashCtrlX = isSameLeftClash ? 210 : isSameRightClash ? 390 : 300;
   const clashCtrlY = isSameLeftClash || isSameRightClash ? 150 : 118;
-  const showBiasNudge = Boolean(biasNudge) && !isBusy && viewMode === "spatial";
+  const showBiasNudge = Boolean(biasNudge) && !isBusy && effectiveViewMode === "spatial";
   const trimmedUserName = activeUserName?.trim() || "";
   const trimmedShockTitle = activeShockTitle?.trim() || "";
 
@@ -264,37 +268,39 @@ export function RoundtableStage({
               id={spatialTabId}
               type="button"
               role="tab"
-              aria-selected={viewMode === "spatial"}
+              aria-selected={effectiveViewMode === "spatial"}
               aria-controls={spatialPanelId}
-              tabIndex={viewMode === "spatial" ? 0 : -1}
+              tabIndex={effectiveViewMode === "spatial" ? 0 : -1}
               onKeyDown={handleViewTabKeyDown}
               onClick={() => setViewMode("spatial")}
               className={`rounded-full px-2.5 py-0.5 font-semibold transition ${
-                viewMode === "spatial"
+                effectiveViewMode === "spatial"
                   ? "bg-stone-900 text-white"
                   : "text-stone-600 hover:text-stone-900"
               }`}
             >
               🪑 围坐圆桌
             </button>
-            <button
-              ref={compareTabRef}
-              id={compareTabId}
-              type="button"
-              role="tab"
-              aria-selected={viewMode === "compare"}
-              aria-controls={comparePanelId}
-              tabIndex={viewMode === "compare" ? 0 : -1}
-              onKeyDown={handleViewTabKeyDown}
-              onClick={() => setViewMode("compare")}
-              className={`rounded-full px-2.5 py-0.5 font-semibold transition ${
-                viewMode === "compare"
-                  ? "bg-blue-600 text-white"
-                  : "text-stone-600 hover:text-stone-900"
-              }`}
-            >
-              📊 理性对照
-            </button>
+            {hasCompareView && (
+              <button
+                ref={compareTabRef}
+                id={compareTabId}
+                type="button"
+                role="tab"
+                aria-selected={effectiveViewMode === "compare"}
+                aria-controls={comparePanelId}
+                tabIndex={effectiveViewMode === "compare" ? 0 : -1}
+                onKeyDown={handleViewTabKeyDown}
+                onClick={() => setViewMode("compare")}
+                className={`rounded-full px-2.5 py-0.5 font-semibold transition ${
+                  effectiveViewMode === "compare"
+                    ? "bg-blue-600 text-white"
+                    : "text-stone-600 hover:text-stone-900"
+                }`}
+              >
+                📊 理性对照
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -365,7 +371,7 @@ export function RoundtableStage({
       )}
 
       {/* === UNIFIED RATIONAL COMPARISON VIEW (Focus Lens + Ranked 4-Seat Matrix) === */}
-      {viewMode === "compare" && breakdown ? (
+      {effectiveViewMode === "compare" && breakdown ? (
         <div id={comparePanelId} role="tabpanel" aria-labelledby={compareTabId}>
           <FocusLensPanel
             key={breakdown.summary}
@@ -457,9 +463,9 @@ export function RoundtableStage({
               )}
               {RAY_POINTS.map((ray) => {
                 const seat = seats[ray.idx];
+                if (!seat) return null;
                 const isActiveRay =
-                  Boolean(seat) &&
-                  (speakingSeatId === seat.seatId || targetSeatId === seat.seatId);
+                  speakingSeatId === seat.seatId || targetSeatId === seat.seatId;
                 return (
                   <line
                     key={ray.idx}
@@ -640,7 +646,7 @@ export function RoundtableStage({
           />
         )}
 
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-1 gap-2.5 min-[420px]:grid-cols-2">
           {seats.map((seat, idx) => {
             const seatSpeaking = speakingSeatId === seat.seatId;
             return (
@@ -665,7 +671,7 @@ export function RoundtableStage({
       </div>
 
       {/* === COMPACT WHAT-IF REALITY SHOCK PRESSURE SANDBOX STRIP === */}
-      {viewMode === "spatial" && shockScenarios && shockScenarios.length > 0 && onTriggerShock && (
+      {effectiveViewMode === "spatial" && shockScenarios && shockScenarios.length > 0 && onTriggerShock && (
         <div className="mt-3 rounded-2xl border border-amber-200/80 bg-gradient-to-r from-[#fffdf8] to-amber-50/45 px-3 py-2 shadow-2xs">
           <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
             <h3 className="text-[11px] font-bold text-stone-800">

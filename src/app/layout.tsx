@@ -1,7 +1,29 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL?.trim() || "https://jiujie-roundtable.zhihu.demo";
+function resolveMetadataBase(): URL {
+  const candidates = [
+    process.env.NEXT_PUBLIC_SITE_URL?.trim(),
+    process.env.APP_PUBLIC_ORIGIN?.trim(),
+    process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim()
+      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL.trim().replace(/^https?:\/\//i, "")}`
+      : undefined,
+  ];
+  for (const raw of candidates) {
+    if (!raw) continue;
+    try {
+      const parsed = new URL(raw);
+      if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+        return parsed;
+      }
+    } catch {
+      // Ignore malformed env value rather than crashing SSR/build
+    }
+  }
+  return new URL(`http://localhost:${process.env.PORT || "3000"}`);
+}
+
+const METADATA_BASE = resolveMetadataBase();
 
 export const viewport: Viewport = {
   themeColor: "#f6f2ea",
@@ -10,7 +32,7 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  metadataBase: new URL(SITE_URL),
+  metadataBase: METADATA_BASE,
   title: "纠结圆桌 · 让知乎上的“过来人”陪你做决定",
   description:
     "2026 知乎黑客松 S3 参赛项目（AI × 陪伴与交互）：刘看山主持，召集知乎真实经历者围坐空间圆桌，白盒溯源、客观体检、多声线听会，最后生成带 15 分钟行动与 7 日复盘日历的个人决策卡。",

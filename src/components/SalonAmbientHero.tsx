@@ -203,7 +203,11 @@ export function SalonAmbientHero({
   const staticCardClass =
     "relative flex h-full min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-[#dcc7a7]/80 bg-gradient-to-b from-[#fffdf9] via-[#fbf7ef] to-[#f6eee0]/75 p-3 text-left shadow-[0_2px_10px_-6px_rgba(92,58,20,0.18)] sm:p-4";
 
-  const interactiveCardClass = `${staticCardClass} group cursor-pointer transition-all duration-200 motion-reduce:transition-none hover:border-[#c89d66] hover:bg-[#fffdf9] hover:shadow-[0_12px_24px_-16px_rgba(120,82,36,0.3)] motion-safe:hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-55`;
+  const interactiveCardClass = `${staticCardClass} group transition-all duration-200 motion-reduce:transition-none focus-within:ring-2 focus-within:ring-blue-500/60 focus-within:ring-offset-1 ${
+    disabled
+      ? "opacity-55"
+      : "hover:border-[#c89d66] hover:bg-[#fffdf9] hover:shadow-[0_12px_24px_-16px_rgba(120,82,36,0.3)] motion-safe:hover:-translate-y-0.5"
+  }`;
 
   return (
     <section aria-label="圆桌沙龙特色能力" className="w-full min-w-0">
@@ -221,12 +225,7 @@ export function SalonAmbientHero({
 
       <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
         {/* 01: Interactive — Try Zhihu URL */}
-        <button
-          type="button"
-          disabled={disabled}
-          onClick={onTryZhihuUrl}
-          className={interactiveCardClass}
-        >
+        <article className={interactiveCardClass}>
           <span
             aria-hidden="true"
             className="pointer-events-none absolute inset-x-3 top-0 h-px bg-gradient-to-r from-transparent via-[#d8b784]/75 to-transparent"
@@ -245,18 +244,25 @@ export function SalonAmbientHero({
               贴任意 zhihu.com/question/ 链接，直请原题答主入座
             </p>
           </div>
-          <div className="mt-3 flex items-center justify-between gap-1 border-t border-[#e8d9c0]/80 pt-2">
-            <span className="truncate text-[11px] font-semibold text-blue-700 group-hover:text-blue-800">
-              试贴原帖链接
-            </span>
-            <span
-              aria-hidden="true"
-              className="shrink-0 text-[11px] font-bold text-blue-700 transition-transform duration-200 motion-reduce:transition-none motion-safe:group-hover:translate-x-0.5"
+          <div className="mt-3 border-t border-[#e8d9c0]/80 pt-2">
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={onTryZhihuUrl}
+              className="flex w-full cursor-pointer items-center justify-between gap-1 text-left after:absolute after:inset-0 disabled:cursor-not-allowed"
             >
-              ↗
-            </span>
+              <span className="truncate text-[11px] font-semibold text-blue-700 group-hover:text-blue-800">
+                试贴原帖链接
+              </span>
+              <span
+                aria-hidden="true"
+                className="shrink-0 text-[11px] font-bold text-blue-700 transition-transform duration-200 motion-reduce:transition-none motion-safe:group-hover:translate-x-0.5"
+              >
+                ↗
+              </span>
+            </button>
           </div>
-        </button>
+        </article>
 
         {/* 02: Static Trust Pillar — Anti-Hallucination Fact Guard */}
         <article className={staticCardClass}>
@@ -311,12 +317,7 @@ export function SalonAmbientHero({
         </article>
 
         {/* 04: Interactive — Veteran Time Capsule / Random Starter */}
-        <button
-          type="button"
-          disabled={disabled}
-          onClick={onTryRandom}
-          className={interactiveCardClass}
-        >
+        <article className={interactiveCardClass}>
           <span
             aria-hidden="true"
             className="pointer-events-none absolute inset-x-3 top-0 h-px bg-gradient-to-r from-transparent via-[#d8b784]/75 to-transparent"
@@ -335,18 +336,25 @@ export function SalonAmbientHero({
               保留原帖真实原话、7 日复盘日历与回访心路曲线
             </p>
           </div>
-          <div className="mt-3 flex items-center justify-between gap-1 border-t border-[#e8d9c0]/80 pt-2">
-            <span className="truncate text-[11px] font-semibold text-amber-900 group-hover:text-blue-700">
-              立即随机体验
-            </span>
-            <span
-              aria-hidden="true"
-              className="shrink-0 text-[11px] font-bold text-amber-800 transition-transform duration-200 motion-reduce:transition-none motion-safe:group-hover:translate-x-0.5 group-hover:text-blue-700"
+          <div className="mt-3 border-t border-[#e8d9c0]/80 pt-2">
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={onTryRandom}
+              className="flex w-full cursor-pointer items-center justify-between gap-1 text-left after:absolute after:inset-0 disabled:cursor-not-allowed"
             >
-              ↗
-            </span>
+              <span className="truncate text-[11px] font-semibold text-amber-900 group-hover:text-blue-700">
+                立即随机体验
+              </span>
+              <span
+                aria-hidden="true"
+                className="shrink-0 text-[11px] font-bold text-amber-800 transition-transform duration-200 motion-reduce:transition-none motion-safe:group-hover:translate-x-0.5 group-hover:text-blue-700"
+              >
+                ↗
+              </span>
+            </button>
           </div>
-        </button>
+        </article>
       </div>
     </section>
   );

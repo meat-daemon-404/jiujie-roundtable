@@ -100,7 +100,7 @@ try {
 }
 
 const forbiddenEnvTracked = trackedFiles.filter(
-  (f) => /(?:^|\/)\.env(?:\.local|\.production|\.development)?$/i.test(f) && !f.endsWith(".env.example")
+  (f) => /(?:^|\/)\.env(?:\..+)?$/i.test(f) && !/(?:^|\/)\.env\.example$/i.test(f)
 );
 if (forbiddenEnvTracked.length > 0) {
   fail(`检测到敏感 .env 文件被 Git 跟踪：${forbiddenEnvTracked.join(", ")}`);

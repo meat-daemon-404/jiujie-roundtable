@@ -22,6 +22,7 @@ export function ZhihuAuthBadge({
     user: null,
   });
   const [loggingOut, setLoggingOut] = useState(false);
+  const [avatarFailedPath, setAvatarFailedPath] = useState<string | null>(null);
   const onAuthChangeRef = useRef(onAuthChange);
 
   useEffect(() => {
@@ -66,34 +67,39 @@ export function ZhihuAuthBadge({
     if (loggingOut) return;
     setLoggingOut(true);
     try {
-      await fetch("/api/auth/zhihu/logout", { method: "POST" });
-    } catch {
-      // Clear local client badge state even if network hiccups
-    } finally {
-      setLoggingOut(false);
+      const res = await fetch("/api/auth/zhihu/logout", { method: "POST" });
+      if (!res.ok) return;
       setAuth((prev) => ({ ...prev, authenticated: false, user: null }));
       onAuthChangeRef.current?.(null);
+    } catch {
+      // Keep authenticated badge intact when server logout fails so UI matches HttpOnly cookie
+    } finally {
+      setLoggingOut(false);
     }
   };
 
   if (!auth.loaded) return null;
 
   if (auth.authenticated && auth.user) {
+    const showAvatar =
+      Boolean(auth.user.avatarPath) && avatarFailedPath !== auth.user.avatarPath;
     return (
-      <div className="flex items-center gap-2 rounded-xl border border-sky-200 bg-white px-3 py-1.5 text-xs shadow-xs">
-        {auth.user.avatarPath && (
+      <div className="flex min-w-0 max-w-full items-center gap-2 rounded-xl border border-sky-200 bg-white px-3 py-1.5 text-xs shadow-xs">
+        {showAvatar && auth.user.avatarPath && (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={auth.user.avatarPath}
-            alt={auth.user.fullname}
+            alt=""
             width={20}
             height={20}
-            className="h-5 w-5 rounded-full object-cover"
+            referrerPolicy="no-referrer"
+            onError={() => setAvatarFailedPath(auth.user?.avatarPath ?? null)}
+            className="h-5 w-5 shrink-0 rounded-full object-cover"
           />
         )}
         <span
-          className="font-medium text-slate-800"
-          title={auth.user.headline?.trim() ? auth.user.headline : undefined}
+          className="min-w-0 max-w-[120px] truncate font-medium text-slate-800"
+          title={auth.user.headline?.trim() ? auth.user.headline : auth.user.fullname}
         >
           {auth.user.fullname}
         </span>
@@ -101,7 +107,7 @@ export function ZhihuAuthBadge({
           type="button"
           disabled={loggingOut}
           onClick={handleLogout}
-          className="text-slate-400 hover:text-slate-700 disabled:opacity-40"
+          className="shrink-0 whitespace-nowrap text-slate-600 transition hover:text-slate-900 disabled:opacity-40"
         >
           {loggingOut ? "退出中…" : "退出"}
         </button>

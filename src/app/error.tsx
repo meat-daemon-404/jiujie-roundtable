@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect } from "react";
 
 export default function GlobalError({
@@ -31,12 +30,15 @@ export default function GlobalError({
         >
           重新加载圆桌
         </button>
-        <Link
-          href="/"
+        <button
+          type="button"
+          onClick={() => {
+            window.location.assign(window.location.origin);
+          }}
           className="inline-flex min-h-10 items-center rounded-xl border border-stone-300 bg-white px-5 py-2 text-sm font-medium text-stone-700 transition hover:bg-stone-50"
         >
           返回首页
-        </Link>
+        </button>
       </div>
     </div>
   );
