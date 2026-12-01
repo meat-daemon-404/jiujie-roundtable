@@ -4,6 +4,7 @@ import {
   classifyShockReaction,
   detectConfirmationBias,
   deriveShockScenarios,
+  isValidClashPair,
   pickClashSeatIndices,
 } from "../bias-mirror";
 import { normalizeShockScenarios } from "../pipeline/shared";
@@ -320,6 +321,10 @@ describe("pickClashSeatIndices", () => {
     const reordered = [SEATS[0], SEATS[2], SEATS[3], SEATS[1]];
     expect(pickClashSeatIndices(reordered)).toEqual([0, 3]);
     expect(pickClashSeatIndices([SEATS[0]])).toBeNull();
+    expect(isValidClashPair({ fromIdx: 0, toIdx: 3 })).toBe(true);
+    expect(isValidClashPair({ fromIdx: 1, toIdx: 1 })).toBe(false);
+    expect(isValidClashPair({ fromIdx: -1, toIdx: 2 })).toBe(false);
+    expect(isValidClashPair(null)).toBe(false);
   });
 });
 

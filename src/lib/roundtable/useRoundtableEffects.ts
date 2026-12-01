@@ -147,6 +147,7 @@ export function useRoundtableEffects({
       invalid_state: "登录校验已过期，请重新点击知乎账号登录。",
       missing_code: "未收到知乎授权码，已取消登录，你可以继续免登录体验。",
       exchange_failed: "知乎登录凭证交换失败，请稍后重试或继续免登录体验。",
+      rate_limited: "登录请求过于频繁，请稍后再试或继续免登录体验。",
     };
     const nextNotice =
       auth === "ok"
@@ -206,15 +207,17 @@ export function useRoundtableEffects({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [dispatch, sourceModal, targetSeatId, showContextDrawer, voiceSpeakingTurnId, voiceStopRef]);
 
-  // 5. Load Zhihu hot-list dilemmas once
+  // 5. Load Zhihu hot-list dilemmas once with clean unmount abort
   useEffect(() => {
-    fetch("/api/hot-dilemmas")
-      .then((r) => r.json())
-      .then((d: { items?: HotDilemmaItem[] }) => {
-        if (Array.isArray(d.items)) {
+    const controller = new AbortController();
+    fetch("/api/hot-dilemmas", { signal: controller.signal })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { items?: HotDilemmaItem[] } | null) => {
+        if (!controller.signal.aborted && d && Array.isArray(d.items)) {
           dispatch({ type: "PATCH", patch: { hotDilemmas: d.items } });
         }
       })
       .catch(() => {});
+    return () => controller.abort();
   }, [dispatch]);
 }

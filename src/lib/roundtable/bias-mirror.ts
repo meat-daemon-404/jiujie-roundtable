@@ -614,3 +614,21 @@ export function classifyShockReaction(
   }
   return { badge: "💬 原帖视角回应", tone: "neutral" };
 }
+
+/**
+ * Validates that a visual clash pair references two distinct seat indices within the 4-seat tabletop geometry.
+ */
+export function isValidClashPair(
+  pair: { fromIdx: number; toIdx: number; label?: string } | null | undefined
+): pair is { fromIdx: number; toIdx: number; label?: string } {
+  return Boolean(
+    pair &&
+      Number.isInteger(pair.fromIdx) &&
+      Number.isInteger(pair.toIdx) &&
+      pair.fromIdx >= 0 &&
+      pair.fromIdx <= 3 &&
+      pair.toIdx >= 0 &&
+      pair.toIdx <= 3 &&
+      pair.fromIdx !== pair.toIdx
+  );
+}

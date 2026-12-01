@@ -1,6 +1,7 @@
 "use client";
 
 import { useId } from "react";
+import { isValidClashPair } from "@/lib/roundtable/bias-mirror";
 
 interface TabletopArtProps {
   topicSummary?: string;
@@ -58,16 +59,7 @@ export function TabletopArt({
   const trimmedShockTitle = activeShockTitle?.trim() || "";
   const isShockMode = Boolean(trimmedShockTitle);
 
-  const hasValidClash =
-    Boolean(clashPair) &&
-    clashPair !== null &&
-    Number.isInteger(clashPair.fromIdx) &&
-    Number.isInteger(clashPair.toIdx) &&
-    clashPair.fromIdx >= 0 &&
-    clashPair.fromIdx <= 3 &&
-    clashPair.toIdx >= 0 &&
-    clashPair.toIdx <= 3 &&
-    clashPair.fromIdx !== clashPair.toIdx;
+  const hasValidClash = isValidClashPair(clashPair);
 
   const clashGeometry =
     hasValidClash && clashPair

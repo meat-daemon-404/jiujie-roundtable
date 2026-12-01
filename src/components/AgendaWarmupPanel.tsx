@@ -125,7 +125,7 @@ export function AgendaWarmupPanel({
               <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
                 {breakdown.options.map((opt, i) => (
                   <span
-                    key={opt}
+                    key={`${opt}_${i}`}
                     className={`rounded-lg border px-2.5 py-0.5 text-xs font-semibold ${
                       i === 2
                         ? "border-amber-200 bg-amber-50/80 text-amber-900"
@@ -138,9 +138,9 @@ export function AgendaWarmupPanel({
                   </span>
                 ))}
                 {!isWarmup &&
-                  breakdown.keyFactors.map((f) => (
+                  breakdown.keyFactors.map((f, i) => (
                     <span
-                      key={f}
+                      key={`${f}_${i}`}
                       className="rounded-lg bg-blue-50/80 px-2.5 py-0.5 text-xs font-medium text-blue-800"
                     >
                       #{f}
@@ -160,7 +160,7 @@ export function AgendaWarmupPanel({
             </button>
           ) : (
             <span className="hidden shrink-0 whitespace-nowrap rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-900 sm:inline-block">
-              {t.agendaWaiting}
+              {isDebate ? "4 位一线答主待命中" : t.agendaWaiting}
             </span>
           )}
         </div>

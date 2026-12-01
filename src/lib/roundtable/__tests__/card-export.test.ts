@@ -180,6 +180,19 @@ describe("buildMinutesMarkdown", () => {
       "《直接粘贴原问题下的最新真实回答》](https://www.zhihu.com/question/12345/answer/99999) — 一线匿名答主（原问题回答）"
     );
     expect(md).not.toContain("（0 赞）");
+
+    const datedDirectCard: DecisionCard = {
+      ...SAMPLE_CARD,
+      sources: [
+        {
+          ...SAMPLE_CARD.sources[0],
+          origin: "direct_question",
+          mentionedYear: 2021,
+        },
+      ],
+    };
+    const datedMd = buildMinutesMarkdown(datedDirectCard, SAMPLE_TURNS, []);
+    expect(datedMd).toContain("（原问题直连 · 520 赞 · 2021 年）");
   });
 
   it("exports testedShocks stress-test reactions cleanly in Markdown minutes", () => {

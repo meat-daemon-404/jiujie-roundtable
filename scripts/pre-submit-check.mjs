@@ -53,6 +53,16 @@ if (fs.existsSync(path.join(ROOT, "src", "app", "icon.svg"))) {
   fail("缺少自定义图标 src/app/icon.svg");
 }
 
+for (const asset of [
+  "public/og-cover.png",
+  "src/app/manifest.ts",
+  "src/app/error.tsx",
+  "src/app/not-found.tsx",
+]) {
+  if (fs.existsSync(path.join(ROOT, asset))) pass(`品牌/容错资产就位：${asset}`);
+  else fail(`缺少必需资产：${asset}`);
+}
+
 // 3. Check required docs & Docker hygiene
 for (const doc of [
   "README.md",

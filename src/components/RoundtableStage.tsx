@@ -2,6 +2,7 @@
 
 import { useId, useRef, useState, type KeyboardEvent } from "react";
 import { MESSAGES } from "@/lib/i18n/messages";
+import { isValidClashPair } from "@/lib/roundtable/bias-mirror";
 import { SEAT_PALETTE } from "@/lib/roundtable/constants";
 import type {
   DilemmaBreakdown,
@@ -193,16 +194,7 @@ export function RoundtableStage({
   const targetSeat = seats.find((s) => s.seatId === targetSeatId);
   const speakingSeat = seats.find((s) => s.seatId === speakingSeatId);
 
-  const hasValidClash =
-    Boolean(clashPair) &&
-    clashPair !== null &&
-    Number.isInteger(clashPair.fromIdx) &&
-    Number.isInteger(clashPair.toIdx) &&
-    clashPair.fromIdx >= 0 &&
-    clashPair.fromIdx <= 3 &&
-    clashPair.toIdx >= 0 &&
-    clashPair.toIdx <= 3 &&
-    clashPair.fromIdx !== clashPair.toIdx;
+  const hasValidClash = isValidClashPair(clashPair);
 
   const clashFromRay = hasValidClash && clashPair ? RAY_POINTS[clashPair.fromIdx] : null;
   const clashToRay = hasValidClash && clashPair ? RAY_POINTS[clashPair.toIdx] : null;

@@ -150,12 +150,16 @@ export function buildMinutesMarkdown(
   lines.push(
     `## 溯源知乎原帖（共 ${card.sources.length} 篇）`,
     ``,
-    ...card.sources.map(
-      (s) =>
-        `- [《${s.title}》](${s.url}) — ${s.authorName}${
-          s.voteUpCount > 0 ? `（${s.voteUpCount} 赞）` : "（原问题回答）"
-        }`
-    ),
+    ...card.sources.map((s) => {
+      const voteTag =
+        s.voteUpCount > 0
+          ? s.origin === "direct_question"
+            ? `原问题直连 · ${s.voteUpCount} 赞`
+            : `${s.voteUpCount} 赞`
+          : "原问题回答";
+      const yearTag = s.mentionedYear ? ` · ${s.mentionedYear} 年` : "";
+      return `- [《${s.title}》](${s.url}) — ${s.authorName}（${voteTag}${yearTag}）`;
+    }),
     ``
   );
 
