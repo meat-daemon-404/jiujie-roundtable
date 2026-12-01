@@ -327,12 +327,16 @@ export function clusterIntoSeatsHeuristic(
     if (matched.length === 0) continue;
     for (const m of matched) used.add(m.sourceId);
 
+    const voteSummary =
+      matched[0].source.voteUpCount > 0
+        ? `（${matched[0].source.voteUpCount} 赞）`
+        : "（原问题直连回答）";
     seats.push({
       seatId: `seat_${seats.length + 1}`,
       label: b.label,
       stanceTag: b.stanceTag,
       outcomeTag: b.outcomeTag,
-      personaSummary: `${matched[0].source.authorName} 等人的真实知乎分享（${matched[0].source.voteUpCount} 赞）`,
+      personaSummary: `${matched[0].source.authorName} 等人的真实知乎分享${voteSummary}`,
       experiences: matched,
     });
   }
@@ -342,12 +346,14 @@ export function clusterIntoSeatsHeuristic(
     const r = records[idx++];
     if (used.has(r.sourceId)) continue;
     used.add(r.sourceId);
+    const voteSummary =
+      r.source.voteUpCount > 0 ? `（${r.source.voteUpCount} 赞）` : "（原问题直连回答）";
     seats.push({
       seatId: `seat_${seats.length + 1}`,
       label: r.outcomeSentiment === "regret" ? "避坑提醒者" : "另一位亲历者",
       stanceTag: r.chosenOption,
       outcomeTag: r.outcomeSentiment === "regret" ? "踩过坑" : "实战分享",
-      personaSummary: `${r.source.authorName} 的知乎分享（${r.source.voteUpCount} 赞）`,
+      personaSummary: `${r.source.authorName} 的知乎分享${voteSummary}`,
       experiences: [r],
     });
   }

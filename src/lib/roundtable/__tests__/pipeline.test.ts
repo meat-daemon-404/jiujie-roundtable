@@ -13,6 +13,7 @@ import {
   sanitizeContextForEvidenceWhitelist,
   streamRoundtableTurns,
 } from "../pipeline";
+import { clusterIntoSeatsHeuristic } from "../pipeline/shared";
 import { FALLBACK_PRESET } from "./fixtures";
 import { signRoundtableSeats, verifyRoundtableSeatsSignature } from "../seat-token";
 import { enrichSeatSimilarity } from "../similarity";
@@ -723,5 +724,17 @@ describe("conveneRoundtable and generateDecisionCard edge hardening", () => {
       if (prevZhihu !== undefined) process.env.ZHIHU_ACCESS_SECRET = prevZhihu;
       else delete process.env.ZHIHU_ACCESS_SECRET;
     }
+  });
+
+  it("clusterIntoSeatsHeuristic avoids '0 赞' copy for direct-question zero-vote records", () => {
+    const directRec = structuredClone(FALLBACK_PRESET.seats[0].experiences[0]);
+    directRec.source.voteUpCount = 0;
+    directRec.source.origin = "direct_question";
+    directRec.source.authorName = "原问题答主 #1";
+
+    const seats = clusterIntoSeatsHeuristic([directRec], ["考研", "直接工作"]);
+    expect(seats).toHaveLength(1);
+    expect(seats[0].personaSummary).toContain("原问题直连回答");
+    expect(seats[0].personaSummary).not.toContain("0 赞");
   });
 });

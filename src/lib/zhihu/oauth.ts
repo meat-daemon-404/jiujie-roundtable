@@ -106,13 +106,23 @@ const UPSTREAM_TIMEOUT_MS = 10_000;
 const MIN_EXPIRES_IN_SEC = 60;
 const MAX_EXPIRES_IN_SEC = 7 * 86400;
 
+const TRUSTED_ZHIHU_UPGRADE_HOST_RE = /(?:^|\.)(?:zhihu\.com|zhimg\.com)$/i;
+
 function sanitizeHttpsUrl(raw: unknown): string {
   if (typeof raw !== "string") return "";
   const trimmed = raw.trim();
   if (!trimmed) return "";
   try {
     const parsed = new URL(trimmed);
-    return parsed.protocol === "https:" && parsed.hostname ? parsed.toString() : "";
+    if (!parsed.hostname) return "";
+    if (parsed.protocol === "https:") {
+      return parsed.toString();
+    }
+    if (parsed.protocol === "http:" && TRUSTED_ZHIHU_UPGRADE_HOST_RE.test(parsed.hostname)) {
+      parsed.protocol = "https:";
+      return parsed.toString();
+    }
+    return "";
   } catch {
     return "";
   }
@@ -190,7 +200,16 @@ export async function exchangeAuthorizationCode(
     throw new Error(`Zhihu OAuth token HTTP ${resp.status}`);
   }
 
-  const raw = (await resp.json()) as Record<string, unknown>;
+  let raw: Record<string, unknown>;
+  try {
+    const parsed = (await resp.json()) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new Error("non-object token payload");
+    }
+    raw = parsed as Record<string, unknown>;
+  } catch {
+    throw new Error(`Zhihu OAuth token returned invalid JSON (HTTP ${resp.status})`);
+  }
   const data =
     raw.data && typeof raw.data === "object" && !Array.isArray(raw.data)
       ? (raw.data as Record<string, unknown>)

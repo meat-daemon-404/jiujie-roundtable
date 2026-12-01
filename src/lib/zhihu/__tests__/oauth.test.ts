@@ -285,4 +285,42 @@ describe("Zhihu OAuth helpers", () => {
       if (prevZhihu !== undefined) process.env.ZHIHU_ACCESS_SECRET = prevZhihu;
     }
   });
+
+  it("upgrades http:// zhimg.com/zhihu.com user URLs to https:// while dropping arbitrary http:// hosts and handles HTML token errors", async () => {
+    const profile = parseZhihuUserLossless(
+      JSON.stringify({
+        uid: 42,
+        fullname: "知友",
+        avatar_path: "http://pic1.zhimg.com/v2-abc_l.jpg",
+        url: "http://www.zhihu.com/people/demo",
+      })
+    );
+    expect(profile?.avatarPath).toBe("https://pic1.zhimg.com/v2-abc_l.jpg");
+    expect(profile?.url).toBe("https://www.zhihu.com/people/demo");
+
+    const evilHttp = parseZhihuUserLossless(
+      JSON.stringify({
+        uid: 43,
+        fullname: "知友2",
+        avatar_path: "http://evil.example/avatar.png",
+        url: "javascript:alert(1)",
+      })
+    );
+    expect(evilHttp?.avatarPath).toBe("");
+    expect(evilHttp?.url).toBe("");
+
+    const htmlFetch: typeof fetch = async () =>
+      new Response("<html><body>WAF challenge</body></html>", { status: 200 });
+    await expect(
+      exchangeAuthorizationCode(
+        {
+          appId: "app_1",
+          appKey: "key_1",
+          redirectUri: "https://jiujie.example.com/api/auth/zhihu/callback",
+        },
+        "code_123",
+        htmlFetch
+      )
+    ).rejects.toThrow("invalid JSON");
+  });
 });

@@ -459,6 +459,10 @@ export function RoundtableWorkspace() {
       )}
       </main>
 
+      <footer className="mt-auto border-t border-stone-200/75 pt-4 pb-2 text-center text-[11px] leading-relaxed text-stone-500">
+        2026 知乎黑客松 S3 · 纠结圆桌 · 内容基于知乎开放能力整理，仅供参考 · 刘看山形象版权归知乎所有
+      </footer>
+
       <SourceDialog payload={ctrl.sourceModal} onClose={() => ctrl.setSourceModal(null)} />
     </div>
   );
