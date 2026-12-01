@@ -405,5 +405,12 @@ describe("buildCustomShockScenario", () => {
     const debate = buildCustomShockScenario("行业补贴明年全面退坡", true);
     expect(debate?.prompt).toContain("反事实假设");
     expect(debate?.prompt).toContain("一线观察");
+
+    // Leading digits that are part of the scenario itself (e.g. "35岁", "2027年") must be preserved,
+    // while delimited list prefixes like "1. " or "2、" are stripped.
+    expect(buildCustomShockScenario("35岁被裁员且背负房贷")?.title).toBe("35岁被裁员且背负房贷");
+    expect(buildCustomShockScenario("2027年行业补贴退坡", true)?.title).toBe("2027年行业补贴退坡");
+    expect(buildCustomShockScenario("1. 35岁失业")?.title).toBe("35岁失业");
+    expect(buildCustomShockScenario("2、3个月零收入")?.title).toBe("3个月零收入");
   });
 });

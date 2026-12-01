@@ -73,11 +73,11 @@ export function TimeCapsuleSection({
                 type="button"
                 aria-expanded={isOpen}
                 onClick={() => setOpenedMap((prev) => ({ ...prev, [idx]: !prev[idx] }))}
-                className={`flex w-full flex-col items-start gap-2.5 p-4 text-left ${
+                className={`flex w-full flex-col items-start gap-2.5 p-4 text-left print:border-b print:border-amber-100 print:pb-3 ${
                   isOpen ? "border-b border-amber-100 pb-3" : ""
                 }`}
               >
-                <div className="flex w-full flex-wrap items-center justify-between gap-2">
+                <span className="flex w-full flex-wrap items-center justify-between gap-2">
                   <span className="min-w-0 max-w-full break-words rounded-full bg-amber-100/90 px-2.5 py-0.5 text-[11px] font-semibold text-amber-950">
                     {isDebate ? "立场" : "路径"} {idx === 0 ? "A" : "B"} · {item.option}
                   </span>
@@ -90,13 +90,15 @@ export function TimeCapsuleSection({
                   >
                     {isOpen ? "收起 ▴" : isDebate ? "🎙️ 展开观点" : "🕰️ 开启胶囊"}
                   </span>
-                </div>
-                <h4 className="text-sm font-bold leading-snug text-stone-900">{item.title}</h4>
+                </span>
+                <span className="block text-sm font-bold leading-snug text-stone-900">
+                  {item.title}
+                </span>
                 {!isOpen && (
-                  <p className="print-hide text-xs text-stone-500">
+                  <span className="print-hide block text-xs text-stone-500">
                     原帖答主：{item.sourceAuthor || item.groundedSeatLabel}
                     {item.sourceVotes && item.sourceVotes > 0 ? ` · ${item.sourceVotes}赞` : ""}
-                  </p>
+                  </span>
                 )}
               </button>
 

@@ -1022,7 +1022,7 @@
       <!-- =========================================================
            SLIDE 4 — TECHNICAL MOAT & VERIFIED METRICS (1:00) [DARK]
            ========================================================= -->
-      <section class="slide slide-dark" data-title="技术壁垒与实测工程成绩" data-pace="3:00 – 4:00" data-notes="这一页专攻『核心技术实现（30%）』得分：讲清楚三个硬核工程机制——① 上下文物理隔离 + 三层零伪造鉴权（presetId / sessionId / 全量 SHA-256 HMAC）；② Broadcast-Delay 广播延迟发射重叠流水线 + 中/阿数字单位边界防洗白自修复，实现物理 0 幻觉撤回闪烁；③ 20 题实网双指标评测与 197 项自动化单测 + 9 项生产契约全绿。">
+      <section class="slide slide-dark" data-title="技术壁垒与实测工程成绩" data-pace="3:00 – 4:00" data-notes="这一页专攻『完成度（25%）+ 创新度（25%）』硬核技术得分：讲清楚三个确定性工程机制——① 上下文物理隔离 + 三层零伪造鉴权（presetId / sessionId / 全量 SHA-256 HMAC）；② Broadcast-Delay 广播延迟发射重叠流水线 + 中/阿数字单位边界防洗白自修复，实现物理 0 幻觉撤回闪烁；③ 20 题实网双指标评测与 206 项自动化单测（10 路由全覆盖）+ 9 项生产契约全绿。">
         <div class="slide-frame"></div>
         <div class="slide-inner">
           <div class="topbar">
@@ -1094,13 +1094,13 @@
               <div class="kpi-sub"><strong>实时知乎入座 P50 耗时</strong><br />P90 = 5.73s；8 场真原帖预置包真 0ms 跳过 /convene</div>
             </div>
             <div class="card-dark">
-              <div class="kpi-big" style="color: #93c5fd;">204 / 9</div>
-              <div class="kpi-sub"><strong>工程门禁全绿</strong><br />26 组 204 项单测（10 路由全覆盖）+ 9 项生产 E2E 契约</div>
+              <div class="kpi-big" style="color: #93c5fd;">206 / 9</div>
+              <div class="kpi-sub"><strong>工程门禁全绿</strong><br />26 组 206 项单测（10 路由全覆盖）+ 9 项生产 E2E 契约</div>
             </div>
           </div>
 
           <div class="footer-bar">
-            <span>Next.js 16 standalone 国内零外网字体构建 · 非 root Docker + 动态 PORT HEALTHCHECK · 136 跟踪文件静态密钥零泄漏</span>
+            <span>Next.js 16 standalone 国内零外网字体构建 · 非 root Docker + 动态 PORT HEALTHCHECK · 全仓库跟踪文件静态密钥零泄漏</span>
             <span>支持 EVAL_JUDGE_* 异构裁判交叉复核</span>
           </div>
         </div>
@@ -1182,7 +1182,7 @@
                 <span class="eco-api" style="background: #1c1917; color: #f8e5c6;">刘看山官方 IP × 创作者尊重</span>
                 <h3 class="eco-name">有温度的思辨陪伴，而非冷冰冰的工具</h3>
                 <p class="eco-desc" style="font-size: 19px;">
-                  6 套官方动图（wave / laptop / idle / sway / dribble）随圆桌阶段实时联动；每句观点附带 <strong>[来源 · N赞]</strong> 与答主署名直跳知乎全文，决策卡自带 <strong>知乎想法一键分享文案</strong> 与同款圆桌邀请链接，形成「优质回答 → 被圆桌引用 → 获赞关注 → 社区回流」正循环。
+                  5 套官方动图（wave / laptop / idle / sway / dribble）随圆桌阶段实时联动；每句观点附带 <strong>[来源 · N赞]</strong> 与答主署名直跳知乎全文，决策卡自带 <strong>知乎想法一键分享文案</strong> 与同款圆桌邀请链接，形成「优质回答 → 被圆桌引用 → 获赞关注 → 社区回流」正循环。
                 </p>
               </div>
               <div style="display: flex; gap: 12px; margin-top: 12px;">
@@ -1265,7 +1265,7 @@
   <!-- Presenter Controls (outside fixed 1920x1080 stage) -->
   <nav class="deck-controls" aria-label="幻灯片播放控制">
     <button type="button" class="ctrl-btn" id="prevBtn" aria-label="上一页">←<span class="ctrl-label-wide"> 上一页</span></button>
-    <div class="dot-nav" id="dotNav" role="tablist" aria-label="页码快速跳转"></div>
+    <div class="dot-nav" id="dotNav" aria-label="页码快速跳转"></div>
     <span class="slide-counter" id="slideCounter">01 / 06</span>
     <button type="button" class="ctrl-btn" id="nextBtn" aria-label="下一页"><span class="ctrl-label-wide">下一页 </span>→</button>
     <button type="button" class="ctrl-btn" id="notesBtn" aria-pressed="false" title="快捷键 N">提词<span class="ctrl-label-wide">器 (N)</span></button>
@@ -1323,7 +1323,12 @@
         const nextIdx = Math.max(0, Math.min(slides.length - 1, index));
         current = nextIdx;
         slides.forEach((s, i) => s.classList.toggle("active", i === current));
-        dots.forEach((d, i) => d.classList.toggle("active", i === current));
+        dots.forEach((d, i) => {
+          const isCurrent = i === current;
+          d.classList.toggle("active", isCurrent);
+          if (isCurrent) d.setAttribute("aria-current", "page");
+          else d.removeAttribute("aria-current");
+        });
         const pct = ((current + 1) / slides.length) * 100;
         progressFill.style.width = `${pct}%`;
         slideCounter.textContent = `${String(current + 1).padStart(2, "0")} / ${String(slides.length).padStart(2, "0")}`;

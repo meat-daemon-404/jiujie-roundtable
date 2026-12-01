@@ -22,6 +22,7 @@ export function ZhihuAuthBadge({
     user: null,
   });
   const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState(false);
   const [avatarFailedPath, setAvatarFailedPath] = useState<string | null>(null);
   const onAuthChangeRef = useRef(onAuthChange);
 
@@ -66,13 +67,18 @@ export function ZhihuAuthBadge({
   const handleLogout = async () => {
     if (loggingOut) return;
     setLoggingOut(true);
+    setLogoutError(false);
     try {
       const res = await fetch("/api/auth/zhihu/logout", { method: "POST" });
-      if (!res.ok) return;
+      if (!res.ok) {
+        setLogoutError(true);
+        return;
+      }
       setAuth((prev) => ({ ...prev, authenticated: false, user: null }));
       onAuthChangeRef.current?.(null);
     } catch {
       // Keep authenticated badge intact when server logout fails so UI matches HttpOnly cookie
+      setLogoutError(true);
     } finally {
       setLoggingOut(false);
     }
@@ -107,9 +113,13 @@ export function ZhihuAuthBadge({
           type="button"
           disabled={loggingOut}
           onClick={handleLogout}
-          className="shrink-0 whitespace-nowrap text-slate-600 transition hover:text-slate-900 disabled:opacity-40"
+          className={`shrink-0 whitespace-nowrap transition disabled:opacity-40 ${
+            logoutError
+              ? "font-medium text-rose-600 hover:text-rose-800"
+              : "text-slate-600 hover:text-slate-900"
+          }`}
         >
-          {loggingOut ? "退出中…" : "退出"}
+          {loggingOut ? "退出中…" : logoutError ? "退出失败·重试" : "退出"}
         </button>
       </div>
     );

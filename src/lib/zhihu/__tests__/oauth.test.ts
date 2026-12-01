@@ -377,4 +377,20 @@ describe("Zhihu OAuth helpers", () => {
     await expect(fetchZhihuUserProfile("tok_err", errorFetch)).rejects.toThrow("Zhihu /user HTTP 401");
     expect(userBodyCancelled).toBe(true);
   });
+
+  it("resolvePublicOrigin honors NEXT_PUBLIC_SITE_URL when APP_PUBLIC_ORIGIN and config are absent", () => {
+    const prevApp = process.env.APP_PUBLIC_ORIGIN;
+    const prevNext = process.env.NEXT_PUBLIC_SITE_URL;
+    delete process.env.APP_PUBLIC_ORIGIN;
+    process.env.NEXT_PUBLIC_SITE_URL = "https://jiujie.example.com/some/path";
+    try {
+      const req = new Request("http://0.0.0.0:3000/api/auth/zhihu/login");
+      expect(resolvePublicOrigin(req, null)).toBe("https://jiujie.example.com");
+    } finally {
+      if (prevApp !== undefined) process.env.APP_PUBLIC_ORIGIN = prevApp;
+      else delete process.env.APP_PUBLIC_ORIGIN;
+      if (prevNext !== undefined) process.env.NEXT_PUBLIC_SITE_URL = prevNext;
+      else delete process.env.NEXT_PUBLIC_SITE_URL;
+    }
+  });
 });

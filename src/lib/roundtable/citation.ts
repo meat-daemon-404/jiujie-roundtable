@@ -81,10 +81,11 @@ const STRIP_CITATION_REGEX = /\[(?:来源|SRC):[^\]]+\]/gi;
 const CN_NUM_UNIT_PART =
   "(?:[一二两三四五六七八九]百(?:[一二三四五六七八九]十[一二三四五六七八九]?|零[一二三四五六七八九])?|[二三四五六七八九]十[一二三四五六七八九]?|十[一二三四五六七八九]?|[一二两三四五六七八九]{1,2})";
 
-const APPROX_PART = "(?:左右|[多余几来])?";
+const CN_APPROX_NUM_PART =
+  "(?:[一二两三四五六七八九]百(?:[一二三四五六七八九]十[一二三四五六七八九]?|零[一二三四五六七八九])?|[二三四五六七八九]十[一二三四五六七八九]?|十[一二三四五六七八九]?)";
 
 const QUANTITATIVE_CLAIM_REGEX = new RegExp(
-  `(?:\\d+(?:\\.\\d+)?\\s*${APPROX_PART}\\s*(?:千万|百万|万|亿|千|百|元|块|[wk](?![a-z]))|\\d+(?:\\.\\d+)?%|百分之(?:${CN_NUM_UNIT_PART}|\\d+(?:\\.\\d+)?)|(?<![一二两三四五六七八九十百])[二两三四五六七八九]成(?![功长熟本就为员立效绩果交都不型])|\\d+(?:\\.\\d+)?\\s*${APPROX_PART}\\s*(?:年|个月|小时|岁|薪|倍|分(?!钟))|(?<![一二两三四五六七八九十百])${CN_NUM_UNIT_PART}${APPROX_PART}(?:千万|百万|万|亿|千|百|元|块|年|个月|小时|岁|薪|倍|分(?!钟))|(?<![0-9])985(?:(?![0-9])|(?=211(?![0-9])))|(?<![0-9])211(?![0-9])|(?<=(?<![0-9])985)211(?![0-9])|(?<![a-z0-9])c9(?![a-z0-9]))`,
+  `(?:\\d+(?:\\.\\d+)?(?:\\s*[多余几来])?\\s*(?:千万|百万|万|亿|千|元|块|[wk](?![a-z]))|\\d+(?:\\.\\d+)?%|百分之(?:${CN_NUM_UNIT_PART}|\\d+(?:\\.\\d+)?)|(?<![一二两三四五六七八九十百])[二两三四五六七八九]成(?![功长熟本就为员立效绩果交都不型])|\\d+(?:\\.\\d+)?(?:\\s*[多余几来])?\\s*(?:年|个月|小时|岁|薪|倍|分(?!钟))|(?<![一二两三四五六七八九十百])${CN_APPROX_NUM_PART}[多余几来](?:千万|百万|万|亿|千|元|块|年|个月|小时|岁|薪|倍|分(?!钟))|(?<![一二两三四五六七八九十百])${CN_NUM_UNIT_PART}(?:千万|百万|万|亿|千|元|块|年|个月|小时|岁|薪|倍|分(?!钟))|(?<![0-9])985(?:(?![0-9])|(?=211(?![0-9])))|(?<![0-9])211(?![0-9])|(?<=(?<![0-9])985)211(?![0-9])|(?<![a-z0-9])c9(?![a-z0-9]))`,
   "gi"
 );
 
@@ -151,17 +152,18 @@ function normalizeQuantitativeCorpus(raw: string): string {
 
   // Collapse whitespace strictly between numbers, optional approximators, and quantitative units
   text = text.replace(
-    /([0-9一二两三四五六七八九十百])\s+(左右|[多余几来])(?=\s*(?:千万|百万|万|亿|千|百|元|块|[wk](?![a-z])|年|个月|小时|岁|薪|倍|分(?!钟)))/g,
+    /([0-9十百])\s+([多余几来])(?=\s*(?:千万|百万|万|亿|千|元|块|[wk](?![a-z])|年|个月|小时|岁|薪|倍|分(?!钟)))/g,
     "$1$2"
   );
   text = text.replace(
-    /([0-9一二两三四五六七八九十百]|(?<=[0-9一二两三四五六七八九十百])(?:左右|[多余几来]))\s+(千万|百万|万|亿|千|百|元|块|[wk](?![a-z])|%|年|个月|小时|岁|薪|倍|分(?!钟))/g,
+    /([0-9一二两三四五六七八九十百]|(?<=[0-9十百])[多余几来])\s+(千万|百万|万|亿|千|元|块|[wk](?![a-z])|%|年|个月|小时|岁|薪|倍|分(?!钟))/g,
     "$1$2"
   );
 
-  // Strip optional approximators ("30多万" -> "30万", "10多年" -> "10年", "二十余万" -> "二十万")
+  // Strip optional approximators ("30多万" -> "30万", "10多年" -> "10年", "二十余万" -> "二十万", "十来年" -> "十年")
+  // Deliberately scoped to [0-9十百] so discourse connectors like "一来千万别…" / "二来分析…" are never mangled.
   text = text.replace(
-    /([0-9一二两三四五六七八九十百])(?:左右|[多余几来])(千万|百万|万|亿|千|百|元|块|[wk](?![a-z])|年|个月|小时|岁|薪|倍|分(?!钟))/g,
+    /([0-9十百])[多余几来](千万|百万|万|亿|千|元|块|[wk](?![a-z])|年|个月|小时|岁|薪|倍|分(?!钟))/g,
     "$1$2"
   );
 
@@ -177,7 +179,7 @@ function normalizeQuantitativeCorpus(raw: string): string {
 
   // Expand Chinese approximate numeral ranges before units ("三五年" -> "3年 5年", "一两年" -> "1年 2年")
   text = text.replace(
-    /(?<![一二两三四五六七八九十百])([一二两三四五六七八九])([一二两三四五六七八九])(千万|百万|万|亿|千|百|元|块|年|个月|小时|岁|薪|倍|分(?!钟))/g,
+    /(?<![一二两三四五六七八九十百])([一二两三四五六七八九])([一二两三四五六七八九])(千万|百万|万|亿|千|元|块|年|个月|小时|岁|薪|倍|分(?!钟))/g,
     (_, a: string, b: string, unit: string) =>
       `${parseChineseNumeral(a)}${unit} ${parseChineseNumeral(b)}${unit}`
   );
@@ -185,7 +187,7 @@ function normalizeQuantitativeCorpus(raw: string): string {
   // Convert Chinese numerals (1-999, including 一二两三四五六七八九十百) before units into Arabic digits,
   // preserving non-monetary classifier phrases like "(这/那)一两三四块" (without "钱") and adverb "十分".
   text = text.replace(
-    /(?<![一二两三四五六七八九十百])([一二两三四五六七八九]百(?:[一二三四五六七八九]十[一二三四五六七八九]?|零[一二三四五六七八九])?|[二三四五六七八九]十[一二三四五六七八九]?|十[一二三四五六七八九]?|[一二两三四五六七八九])(千万|百万|万|亿|千|百|元|块|年|个月|小时|岁|薪|倍|分(?!钟))(钱)?/g,
+    /(?<![一二两三四五六七八九十百])([一二两三四五六七八九]百(?:[一二三四五六七八九]十[一二三四五六七八九]?|零[一二三四五六七八九])?|[二三四五六七八九]十[一二三四五六七八九]?|十[一二三四五六七八九]?|[一二两三四五六七八九])(千万|百万|万|亿|千|元|块|年|个月|小时|岁|薪|倍|分(?!钟))(钱)?/g,
     (full: string, cn: string, unit: string, qian: string | undefined) => {
       if (unit === "块" && !qian && /^[一两二三四]$/.test(cn)) {
         return full;
@@ -197,9 +199,13 @@ function normalizeQuantitativeCorpus(raw: string): string {
     }
   );
 
-  // Canonicalize equivalent quantitative units (w <-> 万, k <-> 千, 百万 <-> *100万, 块 <-> 元)
+  // Canonicalize equivalent quantitative units (w <-> 万, k <-> 千, 千万 <-> *1000万, 百万 <-> *100万, 块 <-> 元)
   text = text.replace(/(\d+(?:\.\d+)?)w(?![a-z])/g, "$1万");
   text = text.replace(/(\d+(?:\.\d+)?)k(?![a-z])/g, "$1千");
+  text = text.replace(/(\d+(?:\.\d+)?)千万/g, (_, num: string) => {
+    const scaled = Math.round(Number(num) * 1000 * 1e6) / 1e6;
+    return `${scaled}万`;
+  });
   text = text.replace(/(\d+(?:\.\d+)?)百万/g, (_, num: string) => {
     const scaled = Math.round(Number(num) * 100 * 1e6) / 1e6;
     return `${scaled}万`;

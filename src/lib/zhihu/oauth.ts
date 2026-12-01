@@ -69,8 +69,11 @@ export function resolvePublicOrigin(request: Request, config: ZhihuOAuthConfig |
     }
   }
 
-  const envOrigin = process.env.APP_PUBLIC_ORIGIN?.trim();
-  if (envOrigin) {
+  for (const envOrigin of [
+    process.env.APP_PUBLIC_ORIGIN?.trim(),
+    process.env.NEXT_PUBLIC_SITE_URL?.trim(),
+  ]) {
+    if (!envOrigin) continue;
     const parsedEnvOrigin = parseHttpOrigin(envOrigin);
     if (parsedEnvOrigin) {
       return parsedEnvOrigin;

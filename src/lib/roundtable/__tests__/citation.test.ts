@@ -224,4 +224,25 @@ describe("findUnsupportedQuantitativeClaims", () => {
     ];
     expect(findUnsupportedQuantitativeClaims(fabricated, matchingQuotes)).toEqual([]);
   });
+
+  it("avoids false positives on 一来/二来 connectors & 五百强 while canonicalizing 千万 <-> 1000万", () => {
+    expect(
+      findUnsupportedQuantitativeClaims(
+        "一来千万别冲动辞职，二来年终奖还没发，先分析利弊再定 [来源:ans_101]。",
+        ["千万别冲动辞职，年终奖还没发，先分析利弊。"]
+      )
+    ).toEqual([]);
+    expect(
+      findUnsupportedQuantitativeClaims(
+        "进世界五百强外企其实也很卷，三百六十行各有难处 [来源:ans_101]。",
+        ["进世界500强外企其实也很卷，各行各有难处。"]
+      )
+    ).toEqual([]);
+    expect(
+      findUnsupportedQuantitativeClaims(
+        "这个项目预算两千万，另一条线估值1.2千万 [来源:ans_101]。",
+        ["这个项目预算2000万，另一条线估值1200万。"]
+      )
+    ).toEqual([]);
+  });
 });

@@ -475,7 +475,7 @@ function buildStressPrompt(title: string, isDebate: boolean): string {
 function cleanScenarioTitle(raw: string): string {
   return raw
     .trim()
-    .replace(/^[+＋•·\-\d.、\s]+/, "")
+    .replace(/^(?:[+＋•·\-\s]+|\d+\s*[.、)）:：]\s*)+/, "")
     .replace(/^["“「『【]+|["”」』】]+$/g, "")
     .replace(/[。！!？?…]+$/g, "")
     .replace(/\.{2,}$/g, "")
@@ -597,7 +597,7 @@ export function buildCustomShockScenario(
   rawTitle: string,
   isDebate = false
 ): ShockScenario | null {
-  const cleaned = cleanScenarioTitle(rawTitle).slice(0, 28).trim();
+  const cleaned = Array.from(cleanScenarioTitle(rawTitle)).slice(0, 28).join("").trim();
   if (cleaned.length < 4) return null;
   return {
     id: "shock_custom",
