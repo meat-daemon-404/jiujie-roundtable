@@ -228,18 +228,22 @@ export function RoundtableStage({
   const bestMatchSeatId = seats.find((s) => s.matchTier === "high")?.seatId ?? null;
 
   return (
-    <div className="roundtable-arena-wrap rounded-[28px] border border-stone-200/90 bg-[#fbf8f2] p-4 shadow-sm sm:p-5">
+    <div className="roundtable-arena-wrap salon-desk-card relative overflow-hidden rounded-[28px] border border-[#dcc8a9]/90 bg-gradient-to-b from-[#fffdf9] via-[#fbf7ef] to-[#f4ebdc]/85 p-4 sm:p-5">
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-[#c89d66]/75 to-transparent"
+      />
       {/* Decluttered Top Status Bar: 2 sharp views + single-line expandable evidence pill */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex h-2 w-2 rounded-full bg-emerald-500" />
-          <span className="text-xs font-semibold text-stone-800">
+          <span className="inline-flex h-2 w-2 rounded-full bg-emerald-500 ring-4 ring-emerald-500/15" />
+          <span className="text-xs font-bold text-stone-900">
             {isDebate
               ? `圆桌现场 · ${seats.length} 位知乎答主已入座`
               : t.seatStageTitle(seats.length)}
           </span>
           {spokenSeatIds && seats.length > 0 && (
-            <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-medium tabular-nums text-stone-600 shadow-2xs">
+            <span className="rounded-full border border-[#e6d9c4] bg-white/95 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-stone-700 shadow-2xs">
               已发言 {Math.min(spokenSeatIds.size, seats.length)}/{seats.length}
             </span>
           )}
@@ -251,7 +255,7 @@ export function RoundtableStage({
               type="button"
               aria-expanded={showAuditDetails}
               onClick={() => setShowAuditDetails((prev) => !prev)}
-              className="rounded-full border border-stone-200 bg-white px-2.5 py-1 text-[11px] font-medium tabular-nums text-stone-600 transition hover:border-blue-300 hover:text-blue-700"
+              className="rounded-full border border-[#dfd1bc] bg-white/95 px-2.5 py-1 text-[11px] font-medium tabular-nums text-stone-700 transition hover:border-blue-300 hover:text-blue-700"
             >
               🔍 {evidenceAudit.seatSourceCount} 篇知乎原帖
               {evidenceAudit.totalVotes > 0

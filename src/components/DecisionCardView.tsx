@@ -169,7 +169,7 @@ export function DecisionCardView({
   };
 
   return (
-    <section className="decision-card-printable relative rounded-[28px] border-2 border-[#d6be9c]/85 bg-gradient-to-br from-[#fbf8f2] via-white to-[#f6efe2] p-4 shadow-md sm:p-8">
+    <section className="decision-card-printable salon-desk-card relative rounded-[28px] border-2 border-[#d4b88f]/90 bg-gradient-to-br from-[#fffdf9] via-[#fdfbf6] to-[#f4ead9] p-4 sm:p-8">
       {/* Subtle vintage brass corner flourishes matching the HD poster */}
       <span
         aria-hidden="true"

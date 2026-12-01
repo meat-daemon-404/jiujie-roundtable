@@ -187,13 +187,13 @@ export function MinutesPanel({
   };
 
   return (
-    <div className="flex flex-col overflow-hidden rounded-[28px] border border-stone-200/90 bg-white shadow-sm min-[960px]:col-span-5 min-[960px]:max-h-[calc(100vh-140px)]">
+    <div className="salon-desk-card flex flex-col overflow-hidden rounded-[28px] border border-[#dfd0b8]/90 bg-white/95 min-[960px]:col-span-5 min-[960px]:max-h-[calc(100vh-140px)]">
       {/* Screen-reader-only announcement once a turn completes (avoids per-token live-region spam) */}
       <div className="sr-only" aria-live="polite" aria-atomic="true">
         {latestDoneTurn ? `${latestDoneTurn.speakerName} 发言完毕。` : ""}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 bg-[#fbf8f2] px-4 py-3 sm:px-5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#ebe1d0] bg-gradient-to-r from-[#fbf7ef] via-[#fffdf9] to-[#f8f1e4] px-4 py-3 sm:px-5">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <h2 className="text-sm font-bold text-stone-900">{t.minutesTitle}</h2>
@@ -433,17 +433,21 @@ export function MinutesPanel({
             turn.speakerType === "host" &&
             (isStreamingThis || voice.speakingTurnId === turn.turnId || turn.turnId === lastHostTurnId);
 
+          const seatAccentLeft =
+            sIdx >= 0 ? SEAT_PALETTE[sIdx % SEAT_PALETTE.length].accentLeft : "";
           return (
             <article
               key={turn.turnId}
               className={`stage-fade-in rounded-2xl p-3.5 text-sm leading-relaxed transition ${
                 turn.speakerType === "user"
-                  ? "ml-6 bg-stone-900 text-stone-50"
+                  ? "ml-6 bg-gradient-to-br from-[#231e19] to-[#1c1917] text-amber-50/95 shadow-xs"
                   : turn.downgradedToSpeculation
-                    ? "border border-dashed border-amber-300 bg-amber-50/70 text-stone-700"
+                    ? "border border-dashed border-amber-300 bg-amber-50/75 text-stone-700"
                     : turn.speakerType === "host"
-                      ? "border border-blue-100 bg-blue-50/60 text-stone-800"
-                      : "border border-stone-200/70 bg-[#faf7f2] text-stone-800"
+                      ? "border border-blue-200/75 border-l-[3px] border-l-blue-600 bg-gradient-to-r from-blue-50/75 to-[#f8fbff] text-stone-800"
+                      : `border border-[#e7dccb]/90 border-l-[3px] ${seatAccentLeft || "border-l-stone-400"} bg-[#fcfaf5] text-stone-800 shadow-[0_2px_10px_-8px_rgba(72,46,18,0.28)] ${
+                          isResonated ? "ring-1 ring-emerald-300/85" : ""
+                        }`
               }`}
             >
               <div className="mb-1.5 flex items-center justify-between gap-2 text-xs font-semibold">

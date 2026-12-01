@@ -71,8 +71,10 @@ export function SeatChairCard({
 
   return (
     <div
-      className={`relative rounded-2xl border p-3 backdrop-blur transition-all ${p.bg} ${p.border} ${
-        isSpeaking || isTargeted ? p.ring : "shadow-sm hover:shadow-md"
+      className={`relative rounded-2xl border p-3 backdrop-blur transition-all duration-200 motion-reduce:transition-none ${p.bg} ${p.border} ${
+        isSpeaking || isTargeted
+          ? p.ring
+          : "shadow-[0_4px_14px_-10px_rgba(72,46,18,0.28)] hover:shadow-[0_10px_24px_-14px_rgba(72,46,18,0.34)] motion-safe:hover:-translate-y-0.5"
       }`}
     >
       {isSpeaking && (
@@ -151,7 +153,7 @@ export function SeatChairCard({
         </div>
       )}
 
-      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-t border-stone-100 pt-2">
+      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-t border-[#eee4d4] pt-2">
         {firstSrc ? (
           <button
             type="button"
@@ -179,10 +181,10 @@ export function SeatChairCard({
           aria-pressed={isTargeted}
           aria-label={isTargeted ? `取消点名「${seat.label}」` : `点名「${seat.label}」发言`}
           onClick={() => onSelectSeat?.(seat.seatId)}
-          className={`min-h-8 shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-semibold transition disabled:opacity-40 ${
+          className={`min-h-8 shrink-0 whitespace-nowrap rounded-xl px-2.5 py-1 text-xs font-semibold transition disabled:opacity-40 ${
             isTargeted
-              ? "bg-stone-900 text-white"
-              : "bg-stone-100 text-stone-700 hover:bg-stone-200"
+              ? "bg-stone-900 text-amber-100 shadow-2xs"
+              : "bg-[#f4ece0] text-stone-800 hover:bg-stone-900 hover:text-amber-50"
           }`}
         >
           {isTargeted ? t.chairActionCalled : t.chairActionCall}

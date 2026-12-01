@@ -9,6 +9,7 @@ export interface SeatPaletteStyle {
   name: string;
   badge: string;
   border: string;
+  accentLeft: string;
   bg: string;
   pill: string;
   ring: string;
@@ -22,6 +23,7 @@ export const SEAT_PALETTE: readonly SeatPaletteStyle[] = [
     name: "cobalt",
     badge: "bg-blue-600 text-white",
     border: "border-blue-300/90",
+    accentLeft: "border-l-blue-500",
     bg: "bg-white/95",
     pill: "bg-blue-50 text-blue-800 border-blue-200/80",
     ring: "ring-2 ring-blue-500 shadow-lg shadow-blue-500/15",
@@ -32,6 +34,7 @@ export const SEAT_PALETTE: readonly SeatPaletteStyle[] = [
     name: "amber",
     badge: "bg-amber-600 text-white",
     border: "border-amber-300/90",
+    accentLeft: "border-l-amber-500",
     bg: "bg-white/95",
     pill: "bg-amber-50 text-amber-900 border-amber-200/80",
     ring: "ring-2 ring-amber-500 shadow-lg shadow-amber-500/15",
@@ -42,6 +45,7 @@ export const SEAT_PALETTE: readonly SeatPaletteStyle[] = [
     name: "emerald",
     badge: "bg-emerald-600 text-white",
     border: "border-emerald-300/90",
+    accentLeft: "border-l-emerald-500",
     bg: "bg-white/95",
     pill: "bg-emerald-50 text-emerald-900 border-emerald-200/80",
     ring: "ring-2 ring-emerald-500 shadow-lg shadow-emerald-500/15",
@@ -52,6 +56,7 @@ export const SEAT_PALETTE: readonly SeatPaletteStyle[] = [
     name: "violet",
     badge: "bg-violet-600 text-white",
     border: "border-violet-300/90",
+    accentLeft: "border-l-violet-500",
     bg: "bg-white/95",
     pill: "bg-violet-50 text-violet-900 border-violet-200/80",
     ring: "ring-2 ring-violet-500 shadow-lg shadow-violet-500/15",
