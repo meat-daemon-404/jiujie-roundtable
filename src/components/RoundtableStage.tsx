@@ -2,7 +2,7 @@
 
 import { useId, useRef, useState, type KeyboardEvent } from "react";
 import { MESSAGES } from "@/lib/i18n/messages";
-import { isValidClashPair } from "@/lib/roundtable/bias-mirror";
+import { buildCustomShockScenario, isValidClashPair } from "@/lib/roundtable/bias-mirror";
 import { SEAT_PALETTE } from "@/lib/roundtable/constants";
 import type {
   DilemmaBreakdown,
@@ -152,6 +152,8 @@ export function RoundtableStage({
 }: RoundtableStageProps) {
   const [viewMode, setViewMode] = useState<"spatial" | "compare">("spatial");
   const [showAuditDetails, setShowAuditDetails] = useState(false);
+  const [showCustomShock, setShowCustomShock] = useState(false);
+  const [customShockInput, setCustomShockInput] = useState("");
   const spatialTabRef = useRef<HTMLButtonElement>(null);
   const compareTabRef = useRef<HTMLButtonElement>(null);
   const stageUid = useId();
@@ -671,63 +673,124 @@ export function RoundtableStage({
       </div>
 
       {/* === COMPACT WHAT-IF REALITY SHOCK PRESSURE SANDBOX STRIP === */}
-      {effectiveViewMode === "spatial" && shockScenarios && shockScenarios.length > 0 && onTriggerShock && (
-        <div className="mt-3 rounded-2xl border border-amber-200/80 bg-gradient-to-r from-[#fffdf8] to-amber-50/45 px-3 py-2 shadow-2xs">
-          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-            <h3 className="text-[11px] font-bold text-stone-800">
-              💥 砸入现实变数 · 压力沙盘
-            </h3>
-            <span className="text-[11px] text-stone-500">
-              按知乎原帖抗压边界推演
-              <span className="hidden sm:inline">（悬停看冲击）</span>
-            </span>
-          </div>
-          <div className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-3">
-            {shockScenarios.map((scenario) => {
-              const isActiveShock = Boolean(trimmedShockTitle) && trimmedShockTitle === scenario.title;
-              return (
-                <button
-                  key={scenario.id}
-                  type="button"
-                  title={scenario.impactHint}
-                  disabled={isBusy}
-                  aria-pressed={isActiveShock}
-                  onClick={() =>
-                    onTriggerShock({
-                      id: scenario.id,
-                      title: scenario.title,
-                      prompt: scenario.prompt,
-                    })
-                  }
-                  className={`flex min-w-0 flex-col gap-0.5 rounded-xl border px-2.5 py-1.5 text-left transition disabled:cursor-not-allowed disabled:opacity-55 sm:flex-row sm:items-center sm:gap-1.5 ${
-                    isActiveShock
-                      ? "border-amber-400 bg-amber-50/95 ring-1 ring-amber-400/50 shadow-2xs"
-                      : "border-stone-200/90 bg-white/95 hover:border-amber-300 hover:bg-amber-50/40"
-                  }`}
-                >
-                  <span className="flex min-w-0 items-center gap-1.5">
-                    <span className="shrink-0 text-[11px]" aria-hidden="true">
-                      {scenario.badge.split(" ")[0]}
-                    </span>
-                    <span
-                      className={`truncate text-xs font-semibold ${
-                        isActiveShock ? "text-amber-950" : "text-stone-800"
-                      }`}
-                    >
-                      {scenario.title}
-                    </span>
+      {effectiveViewMode === "spatial" && shockScenarios && shockScenarios.length > 0 && onTriggerShock && (() => {
+        const isCustomShockActive =
+          Boolean(trimmedShockTitle) &&
+          !shockScenarios.some((s) => s.title === trimmedShockTitle);
+        const parsedCustomShock = buildCustomShockScenario(customShockInput, isDebate);
+        return (
+          <div className="mt-3 rounded-2xl border border-amber-200/80 bg-gradient-to-r from-[#fffdf8] to-amber-50/45 px-3 py-2 shadow-2xs">
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <h3 className="text-[11px] font-bold text-stone-800">
+                  💥 砸入现实变数 · 压力沙盘
+                </h3>
+                {isCustomShockActive && (
+                  <span className="inline-flex max-w-full items-center gap-1 rounded-full border border-amber-300 bg-amber-100/80 px-2 py-0.5 text-[11px] font-semibold text-amber-950">
+                    <span className="truncate">⚡ {trimmedShockTitle}</span>
                   </span>
-                  {scenario.impactHint && (
-                    <span className="line-clamp-1 pl-4 text-[11px] leading-snug text-stone-500 sm:hidden">
-                      {scenario.impactHint}
-                    </span>
-                  )}
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="hidden text-[11px] text-stone-500 sm:inline">
+                  按知乎原帖抗压边界推演
+                </span>
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  aria-expanded={showCustomShock}
+                  onClick={() => setShowCustomShock((prev) => !prev)}
+                  className="rounded-full border border-amber-300/90 bg-white px-2 py-0.5 text-[11px] font-semibold text-amber-900 transition hover:bg-amber-50 disabled:cursor-not-allowed disabled:opacity-55"
+                >
+                  {showCustomShock ? "收起" : "+ 自定义变数"}
                 </button>
-              );
-            })}
+              </div>
+            </div>
+            <div className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-3">
+              {shockScenarios.map((scenario) => {
+                const isActiveShock = Boolean(trimmedShockTitle) && trimmedShockTitle === scenario.title;
+                return (
+                  <button
+                    key={scenario.id}
+                    type="button"
+                    title={scenario.impactHint}
+                    disabled={isBusy}
+                    aria-pressed={isActiveShock}
+                    onClick={() =>
+                      onTriggerShock({
+                        id: scenario.id,
+                        title: scenario.title,
+                        prompt: scenario.prompt,
+                      })
+                    }
+                    className={`flex min-w-0 flex-col gap-0.5 rounded-xl border px-2.5 py-1.5 text-left transition disabled:cursor-not-allowed disabled:opacity-55 sm:flex-row sm:items-center sm:gap-1.5 ${
+                      isActiveShock
+                        ? "border-amber-400 bg-amber-50/95 ring-1 ring-amber-400/50 shadow-2xs"
+                        : "border-stone-200/90 bg-white/95 hover:border-amber-300 hover:bg-amber-50/40"
+                    }`}
+                  >
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <span className="shrink-0 text-[11px]" aria-hidden="true">
+                        {scenario.badge.split(" ")[0]}
+                      </span>
+                      <span
+                        className={`truncate text-xs font-semibold ${
+                          isActiveShock ? "text-amber-950" : "text-stone-800"
+                        }`}
+                      >
+                        {scenario.title}
+                      </span>
+                    </span>
+                    {scenario.impactHint && (
+                      <span className="line-clamp-1 pl-4 text-[11px] leading-snug text-stone-500 sm:hidden">
+                        {scenario.impactHint}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+            {showCustomShock && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (isBusy || !parsedCustomShock) return;
+                  onTriggerShock({
+                    id: parsedCustomShock.id,
+                    title: parsedCustomShock.title,
+                    prompt: parsedCustomShock.prompt,
+                  });
+                  setCustomShockInput("");
+                  setShowCustomShock(false);
+                }}
+                className="stage-fade-in mt-2 flex flex-col gap-1.5 rounded-xl border border-amber-200/90 bg-white/95 p-2 sm:flex-row sm:items-center"
+              >
+                <input
+                  type="text"
+                  value={customShockInput}
+                  onChange={(e) => setCustomShockInput(e.target.value)}
+                  maxLength={28}
+                  disabled={isBusy}
+                  aria-label="自定义现实变数标题"
+                  placeholder={
+                    isDebate
+                      ? "输入你想测的反事实变数（4-28字，如：明年行业补贴突然取消）"
+                      : "输入你最担心的突发变数（4-28字，如：家里突然要还一笔大额开销）"
+                  }
+                  className="min-w-0 flex-1 rounded-lg border border-stone-200 bg-stone-50/60 px-2.5 py-1.5 text-xs text-stone-900 placeholder:text-stone-400 focus:border-amber-400 focus:bg-white"
+                />
+                <button
+                  type="submit"
+                  disabled={isBusy || !parsedCustomShock}
+                  className="shrink-0 whitespace-nowrap rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  💥 砸上圆桌
+                </button>
+              </form>
+            )}
           </div>
-        </div>
-      )}
+        );
+      })()}
         </div>
       )}
 

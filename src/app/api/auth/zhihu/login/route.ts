@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { connection, NextResponse } from "next/server";
+import { checkRequestRateLimit } from "@/lib/cache/rate-limit";
 import { NO_STORE_HEADERS } from "@/lib/http/request-guard";
 import {
   buildZhihuAuthorizeUrl,
@@ -11,17 +12,22 @@ import {
 
 export async function GET(request: Request) {
   await connection();
+  const rl = checkRequestRateLimit(request, "oauth-login", 30, 60_000);
   const config = getZhihuOAuthConfig();
-  if (!config) {
-    return NextResponse.json(
-      {
-        error: "知乎 OAuth 尚未配置（需在 12 月 5 日创建黑客松项目后配置 ZHIHU_OAUTH_APP_ID / APP_KEY / REDIRECT_URI）。",
-      },
-      { status: 503, headers: NO_STORE_HEADERS }
-    );
+  const origin = resolvePublicOrigin(request, config);
+
+  if (!rl.allowed) {
+    return NextResponse.redirect(`${origin}/?auth_error=rate_limited`, {
+      headers: NO_STORE_HEADERS,
+    });
   }
 
-  const origin = resolvePublicOrigin(request, config);
+  if (!config) {
+    return NextResponse.redirect(`${origin}/?auth_error=unconfigured`, {
+      headers: NO_STORE_HEADERS,
+    });
+  }
+
   const isHttps = origin.startsWith("https://");
   const state = generateRandomToken();
   const cookieStore = await cookies();

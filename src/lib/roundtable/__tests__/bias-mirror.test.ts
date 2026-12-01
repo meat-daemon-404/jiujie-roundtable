@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildCustomShockScenario,
   buildListeningMirror,
   classifyShockReaction,
   detectConfirmationBias,
@@ -386,5 +387,23 @@ describe("normalizeShockScenarios", () => {
       "第四条应该被截断忽略",
     ]);
     expect(cleaned).toEqual(["二战落榜且存款见底", "入职半年遭遇业务裁撤", "连续三个月副业零收入"]);
+  });
+});
+
+describe("buildCustomShockScenario", () => {
+  it("sanitizes custom shock titles, rejects too-short inputs, and generates strict grounding prompts", () => {
+    expect(buildCustomShockScenario("太短")).toBeNull();
+    expect(buildCustomShockScenario("  「」  ")).toBeNull();
+
+    const personal = buildCustomShockScenario("  “家里突然要还 20 万应急债！”  ", false);
+    expect(personal).not.toBeNull();
+    expect(personal?.id).toBe("shock_custom");
+    expect(personal?.title).toBe("家里突然要还 20 万应急债");
+    expect(personal?.prompt).toContain("【压力测试】");
+    expect(personal?.prompt).toContain("绝不编造");
+
+    const debate = buildCustomShockScenario("行业补贴明年全面退坡", true);
+    expect(debate?.prompt).toContain("反事实假设");
+    expect(debate?.prompt).toContain("一线观察");
   });
 });

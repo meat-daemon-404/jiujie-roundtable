@@ -474,6 +474,7 @@ function buildStressPrompt(title: string, isDebate: boolean): string {
 
 function cleanScenarioTitle(raw: string): string {
   return raw
+    .trim()
     .replace(/^[+＋•·\-\d.、\s]+/, "")
     .replace(/^["“「『【]+|["”」』】]+$/g, "")
     .replace(/[。！!？?…]+$/g, "")
@@ -590,6 +591,21 @@ export function deriveShockScenarios(breakdown: DilemmaBreakdown | null): ShockS
     impactHint: tpl.impactHint,
     prompt: buildStressPrompt(tpl.title, isDebate),
   }));
+}
+
+export function buildCustomShockScenario(
+  rawTitle: string,
+  isDebate = false
+): ShockScenario | null {
+  const cleaned = cleanScenarioTitle(rawTitle).slice(0, 28).trim();
+  if (cleaned.length < 4) return null;
+  return {
+    id: "shock_custom",
+    badge: "⚡ 自定义变数",
+    title: cleaned,
+    impactHint: "用你自己的极端现实变数检验 4 席抗压底线",
+    prompt: buildStressPrompt(cleaned, isDebate),
+  };
 }
 
 export function classifyShockReaction(
