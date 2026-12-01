@@ -197,20 +197,26 @@ export async function executeRoundtableTurnStream(
 
   try {
     let resp = await openStream(false);
-    // Seamless post-restart fallback: if in-memory sessionId was evicted (403/400)
-    // and we still hold signed seats, retry once with stateless HMAC.
+    // Seamless post-restart fallback: only retry with stateless HMAC when the server
+    // explicitly reports SESSION_EXPIRED (403) — never retry on unrelated 400/validation errors.
+    let cachedErrorPayload: { error?: string; code?: string } | null = null;
     if (
-      (resp.status === 403 || resp.status === 400) &&
+      resp.status === 403 &&
       !payload.presetId &&
       payload.sessionId &&
       payload.seatSignature &&
       payload.seats.length > 0
     ) {
-      resp = await openStream(true);
+      cachedErrorPayload = await resp.json().catch(() => null);
+      if (cachedErrorPayload?.code === "SESSION_EXPIRED") {
+        cachedErrorPayload = null;
+        resp = await openStream(true);
+      }
     }
 
     if (!resp.ok || !resp.body) {
-      const err = await resp.json().catch(() => ({ error: "发言生成失败" }));
+      const err =
+        cachedErrorPayload ?? (await resp.json().catch(() => ({ error: "发言生成失败" })));
       throw new Error(err.error || "发言生成失败");
     }
 

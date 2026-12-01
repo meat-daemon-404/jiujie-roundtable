@@ -68,6 +68,7 @@ export function enforceTurnGrounding(
     ...turn,
     speakerType: "host",
     seatId: undefined,
+    originSeatId: turn.seatId,
     speakerName: "刘看山（补充提示）",
     content: `${reasonPrefix}${cleanedContent}`,
     citedSourceIds: check.validSourceIds,

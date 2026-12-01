@@ -10,7 +10,12 @@ interface BucketRecord {
 }
 
 const MAX_BUCKETS = 4000;
-const globalBuckets = new Map<string, BucketRecord>();
+const globalForRateLimit = globalThis as unknown as {
+  __jiujieRateLimitBuckets?: Map<string, BucketRecord>;
+};
+const globalBuckets =
+  globalForRateLimit.__jiujieRateLimitBuckets ??
+  (globalForRateLimit.__jiujieRateLimitBuckets = new Map<string, BucketRecord>());
 
 const ALLOWED_TRUSTED_IP_HEADERS = new Set(["cf-connecting-ip", "x-real-ip"]);
 

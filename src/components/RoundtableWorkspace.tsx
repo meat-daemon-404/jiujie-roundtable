@@ -24,8 +24,10 @@ export function RoundtableWorkspace() {
   }, [ctrl.demoMode]);
 
   const isPublicDebate =
-    ctrl.breakdown?.topicKind === "public_debate" ||
-    ctrl.card?.topicKind === "public_debate";
+    ctrl.stage === "card" && ctrl.card
+      ? ctrl.card.topicKind === "public_debate"
+      : ctrl.breakdown?.topicKind === "public_debate";
+  const sessionInstanceKey = ctrl.selectedStarterId || ctrl.breakdown?.summary || "default";
 
   const warmupProps = ctrl.breakdown
     ? {
@@ -139,24 +141,55 @@ export function RoundtableWorkspace() {
       {ctrl.authNotice && (
         <div
           role="status"
-          className={`print-hide flex items-center justify-between gap-3 rounded-2xl border px-4 py-2.5 text-xs font-medium ${
+          className={`print-hide flex items-center justify-between gap-3 rounded-2xl border px-4 py-2 text-xs font-medium ${
             ctrl.authNotice.ok ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-amber-200 bg-amber-50 text-amber-900"
           }`}
         >
           <span>{ctrl.authNotice.text}</span>
-          <button type="button" onClick={() => ctrl.setAuthNotice(null)} className="shrink-0 opacity-70 hover:opacity-100">✕</button>
+          <button
+            type="button"
+            aria-label="关闭登录提示"
+            onClick={() => ctrl.setAuthNotice(null)}
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg opacity-70 transition hover:bg-black/5 hover:opacity-100"
+          >
+            ✕
+          </button>
         </div>
       )}
 
       {ctrl.errorMsg && (
-        <div role="alert" className="print-hide rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
-          {ctrl.errorMsg}
+        <div
+          role="alert"
+          className="print-hide flex items-start justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
+        >
+          <span className="min-w-0 flex-1 leading-relaxed">{ctrl.errorMsg}</span>
+          <button
+            type="button"
+            aria-label="关闭错误提示"
+            onClick={ctrl.clearError}
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-rose-700/80 transition hover:bg-rose-100 hover:text-rose-950"
+          >
+            ✕
+          </button>
         </div>
       )}
 
       {ctrl.safetyBlock && !ctrl.safetyBlock.safe && (
-        <div role="alert" className="print-hide rounded-2xl border border-amber-300 bg-amber-50 p-5 text-sm leading-relaxed text-amber-950">
-          <p className="font-semibold">刘看山的特别提醒</p>
+        <div
+          role="alert"
+          className="print-hide rounded-2xl border border-amber-300 bg-amber-50 p-5 text-sm leading-relaxed text-amber-950"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <p className="font-semibold">刘看山的特别提醒</p>
+            <button
+              type="button"
+              aria-label="关闭安全提醒"
+              onClick={ctrl.clearSafetyBlock}
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-amber-800/80 transition hover:bg-amber-100 hover:text-amber-950"
+            >
+              ✕
+            </button>
+          </div>
           <p className="mt-2">{ctrl.safetyBlock.guidance}</p>
         </div>
       )}
@@ -193,7 +226,7 @@ export function RoundtableWorkspace() {
           mode="agenda"
           {...warmupProps}
           selectedStarterId={ctrl.selectedStarterId}
-          onBackToInput={() => ctrl.setStage("input")}
+          onBackToInput={ctrl.handleEditDilemma}
           onConvene={ctrl.handleConvene}
         />
       )}
@@ -306,7 +339,11 @@ export function RoundtableWorkspace() {
                           type="text"
                           value={ctrl.userContext}
                           onChange={(e) => ctrl.applyUserContext(e.target.value)}
-                          placeholder="输入你的具体处境（如存款、城市、年级或顾虑），立即实时更新席位匹配…"
+                          placeholder={
+                            ctrl.breakdown.topicKind === "public_debate"
+                              ? "输入你最关心的切入视角或争议点，立即实时高亮最契合的一线答主…"
+                              : "输入你的具体处境（如存款、城市、年级或顾虑），立即实时更新席位匹配…"
+                          }
                           className="min-w-[200px] flex-1 rounded-xl border border-stone-200 bg-[#faf7f2] px-3 py-1.5 text-xs text-stone-900 outline-none focus:border-blue-400 focus:bg-white"
                         />
                         {ctrl.userContext.trim() && (
@@ -325,6 +362,7 @@ export function RoundtableWorkspace() {
                 {/* LEFT: Sticky Spatial Circular Roundtable */}
                 <div className="min-[960px]:sticky min-[960px]:top-4 min-[960px]:col-span-7">
                   <RoundtableStage
+                    key={`stage_${sessionInstanceKey}`}
                     breakdown={ctrl.breakdown}
                     topicSummary={ctrl.breakdown?.summary}
                     seats={ctrl.seats}
@@ -357,6 +395,7 @@ export function RoundtableWorkspace() {
 
                 {/* RIGHT: Live Salon Minutes & Interactive Console */}
                 <MinutesPanel
+                  key={`minutes_${sessionInstanceKey}`}
                   topicKind={ctrl.breakdown?.topicKind}
                   turns={ctrl.turns}
                   seats={ctrl.seats}
@@ -396,6 +435,7 @@ export function RoundtableWorkspace() {
           <div className="print-hide">
             <KanshanHost
               mood="dribble"
+              topicKind={ctrl.card.topicKind}
               message={
                 ctrl.card.topicKind === "public_debate"
                   ? "本场圆桌已为你整理成一张多方观点复盘卡，并自动收进本地圆桌档案。你可以保存高清海报、导出文字纪要、顺着原帖深读一手信源，或回到圆桌继续追问。"

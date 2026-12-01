@@ -201,9 +201,11 @@ export class LlmClient {
     let resp: Response | null = null;
     let lastErr: unknown;
     const streamTimeoutMs = options.timeoutMs ?? 28_000;
+    const maxAttemptsPerEndpoint = endpoints.length === 1 ? 2 : 1;
     for (const ep of endpoints) {
-      // Allow 1 fast retry on transient timeout/5xx/429 before failing over
-      for (let attempt = 0; attempt < 2; attempt++) {
+      // Single-endpoint setups allow 1 fast retry on transient 429/5xx/408;
+      // multi-endpoint setups fail over immediately to the fallback endpoint.
+      for (let attempt = 0; attempt < maxAttemptsPerEndpoint; attempt++) {
         try {
           const candidate = await this.fetchImpl(`${ep.baseUrl}/chat/completions`, {
             method: "POST",
@@ -234,12 +236,16 @@ export class LlmClient {
           if (options.signal?.aborted) throw err;
           lastErr = err;
           const isRateLimit = err instanceof LlmClientError && err.status === 429;
-          const isClient4xx =
-            err instanceof LlmClientError && err.status >= 400 && err.status < 500 && !isRateLimit;
-          if (isClient4xx) break;
-          if (attempt === 0 && isRateLimit && endpoints.length === 1) {
-            await this.sleepWithAbort(1100, options.signal);
-          }
+          const isNonRetryable4xx =
+            err instanceof LlmClientError &&
+            err.status >= 400 &&
+            err.status < 500 &&
+            err.status !== 408 &&
+            !isRateLimit;
+          const isTimeout = err instanceof DOMException && err.name === "TimeoutError";
+          if (isNonRetryable4xx || isTimeout || attempt >= maxAttemptsPerEndpoint - 1) break;
+          const backoffMs = isRateLimit ? 1100 : 320;
+          await this.sleepWithAbort(backoffMs, options.signal);
         }
       }
       if (resp) break;

@@ -99,9 +99,17 @@ export function findMatchingPreset(presetId?: string, rawInput?: string): Preset
   }
   if (rawInput) {
     const text = rawInput.trim();
-    const matched = LOADED_PRESETS.find(
-      (p) => text.includes(p.tag.slice(0, 2)) || p.rawInput === text
-    );
+    const lowerText = text.toLowerCase();
+    const matched = LOADED_PRESETS.find((p) => {
+      if (p.rawInput === text) return true;
+      const lowerTag = p.tag.toLowerCase();
+      if (lowerText.includes(lowerTag)) return true;
+      const tokens = lowerTag
+        .split(/[\s/·与、，,]+/)
+        .map((t) => t.trim())
+        .filter((t) => t.length >= 2);
+      return tokens.some((tok) => lowerText.includes(tok));
+    });
     if (matched) return matched;
   }
   const first = LOADED_PRESETS[0];

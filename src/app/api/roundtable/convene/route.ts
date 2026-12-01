@@ -6,7 +6,7 @@ import {
   sanitizeBreakdownInput,
 } from "@/lib/http/request-guard";
 import { conveneRoundtable } from "@/lib/roundtable/pipeline";
-import { checkDilemmaSafety } from "@/lib/roundtable/safety";
+import { checkDilemmaSafetyFields } from "@/lib/roundtable/safety";
 
 export async function POST(request: Request) {
   await connection();
@@ -42,8 +42,11 @@ export async function POST(request: Request) {
     const preferPresetId =
       typeof body.preferPresetId === "string" ? body.preferPresetId.trim().slice(0, 64) : undefined;
 
-    const safetyCorpus = `${sanitizedBreakdown.rawInput} ${sanitizedBreakdown.summary} ${followUpNote}`;
-    const safety = checkDilemmaSafety(safetyCorpus);
+    const safety = checkDilemmaSafetyFields([
+      sanitizedBreakdown.rawInput,
+      sanitizedBreakdown.summary,
+      followUpNote,
+    ]);
     if (!safety.safe) {
       return NextResponse.json(
         { error: safety.guidance || "当前内容触发安全保护提醒，请优先寻求专业支持。", safety },

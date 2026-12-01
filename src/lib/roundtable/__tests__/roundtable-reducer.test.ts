@@ -228,4 +228,51 @@ describe("roundtableReducer FSM atomic transitions", () => {
     expect(resumed.leaningTouched).toBe(true);
     expect(resumed.includeZhida).toBe(true);
   });
+
+  it("OPEN_SAVED_CARD clears stale breakdown, starterId, seats, and turns so archive share links never leak", () => {
+    const active = roundtableReducer(INITIAL_ROUNDTABLE_STATE, {
+      type: "OPEN_STARTER_OPTIMISTIC",
+      rawInput: "热议话题",
+      starterId: "ky-vs-work",
+      breakdown: { ...FALLBACK_PRESET.breakdown, topicKind: "public_debate" },
+      leaning: {
+        initialValue: 50,
+        currentValue: 50,
+        leftOption: "考研",
+        rightOption: "工作",
+      },
+      seats: FALLBACK_PRESET.seats,
+      sources: [],
+      evidenceAudit: {
+        rawFetched: 4,
+        dedupOrFiltered: 0,
+        candidatesKept: 4,
+        firstPersonCount: 4,
+        seatSourceCount: 4,
+        totalVotes: 100,
+      },
+    });
+
+    const opened = roundtableReducer(active, {
+      type: "OPEN_SAVED_CARD",
+      savedRecordId: "rec_1",
+      card: {
+        dilemmaTitle: "大厂 vs 国企",
+        topicKind: "personal_choice",
+        topFactors: ["薪资", "稳定"],
+        optionFits: [{ option: "大厂", bestFor: "抗压者" }],
+        commonPitfalls: ["忽略作息"],
+        hostNote: "把决定权握在手里。",
+        sources: [],
+        generatedAt: "2026-12-01T00:00:00.000Z",
+      },
+    });
+
+    expect(opened.stage).toBe("card");
+    expect(opened.breakdown).toBeNull();
+    expect(opened.selectedStarterId).toBeUndefined();
+    expect(opened.seats).toEqual([]);
+    expect(opened.turns).toEqual([]);
+    expect(opened.card?.dilemmaTitle).toBe("大厂 vs 国企");
+  });
 });

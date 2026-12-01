@@ -101,4 +101,15 @@ describe("session-store & 3-tier verified seat resolution", () => {
     if (!res.ok) return;
     expect(res.trustSource).toBe("hmac");
   });
+
+  it("returns explicit 403 SESSION_EXPIRED when sessionId misses cache without fallback seats", () => {
+    const res = resolveVerifiedRoundtableSeats({
+      sessionId: "rt_s_expired_after_restart",
+    });
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.status).toBe(403);
+      expect(res.code).toBe("SESSION_EXPIRED");
+    }
+  });
 });

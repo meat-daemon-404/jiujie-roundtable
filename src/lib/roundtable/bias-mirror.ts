@@ -367,8 +367,11 @@ export function buildListeningMirror(params: {
   turns: RoundtableTurn[];
   resonatedMap: Record<string, ResonatedPoint>;
   leaning?: UserLeaningSnapshot;
+  topicKind?: "personal_choice" | "public_debate";
 }): ListeningMirrorSummary {
-  const { seats, turns, resonatedMap } = params;
+  const { seats, turns, resonatedMap, topicKind } = params;
+  const isDebate = topicKind === "public_debate";
+  const peerLabel = isDebate ? "一线答主" : "过来人";
   const totalSeats = seats.length;
   const spokenSeatIds = collectSpokenSeatIds(seats, turns);
   const spokenSeats = seats.filter((s) => spokenSeatIds.has(s.seatId));
@@ -420,7 +423,7 @@ export function buildListeningMirror(params: {
 
   if (totalSeats === 0 || spokenCount === 0) {
     headline = `已听取 0/${totalSeats} 席 · 尚未开聊`;
-    note = "先听取不同立场的过来人发言，听取均衡画像会自动更新。";
+    note = `先听取不同立场的${peerLabel}发言，听取均衡画像会自动更新。`;
   } else if (balanced) {
     headline = `已听取 ${spokenCount}/${totalSeats} 席 · 多元视角较均衡`;
     note =
@@ -428,19 +431,27 @@ export function buildListeningMirror(params: {
         ? `兼听${sentimentLabel}席，收藏的${resonatedCount}条共鸣视角也较均衡。`
         : resonatedCount === 1
           ? `兼听${sentimentLabel}席，并收藏了 1 条共鸣金句。`
-          : `兼听${sentimentLabel}席，不同结局都纳入了考量。`;
+          : isDebate
+            ? `兼听${sentimentLabel}席，不同立场论据都纳入了对照。`
+            : `兼听${sentimentLabel}席，不同结局都纳入了考量。`;
   } else if (hasSingleSentimentResonanceSkew) {
     headline = `已听取 ${spokenCount}/${totalSeats} 席 · 共鸣偏重单一情绪`;
-    note = `你收藏的 ${resonatedCount} 条共鸣都落在同一情绪面，拍板前建议复盘对立视角。`;
+    note = isDebate
+      ? `你收藏的 ${resonatedCount} 条共鸣都落在同一阵营，下结论前建议复盘反方论据。`
+      : `你收藏的 ${resonatedCount} 条共鸣都落在同一情绪面，拍板前建议复盘对立视角。`;
   } else if (!hasMinSpoken) {
     headline =
       hasDiverseSentiments || hasDiverseStances
         ? `已听取 ${spokenCount}/${totalSeats} 席 · 尚有未听席位`
         : `已听取 ${spokenCount}/${totalSeats} 席 · 偏重单一视角`;
-    note = `桌上还有 ${totalSeats - spokenCount} 位过来人未发言，补全视角后再定会更稳妥。`;
+    note = isDebate
+      ? `桌上还有 ${totalSeats - spokenCount} 位${peerLabel}未发言，补全视角后再判断会更全面。`
+      : `桌上还有 ${totalSeats - spokenCount} 位${peerLabel}未发言，补全视角后再定会更稳妥。`;
   } else {
     headline = `已听取 ${spokenCount}/${totalSeats} 席 · 偏重单一视角`;
-    note = "当前已听取的席位立场或情绪较接近，建议多追问一句反方代价。";
+    note = isDebate
+      ? "当前已听取的席位立场较接近，建议多追问一句反方的一手证据。"
+      : "当前已听取的席位立场或情绪较接近，建议多追问一句反方代价。";
   }
 
   return {

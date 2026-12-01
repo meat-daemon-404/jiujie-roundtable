@@ -1,18 +1,16 @@
-import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL?.trim() || "https://jiujie-roundtable.zhihu.demo";
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
+export const viewport: Viewport = {
+  themeColor: "#f6f2ea",
+  width: "device-width",
+  initialScale: 1,
+};
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: "纠结圆桌 · 让知乎上的“过来人”陪你做决定",
   description:
     "2026 知乎黑客松 S3 参赛项目（AI × 陪伴与交互）：刘看山主持，召集知乎真实经历者围坐空间圆桌，白盒溯源、客观体检、多声线听会，最后生成带 15 分钟行动与 7 日复盘日历的个人决策卡。",
@@ -25,7 +23,7 @@ export const metadata: Metadata = {
     siteName: "纠结圆桌 Jiujie Roundtable",
   },
   twitter: {
-    card: "summary",
+    card: "summary_large_image",
     title: "纠结圆桌 · Jiujie Roundtable",
     description: "刘看山主持的知乎真实“过来人”空间圆桌会议室。",
   },
@@ -33,10 +31,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html
-      lang="zh-CN"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
-    >
+    <html lang="zh-CN" className="h-full antialiased">
       <body className="flex min-h-full flex-col bg-[#f6f2ea] text-stone-900">
         {children}
       </body>

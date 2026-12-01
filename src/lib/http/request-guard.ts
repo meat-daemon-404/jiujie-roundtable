@@ -1,4 +1,9 @@
-import type { DilemmaBreakdown, RoundtableTurn } from "@/lib/roundtable/types";
+import type {
+  DilemmaBreakdown,
+  LeaningMilestone,
+  RoundtableTurn,
+  UserLeaningSnapshot,
+} from "@/lib/roundtable/types";
 import { extractZhihuQuestionUrl } from "@/lib/roundtable/url";
 
 export const NO_STORE_HEADERS = {
@@ -252,6 +257,57 @@ export function sanitizeBreakdownInput(raw: unknown): DilemmaBreakdown | null {
     ...(topicKind ? { topicKind } : {}),
     ...(quickContextChips && quickContextChips.length > 0 ? { quickContextChips } : {}),
     ...(shockScenarios && shockScenarios.length > 0 ? { shockScenarios } : {}),
+  };
+}
+
+/**
+ * Validates and bounds a client-supplied UserLeaningSnapshot so arbitrary long strings
+ * or NaN/non-finite numbers cannot pollute LLM prompts or DecisionCard exports.
+ */
+export function sanitizeLeaningInput(raw: unknown): UserLeaningSnapshot | undefined {
+  if (!isPlainObject(raw)) {
+    return undefined;
+  }
+
+  const leftOption = typeof raw.leftOption === "string" ? raw.leftOption.trim().slice(0, 40) : "";
+  const rightOption =
+    typeof raw.rightOption === "string" ? raw.rightOption.trim().slice(0, 40) : "";
+  if (!leftOption || !rightOption) {
+    return undefined;
+  }
+
+  const clampScore = (val: unknown, fallback: number): number => {
+    const num = typeof val === "number" ? val : Number(val);
+    if (!Number.isFinite(num)) return fallback;
+    return Math.max(0, Math.min(100, Math.round(num)));
+  };
+
+  const initialValue = clampScore(raw.initialValue, 50);
+  const currentValue = clampScore(raw.currentValue, initialValue);
+
+  let history: LeaningMilestone[] | undefined;
+  if (Array.isArray(raw.history)) {
+    const cleanHistory: LeaningMilestone[] = [];
+    for (const item of raw.history.slice(-20)) {
+      if (!isPlainObject(item)) continue;
+      const label = typeof item.label === "string" ? item.label.trim().slice(0, 24) : "";
+      if (!label) continue;
+      cleanHistory.push({
+        label,
+        value: clampScore(item.value, currentValue),
+      });
+    }
+    if (cleanHistory.length > 0) {
+      history = cleanHistory;
+    }
+  }
+
+  return {
+    initialValue,
+    currentValue,
+    leftOption,
+    rightOption,
+    ...(history ? { history } : {}),
   };
 }
 

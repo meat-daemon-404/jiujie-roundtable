@@ -194,6 +194,11 @@ export function LandingView({
                   {loadingText || `${t.shortcutHint} · ${rawInput.length}/800`}
                 </span>
               </div>
+              {loadingText && (
+                <p role="status" className="text-xs font-medium text-blue-700 sm:hidden">
+                  {loadingText}
+                </p>
+              )}
               <button
                 type="button"
                 disabled={isBusy}

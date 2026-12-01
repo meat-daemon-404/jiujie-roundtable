@@ -44,6 +44,7 @@ export function SeatChairCard({
   isTargeted,
   isBestMatch,
   isBusy,
+  topicKind,
   activeQuote,
   shockTag,
   onSelectSeat,
@@ -56,6 +57,7 @@ export function SeatChairCard({
   isTargeted: boolean;
   isBestMatch: boolean;
   isBusy: boolean;
+  topicKind?: "personal_choice" | "public_debate";
   activeQuote?: string;
   shockTag?: SeatShockTag;
   onSelectSeat?: (seatId: string) => void;
@@ -63,6 +65,7 @@ export function SeatChairCard({
 }) {
   const p = SEAT_PALETTE[idx % SEAT_PALETTE.length];
   const t = MESSAGES;
+  const isDebate = topicKind === "public_debate";
   const allSources = seat.experiences.map((e) => e.source);
   const firstSrc = allSources[0];
 
@@ -80,10 +83,10 @@ export function SeatChairCard({
       )}
       {isBestMatch && seat.matchTier === "high" && (
         <div
-          title={seat.matchReason || "与你补充的背景条件最相近"}
+          title={seat.matchReason || (isDebate ? "与你补充的关注视角最契合" : "与你补充的背景条件最相近")}
           className="mb-2 rounded-lg border border-rose-200/80 bg-rose-50/90 px-2 py-1 text-xs leading-tight text-rose-800"
         >
-          <div className="font-semibold">🎯 处境高度相似</div>
+          <div className="font-semibold">{isDebate ? "🎯 视角高度契合" : "🎯 处境高度相似"}</div>
           {seat.matchReason && (
             <p className="mt-0.5 line-clamp-1 text-[11px] font-normal text-rose-700/90">
               {seat.matchReason}
@@ -148,12 +151,12 @@ export function SeatChairCard({
         </div>
       )}
 
-      <div className="mt-2.5 flex items-center justify-between gap-1.5 border-t border-stone-100 pt-2">
+      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-t border-stone-100 pt-2">
         {firstSrc ? (
           <button
             type="button"
             onClick={() => onOpenSources?.(allSources, seat.label)}
-            className="truncate text-xs font-medium text-blue-700 hover:underline"
+            className="min-w-0 truncate text-xs font-medium text-blue-700 hover:underline"
           >
             {allSources.length > 1
               ? firstSrc.voteUpCount > 0

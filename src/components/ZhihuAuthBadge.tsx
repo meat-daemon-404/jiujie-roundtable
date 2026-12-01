@@ -103,10 +103,10 @@ export function ZhihuAuthBadge({
 
   return (
     <span
-      title="12 月 5 日创建黑客松项目领取 OAuth App ID / Key 后自动启用"
+      title="当前无需登录即可完整体验圆桌与本地档案，接入知乎 OAuth 凭证后将自动开启账号同步"
       className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px] text-slate-500"
     >
-      知乎登录（12/5 开放）
+      免登录体验中
     </span>
   );
 }

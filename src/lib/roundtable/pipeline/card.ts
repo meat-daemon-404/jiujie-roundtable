@@ -354,7 +354,7 @@ export async function generateDecisionCard(params: {
                 sources: s.experiences.map((e) => ({
                   sourceId: e.sourceId,
                   author: e.source.authorName,
-                  excerpt: e.quote.slice(0, 140),
+                  excerpt: extractCompleteSentenceExcerpt(e.quote, 360),
                 })),
               })),
               transcript: history.slice(-10).map((t) => `${t.speakerName}: ${t.content}`),

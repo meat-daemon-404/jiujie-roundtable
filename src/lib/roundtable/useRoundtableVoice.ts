@@ -133,7 +133,32 @@ export function useRoundtableVoice() {
   const isPlayingRef = useRef(false);
   const playGenRef = useRef(0);
   const activeUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
+  const cancelResumeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pumpQueueRef = useRef<() => void>(() => {});
+
+  const clearCancelResumeTimer = useCallback(() => {
+    if (cancelResumeTimerRef.current !== null) {
+      clearTimeout(cancelResumeTimerRef.current);
+      cancelResumeTimerRef.current = null;
+    }
+  }, []);
+
+  /**
+   * Chromium silently drops speechSynthesis.speak() when invoked in the exact same tick
+   * as speechSynthesis.cancel(). Deferring pumpQueue by ~50ms with a generation guard
+   * eliminates frozen speakingTurnId states while remaining instant to the human ear.
+   */
+  const schedulePumpAfterCancel = useCallback(
+    (expectedGen: number) => {
+      clearCancelResumeTimer();
+      cancelResumeTimerRef.current = setTimeout(() => {
+        cancelResumeTimerRef.current = null;
+        if (expectedGen !== playGenRef.current) return;
+        pumpQueueRef.current();
+      }, 50);
+    },
+    [clearCancelResumeTimer]
+  );
 
   useEffect(() => {
     pumpQueueRef.current = () => {
@@ -192,6 +217,7 @@ export function useRoundtableVoice() {
   }, []);
 
   const stop = useCallback(() => {
+    clearCancelResumeTimer();
     playGenRef.current += 1;
     currentItemRef.current = null;
     activeUtteranceRef.current = null;
@@ -202,7 +228,7 @@ export function useRoundtableVoice() {
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
     }
-  }, []);
+  }, [clearCancelResumeTimer]);
 
   const enqueue = useCallback((item: VoiceQueueItem) => {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
@@ -216,9 +242,9 @@ export function useRoundtableVoice() {
       stop();
       queueRef.current.push(item);
       setQueuedCount(queueRef.current.length);
-      pumpQueueRef.current();
+      schedulePumpAfterCancel(playGenRef.current);
     },
-    [stop]
+    [stop, schedulePumpAfterCancel]
   );
 
   const playAll = useCallback(
@@ -229,20 +255,21 @@ export function useRoundtableVoice() {
       stop();
       queueRef.current.push(...items);
       setQueuedCount(queueRef.current.length);
-      pumpQueueRef.current();
+      schedulePumpAfterCancel(playGenRef.current);
     },
-    [stop]
+    [stop, schedulePumpAfterCancel]
   );
 
   const skipNext = useCallback(() => {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-    playGenRef.current += 1;
+    clearCancelResumeTimer();
+    const gen = ++playGenRef.current;
     currentItemRef.current = null;
     activeUtteranceRef.current = null;
     isPlayingRef.current = false;
     window.speechSynthesis.cancel();
-    pumpQueueRef.current();
-  }, []);
+    schedulePumpAfterCancel(gen);
+  }, [clearCancelResumeTimer, schedulePumpAfterCancel]);
 
   const cyclePlaybackRate = useCallback(() => {
     const nextRate: PlaybackSpeed =
@@ -256,16 +283,17 @@ export function useRoundtableVoice() {
       typeof window !== "undefined" &&
       "speechSynthesis" in window
     ) {
+      clearCancelResumeTimer();
       const activeItem = currentItemRef.current;
       queueRef.current.unshift(activeItem);
-      playGenRef.current += 1;
+      const gen = ++playGenRef.current;
       currentItemRef.current = null;
       activeUtteranceRef.current = null;
       isPlayingRef.current = false;
       window.speechSynthesis.cancel();
-      pumpQueueRef.current();
+      schedulePumpAfterCancel(gen);
     }
-  }, []);
+  }, [clearCancelResumeTimer, schedulePumpAfterCancel]);
 
   const toggleVoiceMode = useCallback(() => {
     const next = !voiceModeRef.current;
@@ -278,6 +306,7 @@ export function useRoundtableVoice() {
 
   useEffect(() => {
     return () => {
+      clearCancelResumeTimer();
       playGenRef.current += 1;
       currentItemRef.current = null;
       activeUtteranceRef.current = null;
@@ -287,7 +316,7 @@ export function useRoundtableVoice() {
         window.speechSynthesis.cancel();
       }
     };
-  }, []);
+  }, [clearCancelResumeTimer]);
 
   return {
     supported: supported && hasChineseVoice,

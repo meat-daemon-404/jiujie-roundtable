@@ -92,3 +92,23 @@ export function checkDilemmaSafety(rawInput: string): SafetyCheckResult {
 
   return { safe: true };
 }
+
+/**
+ * Evaluates multiple user-supplied fields independently so benign wording in one field
+ * (e.g., original dilemma "想重开一个赛道") cannot suppress contextual crisis exemptions
+ * in another field (e.g., follow-up message "真的想重开吧").
+ */
+export function checkDilemmaSafetyFields(
+  fields: ReadonlyArray<string | undefined | null>
+): SafetyCheckResult {
+  for (const field of fields) {
+    if (typeof field !== "string") continue;
+    const trimmed = field.trim();
+    if (!trimmed) continue;
+    const result = checkDilemmaSafety(trimmed);
+    if (!result.safe) {
+      return result;
+    }
+  }
+  return { safe: true };
+}

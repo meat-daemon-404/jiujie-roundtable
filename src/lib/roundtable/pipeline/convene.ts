@@ -125,20 +125,25 @@ export async function conveneRoundtable(
     const allItems: ZhihuSearchItem[] = [];
     let lastSearchError: unknown = null;
     if (directRecords.length < 8) {
-      // 2 high-signal search queries yield ~20 real Zhihu posts — 33% faster & lower quota burn
-      const queries = breakdown.searchQueries.slice(0, usedDirectQuestionUrl ? 1 : 2);
-      for (const q of queries) {
-        try {
-          const res = await zhihu.zhihuSearch(q, 10);
-          allItems.push(...(res.Items || []));
-        } catch (err) {
-          lastSearchError = err;
+      // 2 high-signal search queries yield ~20 real Zhihu posts — overlap network RTT while global pacer protects QPS
+      const rawQueries = breakdown.searchQueries.filter((q) => typeof q === "string" && q.trim());
+      const fallbackQuery = breakdown.summary.trim().slice(0, 24);
+      const queries = (rawQueries.length > 0 ? rawQueries : fallbackQuery ? [fallbackQuery] : []).slice(
+        0,
+        usedDirectQuestionUrl ? 1 : 2
+      );
+      const settled = await Promise.allSettled(queries.map((q) => zhihu.zhihuSearch(q, 10)));
+      settled.forEach((outcome, idx) => {
+        if (outcome.status === "fulfilled") {
+          allItems.push(...(outcome.value.Items || []));
+        } else {
+          lastSearchError = outcome.reason;
           console.warn(
-            `[conveneRoundtable] zhihuSearch failed for query "${q}":`,
-            err instanceof Error ? err.message : err
+            `[conveneRoundtable] zhihuSearch failed for query "${queries[idx]}":`,
+            outcome.reason instanceof Error ? outcome.reason.message : outcome.reason
           );
         }
-      }
+      });
     }
 
     const rawFetched = directRawCount + allItems.length;
@@ -233,24 +238,36 @@ export async function conveneRoundtable(
 
         const byId = new Map(ranked.map((r) => [r.sourceId, r]));
         const llmSeats: RoundtableSeat[] = [];
+        const rawSeats = Array.isArray(clustered?.seats) ? clustered.seats : [];
 
-        for (const s of clustered.seats || []) {
-          const exps = (s.sourceIds || [])
+        for (const s of rawSeats) {
+          if (!s || typeof s !== "object") continue;
+          const uniqueSourceIds = Array.isArray(s.sourceIds)
+            ? Array.from(
+                new Set(s.sourceIds.filter((id): id is string => typeof id === "string" && id.trim().length > 0))
+              )
+            : [];
+          const exps = uniqueSourceIds
             .map((id) => byId.get(id))
             .filter((x): x is ExperienceRecord => Boolean(x));
           if (exps.length === 0) continue;
           const defaultOutcomeTag = isDebate ? "一线观察" : "过程分享";
+          const rawOutcome = typeof s.outcomeTag === "string" ? s.outcomeTag.trim() : "";
           const honestOutcome =
-            s.hasOutcome === false ? defaultOutcomeTag : s.outcomeTag || defaultOutcomeTag;
+            s.hasOutcome === false ? defaultOutcomeTag : rawOutcome || defaultOutcomeTag;
+          const rawLabel = typeof s.label === "string" ? s.label.trim() : "";
+          const rawStance = typeof s.stanceTag === "string" ? s.stanceTag.trim() : "";
+          const rawPersona = typeof s.personaSummary === "string" ? s.personaSummary.trim() : "";
+          const rawMatchReason = typeof s.matchReason === "string" ? s.matchReason.trim() : "";
           llmSeats.push({
             seatId: `seat_${llmSeats.length + 1}`,
             label:
-              s.label ||
+              rawLabel ||
               (isDebate ? `观察立场 ${llmSeats.length + 1}` : `过来人 ${llmSeats.length + 1}`),
-            stanceTag: s.stanceTag || exps[0].chosenOption,
+            stanceTag: rawStance || exps[0].chosenOption,
             outcomeTag: honestOutcome,
-            personaSummary: s.personaSummary || exps[0].keyTakeaway.slice(0, 28),
-            matchReason: s.matchReason?.trim() || undefined,
+            personaSummary: rawPersona || exps[0].keyTakeaway.slice(0, 28),
+            matchReason: rawMatchReason || undefined,
             experiences: exps,
           });
         }

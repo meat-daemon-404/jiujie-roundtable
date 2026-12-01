@@ -48,6 +48,7 @@ export function DecisionCardView({
   onReopenTopic?: (title: string) => void;
 }) {
   const [copied, setCopied] = useState(false);
+  const [exportToast, setExportToast] = useState<string | null>(null);
   const [showExportMenu, setShowExportMenu] = useState(false);
   const [showInlineCheckIn, setShowInlineCheckIn] = useState(false);
   const [checkInVal, setCheckInVal] = useState(card.leaning?.currentValue ?? 50);
@@ -56,8 +57,10 @@ export function DecisionCardView({
     Object.fromEntries(initialCompletedActions.map((i) => [i, true]))
   );
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const exportToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const exportMenuRef = useRef<HTMLDivElement | null>(null);
   const exportButtonRef = useRef<HTMLButtonElement | null>(null);
+  const exportMenuItemRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const insightsTabRef = useRef<HTMLButtonElement | null>(null);
   const sourcesTabRef = useRef<HTMLButtonElement | null>(null);
   const t = MESSAGES;
@@ -65,8 +68,39 @@ export function DecisionCardView({
   useEffect(() => {
     return () => {
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      if (exportToastTimerRef.current) clearTimeout(exportToastTimerRef.current);
     };
   }, []);
+
+  const flashExportToast = (msg: string) => {
+    setExportToast(msg);
+    if (exportToastTimerRef.current) clearTimeout(exportToastTimerRef.current);
+    exportToastTimerRef.current = setTimeout(() => setExportToast(null), 3200);
+  };
+
+  const handleSavePng = async () => {
+    const ok = await downloadDecisionCardPng(card, completedIndices);
+    flashExportToast(ok ? "✓ 高清海报已保存到本地" : "海报导出失败，请稍后重试");
+  };
+
+  const handleExportMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const items = exportMenuItemRefs.current.filter((el): el is HTMLButtonElement => Boolean(el));
+    if (items.length === 0) return;
+    const currentIdx = items.indexOf(document.activeElement as HTMLButtonElement);
+    let nextIdx: number | null = null;
+    if (event.key === "ArrowDown") {
+      nextIdx = currentIdx < 0 ? 0 : (currentIdx + 1) % items.length;
+    } else if (event.key === "ArrowUp") {
+      nextIdx = currentIdx <= 0 ? items.length - 1 : currentIdx - 1;
+    } else if (event.key === "Home") {
+      nextIdx = 0;
+    } else if (event.key === "End") {
+      nextIdx = items.length - 1;
+    }
+    if (nextIdx === null) return;
+    event.preventDefault();
+    items[nextIdx]?.focus();
+  };
 
   useEffect(() => {
     if (!showExportMenu) return;
@@ -241,7 +275,7 @@ export function DecisionCardView({
         <div className="print-hide flex max-w-full flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => downloadDecisionCardPng(card, completedIndices)}
+            onClick={() => void handleSavePng()}
             className="min-h-9 rounded-xl bg-stone-900 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-stone-800 sm:px-4"
           >
             {isDebate ? "保存高清复盘卡" : t.savePng}
@@ -271,36 +305,48 @@ export function DecisionCardView({
             {showExportMenu && (
               <div
                 role="menu"
-                className="absolute left-0 z-20 mt-1.5 flex w-44 flex-col gap-1 rounded-2xl border border-stone-200 bg-white p-1.5 shadow-lg sm:right-0 sm:left-auto"
+                onKeyDown={handleExportMenuKeyDown}
+                className="absolute right-0 z-20 mt-1.5 flex w-44 max-w-[calc(100vw-2rem)] flex-col gap-1 rounded-2xl border border-stone-200 bg-white p-1.5 shadow-lg"
               >
                 <button
+                  ref={(el) => {
+                    exportMenuItemRefs.current[0] = el;
+                  }}
                   type="button"
                   role="menuitem"
                   onClick={() => {
                     downloadMinutesMarkdown(card, turns, completedIndices);
                     setShowExportMenu(false);
+                    flashExportToast("✓ Markdown 纪要已导出");
                   }}
                   className="rounded-xl px-3 py-2 text-left text-xs font-medium text-stone-700 hover:bg-stone-50"
                 >
                   📝 {t.exportMd}
                 </button>
                 <button
+                  ref={(el) => {
+                    exportMenuItemRefs.current[1] = el;
+                  }}
                   type="button"
                   role="menuitem"
                   onClick={() => {
                     downloadReviewIcs(card);
                     setShowExportMenu(false);
+                    flashExportToast("✓ 7 日复盘日历已导出");
                   }}
                   className="rounded-xl px-3 py-2 text-left text-xs font-medium text-stone-700 hover:bg-stone-50"
                 >
                   {t.exportIcs}
                 </button>
                 <button
+                  ref={(el) => {
+                    exportMenuItemRefs.current[2] = el;
+                  }}
                   type="button"
                   role="menuitem"
                   onClick={() => {
                     setShowExportMenu(false);
-                    window.print();
+                    requestAnimationFrame(() => window.print());
                   }}
                   className="rounded-xl px-3 py-2 text-left text-xs font-medium text-stone-700 hover:bg-stone-50"
                 >
@@ -344,7 +390,7 @@ export function DecisionCardView({
       </div>
 
       {card.leaning && (
-        <div className="mt-4 rounded-2xl border border-blue-100 bg-blue-50/70 p-4">
+        <div className="print-avoid-break mt-4 rounded-2xl border border-blue-100 bg-blue-50/70 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="font-semibold text-blue-900">
               {isDebate ? "⚖️ 观点认同度演化轨迹" : t.leaningTrajectory}
@@ -420,15 +466,15 @@ export function DecisionCardView({
           {card.leaning.history && card.leaning.history.length >= 2 && (
             <div className="mt-3 rounded-xl bg-white/80 px-3 py-2">
               <svg
-                viewBox="0 0 360 70"
-                className="h-16 w-full overflow-visible"
+                viewBox="0 0 360 80"
+                className="h-[74px] w-full overflow-visible"
                 role="img"
                 aria-label={isDebate ? "观点认同度变化折线图" : "内心倾向变化折线图"}
               >
                 <line
-                  x1="32"
+                  x1="28"
                   y1="30"
-                  x2="328"
+                  x2="332"
                   y2="30"
                   stroke="#cbd5e1"
                   strokeDasharray="3 3"
@@ -450,11 +496,12 @@ export function DecisionCardView({
                     const x =
                       pts.length === 1
                         ? 180
-                        : 32 + (i / (pts.length - 1)) * 296;
-                    const y = 48 - (Math.max(0, Math.min(100, pt.value)) / 100) * 36;
+                        : 28 + (i / (pts.length - 1)) * 304;
+                    const y = 46 - (Math.max(0, Math.min(100, pt.value)) / 100) * 34;
                     return { x, y, ...pt };
                   });
                   const poly = coords.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(" ");
+                  const staggerLabels = coords.length >= 4;
                   return (
                     <>
                       <polyline
@@ -477,7 +524,7 @@ export function DecisionCardView({
                           />
                           <text
                             x={c.x}
-                            y="65"
+                            y={staggerLabels && idx % 2 === 1 ? "76" : "63"}
                             textAnchor={
                               idx === 0
                                 ? "start"
@@ -485,7 +532,7 @@ export function DecisionCardView({
                                   ? "end"
                                   : "middle"
                             }
-                            fontSize="11"
+                            fontSize="10.5"
                             fill="#475569"
                           >
                             {c.label} {c.value}%
@@ -613,7 +660,7 @@ export function DecisionCardView({
       )}
 
       {card.nextStepActions && card.nextStepActions.length > 0 && (
-        <div className="mt-5 rounded-2xl border border-blue-200/80 bg-blue-50/50 p-4">
+        <div className="print-avoid-break mt-5 rounded-2xl border border-blue-200/80 bg-blue-50/50 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-bold text-blue-950">
               {isDebate ? "🧐 一手信源核查与延伸观察" : t.nextStepTitle}
@@ -650,7 +697,7 @@ export function DecisionCardView({
         </div>
       )}
 
-      <div className="mt-5 rounded-2xl bg-stone-900 px-5 py-4 text-stone-50 print:border print:border-stone-300 print:bg-stone-50 print:text-stone-900">
+      <div className="print-avoid-break mt-5 rounded-2xl bg-stone-900 px-5 py-4 text-stone-50 print:border print:border-stone-300 print:bg-stone-50 print:text-stone-900">
         <p className="text-xs font-semibold text-amber-300 print:text-amber-800">
           {t.hostNoteTitle}
         </p>
@@ -786,7 +833,7 @@ export function DecisionCardView({
             </div>
           )}
 
-          <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4">
+          <div className="print-avoid-break rounded-2xl border border-amber-200 bg-amber-50/70 p-4">
             <h3 className="text-sm font-bold text-amber-900">
               {isDebate ? "⚠️ 讨论中最容易踩的 3 个认知误区" : t.pitfallsTitle}
             </h3>
@@ -900,6 +947,20 @@ export function DecisionCardView({
           <p className="mt-4 text-[11px] leading-relaxed text-stone-500">{t.disclaimer}</p>
         </div>
       </div>
+
+      {exportToast &&
+        !copied &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            role="status"
+            aria-live="polite"
+            className="print-hide fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-2xl border border-stone-200 bg-stone-900/95 px-4 py-2.5 text-xs font-medium text-white shadow-xl backdrop-blur-md"
+          >
+            <span>{exportToast}</span>
+          </div>,
+          document.body
+        )}
 
       {copied &&
         typeof document !== "undefined" &&

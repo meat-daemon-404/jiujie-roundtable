@@ -55,10 +55,17 @@ export async function GET(request: Request) {
 
     const items = [...choiceItems, ...debateItems].slice(0, 4);
 
-    return NextResponse.json({
-      items,
-      source: items.length > 0 ? "zhihu_hot_list" : "zhihu_hot_list_empty",
-    });
+    return NextResponse.json(
+      {
+        items,
+        source: items.length > 0 ? "zhihu_hot_list" : "zhihu_hot_list_empty",
+      },
+      {
+        headers: {
+          "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600",
+        },
+      }
+    );
   } catch (err) {
     console.error("[/api/hot-dilemmas] degraded:", err instanceof Error ? err.message : err);
     return NextResponse.json({ items: [], source: "degraded" });

@@ -246,6 +246,16 @@ describe("buildListeningMirror", () => {
     expect(singleLikeBalanced.balanced).toBe(true);
     expect(singleLikeBalanced.note).not.toContain("中立0");
     expect(singleLikeBalanced.note).not.toContain("共鸣较均衡");
+
+    // Public debate topics must use 一线答主 / 阵营 copy instead of 过来人 / 拍板前
+    const debatePartial = buildListeningMirror({
+      seats: SEATS,
+      turns: [makeSeatTurn(SEATS[0], "d1"), makeSeatTurn(SEATS[1], "d2")],
+      resonatedMap: {},
+      topicKind: "public_debate",
+    });
+    expect(debatePartial.note).toContain("一线答主");
+    expect(debatePartial.note).not.toContain("过来人");
   });
 });
 

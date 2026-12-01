@@ -31,33 +31,55 @@ export interface ZhihuClientOptions {
   fetchImpl?: typeof fetch;
 }
 
-const searchCache = new LruTtlCache<ZhihuSearchData>(200, 30 * 60 * 1000);
-const hotListCache = new LruTtlCache<HotListData>(10, 60 * 60 * 1000);
-const answersCache = new LruTtlCache<QuestionAnswersData>(100, 30 * 60 * 1000);
-const recommendCache = new LruTtlCache<QuestionRecommendationData>(100, 30 * 60 * 1000);
+interface ZhihuGlobalState {
+  searchCache: LruTtlCache<ZhihuSearchData>;
+  hotListCache: LruTtlCache<HotListData>;
+  answersCache: LruTtlCache<QuestionAnswersData>;
+  recommendCache: LruTtlCache<QuestionRecommendationData>;
+  zhidaCache: LruTtlCache<ZhidaChatResponse>;
+  inFlightRequests: Map<string, Promise<unknown>>;
+  lastZhihuRequestAt: number;
+}
 
-// Singleflight in-flight deduplication prevents thundering-herd cache misses from burning daily quota
-const inFlightRequests = new Map<string, Promise<unknown>>();
+const globalForZhihu = globalThis as unknown as {
+  __jiujieZhihuClientState?: ZhihuGlobalState;
+};
 
-// Global QPS pacer with max queue bound to prevent cascading head-of-line stalls
-let lastZhihuRequestAt = 0;
+function getZhihuState(): ZhihuGlobalState {
+  if (!globalForZhihu.__jiujieZhihuClientState) {
+    globalForZhihu.__jiujieZhihuClientState = {
+      searchCache: new LruTtlCache<ZhihuSearchData>(200, 30 * 60 * 1000),
+      hotListCache: new LruTtlCache<HotListData>(10, 60 * 60 * 1000),
+      answersCache: new LruTtlCache<QuestionAnswersData>(100, 30 * 60 * 1000),
+      recommendCache: new LruTtlCache<QuestionRecommendationData>(100, 30 * 60 * 1000),
+      zhidaCache: new LruTtlCache<ZhidaChatResponse>(80, 30 * 60 * 1000),
+      inFlightRequests: new Map<string, Promise<unknown>>(),
+      lastZhihuRequestAt: 0,
+    };
+  }
+  return globalForZhihu.__jiujieZhihuClientState;
+}
+
+const EMPTY_SEARCH_TTL_MS = 2 * 60 * 1000;
 const MIN_REQUEST_INTERVAL_MS = 650;
 const MAX_PACER_WAIT_MS = 8_000;
 
 async function waitForZhihuSlot(): Promise<void> {
+  const state = getZhihuState();
   const now = Date.now();
-  const waitMs = Math.max(0, lastZhihuRequestAt + MIN_REQUEST_INTERVAL_MS - now);
+  const waitMs = Math.max(0, state.lastZhihuRequestAt + MIN_REQUEST_INTERVAL_MS - now);
   if (waitMs > MAX_PACER_WAIT_MS) {
     throw new ZhihuApiError("Zhihu QPS queue saturated, failing fast to fallback", 30001, 429, true);
   }
-  lastZhihuRequestAt = now + waitMs;
+  state.lastZhihuRequestAt = now + waitMs;
   if (waitMs > 0) {
     await new Promise((resolve) => setTimeout(resolve, waitMs));
   }
 }
 
 function pushBackPacer(backoffMs: number): void {
-  lastZhihuRequestAt = Math.max(lastZhihuRequestAt, Date.now()) + backoffMs;
+  const state = getZhihuState();
+  state.lastZhihuRequestAt = Math.max(state.lastZhihuRequestAt, Date.now()) + backoffMs;
 }
 
 function normalizeZhihuUrl(raw: string): string {
@@ -96,6 +118,7 @@ async function parseJsonSafely<T>(resp: Response, label: string): Promise<T> {
 }
 
 function runSingleflight<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const { inFlightRequests } = getZhihuState();
   const existing = inFlightRequests.get(key) as Promise<T> | undefined;
   if (existing) return existing;
   const promise = fn().finally(() => {
@@ -182,6 +205,7 @@ export class ZhihuClient {
   }
 
   async zhihuSearch(query: string, count: number = 10): Promise<ZhihuSearchData> {
+    const { searchCache } = getZhihuState();
     const normalizedQuery = query.trim();
     const clampedCount = Math.min(Math.max(1, count), 10);
     const cacheKey = `${normalizedQuery}::${clampedCount}`;
@@ -196,12 +220,16 @@ export class ZhihuClient {
       const data = normalizeItemsUrls(rawData);
       if (Array.isArray(data?.Items) && data.Items.length > 0) {
         searchCache.set(cacheKey, data);
+      } else if (data && typeof data === "object") {
+        // Short 2-min negative cache prevents repeated quota burn on genuinely empty queries
+        searchCache.set(cacheKey, data, EMPTY_SEARCH_TTL_MS);
       }
       return data;
     });
   }
 
   async getHotList(limit: number = 30): Promise<HotListData> {
+    const { hotListCache } = getZhihuState();
     const clampedLimit = Math.min(Math.max(1, limit), 30);
     const cacheKey = `hot::${clampedLimit}`;
     const cached = hotListCache.get(cacheKey);
@@ -224,6 +252,7 @@ export class ZhihuClient {
     offset: number = 0,
     limit: number = 20
   ): Promise<QuestionAnswersData> {
+    const { answersCache } = getZhihuState();
     const clampedOffset = Math.max(0, Math.floor(offset));
     const clampedLimit = Math.min(Math.max(1, limit), 50);
     const cacheKey = `${questionUrl}::${clampedOffset}::${clampedLimit}`;
@@ -245,6 +274,7 @@ export class ZhihuClient {
   }
 
   async recommendQuestions(query?: string, count: number = 5): Promise<QuestionRecommendationData> {
+    const { recommendCache } = getZhihuState();
     const clampedCount = Math.min(Math.max(1, count), 20);
     const trimmed = (query || "").trim();
     const cacheKey = `${trimmed || "__profile__"}::${clampedCount}`;
@@ -274,22 +304,33 @@ export class ZhihuClient {
   }
 
   async askZhida(model: ZhidaModel, messages: ZhidaMessage[]): Promise<ZhidaChatResponse> {
-    await waitForZhihuSlot();
-    const url = new URL("/v1/chat/completions", ZHIHU_BASE_URL);
-    const resp = await this.fetchImpl(url.toString(), {
-      method: "POST",
-      headers: this.buildHeaders(),
-      body: JSON.stringify({ model, messages, stream: false }),
-      signal: AbortSignal.timeout(15_000),
-      cache: "no-store",
+    const { zhidaCache } = getZhihuState();
+    const cacheKey = `${model}::${messages.map((m) => `${m.role}:${m.content.trim()}`).join("|")}`;
+    const cached = zhidaCache.get(cacheKey);
+    if (cached) return cached;
+
+    return runSingleflight(`zhida:${cacheKey}`, async () => {
+      await waitForZhihuSlot();
+      const url = new URL("/v1/chat/completions", ZHIHU_BASE_URL);
+      const resp = await this.fetchImpl(url.toString(), {
+        method: "POST",
+        headers: this.buildHeaders(),
+        body: JSON.stringify({ model, messages, stream: false }),
+        signal: AbortSignal.timeout(15_000),
+        cache: "no-store",
+      });
+
+      if (!resp.ok) {
+        await resp.body?.cancel().catch(() => {});
+        throw new ZhihuApiError(`Zhida HTTP error ${resp.status}`, resp.status, resp.status, resp.status === 429);
+      }
+
+      const data = await parseJsonSafely<ZhidaChatResponse>(resp, "zhida");
+      if (data?.choices?.[0]?.message?.content?.trim()) {
+        zhidaCache.set(cacheKey, data);
+      }
+      return data;
     });
-
-    if (!resp.ok) {
-      await resp.body?.cancel().catch(() => {});
-      throw new ZhihuApiError(`Zhida HTTP error ${resp.status}`, resp.status, resp.status, resp.status === 429);
-    }
-
-    return parseJsonSafely<ZhidaChatResponse>(resp, "zhida");
   }
 }
 
@@ -298,10 +339,23 @@ export function createZhihuClient(): ZhihuClient {
 }
 
 export function getZhihuCacheStats() {
+  const state = getZhihuState();
   return {
-    searchEntries: searchCache.size,
-    hotListEntries: hotListCache.size,
-    answersEntries: answersCache.size,
-    recommendEntries: recommendCache.size,
+    searchEntries: state.searchCache.size,
+    hotListEntries: state.hotListCache.size,
+    answersEntries: state.answersCache.size,
+    recommendEntries: state.recommendCache.size,
+    zhidaEntries: state.zhidaCache.size,
   };
+}
+
+export function resetZhihuClientStateForTests(): void {
+  const state = getZhihuState();
+  state.searchCache.clear();
+  state.hotListCache.clear();
+  state.answersCache.clear();
+  state.recommendCache.clear();
+  state.zhidaCache.clear();
+  state.inFlightRequests.clear();
+  state.lastZhihuRequestAt = 0;
 }

@@ -14,22 +14,39 @@ interface QuotaSummaryItem {
 const QUOTA_CACHE_TTL_MS = 60_000;
 const QUOTA_ERROR_CACHE_TTL_MS = 15_000;
 
-let quotaCache: { value: QuotaSummaryItem[] | null; expiresAt: number } | null = null;
-let inFlightQuotaFetch: Promise<QuotaSummaryItem[] | null> | null = null;
+interface HealthQuotaState {
+  quotaCache: { value: QuotaSummaryItem[] | null; expiresAt: number } | null;
+  inFlightQuotaFetch: Promise<QuotaSummaryItem[] | null> | null;
+}
+
+const globalForHealth = globalThis as unknown as {
+  __jiujieHealthQuotaState?: HealthQuotaState;
+};
+
+function getHealthQuotaState(): HealthQuotaState {
+  if (!globalForHealth.__jiujieHealthQuotaState) {
+    globalForHealth.__jiujieHealthQuotaState = {
+      quotaCache: null,
+      inFlightQuotaFetch: null,
+    };
+  }
+  return globalForHealth.__jiujieHealthQuotaState;
+}
 
 async function getCachedQuotaSummary(
   zhihu: ReturnType<typeof createZhihuClient>
 ): Promise<QuotaSummaryItem[] | null> {
+  const state = getHealthQuotaState();
   const now = Date.now();
-  if (quotaCache && quotaCache.expiresAt > now) {
-    return quotaCache.value;
+  if (state.quotaCache && state.quotaCache.expiresAt > now) {
+    return state.quotaCache.value;
   }
 
-  if (inFlightQuotaFetch) {
-    return inFlightQuotaFetch;
+  if (state.inFlightQuotaFetch) {
+    return state.inFlightQuotaFetch;
   }
 
-  inFlightQuotaFetch = (async () => {
+  state.inFlightQuotaFetch = (async () => {
     try {
       const items = await zhihu.getQuota([
         "zhihu_search",
@@ -42,17 +59,17 @@ async function getCachedQuotaSummary(
         remaining: q.RemainingQuota,
         total: q.TotalQuota,
       }));
-      quotaCache = { value: summary, expiresAt: Date.now() + QUOTA_CACHE_TTL_MS };
+      state.quotaCache = { value: summary, expiresAt: Date.now() + QUOTA_CACHE_TTL_MS };
       return summary;
     } catch {
-      quotaCache = { value: null, expiresAt: Date.now() + QUOTA_ERROR_CACHE_TTL_MS };
+      state.quotaCache = { value: null, expiresAt: Date.now() + QUOTA_ERROR_CACHE_TTL_MS };
       return null;
     } finally {
-      inFlightQuotaFetch = null;
+      state.inFlightQuotaFetch = null;
     }
   })();
 
-  return inFlightQuotaFetch;
+  return state.inFlightQuotaFetch;
 }
 
 export async function GET(request: Request) {

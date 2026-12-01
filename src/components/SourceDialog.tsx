@@ -39,7 +39,13 @@ export function SourceDialog({
   const dialogRef = useRef<HTMLDialogElement>(null);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const titleId = useId();
-  const [activeIdx, setActiveIdx] = useState(0);
+  const tabsBaseId = useId();
+  const [activeSelection, setActiveSelection] = useState<{
+    payload: SourceModalPayload | null;
+    idx: number;
+  }>({ payload: null, idx: 0 });
+  const activeIdx = activeSelection.payload === payload ? activeSelection.idx : 0;
+  const setActiveIdx = (idx: number) => setActiveSelection({ payload, idx });
 
   const handleSourceTabKeyDown = (e: KeyboardEvent<HTMLButtonElement>, idx: number) => {
     if (sources.length <= 1) return;
@@ -179,12 +185,14 @@ export function SourceDialog({
               {sources.map((s, idx) => (
                 <button
                   key={s.sourceId}
+                  id={`${tabsBaseId}-tab-${idx}`}
                   ref={(el) => {
                     tabRefs.current[idx] = el;
                   }}
                   type="button"
                   role="tab"
                   aria-selected={idx === safeIdx}
+                  aria-controls={`${tabsBaseId}-panel`}
                   tabIndex={idx === safeIdx ? 0 : -1}
                   onKeyDown={(e) => handleSourceTabKeyDown(e, idx)}
                   onClick={() => setActiveIdx(idx)}
@@ -200,6 +208,11 @@ export function SourceDialog({
             </div>
           )}
 
+          <div
+            id={`${tabsBaseId}-panel`}
+            role={sources.length > 1 ? "tabpanel" : undefined}
+            aria-labelledby={sources.length > 1 ? `${tabsBaseId}-tab-${safeIdx}` : undefined}
+          >
           <div className="mt-3 flex flex-wrap items-center gap-3 text-xs tabular-nums text-stone-600">
             <span>作者：{current.authorName}</span>
             <span>
@@ -302,6 +315,7 @@ export function SourceDialog({
             >
               前往知乎阅读原帖 ↗
             </a>
+          </div>
           </div>
         </div>
       )}

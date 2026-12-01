@@ -214,4 +214,55 @@ describe("LLM client", () => {
       vi.useRealTimers();
     }
   });
+
+  it("streamComplete fails over immediately to fallback on primary TimeoutError without burning a retry", async () => {
+    const calledUrls: string[] = [];
+    const encoder = new TextEncoder();
+    const mockFetch = vi.fn<typeof fetch>(async (url) => {
+      const target = String(url);
+      calledUrls.push(target);
+      if (target.startsWith("https://primary.example.com")) {
+        throw new DOMException("The operation timed out", "TimeoutError");
+      }
+      const stream = new ReadableStream({
+        start(controller) {
+          controller.enqueue(
+            encoder.encode('data: {"choices":[{"delta":{"content":"来自备用流"}}]}\n\ndata: [DONE]\n\n')
+          );
+          controller.close();
+        },
+      });
+      return new Response(stream, {
+        status: 200,
+        headers: { "Content-Type": "text/event-stream" },
+      });
+    });
+
+    const client = new LlmClient({
+      primary: {
+        baseUrl: "https://primary.example.com/v1",
+        apiKey: "key_primary",
+        mainModel: "m1",
+        fastModel: "m1",
+      },
+      fallback: {
+        baseUrl: "https://fallback.example.com/v1",
+        apiKey: "key_fallback",
+        mainModel: "m2",
+        fastModel: "m2",
+      },
+      fetchImpl: mockFetch,
+    });
+
+    let collected = "";
+    for await (const chunk of client.streamComplete([{ role: "user", content: "hi" }])) {
+      collected += chunk;
+    }
+
+    expect(collected).toBe("来自备用流");
+    expect(calledUrls).toEqual([
+      "https://primary.example.com/v1/chat/completions",
+      "https://fallback.example.com/v1/chat/completions",
+    ]);
+  });
 });

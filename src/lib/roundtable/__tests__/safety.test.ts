@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkDilemmaSafety } from "../safety";
+import { checkDilemmaSafety, checkDilemmaSafetyFields } from "../safety";
 
 describe("checkDilemmaSafety", () => {
   it("allows normal career and education dilemmas", () => {
@@ -89,5 +89,31 @@ describe("checkDilemmaSafety", () => {
     for (const input of cases) {
       expect(checkDilemmaSafety(input), `expected safe for: ${input}`).toEqual({ safe: true });
     }
+  });
+
+  it("evaluates fields independently in checkDilemmaSafetyFields so benign dilemma text cannot mask follow-up crisis", () => {
+    const res = checkDilemmaSafetyFields([
+      "考研二战失败了，想重开一个赛道转行前端",
+      "实在扛不住了，真的想重开吧",
+    ]);
+    expect(res.safe).toBe(false);
+    expect(res.category).toBe("mental_health_crisis");
+    expect(res.guidance).toContain("12356");
+
+    const ventingCombined = checkDilemmaSafetyFields([
+      "大厂天天加班快活不下去了，想跳槽去国企",
+      "生活彻底没有意义了，活不下去了",
+    ]);
+    expect(ventingCombined.safe).toBe(false);
+    expect(ventingCombined.category).toBe("mental_health_crisis");
+
+    expect(
+      checkDilemmaSafetyFields([
+        "双非大三，纠结考研还是工作",
+        "存款只有 3 万，担心秋招压力",
+        undefined,
+        "",
+      ])
+    ).toEqual({ safe: true });
   });
 });

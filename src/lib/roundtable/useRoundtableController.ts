@@ -831,7 +831,7 @@ export function useRoundtableController() {
     }
     const newlyAddedSeatTurns = streamRes.turns
       .slice(priorCount)
-      .filter((t) => t.speakerType === "seat" && Boolean(t.seatId));
+      .filter((t) => Boolean(t.seatId || t.originSeatId));
     if (newlyAddedSeatTurns.length > 0) {
       const nextTags: Record<string, SeatShockTag> = {};
       const reactions: Array<{
@@ -840,11 +840,14 @@ export function useRoundtableController() {
         tone: "shield" | "warn" | "honest" | "neutral";
       }> = [];
       for (const st of newlyAddedSeatTurns) {
-        if (st.seatId) {
+        const attributedSeatId = st.seatId ?? st.originSeatId;
+        if (attributedSeatId) {
+          const seatLabel =
+            seats.find((s) => s.seatId === attributedSeatId)?.label ?? st.speakerName;
           const classified = classifyShockReaction(st.content, st.downgradedToSpeculation);
-          nextTags[st.seatId] = classified;
+          nextTags[attributedSeatId] = classified;
           reactions.push({
-            seatLabel: st.speakerName,
+            seatLabel,
             badge: classified.badge,
             tone: classified.tone,
           });
@@ -917,17 +920,19 @@ export function useRoundtableController() {
         });
 
       let resp = await sendCardRequest(false);
+      let data = await resp.json().catch(() => ({}));
       if (
-        (resp.status === 403 || resp.status === 400) &&
+        resp.status === 403 &&
+        data?.code === "SESSION_EXPIRED" &&
         !activePresetAuthId &&
         serverSessionId &&
         seatSignature &&
         seats.length > 0
       ) {
         resp = await sendCardRequest(true);
+        data = await resp.json().catch(() => ({}));
       }
 
-      const data = await resp.json();
       if (epoch !== sessionEpochRef.current || controller.signal.aborted) return;
       if (!resp.ok) {
         if (data.safety && data.safety.safe === false) {
@@ -942,6 +947,7 @@ export function useRoundtableController() {
         turns,
         resonatedMap,
         leaning: finalLeaning,
+        topicKind: breakdown.topicKind,
       });
       const cardWithMirror: DecisionCard = {
         ...generated,
@@ -1130,6 +1136,10 @@ export function useRoundtableController() {
   const shareDeepLink = useMemo(() => {
     if (typeof window === "undefined") return undefined;
     const shareUrl = new URL(window.location.origin);
+    if (stage === "card" && card && !breakdown && !selectedStarterId) {
+      shareUrl.searchParams.set("q", card.dilemmaTitle);
+      return shareUrl.toString();
+    }
     if (selectedStarterId) {
       shareUrl.searchParams.set("starter", selectedStarterId);
       return shareUrl.toString();
@@ -1144,7 +1154,10 @@ export function useRoundtableController() {
       return shareUrl.toString();
     }
     return undefined;
-  }, [selectedStarterId, breakdown, card]);
+  }, [stage, selectedStarterId, breakdown, card]);
+
+  const clearError = () => dispatch({ type: "PATCH", patch: { errorMsg: null } });
+  const clearSafetyBlock = () => dispatch({ type: "PATCH", patch: { safetyBlock: null } });
 
   const initialCompletedActions = card
     ? ((activeSavedRecordId
@@ -1192,6 +1205,8 @@ export function useRoundtableController() {
     isConvening,
     showContextDrawer,
     errorMsg,
+    clearError,
+    clearSafetyBlock,
     authNotice,
     setAuthNotice,
     zhihuUser,

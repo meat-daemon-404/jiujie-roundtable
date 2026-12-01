@@ -73,6 +73,7 @@ export type VerifiedSeatsResolution =
   | {
       ok: false;
       status: 400 | 403;
+      code?: "SESSION_EXPIRED";
       error: string;
     };
 
@@ -170,6 +171,14 @@ export function resolveVerifiedRoundtableSeats(params: {
   }
 
   if (!clientSeats) {
+    if (sessionId) {
+      return {
+        ok: false,
+        status: 403,
+        code: "SESSION_EXPIRED",
+        error: "当前圆桌会话已过期，请恢复签名或重新召集圆桌。",
+      };
+    }
     return {
       ok: false,
       status: 400,

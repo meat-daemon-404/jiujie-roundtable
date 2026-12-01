@@ -245,7 +245,9 @@ ${sourceContext}`,
 
   let finalSeatContent = seatDraft.trim();
   const initialCheck = verifyCitations(finalSeatContent, allowedIds);
-  const seatEvidenceQuotes = seat.experiences.map((e) => `${e.source.title} ${e.quote}`);
+  const seatEvidenceQuotes = seat.experiences.map(
+    (e) => `${e.source.title} ${e.source.authorName} ${e.quote}`
+  );
   const safeContextForWhitelist = sanitizeContextForEvidenceWhitelist(userContext);
   const userEvidenceContext = [
     sanitizeContextForEvidenceWhitelist(breakdown.rawInput),

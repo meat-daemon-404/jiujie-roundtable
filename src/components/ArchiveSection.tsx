@@ -31,12 +31,13 @@ export function ArchiveSection({
           🗂️ {title}（{items.length}）
         </h3>
         <span className="text-xs text-stone-500">
-          🐾 刘看山回访：过几天回来记录一次新倾向，心路曲线会自动追加复盘节点
+          🐾 刘看山回访：过几天回来记录一次新倾向，演化曲线会自动追加复盘节点
         </span>
       </div>
 
       <div className="mt-3 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
         {items.map((item) => {
+          const isDebate = item.card.topicKind === "public_debate";
           const isCheckingIn = checkInRecordId === item.id && Boolean(item.card.leaning);
           const isConfirmingDelete = confirmDeleteId === item.id;
           return (
@@ -59,7 +60,7 @@ export function ArchiveSection({
                     </span>
                     {item.card.nextStepActions?.length ? (
                       <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700">
-                        ✅ 行动 {item.completedActionIndices?.length ?? 0}/
+                        ✅ {isDebate ? "核查" : "行动"} {item.completedActionIndices?.length ?? 0}/
                         {item.card.nextStepActions.length}
                       </span>
                     ) : null}
@@ -73,14 +74,14 @@ export function ArchiveSection({
                         onDelete(item.id);
                         setConfirmDeleteId(null);
                       }}
-                      className="rounded-md bg-rose-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-rose-700"
+                      className="min-h-8 rounded-md bg-rose-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-rose-700"
                     >
                       确认删
                     </button>
                     <button
                       type="button"
                       onClick={() => setConfirmDeleteId(null)}
-                      className="rounded-md border border-stone-200 px-1.5 py-1 text-[11px] text-stone-500 hover:bg-stone-100"
+                      className="min-h-8 rounded-md border border-stone-200 px-2 py-1 text-[11px] text-stone-500 hover:bg-stone-100"
                     >
                       取消
                     </button>
@@ -90,7 +91,7 @@ export function ArchiveSection({
                     type="button"
                     aria-label={`删除档案：${item.dilemmaTitle}`}
                     onClick={() => setConfirmDeleteId(item.id)}
-                    className="shrink-0 rounded-md px-2 py-1 text-xs text-stone-500 hover:bg-stone-100 hover:text-stone-700"
+                    className="inline-flex min-h-8 min-w-8 shrink-0 items-center justify-center rounded-md text-xs text-stone-500 hover:bg-stone-100 hover:text-stone-700"
                   >
                     ✕
                   </button>
@@ -101,10 +102,10 @@ export function ArchiveSection({
                 const { currentValue, leftOption, rightOption } = item.card.leaning;
                 const leaningSummary =
                   currentValue < 40
-                    ? `上次偏向「${leftOption}」${currentValue}%`
+                    ? `上次${isDebate ? "认同" : "偏向"}「${leftOption}」${currentValue}%`
                     : currentValue > 60
-                      ? `上次偏向「${rightOption}」${currentValue}%`
-                      : `上次居中权衡 ${currentValue}%`;
+                      ? `上次${isDebate ? "认同" : "偏向"}「${rightOption}」${currentValue}%`
+                      : `上次${isDebate ? "中立观察" : "居中权衡"} ${currentValue}%`;
                 return (
                   <div className="flex items-center justify-between gap-2 border-t border-stone-100 pt-2 text-xs">
                     <span
@@ -119,9 +120,9 @@ export function ArchiveSection({
                         setCheckInRecordId(item.id);
                         setCheckInValue(currentValue);
                       }}
-                      className="shrink-0 rounded-lg bg-amber-50 px-2.5 py-1 font-semibold text-amber-900 hover:bg-amber-100"
+                      className="min-h-8 shrink-0 rounded-lg bg-amber-50 px-2.5 py-1 font-semibold text-amber-900 hover:bg-amber-100"
                     >
-                      🐾 回访打卡
+                      {isDebate ? "🐾 更新观点" : "🐾 回访打卡"}
                     </button>
                   </div>
                 );
@@ -130,7 +131,9 @@ export function ArchiveSection({
               {isCheckingIn && item.card.leaning && (
                 <div className="space-y-2 rounded-xl border border-blue-100 bg-blue-50/50 p-2.5 text-xs">
                   <div className="flex items-center justify-between text-blue-900">
-                    <span className="font-semibold">现在你的倾向是？</span>
+                    <span className="font-semibold">
+                      {isDebate ? "现在你的观点认同度是？" : "现在你的倾向是？"}
+                    </span>
                     <span className="font-bold tabular-nums">{checkInValue}%</span>
                   </div>
                   <div className="space-y-1.5">

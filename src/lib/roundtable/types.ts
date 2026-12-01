@@ -65,6 +65,8 @@ export interface RoundtableTurn {
   turnId: string;
   speakerType: "host" | "seat" | "user";
   seatId?: string;
+  /** Preserves original seat attribution when grounding guard downgrades a seat turn to host notice */
+  originSeatId?: string;
   speakerName: string;
   content: string;
   citedSourceIds: string[];

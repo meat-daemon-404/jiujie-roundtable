@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isSameOriginRequest } from "../request-guard";
+import { isSameOriginRequest, sanitizeLeaningInput } from "../request-guard";
 
 describe("isSameOriginRequest", () => {
   it("allows headerless CLI or smoke requests without Origin/Referer", () => {
@@ -69,5 +69,33 @@ describe("isSameOriginRequest", () => {
       },
     });
     expect(isSameOriginRequest(nullOriginReq)).toBe(false);
+  });
+});
+
+describe("sanitizeLeaningInput", () => {
+  it("clamps scores, truncates labels, caps milestones, and rejects invalid shapes", () => {
+    expect(sanitizeLeaningInput(null)).toBeUndefined();
+    expect(sanitizeLeaningInput({ leftOption: "", rightOption: "B" })).toBeUndefined();
+
+    const longLeft = "左选项".repeat(20);
+    const cleaned = sanitizeLeaningInput({
+      initialValue: -15,
+      currentValue: 142.6,
+      leftOption: longLeft,
+      rightOption: " 直接工作 ",
+      history: Array.from({ length: 25 }, (_, i) => ({
+        label: `第${i + 1}轮`.repeat(10),
+        value: i * 10,
+      })),
+    });
+
+    expect(cleaned).toBeDefined();
+    expect(cleaned?.initialValue).toBe(0);
+    expect(cleaned?.currentValue).toBe(100);
+    expect(cleaned?.leftOption.length).toBe(40);
+    expect(cleaned?.rightOption).toBe("直接工作");
+    expect(cleaned?.history?.length).toBe(20);
+    expect(cleaned?.history?.[0].label.length).toBe(24);
+    expect(cleaned?.history?.[19].value).toBe(100);
   });
 });

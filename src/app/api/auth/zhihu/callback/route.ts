@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { cookies } from "next/headers";
 import { connection, type NextRequest, NextResponse } from "next/server";
+import { checkRequestRateLimit } from "@/lib/cache/rate-limit";
 import { NO_STORE_HEADERS } from "@/lib/http/request-guard";
 import {
   createSession,
@@ -25,8 +26,13 @@ function redirectNoStore(targetUrl: string): NextResponse {
 
 export async function GET(request: NextRequest) {
   await connection();
+  const rl = checkRequestRateLimit(request, "oauth-callback", 20, 60_000);
   const config = getZhihuOAuthConfig();
   const origin = resolvePublicOrigin(request, config);
+
+  if (!rl.allowed) {
+    return redirectNoStore(`${origin}/?auth_error=rate_limited`);
+  }
 
   if (!config) {
     return redirectNoStore(`${origin}/?auth_error=unconfigured`);

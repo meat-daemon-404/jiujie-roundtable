@@ -29,18 +29,28 @@ export function KanshanHost({
   mood,
   message,
   compact = false,
+  topicKind,
+  live = false,
 }: {
   mood: KanshanMood;
   message: string;
   compact?: boolean;
+  topicKind?: "personal_choice" | "public_debate";
+  live?: boolean;
 }) {
   const meta = MOOD_META[mood];
-  const badge = meta.badge;
+  const isDebate = topicKind === "public_debate";
+  const badge =
+    isDebate && mood === "laptop"
+      ? "刘看山 · 正在翻知乎找一线答主"
+      : isDebate && mood === "dribble"
+        ? "刘看山 · 整理观点复盘卡"
+        : meta.badge;
 
   return (
     <div
-      role="status"
-      aria-live="polite"
+      role={live ? "status" : undefined}
+      aria-live={live ? "polite" : undefined}
       className={`flex items-start gap-3.5 rounded-2xl border border-[#d6be9c]/65 bg-[#fffdf9] shadow-xs sm:items-center sm:gap-4 ${
         compact ? "px-4 py-3" : "px-5 py-4"
       }`}

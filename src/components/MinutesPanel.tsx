@@ -201,7 +201,11 @@ export function MinutesPanel({
               </span>
             )}
           </div>
-          <p className="truncate text-[11px] text-stone-500">{t.minutesSub}</p>
+          <p className="truncate text-[11px] text-stone-500">
+            {isDebate
+              ? "每句经历带 [来源] 可核验知乎原帖 · 点 🔊 可朗读听会"
+              : t.minutesSub}
+          </p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           {voice.supported && playableTurns.length > 0 && !voice.speakingTurnId && (
@@ -403,9 +407,21 @@ export function MinutesPanel({
         aria-label="圆桌会议实时发言记录"
         className="minutes-scroll flex-1 space-y-3 overflow-y-auto px-4 py-4 sm:px-5"
       >
-        {turns.length === 0 && (
-          <p className="py-8 text-center text-xs text-stone-500">正在请刘看山开场…</p>
-        )}
+        {turns.length === 0 &&
+          (isBusy ? (
+            <p className="py-8 text-center text-xs text-stone-500">正在请刘看山开场…</p>
+          ) : (
+            <div className="flex flex-col items-center gap-2.5 py-8 text-center">
+              <p className="text-xs text-stone-500">开场发言被中断或暂时未到达，你可以随时重新开聊</p>
+              <button
+                type="button"
+                onClick={() => onNextTurn("", "normal", "")}
+                className="min-h-9 rounded-xl bg-stone-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-stone-800"
+              >
+                🔔 重新请刘看山开场
+              </button>
+            </div>
+          ))}
 
         {visibleTurns.map((turn) => {
           const isStreamingThis = streamingTurnId === turn.turnId;
@@ -519,7 +535,11 @@ export function MinutesPanel({
                       type="button"
                       disabled={isBusy}
                       onClick={() => onChallengeTurn(turn)}
-                      title="让立场最对立的另一位知乎过来人直接反驳这句话"
+                      title={
+                        isDebate
+                          ? "让立场最对立的另一位知乎一线答主直接反驳这句话"
+                          : "让立场最对立的另一位知乎过来人直接反驳这句话"
+                      }
                       className="rounded-full border border-amber-200 bg-amber-50/80 px-2.5 py-1 text-[11px] font-medium text-amber-900 transition hover:bg-amber-100 disabled:opacity-40"
                     >
                       ⚡ 找人反驳
@@ -660,7 +680,11 @@ export function MinutesPanel({
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <label
-              title="勾选后将在决策卡中附带「知乎直答 · 理性补充视角」"
+              title={
+                isDebate
+                  ? "勾选后将在观点复盘卡中附带「知乎直答 · 理性补充视角」"
+                  : "勾选后将在决策卡中附带「知乎直答 · 理性补充视角」"
+              }
               className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-1.5 py-1 text-[11px] text-stone-500 transition hover:bg-stone-100 hover:text-stone-700"
             >
               <input

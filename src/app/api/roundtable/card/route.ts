@@ -5,15 +5,12 @@ import {
   readJsonWithLimit,
   sanitizeBreakdownInput,
   sanitizeHistoryInput,
+  sanitizeLeaningInput,
 } from "@/lib/http/request-guard";
 import { generateDecisionCard } from "@/lib/roundtable/pipeline";
-import { checkDilemmaSafety } from "@/lib/roundtable/safety";
+import { checkDilemmaSafetyFields } from "@/lib/roundtable/safety";
 import { resolveVerifiedRoundtableSeats } from "@/lib/roundtable/session-store";
-import type {
-  ResonatedPoint,
-  RoundtableSeat,
-  UserLeaningSnapshot,
-} from "@/lib/roundtable/types";
+import type { ResonatedPoint, RoundtableSeat } from "@/lib/roundtable/types";
 
 function sanitizeResonatedPoints(raw: unknown): ResonatedPoint[] {
   if (!Array.isArray(raw)) return [];
@@ -57,7 +54,7 @@ export async function POST(request: Request) {
     sessionId?: unknown;
     history?: unknown;
     includeZhida?: unknown;
-    leaning?: UserLeaningSnapshot;
+    leaning?: unknown;
     resonatedPoints?: unknown;
     userContext?: unknown;
     seatSignature?: unknown;
@@ -87,7 +84,10 @@ export async function POST(request: Request) {
       invalidUrlMessage: "决策卡来源校验未通过（仅允许合法知乎链接）。",
     });
     if (!seatAuth.ok) {
-      return NextResponse.json({ error: seatAuth.error }, { status: seatAuth.status });
+      return NextResponse.json(
+        { error: seatAuth.error, ...(seatAuth.code ? { code: seatAuth.code } : {}) },
+        { status: seatAuth.status }
+      );
     }
     const boundedSeats = seatAuth.seats;
     const effectiveBreakdown = seatAuth.authoritativeBreakdown ?? sanitizedBreakdown;
@@ -96,27 +96,27 @@ export async function POST(request: Request) {
       typeof body.userContext === "string"
         ? body.userContext.trim().slice(0, 400) || undefined
         : undefined;
+    const sanitizedLeaning = sanitizeLeaningInput(body.leaning);
+    const cleanResonatedPoints = sanitizeResonatedPoints(body.resonatedPoints);
 
-    const safetyTarget = [
+    const safety = checkDilemmaSafetyFields([
       effectiveBreakdown.rawInput,
       effectiveBreakdown.summary,
       sanitizedBreakdown.rawInput,
       cleanUserContext,
-    ]
-      .filter(Boolean)
-      .join("\n");
-    if (safetyTarget) {
-      const safety = checkDilemmaSafety(safetyTarget);
-      if (!safety.safe) {
-        return NextResponse.json(
-          {
-            error: safety.guidance || "当前内容触发安全保护提醒，请优先寻求专业支持。",
-            safe: false,
-            safety,
-          },
-          { status: 400 }
-        );
-      }
+      sanitizedLeaning?.leftOption,
+      sanitizedLeaning?.rightOption,
+      ...cleanResonatedPoints.map((p) => p.excerpt),
+    ]);
+    if (!safety.safe) {
+      return NextResponse.json(
+        {
+          error: safety.guidance || "当前内容触发安全保护提醒，请优先寻求专业支持。",
+          safe: false,
+          safety,
+        },
+        { status: 400 }
+      );
     }
 
     const result = await generateDecisionCard({
@@ -124,8 +124,8 @@ export async function POST(request: Request) {
       seats: boundedSeats,
       history: sanitizedHistory.history,
       includeZhida: Boolean(body.includeZhida),
-      leaning: body.leaning,
-      resonatedPoints: sanitizeResonatedPoints(body.resonatedPoints),
+      leaning: sanitizedLeaning,
+      resonatedPoints: cleanResonatedPoints,
       userContext: cleanUserContext,
     });
 

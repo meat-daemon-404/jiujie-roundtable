@@ -34,7 +34,7 @@ if (!fs.existsSync(presetsPath)) {
         p.seats.length >= 3 &&
         p.seats.every((s) =>
           (s.experiences || []).every((e) =>
-            /^https:\/\/(www|zhuanlan)\.zhihu\.com\//.test(e.source?.url || "")
+            /^https:\/\/(www|zhuanlan|m)\.zhihu\.com\//.test(e.source?.url || "")
           )
         )
     );

@@ -252,10 +252,10 @@ function layoutPillRows(
   return rows;
 }
 
-export function downloadDecisionCardPng(
+export async function downloadDecisionCardPng(
   card: DecisionCard,
   completedActionIndices: number[] = []
-) {
+): Promise<boolean> {
   const scale = 2;
   const width = 900;
   const padding = 54;
@@ -266,7 +266,7 @@ export function downloadDecisionCardPng(
 
   const measureCanvas = document.createElement("canvas");
   const mctx = measureCanvas.getContext("2d");
-  if (!mctx) return;
+  if (!mctx) return false;
 
   const blocks: PosterBlock[] = [];
 
@@ -985,6 +985,38 @@ export function downloadDecisionCardPng(
     });
   }
 
+  // 12.5 Optional Zhihu Zhida Rational Supplement
+  if (card.zhidaPerspective?.trim()) {
+    mctx.font = `400 17px ${fontFamily}`;
+    const zhidaLines = wrapCanvasText(mctx, card.zhidaPerspective.trim(), contentWidth - 40);
+    const zhidaH = 50 + zhidaLines.length * 25 + 16;
+    blocks.push({
+      id: "zhida-perspective",
+      gapTop: 18,
+      height: zhidaH,
+      draw: (ctx, topY) => {
+        ctx.fillStyle = "#eef2ff";
+        ctx.strokeStyle = "#c7d2fe";
+        ctx.lineWidth = 1.4;
+        drawRoundedRect(ctx, padding, topY, contentWidth, zhidaH, 16);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = "#3730a3";
+        ctx.font = `700 16px ${fontFamily}`;
+        ctx.fillText("✨ 知乎直答 · 理性补充视角", padding + 20, topY + 32, contentWidth - 40);
+
+        ctx.fillStyle = "#334155";
+        ctx.font = `400 17px ${fontFamily}`;
+        let zy = topY + 60;
+        for (const line of zhidaLines) {
+          ctx.fillText(line, padding + 20, zy, contentWidth - 40);
+          zy += 25;
+        }
+      },
+    });
+  }
+
   // 13. Liu Kanshan Dark Espresso Closing Note
   mctx.font = `600 21px ${fontFamily}`;
   const hostNoteLines = wrapCanvasText(mctx, card.hostNote, contentWidth - 48);
@@ -1062,7 +1094,7 @@ export function downloadDecisionCardPng(
   canvas.width = width * scale;
   canvas.height = height * scale;
   const ctx = canvas.getContext("2d");
-  if (!ctx) return;
+  if (!ctx) return false;
 
   ctx.scale(scale, scale);
 
@@ -1112,16 +1144,34 @@ export function downloadDecisionCardPng(
     block.draw(ctx, topY);
   }
 
+  const filename = isDebate
+    ? `纠结圆桌-多方观点复盘卡-${Date.now()}.png`
+    : `纠结圆桌-决策卡-${Date.now()}.png`;
+
   try {
+    if (typeof canvas.toBlob === "function") {
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob((result) => resolve(result), "image/png")
+      );
+      if (blob) {
+        const objectUrl = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.download = filename;
+        link.href = objectUrl;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+        return true;
+      }
+    }
     const dataUrl = canvas.toDataURL("image/png");
     const link = document.createElement("a");
-    link.download = isDebate
-      ? `纠结圆桌-多方观点复盘卡-${Date.now()}.png`
-      : `纠结圆桌-决策卡-${Date.now()}.png`;
+    link.download = filename;
     link.href = dataUrl;
     link.click();
+    return true;
   } catch (err) {
     console.error("Failed to export decision card PNG:", err);
+    return false;
   }
 }
 

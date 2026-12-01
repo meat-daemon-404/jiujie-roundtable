@@ -16,8 +16,9 @@ describe("real Zhihu starter presets", () => {
     }
   });
 
-  it("matches presets cleanly by ID or falls back safely", () => {
+  it("matches presets cleanly by ID, case-insensitive tag tokens, or falls back safely", () => {
     expect(findMatchingPreset("hk-master").id).toBe("hk-master");
+    expect(findMatchingPreset(undefined, "拿到大厂和国企的 offer 怎么选").id).toBe("bigtech-vs-soe");
     expect(findMatchingPreset("unknown-id").seats.length).toBeGreaterThanOrEqual(3);
   });
 });

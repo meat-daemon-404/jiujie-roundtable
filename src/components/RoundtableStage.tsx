@@ -522,6 +522,7 @@ export function RoundtableStage({
                     isTargeted={targetSeatId === seat.seatId}
                     isBestMatch={bestMatchSeatId === seat.seatId}
                     isBusy={isBusy}
+                    topicKind={breakdown?.topicKind}
                     shockTag={seatShockTags?.[seat.seatId]}
                     onSelectSeat={onSelectSeat}
                     onOpenSources={onOpenSources}
@@ -566,6 +567,7 @@ export function RoundtableStage({
                     isTargeted={targetSeatId === seat.seatId}
                     isBestMatch={bestMatchSeatId === seat.seatId}
                     isBusy={isBusy}
+                    topicKind={breakdown?.topicKind}
                     shockTag={seatShockTags?.[seat.seatId]}
                     onSelectSeat={onSelectSeat}
                     onOpenSources={onOpenSources}
@@ -659,6 +661,7 @@ export function RoundtableStage({
                 isTargeted={targetSeatId === seat.seatId}
                 isBestMatch={bestMatchSeatId === seat.seatId}
                 isBusy={isBusy}
+                topicKind={breakdown?.topicKind}
                 activeQuote={seatSpeaking ? activeQuote : undefined}
                 shockTag={seatShockTags?.[seat.seatId]}
                 onSelectSeat={onSelectSeat}

@@ -5,11 +5,12 @@ import {
   readJsonWithLimit,
   sanitizeBreakdownInput,
   sanitizeHistoryInput,
+  sanitizeLeaningInput,
 } from "@/lib/http/request-guard";
 import { generateRoundtableTurns, streamRoundtableTurns } from "@/lib/roundtable/pipeline";
-import { checkDilemmaSafety } from "@/lib/roundtable/safety";
+import { checkDilemmaSafetyFields } from "@/lib/roundtable/safety";
 import { resolveVerifiedRoundtableSeats } from "@/lib/roundtable/session-store";
-import type { RoundtableSeat, UserLeaningSnapshot } from "@/lib/roundtable/types";
+import type { RoundtableSeat } from "@/lib/roundtable/types";
 
 export async function POST(request: Request) {
   await connection();
@@ -36,7 +37,7 @@ export async function POST(request: Request) {
     roundIndex?: unknown;
     mode?: unknown;
     shockTitle?: unknown;
-    leaning?: UserLeaningSnapshot;
+    leaning?: unknown;
     seatSignature?: unknown;
     openingSeatCount?: unknown;
     stream?: unknown;
@@ -66,7 +67,10 @@ export async function POST(request: Request) {
       invalidUrlMessage: "席位引用出处校验未通过（仅允许合法知乎链接）。",
     });
     if (!seatAuth.ok) {
-      return NextResponse.json({ error: seatAuth.error }, { status: seatAuth.status });
+      return NextResponse.json(
+        { error: seatAuth.error, ...(seatAuth.code ? { code: seatAuth.code } : {}) },
+        { status: seatAuth.status }
+      );
     }
     const boundedSeats = seatAuth.seats;
     const effectiveBreakdown = seatAuth.authoritativeBreakdown ?? sanitizedBreakdown;
@@ -88,43 +92,42 @@ export async function POST(request: Request) {
         ? body.shockTitle.trim().slice(0, 48) || undefined
         : undefined;
 
-    const safetyTarget = [
+    const sanitizedLeaning = sanitizeLeaningInput(body.leaning);
+
+    const safety = checkDilemmaSafetyFields([
       effectiveBreakdown.rawInput,
       effectiveBreakdown.summary,
       sanitizedBreakdown.rawInput,
       cleanUserMessage,
       cleanUserContext,
       cleanShockTitle,
-    ]
-      .filter(Boolean)
-      .join("\n");
-    if (safetyTarget) {
-      const safety = checkDilemmaSafety(safetyTarget);
-      if (!safety.safe) {
-        if (!wantsStream) {
-          return NextResponse.json({ safe: false, safety, turns: [], mode: "heuristic" });
-        }
-        const encoder = new TextEncoder();
-        const safeStream = new ReadableStream({
-          start(controller) {
-            controller.enqueue(
-              encoder.encode(`data: ${JSON.stringify({ type: "safety_block", safety })}\n\n`)
-            );
-            controller.enqueue(
-              encoder.encode(`data: ${JSON.stringify({ type: "done", mode: "heuristic" })}\n\n`)
-            );
-            controller.close();
-          },
-        });
-        return new Response(safeStream, {
-          headers: {
-            "Content-Type": "text/event-stream; charset=utf-8",
-            "Cache-Control": "no-cache, no-transform",
-            Connection: "keep-alive",
-            "X-Accel-Buffering": "no",
-          },
-        });
+      sanitizedLeaning?.leftOption,
+      sanitizedLeaning?.rightOption,
+    ]);
+    if (!safety.safe) {
+      if (!wantsStream) {
+        return NextResponse.json({ safe: false, safety, turns: [], mode: "heuristic" });
       }
+      const encoder = new TextEncoder();
+      const safeStream = new ReadableStream({
+        start(controller) {
+          controller.enqueue(
+            encoder.encode(`data: ${JSON.stringify({ type: "safety_block", safety })}\n\n`)
+          );
+          controller.enqueue(
+            encoder.encode(`data: ${JSON.stringify({ type: "done", mode: "heuristic" })}\n\n`)
+          );
+          controller.close();
+        },
+      });
+      return new Response(safeStream, {
+        headers: {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache, no-transform",
+          Connection: "keep-alive",
+          "X-Accel-Buffering": "no",
+        },
+      });
     }
 
     const resolvedMode: "normal" | "clash" | "shock" =
@@ -143,7 +146,7 @@ export async function POST(request: Request) {
       roundIndex: Math.max(0, Math.min(20, Number(body.roundIndex) || 0)),
       mode: resolvedMode,
       shockTitle: cleanShockTitle,
-      leaning: body.leaning,
+      leaning: sanitizedLeaning,
       openingSeatCount:
         body.openingSeatCount === 4 ? (4 as const) : body.openingSeatCount === 2 ? (2 as const) : undefined,
     };
@@ -176,10 +179,15 @@ export async function POST(request: Request) {
           }
         } catch (err) {
           if (!streamAbort.signal.aborted) {
-            const message = err instanceof Error ? err.message : "流式生成异常";
+            console.error(
+              "[/api/roundtable/turn] stream error:",
+              err instanceof Error ? err.message : err
+            );
             try {
               controller.enqueue(
-                encoder.encode(`data: ${JSON.stringify({ type: "error", message })}\n\n`)
+                encoder.encode(
+                  `data: ${JSON.stringify({ type: "error", message: "圆桌发言生成受阻，请点击重试或稍后再试。" })}\n\n`
+                )
               );
             } catch {
               // Ignore if client already disconnected
