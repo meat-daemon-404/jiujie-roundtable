@@ -1,0 +1,228 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { buildShareDeepLink } from "../clipboard";
+import {
+  appendReturnCheckIn,
+  deleteSavedRoundtable,
+  getRoundtableHistorySnapshot,
+  restoreSavedRoundtable,
+  saveRoundtableCard,
+} from "../history";
+import { sampleLeaningMilestones } from "../leaning";
+import type { DecisionCard, LeaningMilestone, SavedRoundtableRecord } from "../types";
+import { FALLBACK_PRESET } from "./fixtures";
+
+function createMemoryStorage() {
+  const store = new Map<string, string>();
+  return {
+    get length() {
+      return store.size;
+    },
+    clear: () => store.clear(),
+    getItem: (key: string) => (store.has(key) ? store.get(key)! : null),
+    key: (idx: number) => Array.from(store.keys())[idx] ?? null,
+    removeItem: (key: string) => {
+      store.delete(key);
+    },
+    setItem: (key: string, value: string) => {
+      store.set(key, String(value));
+    },
+  };
+}
+
+function makeCard(title = "考研还是直接工作"): DecisionCard {
+  return {
+    dilemmaTitle: title,
+    topFactors: ["现金流", "长期成长"],
+    optionFits: [
+      { option: "考研", bestFor: "看重学历门槛的人" },
+      { option: "直接工作", bestFor: "看重现金流的人" },
+    ],
+    commonPitfalls: ["忽略沉没成本"],
+    hostNote: "把选择权握在自己手里。",
+    leaning: {
+      initialValue: 50,
+      currentValue: 65,
+      leftOption: "考研",
+      rightOption: "直接工作",
+      history: [
+        { label: "开桌前", value: 50 },
+        { label: "散会", value: 65 },
+      ],
+    },
+    sources: FALLBACK_PRESET.seats.map((s) => s.experiences[0].source),
+    generatedAt: new Date("2026-04-01T10:00:00.000Z").toISOString(),
+  };
+}
+
+describe("buildShareDeepLink priority order", () => {
+  const origin = "https://roundtable.example.com";
+
+  it("links archived cards (stage=card without breakdown/starterId) directly to card.dilemmaTitle", () => {
+    const url = buildShareDeepLink({
+      origin,
+      stage: "card",
+      selectedStarterId: undefined,
+      breakdown: null,
+      card: makeCard("归档的决策议题"),
+    });
+    expect(url).toBe(`${origin}/?q=${encodeURIComponent("归档的决策议题")}`);
+  });
+
+  it("prefers selectedStarterId over breakdown.sourceQuestionUrl and card title", () => {
+    const url = buildShareDeepLink({
+      origin,
+      stage: "roundtable",
+      selectedStarterId: "ky-vs-work",
+      breakdown: {
+        ...FALLBACK_PRESET.breakdown,
+        sourceQuestionUrl: "https://www.zhihu.com/question/12345",
+      },
+      card: makeCard("决策卡标题"),
+    });
+    expect(url).toBe(`${origin}/?starter=ky-vs-work`);
+  });
+
+  it("prefers breakdown.sourceQuestionUrl over card title and breakdown.summary", () => {
+    const qUrl = "https://www.zhihu.com/question/98765";
+    const url = buildShareDeepLink({
+      origin,
+      stage: "roundtable",
+      breakdown: {
+        ...FALLBACK_PRESET.breakdown,
+        sourceQuestionUrl: qUrl,
+      },
+      card: makeCard("决策卡标题"),
+    });
+    expect(url).toBe(`${origin}/?q=${encodeURIComponent(qUrl)}`);
+  });
+
+  it("falls back to card.dilemmaTitle, then breakdown.summary, and returns undefined when empty or invalid origin", () => {
+    const fromCard = buildShareDeepLink({
+      origin,
+      stage: "card",
+      breakdown: { ...FALLBACK_PRESET.breakdown, sourceQuestionUrl: undefined },
+      card: makeCard("卡片优先标题"),
+    });
+    expect(fromCard).toBe(`${origin}/?q=${encodeURIComponent("卡片优先标题")}`);
+
+    const fromSummary = buildShareDeepLink({
+      origin,
+      stage: "roundtable",
+      breakdown: {
+        ...FALLBACK_PRESET.breakdown,
+        summary: "摘要兜底标题",
+        sourceQuestionUrl: undefined,
+      },
+      card: null,
+    });
+    expect(fromSummary).toBe(`${origin}/?q=${encodeURIComponent("摘要兜底标题")}`);
+
+    expect(
+      buildShareDeepLink({ origin, stage: "input", breakdown: null, card: null })
+    ).toBeUndefined();
+    expect(
+      buildShareDeepLink({ origin: "not-a-valid-url", stage: "input", breakdown: null, card: null })
+    ).toBeUndefined();
+  });
+});
+
+describe("sampleLeaningMilestones", () => {
+  it("returns all milestones verbatim when length <= 5", () => {
+    const pts: LeaningMilestone[] = [
+      { label: "开桌前", value: 50 },
+      { label: "第1轮", value: 60 },
+      { label: "散会", value: 70 },
+    ];
+    expect(sampleLeaningMilestones(pts)).toEqual(pts);
+
+    const fivePts: LeaningMilestone[] = [
+      { label: "0", value: 10 },
+      { label: "1", value: 20 },
+      { label: "2", value: 30 },
+      { label: "3", value: 40 },
+      { label: "4", value: 50 },
+    ];
+    expect(sampleLeaningMilestones(fivePts)).toEqual(fivePts);
+  });
+
+  it("samples exactly 5 evenly distributed milestones preserving first and last when length > 5", () => {
+    const pts: LeaningMilestone[] = Array.from({ length: 9 }, (_, i) => ({
+      label: `P${i}`,
+      value: i * 10,
+    }));
+    const sampled = sampleLeaningMilestones(pts);
+    expect(sampled).toHaveLength(5);
+    expect(sampled[0]).toEqual(pts[0]);
+    expect(sampled[1]).toEqual(pts[2]);
+    expect(sampled[2]).toEqual(pts[4]);
+    expect(sampled[3]).toEqual(pts[6]);
+    expect(sampled[4]).toEqual(pts[8]);
+  });
+});
+
+describe("history persistence, undo restore, and quota failure handling", () => {
+  const originalWindow = globalThis.window;
+
+  beforeEach(() => {
+    const mockStorage = createMemoryStorage();
+    vi.stubGlobal("window", {
+      localStorage: mockStorage,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    if (originalWindow !== undefined) {
+      globalThis.window = originalWindow;
+    }
+  });
+
+  it("restores a deleted saved roundtable record via restoreSavedRoundtable without duplication", () => {
+    const saved1 = saveRoundtableCard({
+      card: makeCard("议题一"),
+      options: ["考研", "直接工作"],
+      seatCount: 4,
+    });
+    const saved2 = saveRoundtableCard({
+      card: makeCard("议题二"),
+      options: ["留一线", "回老家"],
+      seatCount: 4,
+    });
+    expect(saved1).not.toBeNull();
+    expect(saved2).not.toBeNull();
+
+    deleteSavedRoundtable(saved1!.id);
+    expect(getRoundtableHistorySnapshot().map((r) => r.id)).toEqual([saved2!.id]);
+
+    expect(restoreSavedRoundtable(saved1!)).toBe(true);
+    const afterRestore = getRoundtableHistorySnapshot();
+    expect(afterRestore.map((r) => r.id)).toContain(saved1!.id);
+    expect(afterRestore).toHaveLength(2);
+
+    // Restoring the same record twice does not create duplicates
+    expect(restoreSavedRoundtable(saved1!)).toBe(true);
+    expect(getRoundtableHistorySnapshot()).toHaveLength(2);
+
+    // Rejects malformed records cleanly
+    expect(restoreSavedRoundtable({ id: "" } as SavedRoundtableRecord)).toBe(false);
+  });
+
+  it("returns null from appendReturnCheckIn when localStorage persistence fails", () => {
+    const saved = saveRoundtableCard({
+      card: makeCard("复盘测试议题"),
+      options: ["考研", "直接工作"],
+      seatCount: 4,
+    });
+    expect(saved).not.toBeNull();
+
+    // Simulate persistent quota failure on setItem
+    vi.spyOn(window.localStorage, "setItem").mockImplementation(() => {
+      throw new DOMException("Quota exceeded", "QuotaExceededError");
+    });
+
+    const res = appendReturnCheckIn(saved!.id, 82);
+    expect(res).toBeNull();
+  });
+});

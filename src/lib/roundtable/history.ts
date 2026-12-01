@@ -77,7 +77,7 @@ export function subscribeRoundtableHistory(listener: () => void): () => void {
     if (e.key === STORAGE_KEY || e.key === null) {
       cachedRaw = null;
       cachedParsed = EMPTY_LIST;
-      notify();
+      listener();
     }
   };
   if (typeof window !== "undefined") {
@@ -151,6 +151,16 @@ export function deleteSavedRoundtable(id: string): void {
   persistHistory(next);
 }
 
+export function restoreSavedRoundtable(record: SavedRoundtableRecord): boolean {
+  if (typeof window === "undefined") return false;
+  if (!isValidSavedRecord(record)) return false;
+  const existing = getRoundtableHistorySnapshot().filter((x) => x.id !== record.id);
+  const next = [record, ...existing]
+    .sort((a, b) => b.savedAt.localeCompare(a.savedAt))
+    .slice(0, MAX_ITEMS);
+  return persistHistory(next);
+}
+
 export function appendReturnCheckIn(id: string, newLeaningValue: number): DecisionCard | null {
   if (typeof window === "undefined") return null;
   const existing = getRoundtableHistorySnapshot();
@@ -158,7 +168,7 @@ export function appendReturnCheckIn(id: string, newLeaningValue: number): Decisi
   if (!target || !target.card.leaning) return null;
   const updatedCard = buildCardWithReturnCheckIn(target.card, newLeaningValue);
   const next = existing.map((rec) => (rec.id === id ? { ...rec, card: updatedCard } : rec));
-  persistHistory(next);
+  if (!persistHistory(next)) return null;
   return updatedCard;
 }
 

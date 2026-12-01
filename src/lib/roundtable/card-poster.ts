@@ -1172,7 +1172,9 @@ export async function downloadDecisionCardPng(
         const link = document.createElement("a");
         link.download = filename;
         link.href = objectUrl;
+        document.body.appendChild(link);
         link.click();
+        link.remove();
         setTimeout(() => URL.revokeObjectURL(objectUrl), 15_000);
         return true;
       }
@@ -1184,7 +1186,9 @@ export async function downloadDecisionCardPng(
     const link = document.createElement("a");
     link.download = filename;
     link.href = dataUrl;
+    document.body.appendChild(link);
     link.click();
+    link.remove();
     return true;
   } catch (err) {
     console.error("Failed to export decision card PNG:", err);

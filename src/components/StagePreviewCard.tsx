@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
+import { Armchair, Mic, Swords } from "lucide-react";
 import { MESSAGES } from "@/lib/i18n/messages";
 import type { KanshanMood } from "./KanshanHost";
 import { SeatAvatar } from "./SeatAvatar";
@@ -90,8 +91,9 @@ export function StagePreviewCard({ kanshanMood }: { kanshanMood: KanshanMood }) 
       {/* Wide interactive circular oak preview (>= 350px container: all desktop viewports) */}
       <div className="preview-spatial">
         <div className="mb-1.5 flex justify-center">
-          <span className="inline-flex items-center gap-1 rounded-full border border-rose-200/90 bg-rose-50/95 px-2.5 py-0.5 text-[10px] font-bold text-rose-700 shadow-2xs">
-            ⚔ 跨席观点交锋 · 悬停或点击切换席位
+          <span className="inline-flex items-center gap-1 rounded-full border border-rose-200/90 bg-rose-50/95 px-2.5 py-0.5 text-[11px] font-bold text-rose-700 shadow-2xs">
+            <Swords className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden="true" />
+            <span>跨席观点交锋 · 悬停或点击切换席位</span>
           </span>
         </div>
         <div className="relative grid grid-cols-[minmax(0,1fr)_108px_minmax(0,1fr)] items-center gap-2 py-1">
@@ -145,8 +147,9 @@ export function StagePreviewCard({ kanshanMood }: { kanshanMood: KanshanMood }) 
                   type="button"
                   aria-pressed={isSelected}
                   onMouseEnter={() => setActiveIdx(i)}
+                  onFocus={() => setActiveIdx(i)}
                   onClick={() => setActiveIdx(i)}
-                  className={`flex w-full cursor-pointer items-center gap-1.5 rounded-2xl border px-2 py-2 text-left transition-all ${
+                  className={`tactile-btn flex w-full cursor-pointer items-center gap-1.5 rounded-2xl border px-2 py-2 text-left transition-[border-color,background-color,box-shadow] ${
                     isSelected
                       ? "border-blue-400 bg-white shadow-sm ring-2 ring-blue-500/15"
                       : "border-[#e2d4be]/90 bg-white/90 hover:border-[#c89d66] hover:bg-white"
@@ -155,7 +158,7 @@ export function StagePreviewCard({ kanshanMood }: { kanshanMood: KanshanMood }) 
                   <SeatAvatar index={i} size={22} />
                   <div className="min-w-0">
                     <p className="truncate text-[11px] font-bold text-stone-900">{chair.title}</p>
-                    <p className={`truncate text-[10px] font-medium ${chair.stanceColor}`}>
+                    <p className={`truncate text-[11px] font-medium ${chair.stanceColor}`}>
                       {chair.tag}
                     </p>
                   </div>
@@ -175,7 +178,7 @@ export function StagePreviewCard({ kanshanMood }: { kanshanMood: KanshanMood }) 
               height={42}
               className="relative z-10 h-10 w-10 rounded-full bg-white/90 object-contain p-0.5 shadow-2xs"
             />
-            <span className="relative z-10 mt-0.5 text-[10px] font-bold text-stone-900">
+            <span className="relative z-10 mt-0.5 text-[11px] font-bold text-stone-900">
               刘看山 · 主持
             </span>
           </div>
@@ -190,8 +193,9 @@ export function StagePreviewCard({ kanshanMood }: { kanshanMood: KanshanMood }) 
                   type="button"
                   aria-pressed={isSelected}
                   onMouseEnter={() => setActiveIdx(i)}
+                  onFocus={() => setActiveIdx(i)}
                   onClick={() => setActiveIdx(i)}
-                  className={`flex w-full cursor-pointer items-center gap-1.5 rounded-2xl border px-2 py-2 text-left transition-all ${
+                  className={`tactile-btn flex w-full cursor-pointer items-center gap-1.5 rounded-2xl border px-2 py-2 text-left transition-[border-color,background-color,box-shadow] ${
                     isSelected
                       ? "border-blue-400 bg-white shadow-sm ring-2 ring-blue-500/15"
                       : "border-[#e2d4be]/90 bg-white/90 hover:border-[#c89d66] hover:bg-white"
@@ -200,7 +204,7 @@ export function StagePreviewCard({ kanshanMood }: { kanshanMood: KanshanMood }) 
                   <SeatAvatar index={i} size={22} />
                   <div className="min-w-0">
                     <p className="truncate text-[11px] font-bold text-stone-900">{chair.title}</p>
-                    <p className={`truncate text-[10px] font-medium ${chair.stanceColor}`}>
+                    <p className={`truncate text-[11px] font-medium ${chair.stanceColor}`}>
                       {chair.tag}
                     </p>
                   </div>
@@ -211,7 +215,7 @@ export function StagePreviewCard({ kanshanMood }: { kanshanMood: KanshanMood }) 
         </div>
       </div>
 
-      {/* Compact mobile preview (< 420px container) */}
+      {/* Compact mobile preview (< 350px container) */}
       <div className="preview-compact space-y-2.5">
         <div className="salon-tabletop mx-auto flex items-center gap-3 rounded-2xl border-2 border-[#d1b285] px-3.5 py-2.5 shadow-2xs">
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -235,8 +239,9 @@ export function StagePreviewCard({ kanshanMood }: { kanshanMood: KanshanMood }) 
                 key={chair.title}
                 type="button"
                 aria-pressed={isSelected}
+                onFocus={() => setActiveIdx(i)}
                 onClick={() => setActiveIdx(i)}
-                className={`flex items-center gap-2 rounded-2xl border px-2.5 py-2 text-left transition ${
+                className={`tactile-btn flex items-center gap-2 rounded-2xl border px-2.5 py-2 text-left transition-[border-color,background-color,box-shadow] ${
                   isSelected
                     ? "border-blue-400 bg-white shadow-2xs ring-1 ring-blue-500/20"
                     : "border-[#e2d4be]/90 bg-white/90"
@@ -256,10 +261,14 @@ export function StagePreviewCard({ kanshanMood }: { kanshanMood: KanshanMood }) 
       </div>
 
       {/* Live interactive sample quote preview strip */}
-      <div className="mt-3.5 rounded-2xl border border-[#e3d4bc]/90 bg-white/95 px-3.5 py-2.5 shadow-2xs">
+      <div
+        aria-live="polite"
+        className="mt-3.5 rounded-2xl border border-[#e3d4bc]/90 bg-white/95 px-3.5 py-2.5 shadow-2xs"
+      >
         <div className="flex flex-wrap items-center justify-between gap-1.5">
-          <span className="text-[11px] font-bold text-stone-800">
-            🎙️ {activeChair.title} · 示例发言
+          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-stone-800">
+            <Mic className="h-3 w-3 shrink-0 text-amber-800" strokeWidth={1.9} aria-hidden="true" />
+            <span>{activeChair.title} · 示例发言</span>
           </span>
           <span className="rounded-md border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-blue-800">
             来源 · {activeChair.votes}
@@ -272,7 +281,8 @@ export function StagePreviewCard({ kanshanMood }: { kanshanMood: KanshanMood }) 
 
       <div className="mt-3 flex justify-center">
         <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-[#d6c2a2] bg-stone-900 px-3.5 py-1 text-[11px] font-semibold text-amber-100 shadow-2xs">
-          {t.yourSeatBadge}
+          <Armchair className="h-3.5 w-3.5 shrink-0 text-amber-200" strokeWidth={1.85} aria-hidden="true" />
+          <span>{t.yourSeatBadge}</span>
         </span>
       </div>
     </div>

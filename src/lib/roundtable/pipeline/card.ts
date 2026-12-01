@@ -1,6 +1,7 @@
 import { createLlmClient } from "@/lib/llm/client";
 import { createZhihuClient } from "@/lib/zhihu/client";
 import { findUnsupportedQuantitativeClaims } from "../citation";
+import { isAllowedZhihuUrl } from "../seat-token";
 import type {
   DecisionCard,
   DilemmaBreakdown,
@@ -49,6 +50,89 @@ function dedupeOptionFits(
   return out;
 }
 
+function extractOptionBigrams(text: string): string[] {
+  const lower = text.trim().toLowerCase();
+  const grams = new Set<string>();
+  for (const m of lower.matchAll(/[a-z0-9]{2,}/g)) {
+    grams.add(m[0]);
+  }
+  for (const m of lower.matchAll(/[\u4e00-\u9fa5]{2,}/g)) {
+    const seg = m[0];
+    for (let i = 0; i < seg.length - 1; i += 1) {
+      grams.add(seg.slice(i, i + 2));
+    }
+  }
+  return Array.from(grams);
+}
+
+function scoreFieldAgainstOption(
+  field: string | undefined,
+  optLower: string,
+  optBigrams: string[],
+  exactPts: number,
+  includePts: number,
+  bigramPts: number
+): number {
+  const f = (field ?? "").trim().toLowerCase();
+  if (!f || !optLower) return 0;
+  if (f === optLower) return exactPts;
+  if (f.length >= 2 && optLower.length >= 2 && (f.includes(optLower) || optLower.includes(f))) {
+    return includePts;
+  }
+  let score = 0;
+  for (const g of optBigrams) {
+    if (f.includes(g)) score += bigramPts;
+  }
+  return score;
+}
+
+export function findBestSeatForOption(
+  seats: RoundtableSeat[],
+  opt: string,
+  usedSeatIds?: Set<string>,
+  fallbackIdx = 0
+): RoundtableSeat | undefined {
+  if (seats.length === 0) return undefined;
+  const optLower = opt.trim().toLowerCase();
+  const optBigrams = extractOptionBigrams(optLower);
+
+  const scored = seats.map((seat, idx) => {
+    let bestChosen = 0;
+    for (const exp of seat.experiences) {
+      const s = scoreFieldAgainstOption(exp.chosenOption, optLower, optBigrams, 100, 60, 15);
+      if (s > bestChosen) bestChosen = s;
+    }
+    const stanceScore = scoreFieldAgainstOption(seat.stanceTag, optLower, optBigrams, 80, 50, 15);
+    const labelScore = scoreFieldAgainstOption(seat.label, optLower, optBigrams, 60, 35, 10);
+    const total = bestChosen + stanceScore + labelScore;
+    return { seat, idx, total };
+  });
+
+  const unused = scored.filter((item) => !usedSeatIds?.has(item.seat.seatId));
+  let bestUnusedMatch: (typeof scored)[number] | undefined;
+  for (const item of unused) {
+    if (item.total > 0 && (!bestUnusedMatch || item.total > bestUnusedMatch.total)) {
+      bestUnusedMatch = item;
+    }
+  }
+  if (bestUnusedMatch) return bestUnusedMatch.seat;
+
+  if (unused.length > 0) {
+    const preferredUnused = unused.find((item) => item.idx === fallbackIdx);
+    return (preferredUnused ?? unused[0]).seat;
+  }
+
+  let bestAnyMatch: (typeof scored)[number] | undefined;
+  for (const item of scored) {
+    if (item.total > 0 && (!bestAnyMatch || item.total > bestAnyMatch.total)) {
+      bestAnyMatch = item;
+    }
+  }
+  if (bestAnyMatch) return bestAnyMatch.seat;
+
+  return seats[fallbackIdx] ?? seats[0];
+}
+
 export async function generateDecisionCard(params: {
   breakdown: DilemmaBreakdown;
   seats: RoundtableSeat[];
@@ -57,6 +141,7 @@ export async function generateDecisionCard(params: {
   leaning?: UserLeaningSnapshot;
   resonatedPoints?: ResonatedPoint[];
   userContext?: string;
+  signal?: AbortSignal;
 }): Promise<{ card: DecisionCard; mode: "llm" | "heuristic" }> {
   const {
     breakdown,
@@ -66,6 +151,7 @@ export async function generateDecisionCard(params: {
     leaning,
     resonatedPoints = [],
     userContext,
+    signal,
   } = params;
   const cleanUserContext = userContext?.trim() || undefined;
   const sources = Array.from(
@@ -100,7 +186,7 @@ export async function generateDecisionCard(params: {
           const recQuery = breakdown.options.slice(0, 2).join(" ") || breakdown.summary.slice(0, 16);
           const rec = await zhihu.recommendQuestions(recQuery, 3);
           return (rec.Items || [])
-            .filter((it) => it.Title && it.Url)
+            .filter((it) => it.Title && it.Url && isAllowedZhihuUrl(it.Url))
             .slice(0, 3)
             .map((it) => ({ title: it.Title, url: it.Url }));
         } catch {
@@ -140,8 +226,10 @@ export async function generateDecisionCard(params: {
   const buildFallbackFutureLetters = (): FutureLetter[] => {
     const opts = breakdown.options.slice(0, 2);
     if (opts.length < 2) return [];
+    const usedSeatIds = new Set<string>();
     return opts.map((opt, idx) => {
-      const seat = seats[idx] ?? seats[0];
+      const seat = findBestSeatForOption(seats, opt, usedSeatIds, idx) ?? seats[idx] ?? seats[0];
+      if (seat) usedSeatIds.add(seat.seatId);
       const exp = seat?.experiences[0];
       const verbatim = exp?.source.excerpt
         ? extractCompleteSentenceExcerpt(exp.source.excerpt, 104)
@@ -173,6 +261,7 @@ export async function generateDecisionCard(params: {
   const normalizeFutureLetters = (raw?: FutureLetter[]): FutureLetter[] => {
     const fallbackLetters = buildFallbackFutureLetters();
     if (!Array.isArray(raw) || raw.length === 0) return fallbackLetters;
+    const usedFallbackSeatIds = new Set<string>();
     const cleaned = raw
       .filter(
         (item) =>
@@ -193,7 +282,11 @@ export async function generateDecisionCard(params: {
             )
           )
         ).slice(0, 2);
-        const fallbackSeat = seats[idx] ?? seats[0];
+        const fallbackSeat =
+          findBestSeatForOption(seats, safeOption, usedFallbackSeatIds, idx) ??
+          seats[idx] ??
+          seats[0];
+        if (fallbackSeat) usedFallbackSeatIds.add(fallbackSeat.seatId);
         const finalIds =
           safeIds.length > 0
             ? safeIds
@@ -240,7 +333,21 @@ export async function generateDecisionCard(params: {
   const buildHeuristicDecisionCard = (
     relatedQuestions: Array<{ title: string; url: string }>,
     zhidaPerspective: string | undefined
-  ): DecisionCard => ({
+  ): DecisionCard => {
+    const usedFitSeatIds = new Set<string>();
+    const optionFits = breakdown.options.map((opt, idx) => {
+      const matchedSeat = findBestSeatForOption(seats, opt, usedFitSeatIds, idx) ?? seats[idx];
+      if (matchedSeat) usedFitSeatIds.add(matchedSeat.seatId);
+      return {
+        option: opt,
+        bestFor:
+          matchedSeat?.personaSummary ||
+          (isDebate
+            ? `更看重「${breakdown.keyFactors[idx % breakdown.keyFactors.length] ?? "长期趋势与一手实证"}」这一判断前提的观察视角`
+            : `更看重「${breakdown.keyFactors[idx % breakdown.keyFactors.length] ?? "长期成长"}」并能承受对应代价的人`),
+      };
+    });
+    return {
     dilemmaTitle: breakdown.summary,
     topicKind: breakdown.topicKind,
     topFactors: breakdown.keyFactors.slice(0, 4),
@@ -256,14 +363,7 @@ export async function generateDecisionCard(params: {
     coreDivergence: isDebate
       ? "这场热议可核验的是已发生的行业数据与一线案例，真正的分歧在于各方看重的评估周期与前提假设不同。"
       : "这场纠结可查清的是行业门槛与现实成本，真正无法替代你拍板的是个人风险偏好与当下承受力。",
-    optionFits: breakdown.options.map((opt, idx) => ({
-      option: opt,
-      bestFor:
-        seats[idx]?.personaSummary ||
-        (isDebate
-          ? `更看重「${breakdown.keyFactors[idx % breakdown.keyFactors.length] ?? "长期趋势与一手实证"}」这一判断前提的观察视角`
-          : `更看重「${breakdown.keyFactors[idx % breakdown.keyFactors.length] ?? "长期成长"}」并能承受对应代价的人`),
-    })),
+    optionFits,
     futureLetters: buildFallbackFutureLetters(),
     commonPitfalls: isDebate
       ? [
@@ -308,7 +408,8 @@ export async function generateDecisionCard(params: {
     totalSeatCount,
     sources,
     generatedAt: new Date().toISOString(),
-  });
+  };
+  };
 
   if (!llm.isConfigured) {
     const [relatedQuestions, zhidaPerspective] = await Promise.all([
@@ -378,7 +479,7 @@ export async function generateDecisionCard(params: {
             }),
           },
         ],
-        { tier: "main", temperature: 0.55, maxTokens: 1450, timeoutMs: 22_000 }
+        { tier: "main", temperature: 0.55, maxTokens: 1450, timeoutMs: 22_000, signal }
       ),
       relatedPromise,
       zhidaPromise,
@@ -472,7 +573,9 @@ export async function generateDecisionCard(params: {
         generatedAt: new Date().toISOString(),
       },
     };
-  } catch {
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    console.warn("[card] LLM synthesis failed, falling back to heuristic:", err);
     const [relatedQuestions, zhidaPerspective] = await Promise.all([
       relatedPromise,
       zhidaPromise,

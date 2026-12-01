@@ -128,6 +128,7 @@ export async function POST(request: Request) {
       leaning: sanitizedLeaning,
       resonatedPoints: cleanResonatedPoints,
       userContext: cleanUserContext,
+      signal: request.signal,
     });
 
     return NextResponse.json(result);

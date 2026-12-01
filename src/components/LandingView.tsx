@@ -171,7 +171,7 @@ export function LandingView({
             message="说出你的纠结，或直接贴一条知乎问题链接。我会把真正走过每条路的过来人请到圆桌前，陪你交锋权衡，最后还能拆开附带真实知乎原话的「过来人时间胶囊」。"
           />
 
-          <div className="salon-desk-card relative overflow-hidden rounded-3xl border border-[#ded0ba]/90 bg-white/95 p-5 transition-all focus-within:border-blue-300/90 focus-within:shadow-[0_18px_48px_-24px_rgba(23,99,232,0.22)]">
+          <div className="salon-desk-card relative overflow-hidden rounded-3xl border border-[#ded0ba]/90 bg-white/95 p-5 transition-[border-color,box-shadow] focus-within:border-blue-300/90 focus-within:shadow-[0_18px_48px_-24px_rgba(23,99,232,0.22)]">
             <span
               aria-hidden="true"
               className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-[#c89d66]/70 to-transparent"
@@ -204,8 +204,9 @@ export function LandingView({
               className="mt-2.5 w-full resize-none rounded-2xl border border-[#e3d7c5] bg-[#faf7f2] p-4 text-sm leading-relaxed text-stone-900 placeholder:text-stone-400 focus:border-blue-400 focus:bg-white focus:ring-2 focus:ring-blue-100"
             />
             {detectedQuestionUrl && (
-              <div className="mt-2.5 rounded-xl border border-blue-200 bg-blue-50/80 px-3 py-1.5 text-xs font-medium text-blue-800">
-                {t.zhihuUrlDetected}
+              <div className="mt-2.5 flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50/80 px-3 py-1.5 text-xs font-medium text-blue-800">
+                <Link2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+                <span>{t.zhihuUrlDetected}</span>
               </div>
             )}
             <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
@@ -247,7 +248,7 @@ export function LandingView({
                 onClick={() => onAnalyze()}
                 className="tactile-btn inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-blue-700 px-5 py-2.5 text-sm font-semibold text-white shadow-[0_8px_20px_-8px_rgba(23,99,232,0.7)] hover:from-blue-700 hover:to-blue-800 disabled:opacity-50 sm:w-auto"
               >
-                <span>{loadingText ? t.analyzingCta : t.analyzeCta.replace(/\s*→$/, "")}</span>
+                <span>{loadingText ? t.analyzingCta : t.analyzeCta}</span>
                 {!loadingText && (
                   <ArrowRight className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden="true" />
                 )}
@@ -333,7 +334,7 @@ export function LandingView({
                   className="tactile-btn inline-flex min-h-9 flex-1 items-center justify-center gap-1 rounded-xl bg-stone-900 px-2.5 py-1.5 text-xs font-semibold text-amber-50 hover:bg-blue-700 hover:text-white disabled:opacity-40"
                 >
                   <Zap className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
-                  <span>{t.instantJoin.replace(/^⚡\s*/u, "")}</span>
+                  <span>{t.instantJoin}</span>
                 </button>
                 <button
                   type="button"

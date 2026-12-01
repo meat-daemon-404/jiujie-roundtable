@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { Clock, ExternalLink, Link2, Search, ShieldCheck, X } from "lucide-react";
 import {
   auditSourceCredibility,
   OLDER_CYCLE_MAX_YEAR,
@@ -130,24 +131,27 @@ export function SourceDialog({
                   知乎原帖溯源
                 </span>
                 {current.origin === "direct_question" && (
-                  <span className="inline-flex items-center rounded-full border border-blue-200/80 bg-blue-100/85 px-2.5 py-0.5 text-[11px] font-semibold text-blue-800">
-                    🔗 原问题答主
+                  <span className="inline-flex items-center gap-1 rounded-full border border-blue-200/80 bg-blue-100/85 px-2.5 py-0.5 text-[11px] font-semibold text-blue-800">
+                    <Link2 className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden="true" />
+                    <span>原问题答主</span>
                   </span>
                 )}
                 {current.origin === "search_supplement" && (
-                  <span className="inline-flex items-center rounded-full border border-stone-200 bg-stone-100 px-2.5 py-0.5 text-[11px] font-medium text-stone-700">
-                    🔍 站内延伸补充
+                  <span className="inline-flex items-center gap-1 rounded-full border border-stone-200 bg-stone-100 px-2.5 py-0.5 text-[11px] font-medium text-stone-700">
+                    <Search className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden="true" />
+                    <span>站内延伸补充</span>
                   </span>
                 )}
                 {resolvedMentionedYear !== undefined && (
                   <span
-                    className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium tabular-nums ${
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium tabular-nums ${
                       resolvedMentionedYear <= OLDER_CYCLE_MAX_YEAR
                         ? "border border-amber-300/80 bg-amber-50 text-amber-900"
                         : "bg-stone-100 text-stone-600"
                     }`}
                   >
-                    🕰️ 文中提及 {resolvedMentionedYear} 年
+                    <Clock className="h-3 w-3 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+                    <span>文中提及 {resolvedMentionedYear} 年</span>
                   </span>
                 )}
                 {payload?.seatLabel && (
@@ -169,9 +173,10 @@ export function SourceDialog({
               type="button"
               onClick={() => dialogRef.current?.close()}
               aria-label="关闭原帖窗口"
-              className="min-h-9 shrink-0 rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-600 hover:bg-stone-100"
+              className="tactile-btn inline-flex min-h-9 shrink-0 items-center gap-1 rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-600 hover:bg-stone-100"
             >
-              关闭
+              <X className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+              <span>关闭</span>
             </button>
           </div>
 
@@ -196,7 +201,7 @@ export function SourceDialog({
                   tabIndex={idx === safeIdx ? 0 : -1}
                   onKeyDown={(e) => handleSourceTabKeyDown(e, idx)}
                   onClick={() => setActiveIdx(idx)}
-                  className={`min-h-9 rounded-lg px-3 py-1.5 text-xs font-medium tabular-nums transition ${
+                  className={`tactile-btn min-h-9 rounded-lg px-3 py-1.5 text-xs font-medium tabular-nums ${
                     idx === safeIdx
                       ? "bg-stone-900 text-white"
                       : "bg-stone-100 text-stone-600 hover:bg-stone-200"
@@ -235,8 +240,9 @@ export function SourceDialog({
           {audit && (
             <div className="mt-3 rounded-2xl border border-stone-200/80 bg-[#faf7f2] p-3">
               <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                <span className="font-semibold text-stone-700">
-                  🔍 原帖客观体检（可数指标 · 非模型猜测）
+                <span className="inline-flex items-center gap-1 font-semibold text-stone-700">
+                  <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-blue-700" strokeWidth={1.9} aria-hidden="true" />
+                  <span>原帖客观体检（可数指标 · 非模型猜测）</span>
                 </span>
                 <div className="flex items-center gap-1.5">
                   <span
@@ -274,9 +280,10 @@ export function SourceDialog({
                   {resolvedNotes.map((note, idx) => (
                     <p
                       key={idx}
-                      className="rounded-lg border border-amber-200/80 bg-amber-50/80 px-2.5 py-1 text-[11px] leading-relaxed text-amber-900"
+                      className="flex items-start gap-1.5 rounded-lg border border-amber-200/80 bg-amber-50/80 px-2.5 py-1 text-[11px] leading-relaxed text-amber-900"
                     >
-                      🕰️ {note}
+                      <Clock className="mt-0.5 h-3 w-3 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+                      <span>{note}</span>
                     </p>
                   ))}
                 </div>
@@ -321,9 +328,10 @@ export function SourceDialog({
               href={current.url}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-blue-700"
+              className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
             >
-              前往知乎阅读原帖 ↗
+              <span>前往知乎阅读原帖</span>
+              <ExternalLink className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
             </a>
           </div>
           </div>

@@ -11,6 +11,7 @@ export interface RoundtableEffectsParams {
   dispatch: Dispatch<RoundtableAction>;
   voiceSpeakingTurnId: string | null;
   voiceStopRef: MutableRefObject<() => void>;
+  onInterruptStreamRef?: MutableRefObject<() => void>;
   deepLinkAppliedRef: MutableRefObject<boolean>;
   openStarterRef: MutableRefObject<(starterId: string, directConvene: boolean) => void>;
 }
@@ -29,6 +30,7 @@ export function useRoundtableEffects({
   dispatch,
   voiceSpeakingTurnId,
   voiceStopRef,
+  onInterruptStreamRef,
   deepLinkAppliedRef,
   openStarterRef,
 }: RoundtableEffectsParams) {
@@ -195,18 +197,34 @@ export function useRoundtableEffects({
     };
   }, [dispatch, deepLinkAppliedRef, openStarterRef]);
 
-  // 4. Global Escape shortcut
+  // 4. Global Escape shortcut (progressive one-layer-per-press)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       if (sourceModal) return;
-      if (showContextDrawer) dispatch({ type: "PATCH", patch: { showContextDrawer: false } });
-      if (targetSeatId) dispatch({ type: "PATCH", patch: { targetSeatId: "" } });
-      if (voiceSpeakingTurnId) voiceStopRef.current();
+      if (showContextDrawer) {
+        dispatch({ type: "PATCH", patch: { showContextDrawer: false } });
+      } else if (targetSeatId) {
+        dispatch({ type: "PATCH", patch: { targetSeatId: "" } });
+      } else if (voiceSpeakingTurnId) {
+        voiceStopRef.current();
+      } else if (pendingStream || streamingTurnId) {
+        onInterruptStreamRef?.current?.();
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [dispatch, sourceModal, targetSeatId, showContextDrawer, voiceSpeakingTurnId, voiceStopRef]);
+  }, [
+    dispatch,
+    sourceModal,
+    targetSeatId,
+    showContextDrawer,
+    voiceSpeakingTurnId,
+    voiceStopRef,
+    pendingStream,
+    streamingTurnId,
+    onInterruptStreamRef,
+  ]);
 
   // 5. Load Zhihu hot-list dilemmas once with clean unmount abort
   useEffect(() => {

@@ -1,5 +1,5 @@
 import type { QuestionAnswerSummaryItem, ZhihuSearchItem } from "@/lib/zhihu/types";
-import { extractMentionedYear, OLDER_CYCLE_MAX_YEAR } from "../credibility";
+import { extractMentionedYear, FIRST_PERSON_RE, OLDER_CYCLE_MAX_YEAR } from "../credibility";
 import { isAllowedZhihuUrl } from "../seat-token";
 import type {
   DilemmaBreakdown,
@@ -13,7 +13,6 @@ import type {
 import { extractZhihuQuestionId, stripZhihuUrls } from "../url";
 
 const MARKETING_NOISE = /(培训机构|保过班|私信领取|加微信|点击咨询|陪跑复盘|报班指南|留服代办)/;
-const FIRST_PERSON_SIGNAL = /(我当年|我毕业|我工作|我辞职|我考研|我读博|我裸辞|我上岸|亲身|过来人|后悔|庆幸|后来我|我自己|我花了|烧了|放弃了|三年后|五年后|两年后)/;
 const REGRET_SIGNAL =
   /(后悔|坑|失败|落榜|劝退|踩坑|裁员|焦虑|发不出|难找|失利|内耗|泡沫|隐患|质疑|未必|夸大|警醒|被拒|落差)/;
 const POSITIVE_SIGNAL =
@@ -245,7 +244,7 @@ export function scoreAndClassifyHeuristic(
     if (text.length < 60) continue;
     if (MARKETING_NOISE.test(text) && (item.VoteUpCount || 0) < 20) continue;
 
-    const isFirstPerson = FIRST_PERSON_SIGNAL.test(text);
+    const isFirstPerson = FIRST_PERSON_RE.test(text);
     const hasRegret = REGRET_SIGNAL.test(text);
     const hasPos = POSITIVE_SIGNAL.test(text);
     const sentiment: ExperienceRecord["outcomeSentiment"] =
@@ -397,7 +396,7 @@ export function questionAnswersToRecords(
     if (excerpt.length < 50) continue;
     if (MARKETING_NOISE.test(excerpt)) continue;
 
-    const isFirstPerson = FIRST_PERSON_SIGNAL.test(excerpt);
+    const isFirstPerson = FIRST_PERSON_RE.test(excerpt);
     const hasRegret = REGRET_SIGNAL.test(excerpt);
     const hasPos = POSITIVE_SIGNAL.test(excerpt);
     const sentiment: ExperienceRecord["outcomeSentiment"] =

@@ -58,7 +58,7 @@ export function KanshanHost({
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={meta.src}
-        alt={badge}
+        alt=""
         width={compact ? 52 : 68}
         height={compact ? 52 : 68}
         className="shrink-0 rounded-xl bg-[#fbf8f2] object-contain p-1 shadow-2xs"

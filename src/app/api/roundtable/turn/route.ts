@@ -144,7 +144,7 @@ export async function POST(request: Request) {
         typeof body.targetSeatId === "string" && body.targetSeatId.trim().length > 0
           ? body.targetSeatId.trim().slice(0, 64)
           : undefined,
-      roundIndex: Math.max(0, Math.min(20, Number(body.roundIndex) || 0)),
+      roundIndex: Math.floor(Math.max(0, Math.min(20, Number(body.roundIndex) || 0))),
       mode: resolvedMode,
       shockTitle: cleanShockTitle,
       leaning: sanitizedLeaning,

@@ -6,6 +6,27 @@ import {
   useRef,
   useState,
 } from "react";
+import {
+  AlertTriangle,
+  ArrowRight,
+  ArrowUpRight,
+  Calendar,
+  CheckCircle2,
+  Clock,
+  Compass,
+  Eye,
+  Flame,
+  FolderOpen,
+  Handshake,
+  HelpCircle,
+  Lightbulb,
+  MessageSquare,
+  Paperclip,
+  Search,
+  ShieldCheck,
+  Sparkles,
+  Zap,
+} from "lucide-react";
 import { toast } from "sonner";
 import { MESSAGES } from "@/lib/i18n/messages";
 import {
@@ -147,7 +168,11 @@ export function DecisionCardView({
     ]
       .filter(Boolean)
       .join("\n");
-    await copyTextToClipboard(text);
+    const ok = await copyTextToClipboard(text);
+    if (!ok) {
+      toast.error("复制失败，请手动复制文案");
+      return;
+    }
     setCopied(true);
     if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
     copyTimerRef.current = setTimeout(() => setCopied(false), 3000);
@@ -188,7 +213,8 @@ export function DecisionCardView({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-blue-600 px-3 py-1 text-xs font-semibold text-white shadow-2xs">
-            {isDebate ? "多方观点复盘卡" : t.cardBadge}
+            <Sparkles className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+            <span>{isDebate ? "多方观点复盘卡" : t.cardBadge}</span>
           </span>
           <span className="inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-full border border-[#d6be9c]/90 bg-gradient-to-r from-[#fbf5e8] via-[#fdfaf3] to-[#f6ebd7] px-2.5 py-1 text-[11px] font-medium text-[#7c5828]">
             <svg
@@ -265,8 +291,9 @@ export function DecisionCardView({
           }`}
         >
           <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-            <span className="min-w-0 break-words text-xs font-bold leading-snug">
-              🪞 {listeningMirror.headline}
+            <span className="inline-flex min-w-0 items-center gap-1.5 break-words text-xs font-bold leading-snug">
+              <Eye className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+              <span>{listeningMirror.headline}</span>
             </span>
             {mirrorSentimentParts.length > 0 && (
               <span
@@ -289,8 +316,9 @@ export function DecisionCardView({
       {card.testedShocks && card.testedShocks.length > 0 && (
         <div className="mt-3 rounded-2xl border border-amber-200/90 bg-gradient-to-r from-[#fffdf8] via-amber-50/45 to-[#fdf7eb] px-3.5 py-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-bold text-amber-950">
-              💥 本场现实变数压测实录（按知乎原帖抗压边界）
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-950">
+              <Flame className="h-3.5 w-3.5 shrink-0 text-amber-700" strokeWidth={1.9} aria-hidden="true" />
+              <span>本场现实变数压测实录（按知乎原帖抗压边界）</span>
             </span>
             <span className="text-[11px] tabular-nums text-amber-800/85">
               已推演 {card.testedShocks.length} 项极端变数
@@ -303,22 +331,36 @@ export function DecisionCardView({
                 className="flex flex-wrap items-center gap-1.5 rounded-xl border border-amber-200/70 bg-white/90 px-2.5 py-1.5 text-xs"
               >
                 <span className="font-semibold text-stone-900">「{shock.title}」</span>
-                {shock.reactions.map((r, rIdx) => (
-                  <span
-                    key={`${shock.title}_${r.seatLabel}_${rIdx}`}
-                    className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${
-                      r.tone === "shield"
-                        ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                        : r.tone === "warn"
-                          ? "border-amber-300 bg-amber-50 text-amber-900"
-                          : r.tone === "honest"
-                            ? "border-indigo-200 bg-indigo-50 text-indigo-800"
-                            : "border-stone-200 bg-stone-100 text-stone-700"
-                    }`}
-                  >
-                    {r.seatLabel}：{r.badge}
-                  </span>
-                ))}
+                {shock.reactions.map((r, rIdx) => {
+                  const cleanBadge = r.badge.replace(/^(?:🛡️|⚠️|🧭|💬)\s*/u, "");
+                  return (
+                    <span
+                      key={`${shock.title}_${r.seatLabel}_${rIdx}`}
+                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${
+                        r.tone === "shield"
+                          ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                          : r.tone === "warn"
+                            ? "border-amber-300 bg-amber-50 text-amber-900"
+                            : r.tone === "honest"
+                              ? "border-indigo-200 bg-indigo-50 text-indigo-800"
+                              : "border-stone-200 bg-stone-100 text-stone-700"
+                      }`}
+                    >
+                      {r.tone === "shield" ? (
+                        <ShieldCheck className="h-3 w-3 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+                      ) : r.tone === "warn" ? (
+                        <AlertTriangle className="h-3 w-3 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+                      ) : r.tone === "honest" ? (
+                        <Compass className="h-3 w-3 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+                      ) : (
+                        <MessageSquare className="h-3 w-3 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+                      )}
+                      <span>
+                        {r.seatLabel}：{cleanBadge}
+                      </span>
+                    </span>
+                  );
+                })}
               </div>
             ))}
           </div>
@@ -340,12 +382,15 @@ export function DecisionCardView({
         <div className="mt-5 grid gap-3 sm:grid-cols-2">
           {card.consensusPoints && card.consensusPoints.length > 0 && (
             <div className="rounded-2xl border border-stone-200/90 bg-[#faf7f2] p-4">
-              <h3 className="text-xs font-bold text-stone-800">
-                {card.participatingSeatCount &&
-                card.totalSeatCount &&
-                card.participatingSeatCount < card.totalSeatCount
-                  ? `🤝 已发言 ${card.participatingSeatCount} 席共识（另 ${card.totalSeatCount - card.participatingSeatCount} 席尚未发言，可返回圆桌听完）`
-                  : `🤝 ${card.totalSeatCount && card.totalSeatCount < 4 ? `${card.totalSeatCount} 席` : "四席"}共识底线（各方都承认）`}
+              <h3 className="inline-flex items-center gap-1.5 text-xs font-bold text-stone-800">
+                <Handshake className="h-3.5 w-3.5 shrink-0 text-stone-600" strokeWidth={1.85} aria-hidden="true" />
+                <span>
+                  {card.participatingSeatCount &&
+                  card.totalSeatCount &&
+                  card.participatingSeatCount < card.totalSeatCount
+                    ? `已发言 ${card.participatingSeatCount} 席共识（另 ${card.totalSeatCount - card.participatingSeatCount} 席尚未发言，可返回圆桌听完）`
+                    : `${card.totalSeatCount && card.totalSeatCount < 4 ? `${card.totalSeatCount} 席` : "四席"}共识底线（各方都承认）`}
+                </span>
               </h3>
               <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-stone-700">
                 {card.consensusPoints.map((pt, idx) => (
@@ -356,8 +401,9 @@ export function DecisionCardView({
           )}
           {card.coreDivergence && (
             <div className="rounded-2xl border border-violet-200/80 bg-violet-50/50 p-4">
-              <h3 className="text-xs font-bold text-violet-900">
-                ⚡ 真正吵在哪一层（事实 vs 取舍）
+              <h3 className="inline-flex items-center gap-1.5 text-xs font-bold text-violet-900">
+                <Zap className="h-3.5 w-3.5 shrink-0 text-violet-700" strokeWidth={1.9} aria-hidden="true" />
+                <span>真正吵在哪一层（事实 vs 取舍）</span>
               </h3>
               <p className="mt-2 text-xs leading-relaxed text-violet-950/90">
                 {card.coreDivergence}
@@ -370,8 +416,13 @@ export function DecisionCardView({
       {card.nextStepActions && card.nextStepActions.length > 0 && (
         <div className="print-avoid-break mt-5 rounded-2xl border border-blue-200/80 bg-blue-50/50 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-bold text-blue-950">
-              {isDebate ? "🧐 一手信源核查与延伸观察" : t.nextStepTitle}
+            <h3 className="inline-flex items-center gap-1.5 text-sm font-bold text-blue-950">
+              {isDebate ? (
+                <Search className="h-4 w-4 shrink-0 text-blue-700" strokeWidth={1.9} aria-hidden="true" />
+              ) : (
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-blue-700" strokeWidth={1.9} aria-hidden="true" />
+              )}
+              <span>{isDebate ? "一手信源核查与延伸观察" : t.nextStepTitle}</span>
             </h3>
             <span className="rounded-full bg-white/85 px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-blue-700">
               {completedIndices.length}/{card.nextStepActions.length} 已完成
@@ -382,7 +433,7 @@ export function DecisionCardView({
               const done = Boolean(checkedActions[idx]);
               return (
                 <li key={`${act}_${idx}`}>
-                  <label className="flex cursor-pointer items-start gap-2.5 rounded-xl bg-white/85 px-3 py-2 text-xs leading-relaxed text-stone-800 transition hover:bg-white">
+                  <label className="flex min-h-9 cursor-pointer items-start gap-2.5 rounded-xl bg-white/85 px-3 py-2 text-xs leading-relaxed text-stone-800 transition-colors hover:bg-white">
                     <input
                       type="checkbox"
                       checked={done}
@@ -415,8 +466,9 @@ export function DecisionCardView({
       {/* Deep Review Archive Zone (progressive disclosure on screen, fully expanded in print) */}
       <div className="mt-7 border-t border-[#e5d4ba]/85 pt-5">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h3 className="text-xs font-bold tracking-wide text-[#7c5828]">
-            📂 深度复盘档案
+          <h3 className="inline-flex items-center gap-1.5 text-xs font-bold tracking-wide text-[#7c5828]">
+            <FolderOpen className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
+            <span>深度复盘档案</span>
           </h3>
           <span className="print-hide text-[11px] text-stone-500">
             按需切换深读 · 打印或存 PDF 时两栏将自动完整输出
@@ -444,7 +496,8 @@ export function DecisionCardView({
                 : "text-stone-600 hover:bg-white/60 hover:text-stone-900"
             }`}
           >
-            <span className="break-words">🕰️ 观点与避坑深读</span>
+            <Clock className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
+            <span className="break-words">观点与避坑深读</span>
             <span
               className={`shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-bold tabular-nums ${
                 detailTab === "insights"
@@ -471,8 +524,9 @@ export function DecisionCardView({
                 : "text-stone-600 hover:bg-white/60 hover:text-stone-900"
             }`}
           >
+            <Paperclip className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
             <span className="break-words tabular-nums">
-              📎 原帖溯源 ({card.sources.length}) 与延伸讨论
+              原帖溯源 ({card.sources.length}) 与延伸讨论
             </span>
             {relatedCount > 0 && (
               <span
@@ -524,8 +578,9 @@ export function DecisionCardView({
 
           {card.resonatedPoints && card.resonatedPoints.length > 0 && (
             <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/50 p-4">
-              <h3 className="text-sm font-bold text-emerald-900">
-                {isDebate ? "💡 本场最具启发的一线亲历者原话" : t.resonatedSectionTitle}
+              <h3 className="inline-flex items-center gap-1.5 text-sm font-bold text-emerald-900">
+                <Lightbulb className="h-4 w-4 shrink-0 text-emerald-700" strokeWidth={1.9} aria-hidden="true" />
+                <span>{isDebate ? "本场最具启发的一线亲历者原话" : t.resonatedSectionTitle}</span>
               </h3>
               <ul className="mt-2 space-y-2 text-sm text-emerald-950/90">
                 {card.resonatedPoints.map((pt) => (
@@ -542,8 +597,9 @@ export function DecisionCardView({
           )}
 
           <div className="print-avoid-break rounded-2xl border border-amber-200 bg-amber-50/70 p-4">
-            <h3 className="text-sm font-bold text-amber-900">
-              {isDebate ? "⚠️ 讨论中最容易踩的 3 个认知误区" : t.pitfallsTitle}
+            <h3 className="inline-flex items-center gap-1.5 text-sm font-bold text-amber-900">
+              <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700" strokeWidth={1.9} aria-hidden="true" />
+              <span>{isDebate ? "讨论中最容易踩的认知误区" : t.pitfallsTitle}</span>
             </h3>
             <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-sm text-amber-950/90">
               {card.commonPitfalls.map((pit, idx) => (
@@ -554,10 +610,17 @@ export function DecisionCardView({
 
           {card.unverifiedGaps && card.unverifiedGaps.length > 0 && (
             <div className="rounded-2xl border border-stone-200/90 bg-stone-50/90 p-4">
-              <h3 className="text-xs font-bold text-stone-800">
-                {isDebate
-                  ? "🔍 公开讨论尚待验证的盲区（诚实边界 · 需持续观察）"
-                  : "❓ 过来人替你定不了的盲区（诚实边界 · 需亲自核实）"}
+              <h3 className="inline-flex items-center gap-1.5 text-xs font-bold text-stone-800">
+                {isDebate ? (
+                  <Search className="h-3.5 w-3.5 shrink-0 text-stone-600" strokeWidth={1.85} aria-hidden="true" />
+                ) : (
+                  <HelpCircle className="h-3.5 w-3.5 shrink-0 text-stone-600" strokeWidth={1.85} aria-hidden="true" />
+                )}
+                <span>
+                  {isDebate
+                    ? "公开讨论尚待验证的盲区（诚实边界 · 需持续观察）"
+                    : "过来人替你定不了的盲区（诚实边界 · 需亲自核实）"}
+                </span>
               </h3>
               <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-stone-600">
                 {card.unverifiedGaps.map((gap, idx) => (
@@ -605,27 +668,30 @@ export function DecisionCardView({
                     </span>
                   )}
                   {src.mentionedYear && (
-                    <span className="shrink-0 rounded-full bg-stone-100 px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-stone-600">
-                      📅 {src.mentionedYear}
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-stone-100 px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-stone-600">
+                      <Calendar className="h-3 w-3 shrink-0 text-stone-500" strokeWidth={1.85} aria-hidden="true" />
+                      <span>{src.mentionedYear}</span>
                     </span>
                   )}
                   <a
                     href={src.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="underline decoration-stone-300 hover:text-blue-700"
+                    className="inline-flex items-baseline gap-0.5 underline decoration-stone-300 hover:text-blue-700"
                   >
-                    《{src.title}》 — {src.authorName}
-                    {src.voteUpCount > 0 ? (
-                      <>
-                        （<span className="tabular-nums">{src.voteUpCount}</span> 赞）
-                      </>
-                    ) : src.origin === "direct_question" ? (
-                      "（原问题直连回答）"
-                    ) : (
-                      "（知乎站内回答）"
-                    )}{" "}
-                    ↗
+                    <span>
+                      《{src.title}》 — {src.authorName}
+                      {src.voteUpCount > 0 ? (
+                        <>
+                          （<span className="tabular-nums">{src.voteUpCount}</span> 赞）
+                        </>
+                      ) : src.origin === "direct_question" ? (
+                        "（原问题直连回答）"
+                      ) : (
+                        "（知乎站内回答）"
+                      )}
+                    </span>
+                    <ArrowUpRight className="inline h-3 w-3 shrink-0 self-center" strokeWidth={1.9} aria-hidden="true" />
                   </a>
                 </li>
               ))}
@@ -644,9 +710,11 @@ export function DecisionCardView({
                       href={q.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="font-medium text-blue-700 hover:underline"
+                      className="inline-flex items-center gap-1 font-medium text-blue-700 hover:underline"
                     >
-                      → {q.title} ↗
+                      <ArrowRight className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden="true" />
+                      <span>{q.title}</span>
+                      <ArrowUpRight className="h-3 w-3 shrink-0" strokeWidth={1.9} aria-hidden="true" />
                     </a>
                   </li>
                 ))}

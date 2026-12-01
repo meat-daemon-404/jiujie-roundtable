@@ -47,7 +47,7 @@ function normalizeRecordUrl(record: ExperienceRecord): ExperienceRecord {
 export async function conveneRoundtable(
   breakdown: DilemmaBreakdown,
   followUpNote?: string,
-  options?: { preferPresetId?: string }
+  options?: { preferPresetId?: string; signal?: AbortSignal }
 ): Promise<{
   seats: RoundtableSeat[];
   sources: SourceReference[];
@@ -256,7 +256,7 @@ export async function conveneRoundtable(
               }),
             },
           ],
-          { tier: "fast", temperature: 0.3, maxTokens: 1000, timeoutMs: 15_000 }
+          { tier: "fast", temperature: 0.3, maxTokens: 1000, timeoutMs: 15_000, signal: options?.signal }
         );
 
         const byId = new Map(ranked.map((r) => [r.sourceId, r]));
@@ -343,7 +343,8 @@ export async function conveneRoundtable(
             mode: resolvedMode,
           };
         }
-      } catch {
+      } catch (err) {
+        if (options?.signal?.aborted) throw err;
         // Fall through cleanly to heuristic clustering on live Zhihu results
       }
     }
@@ -380,6 +381,7 @@ export async function conveneRoundtable(
       mode: resolvedMode,
     };
   } catch (err) {
+    if (options?.signal?.aborted) throw err;
     const isRateLimit = err instanceof ZhihuApiError && err.isRateLimited;
     const fallback = findMatchingPreset(undefined, breakdown.rawInput);
     const enriched = enrichSeatSimilarity(fallback.seats, breakdown, {

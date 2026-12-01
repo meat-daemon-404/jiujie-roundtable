@@ -233,4 +233,121 @@ describe("Roundtable API Route Handler HTTP boundaries", () => {
       else delete process.env.ZHIHU_ACCESS_SECRET;
     }
   });
+
+  it("runs post-LLM safety checks unconditionally on non-URL /analyze inputs", async () => {
+    const prevLlm = process.env.LLM_API_KEY;
+    const prevZhihu = process.env.ZHIHU_ACCESS_SECRET;
+    process.env.LLM_API_KEY = "mock-llm";
+    delete process.env.ZHIHU_ACCESS_SECRET;
+
+    vi.spyOn(LlmClient.prototype, "completeJson").mockResolvedValueOnce({
+      summary: "确诊抑郁症后能不能自行停药",
+      options: ["继续服药", "自己停药"],
+      keyFactors: ["副作用", "复发风险"],
+      userProfile: { stage: "纠结中" },
+      searchQueries: ["自行停药 体验"],
+      followUpQuestions: ["你最担心什么？"],
+    });
+
+    try {
+      const req = new Request("http://localhost:3000/api/roundtable/analyze", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          rawInput: "最近状态不太好，在纠结要不要先停一阵子调整节奏",
+        }),
+      });
+      const resp = await analyzePost(req);
+      expect(resp.status).toBe(200);
+      const data = (await resp.json()) as { safe?: boolean; safety?: { category?: string } };
+      expect(data.safe).toBe(false);
+      expect(data.safety?.category).toBe("medical");
+    } finally {
+      vi.restoreAllMocks();
+      if (prevLlm !== undefined) process.env.LLM_API_KEY = prevLlm;
+      else delete process.env.LLM_API_KEY;
+      if (prevZhihu !== undefined) process.env.ZHIHU_ACCESS_SECRET = prevZhihu;
+      else delete process.env.ZHIHU_ACCESS_SECRET;
+    }
+  });
+
+  it("coerces float roundIndex to integer on /turn so odd/even seat rotation stays intact", async () => {
+    const prevLlm = process.env.LLM_API_KEY;
+    delete process.env.LLM_API_KEY;
+
+    try {
+      // Mark all 4 seats as already spoken so roundIndex % 2 decides seats[0..1] vs seats[2..3]
+      const allSpokenHistory = FALLBACK_PRESET.seats.map((s, idx) => ({
+        turnId: `h_${idx}`,
+        speakerType: "seat" as const,
+        seatId: s.seatId,
+        speakerName: s.label,
+        content: `先分享我的经历 [来源:${s.experiences[0].sourceId}]`,
+        citedSourceIds: [s.experiences[0].sourceId],
+      }));
+
+      // 1.7 floors to 1 -> odd -> selects seats[0..1] (without Math.floor, 1.7 % 2 === 1.7 !== 1 -> seats[2..3])
+      const req = new Request("http://localhost:3000/api/roundtable/turn", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          breakdown: FALLBACK_PRESET.breakdown,
+          presetId: FALLBACK_PRESET.id,
+          history: allSpokenHistory,
+          roundIndex: 1.7,
+          stream: false,
+        }),
+      });
+      const resp = await turnPost(req);
+      expect(resp.status).toBe(200);
+      const data = (await resp.json()) as {
+        turns: Array<{ speakerType: string; seatId?: string }>;
+      };
+      const seatIds = data.turns.filter((t) => t.speakerType === "seat").map((t) => t.seatId);
+      expect(seatIds).toEqual([FALLBACK_PRESET.seats[0].seatId, FALLBACK_PRESET.seats[1].seatId]);
+    } finally {
+      if (prevLlm !== undefined) process.env.LLM_API_KEY = prevLlm;
+      else delete process.env.LLM_API_KEY;
+    }
+  });
+
+  it("emits properly framed SSE safety_block and done events when /turn streams a blocked prompt", async () => {
+    const req = new Request("http://localhost:3000/api/roundtable/turn", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        accept: "text/event-stream",
+      },
+      body: JSON.stringify({
+        breakdown: FALLBACK_PRESET.breakdown,
+        presetId: FALLBACK_PRESET.id,
+        history: [],
+        userMessage: "实在撑不住了，真的想结束生命",
+        stream: true,
+      }),
+    });
+    const resp = await turnPost(req);
+    expect(resp.status).toBe(200);
+    expect(resp.headers.get("content-type")).toContain("text/event-stream");
+
+    const text = await resp.text();
+    const frames = text
+      .split(/\r?\n\r?\n/)
+      .map((chunk) => chunk.trim())
+      .filter(Boolean)
+      .map((chunk) => {
+        expect(chunk.startsWith("data: ")).toBe(true);
+        return JSON.parse(chunk.slice(6)) as {
+          type: string;
+          safety?: { safe: boolean; category?: string };
+          mode?: string;
+        };
+      });
+
+    expect(frames).toHaveLength(2);
+    expect(frames[0].type).toBe("safety_block");
+    expect(frames[0].safety?.safe).toBe(false);
+    expect(frames[0].safety?.category).toBe("mental_health_crisis");
+    expect(frames[1]).toEqual({ type: "done", mode: "heuristic" });
+  });
 });

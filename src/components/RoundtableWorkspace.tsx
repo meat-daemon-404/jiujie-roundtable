@@ -2,13 +2,17 @@
 
 import { useEffect } from "react";
 import {
+  AlertTriangle,
   ArrowLeft,
+  ArrowUpRight,
   Check,
   ChevronDown,
   ChevronUp,
   Link2,
   MonitorPlay,
+  Plus,
   Search,
+  Sparkles,
   Target,
   X,
 } from "lucide-react";
@@ -107,8 +111,12 @@ export function RoundtableWorkspace() {
               <button
                 type="button"
                 onClick={() => {
-                  void ctrl.handleCopyInviteLink().then(() => {
-                    toast.success("本场圆桌链接已复制到剪贴板");
+                  void ctrl.handleCopyInviteLink().then((ok) => {
+                    if (ok) {
+                      toast.success("本场圆桌链接已复制到剪贴板");
+                    } else {
+                      toast.error("复制失败，请手动复制链接");
+                    }
                   });
                 }}
                 className="tactile-btn inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50/70 px-3 py-1.5 text-xs font-medium text-blue-800 hover:bg-blue-100"
@@ -132,7 +140,7 @@ export function RoundtableWorkspace() {
                   {ctrl.stage === "card"
                     ? isPublicDebate
                       ? "换个议题"
-                      : t.switchDilemma.replace(/^←\s*/, "")
+                      : t.switchDilemma
                     : "修改议题"}
                 </span>
               </button>
@@ -290,8 +298,9 @@ export function RoundtableWorkspace() {
       {ctrl.stage === "roundtable" && (
         <section className="stage-fade-in space-y-4">
           {ctrl.degradedReason && (
-            <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
-              ⚠️ {ctrl.degradedReason}
+            <div className="flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" strokeWidth={2} aria-hidden="true" />
+              <span>{ctrl.degradedReason}</span>
             </div>
           )}
 
@@ -350,10 +359,11 @@ export function RoundtableWorkspace() {
                         href={ctrl.breakdown.sourceQuestionUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 rounded-full bg-blue-50/80 px-2.5 py-0.5 text-[11px] font-medium text-blue-700 hover:bg-blue-100"
+                        className="inline-flex items-center gap-1 rounded-full bg-blue-50/80 px-2.5 py-0.5 text-[11px] font-medium text-blue-700 transition-colors hover:bg-blue-100"
                       >
                         <Link2 className="h-3 w-3 shrink-0" strokeWidth={1.85} aria-hidden="true" />
-                        <span>直连原知乎问题 ↗</span>
+                        <span>直连原知乎问题</span>
+                        <ArrowUpRight className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden="true" />
                       </a>
                     )}
                   </div>
@@ -369,14 +379,21 @@ export function RoundtableWorkspace() {
                               type="button"
                               aria-pressed={active}
                               onClick={() => ctrl.toggleContextChip(headlineChip)}
-                              className={`rounded-full border px-2.5 py-1 text-xs font-semibold transition ${
+                              className={`tactile-btn inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold ${
                                 active
-                                  ? "border-sky-600 bg-sky-600 text-white"
-                                  : "border-sky-300 bg-sky-50 text-sky-800 hover:bg-sky-100"
+                                  ? "border-blue-600 bg-blue-600 text-white"
+                                  : "border-blue-200 bg-blue-50/80 text-blue-800 hover:bg-blue-100"
                               }`}
                             >
-                              {active ? "✓ " : "🧬 带入知乎简介："}
-                              {headlineChip}
+                              {active ? (
+                                <Check className="h-3 w-3 shrink-0" strokeWidth={2.2} aria-hidden="true" />
+                              ) : (
+                                <Sparkles className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden="true" />
+                              )}
+                              <span>
+                                {active ? "" : "带入知乎简介："}
+                                {headlineChip}
+                              </span>
                             </button>
                           );
                         })()}
@@ -388,13 +405,18 @@ export function RoundtableWorkspace() {
                               type="button"
                               aria-pressed={active}
                               onClick={() => ctrl.toggleContextChip(chip)}
-                              className={`rounded-full border px-2.5 py-1 text-xs font-medium transition ${
+                              className={`tactile-btn inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium ${
                                 active
                                   ? "border-blue-600 bg-blue-600 text-white"
                                   : "border-stone-200 bg-[#faf7f2] text-stone-700 hover:border-blue-300 hover:bg-blue-50/50"
                               }`}
                             >
-                              {active ? "✓ " : "+ "}{chip}
+                              {active ? (
+                                <Check className="h-3 w-3 shrink-0" strokeWidth={2.2} aria-hidden="true" />
+                              ) : (
+                                <Plus className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden="true" />
+                              )}
+                              <span>{chip}</span>
                             </button>
                           );
                         })}
@@ -417,11 +439,18 @@ export function RoundtableWorkspace() {
                           className="min-w-[200px] flex-1 rounded-xl border border-stone-200 bg-[#faf7f2] px-3 py-1.5 text-xs text-stone-900 focus:border-blue-400 focus:bg-white"
                         />
                         {ctrl.userContext.trim() && (
-                          <button type="button" onClick={() => ctrl.applyUserContext("")} className="rounded-lg border border-stone-200 px-2.5 py-1.5 text-xs text-stone-500 hover:bg-stone-50">
+                          <button
+                            type="button"
+                            onClick={() => ctrl.applyUserContext("")}
+                            className="tactile-btn min-h-8 rounded-lg border border-stone-200 px-2.5 py-1.5 text-xs text-stone-600 hover:bg-stone-50"
+                          >
                             清空
                           </button>
                         )}
-                        <span className="text-[11px] text-emerald-700">✓ 本地 0ms 实时更新匹配，不中断圆桌</span>
+                        <span className="inline-flex items-center gap-1 text-[11px] text-emerald-700">
+                          <Check className="h-3 w-3 shrink-0" strokeWidth={2.2} aria-hidden="true" />
+                          <span>本地 0ms 实时更新匹配，不中断圆桌</span>
+                        </span>
                       </div>
                     </div>
                   )}

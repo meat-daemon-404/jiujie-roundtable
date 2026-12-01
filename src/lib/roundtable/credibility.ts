@@ -56,8 +56,8 @@ export function extractMentionedYear(text: string): number | undefined {
   return latest;
 }
 
-const FIRST_PERSON_RE =
-  /(我当年|我毕业|我工作|我辞职|我考研|我读博|我裸辞|我上岸|亲身|过来人|后来我|我自己|我花了|三年后|五年后|两年后|我当时|我选了|我目前)/;
+export const FIRST_PERSON_RE =
+  /(我当年|我(?:20\d{2}[年届]?)?(?:毕业|工作|辞职|考研|读博|裸辞|上岸)|我后悔|我庆幸|我放弃了|亲身|过来人|后来我|我自己|我花了|三年后|五年后|两年后|我当时|我选了|我目前)/;
 const CONCRETE_DATA_RE =
   /(\d+\s*(?:万|千|块|元|k|K|年|个月|岁|%|小时|点|倍|offer|Offer)|985|211|双非|大厂|国企|研一|研二|大三|大四)/;
 const HEDGED_RE =

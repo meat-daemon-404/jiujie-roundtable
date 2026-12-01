@@ -1,6 +1,7 @@
 "use client";
 
 import { useId } from "react";
+import { ArrowUpRight } from "lucide-react";
 
 interface SalonAmbientHeroProps {
   onTryZhihuUrl: () => void;
@@ -203,10 +204,10 @@ export function SalonAmbientHero({
   const staticCardClass =
     "relative flex h-full min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-[#dcc7a7]/80 bg-gradient-to-b from-[#fffdf9] via-[#fbf7ef] to-[#f6eee0]/75 p-3 text-left shadow-[0_2px_10px_-6px_rgba(92,58,20,0.18)] sm:p-4";
 
-  const interactiveCardClass = `${staticCardClass} transition-all duration-200 motion-reduce:transition-none has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-blue-500/60 has-[:focus-visible]:ring-offset-1 ${
+  const interactiveCardClass = `${staticCardClass} transition-[border-color,background-color,box-shadow] duration-200 motion-reduce:transition-none has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-blue-500/60 has-[:focus-visible]:ring-offset-1 ${
     disabled
       ? "opacity-55"
-      : "group hover:border-[#c89d66] hover:bg-[#fffdf9] hover:shadow-[0_12px_24px_-16px_rgba(120,82,36,0.3)] motion-safe:hover:-translate-y-0.5"
+      : "salon-hover-lift group hover:border-[#c89d66] hover:bg-[#fffdf9] hover:shadow-[0_12px_24px_-16px_rgba(120,82,36,0.3)]"
   }`;
 
   return (
@@ -254,12 +255,11 @@ export function SalonAmbientHero({
               <span className="truncate text-[11px] font-semibold text-blue-700 group-hover:text-blue-800">
                 试贴原帖链接
               </span>
-              <span
+              <ArrowUpRight
+                className="h-3.5 w-3.5 shrink-0 text-blue-700 transition-transform duration-200 motion-reduce:transition-none motion-safe:group-hover:translate-x-0.5"
+                strokeWidth={2}
                 aria-hidden="true"
-                className="shrink-0 text-[11px] font-bold text-blue-700 transition-transform duration-200 motion-reduce:transition-none motion-safe:group-hover:translate-x-0.5"
-              >
-                ↗
-              </span>
+              />
             </button>
           </div>
         </article>
@@ -346,12 +346,11 @@ export function SalonAmbientHero({
               <span className="truncate text-[11px] font-semibold text-amber-900 group-hover:text-blue-700">
                 立即随机体验
               </span>
-              <span
+              <ArrowUpRight
+                className="h-3.5 w-3.5 shrink-0 text-amber-800 transition-transform duration-200 motion-reduce:transition-none motion-safe:group-hover:translate-x-0.5 group-hover:text-blue-700"
+                strokeWidth={2}
                 aria-hidden="true"
-                className="shrink-0 text-[11px] font-bold text-amber-800 transition-transform duration-200 motion-reduce:transition-none motion-safe:group-hover:translate-x-0.5 group-hover:text-blue-700"
-              >
-                ↗
-              </span>
+              />
             </button>
           </div>
         </article>

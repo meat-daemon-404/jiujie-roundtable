@@ -5,6 +5,7 @@ import {
   findUnsupportedQuantitativeClaims,
   verifyCitations,
 } from "../citation";
+import { CITATION_SPLIT } from "../constants";
 import type {
   DilemmaBreakdown,
   RoundtableSeat,
@@ -40,7 +41,7 @@ function summarizeRecentHistory(history: RoundtableTurn[]): string {
   return recent
     .map((t) => {
       const cleaned = t.content
-        .replace(/\[来源:[^\]]+\]/g, "")
+        .replace(CITATION_SPLIT, "")
         .replace(/\s+/g, " ")
         .trim();
       return `- ${t.speakerName}：${truncateByCodePoints(cleaned, HOST_HISTORY_EXCERPT_MAX_CHARS)}`;
@@ -317,7 +318,7 @@ ${sourceContext}`,
       ...(repairedFromDraft ? { repairedFromDraft: true } : {}),
     },
     allowedIds,
-    { unsupportedClaims: remainingUnsupported }
+    { unsupportedClaims: usedFallback ? [] : remainingUnsupported }
   );
 }
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { toast } from "sonner";
 
 const CITATION_STRIP = /\[(?:来源|SRC):[A-Za-z0-9_-]+\]/g;
 const EMOJI_STRIP = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu;
@@ -178,6 +179,7 @@ export function useRoundtableVoice() {
   const playGenRef = useRef(0);
   const activeUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
   const cancelResumeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const speechErrorToastedRef = useRef(false);
   const pumpQueueRef = useRef<() => void>(() => {});
 
   const clearCancelResumeTimer = useCallback(() => {
@@ -268,7 +270,16 @@ export function useRoundtableVoice() {
           speakChunkAt(chunkIdx + 1);
         };
         utterance.onend = advance;
-        utterance.onerror = advance;
+        utterance.onerror = (ev) => {
+          if (
+            (ev.error === "not-allowed" || ev.error === "synthesis-unavailable") &&
+            !speechErrorToastedRef.current
+          ) {
+            speechErrorToastedRef.current = true;
+            toast.error("浏览器语音朗读不可用或被拦截，请检查系统语音设置");
+          }
+          advance();
+        };
 
         if (synth.paused) {
           synth.resume();
@@ -305,6 +316,7 @@ export function useRoundtableVoice() {
 
   const speakNow = useCallback(
     (item: VoiceQueueItem) => {
+      if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
       stop();
       queueRef.current.push(item);
       setQueuedCount(queueRef.current.length);

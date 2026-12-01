@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useReducer, useRef, useSyncExternalStore } from "react";
+import { toast } from "sonner";
 import type { KanshanMood } from "@/components/KanshanHost";
 import type { CategoryFilter } from "@/components/LandingView";
 import type { SourceModalPayload } from "@/components/SourceDialog";
@@ -27,6 +28,7 @@ import {
   deleteSavedRoundtable,
   getRoundtableHistorySnapshot,
   getServerHistorySnapshot,
+  restoreSavedRoundtable,
   saveRoundtableCard,
   subscribeRoundtableHistory,
   updateSavedCardActionsById,
@@ -153,6 +155,7 @@ export function useRoundtableController() {
   const userTurnSeqRef = useRef(0);
   const deepLinkAppliedRef = useRef(false);
   const openStarterRef = useRef<(starterId: string, directConvene: boolean) => void>(() => {});
+  const interruptStreamRef = useRef<() => void>(() => {});
   const voice = useRoundtableVoice();
   const voiceModeRef = useRef(false);
   const voiceStopRef = useRef(voice.stop);
@@ -188,6 +191,7 @@ export function useRoundtableController() {
     dispatch,
     voiceSpeakingTurnId: voice.speakingTurnId,
     voiceStopRef,
+    onInterruptStreamRef: interruptStreamRef,
     deepLinkAppliedRef,
     openStarterRef,
   });
@@ -260,13 +264,19 @@ export function useRoundtableController() {
     streamAbortRef.current = null;
     voice.stop();
     dispatch({ type: "STREAM_END" });
+    toast("已暂停当前发言，可随时插话追问");
     followUpInputRef.current?.focus();
   };
+
+  useEffect(() => {
+    interruptStreamRef.current = handleInterruptStream;
+  });
 
   const consumeTurnStream = (
     payload: TurnStreamPayload,
     baseTurns: RoundtableTurn[],
-    expectedEpoch: number
+    expectedEpoch: number,
+    onAssistantTurn?: () => void
   ) =>
     executeRoundtableTurnStream(payload, baseTurns, expectedEpoch, {
       dispatch,
@@ -276,6 +286,7 @@ export function useRoundtableController() {
       voiceModeRef,
       voiceEnqueue: voice.enqueue,
       voiceStop: voice.stop,
+      onAssistantTurn,
     });
 
   const contextChips = useMemo(() => deriveContextChips(breakdown), [breakdown]);
@@ -338,8 +349,15 @@ export function useRoundtableController() {
         }),
         signal: controller.signal,
       });
-      const convened = await conveneResp.json();
+      const convened = await conveneResp.json().catch(() => ({}));
       if (epoch !== sessionEpochRef.current || controller.signal.aborted) return;
+      if (convened?.safety?.safe === false) {
+        dispatch({
+          type: "PATCH",
+          patch: { safetyBlock: convened.safety, isConvening: false, loadingText: null },
+        });
+        return;
+      }
       if (!conveneResp.ok) throw new Error(convened.error || "召集失败");
 
       const latestNote = userContextRef.current.trim();
@@ -439,7 +457,7 @@ export function useRoundtableController() {
         }),
         signal: controller.signal,
       });
-      const data = await resp.json();
+      const data = await resp.json().catch(() => ({}));
       if (epoch !== sessionEpochRef.current || controller.signal.aborted) return;
       if (!resp.ok) throw new Error(data.error || "拆解失败");
 
@@ -608,7 +626,7 @@ export function useRoundtableController() {
     };
   });
 
-  const handleCopyInviteLink = async () => {
+  const handleCopyInviteLink = async (): Promise<boolean> => {
     const text =
       buildShareDeepLink({
         origin: window.location.origin,
@@ -617,13 +635,16 @@ export function useRoundtableController() {
         breakdown,
         card,
       }) ?? window.location.origin;
-    await copyTextToClipboard(text);
-    dispatch({ type: "PATCH", patch: { linkCopied: true } });
-    if (linkCopyTimerRef.current) clearTimeout(linkCopyTimerRef.current);
-    linkCopyTimerRef.current = setTimeout(
-      () => dispatch({ type: "PATCH", patch: { linkCopied: false } }),
-      2000
-    );
+    const ok = await copyTextToClipboard(text);
+    if (ok) {
+      dispatch({ type: "PATCH", patch: { linkCopied: true } });
+      if (linkCopyTimerRef.current) clearTimeout(linkCopyTimerRef.current);
+      linkCopyTimerRef.current = setTimeout(
+        () => dispatch({ type: "PATCH", patch: { linkCopied: false } }),
+        2000
+      );
+    }
+    return ok;
   };
 
   const handleRandomStarter = () => {
@@ -659,6 +680,8 @@ export function useRoundtableController() {
   ): Promise<{ turns: RoundtableTurn[]; aborted: boolean; safetyBlocked: boolean } | null> => {
     if (!breakdown || seats.length === 0 || isBusy) return null;
     const epoch = sessionEpochRef.current;
+    const priorTurns = turns;
+    const draftFromInput = !customMessage ? userFollowUp : "";
     const msg = (customMessage ?? userFollowUp).trim();
     const visibleMsg = (stageMeta?.displayContent ?? msg).trim();
     const effectiveTargetId = overrideTargetSeatId ?? targetSeatId;
@@ -704,6 +727,7 @@ export function useRoundtableController() {
       dispatch({ type: "SET_TURNS", turns: nextHistory, clearFollowUp: true });
     }
 
+    let hasNewAssistantTurn = false;
     try {
       const streamRes = await consumeTurnStream(
         {
@@ -721,9 +745,20 @@ export function useRoundtableController() {
           leaning,
         },
         nextHistory,
-        epoch
+        epoch,
+        () => {
+          hasNewAssistantTurn = true;
+        }
       );
-      if (!streamRes.aborted && !streamRes.safetyBlocked && epoch === sessionEpochRef.current) {
+      if (streamRes.safetyBlocked && epoch === sessionEpochRef.current) {
+        dispatch({
+          type: "PATCH",
+          patch: {
+            turns: priorTurns,
+            ...(draftFromInput ? { userFollowUp: draftFromInput } : {}),
+          },
+        });
+      } else if (!streamRes.aborted && !streamRes.safetyBlocked && epoch === sessionEpochRef.current) {
         dispatch({ type: "INCREMENT_ROUND", clearTarget: true });
       }
       return streamRes;
@@ -734,6 +769,12 @@ export function useRoundtableController() {
           patch: {
             pendingStream: false,
             errorMsg: err instanceof Error ? err.message : "生成失败",
+            ...(!hasNewAssistantTurn
+              ? {
+                  turns: priorTurns,
+                  ...(draftFromInput ? { userFollowUp: draftFromInput } : {}),
+                }
+              : {}),
           },
         });
       }
@@ -887,8 +928,11 @@ export function useRoundtableController() {
         seatSignature &&
         seats.length > 0
       ) {
+        dispatch({ type: "PATCH", patch: { serverSessionId: undefined } });
         resp = await sendCardRequest(true);
         data = await resp.json().catch(() => ({}));
+      } else if (resp.status === 403 && data?.code === "SESSION_EXPIRED") {
+        dispatch({ type: "PATCH", patch: { serverSessionId: undefined } });
       }
 
       if (epoch !== sessionEpochRef.current || controller.signal.aborted) return;
@@ -917,6 +961,9 @@ export function useRoundtableController() {
         options: breakdown.options,
         seatCount: seats.length,
       });
+      if (!savedEntry) {
+        toast.warning("决策卡已生成，但本地存储已满，未能自动归档");
+      }
       clearActiveSession();
       dispatch({
         type: "CARD_READY",
@@ -951,6 +998,7 @@ export function useRoundtableController() {
     leaningRef.current = activeSession.leaning;
     userTurnSeqRef.current = activeSession.turns.length;
     dispatch({ type: "RESUME_SESSION", session: activeSession });
+    toast.success("已续接上次未散场的圆桌");
   };
 
   const handleEditDilemma = () => {
@@ -1012,10 +1060,42 @@ export function useRoundtableController() {
   };
   const handleRecordReturnCheckIn = (val: number) => {
     if (!card || !card.leaning) return;
-    const updated = activeSavedRecordId
-      ? (appendReturnCheckIn(activeSavedRecordId, val) ?? buildCardWithReturnCheckIn(card, val))
-      : buildCardWithReturnCheckIn(card, val);
-    dispatch({ type: "PATCH", patch: { card: updated } });
+    if (activeSavedRecordId) {
+      const persisted = appendReturnCheckIn(activeSavedRecordId, val);
+      if (persisted) {
+        dispatch({ type: "PATCH", patch: { card: persisted } });
+        toast.success("复盘倾向已记录，心路曲线已更新");
+      } else {
+        dispatch({ type: "PATCH", patch: { card: buildCardWithReturnCheckIn(card, val) } });
+        toast.error("本地存储空间不足，未能保存复盘记录");
+      }
+    } else {
+      dispatch({ type: "PATCH", patch: { card: buildCardWithReturnCheckIn(card, val) } });
+      toast.success("复盘倾向已记录，心路曲线已更新");
+    }
+  };
+  const handleDeleteSavedRoundtable = (id: string) => {
+    const removed = savedHistory.find((item) => item.id === id);
+    deleteSavedRoundtable(id);
+    toast.success("已删除该圆桌档案", {
+      action: {
+        label: "撤销",
+        onClick: () => {
+          if (removed && restoreSavedRoundtable(removed)) {
+            toast.success("已恢复该圆桌档案");
+          }
+        },
+      },
+    });
+  };
+  const handleCheckInSavedCard = (id: string, value: number) => {
+    const updated = appendReturnCheckIn(id, value);
+    if (updated) {
+      toast.success("复盘倾向已记录，心路曲线已更新");
+    } else {
+      toast.error("本地存储空间不足，未能保存复盘记录");
+    }
+    return updated;
   };
   const handleReopenTopic = (title: string) => {
     const topicKind = card?.topicKind;
@@ -1033,9 +1113,9 @@ export function useRoundtableController() {
 
   const modeLabel =
     runtimeMode === "live_question_url"
-      ? "🔗 知乎原问题直连 · 4 席"
+      ? "知乎原问题直连 · 4 席"
       : runtimeMode === "live_question_hybrid"
-        ? "🔗 原问题答主 + 站内延伸"
+        ? "原问题答主 + 站内延伸"
         : runtimeMode === "live_llm"
           ? "知乎实时检索 · 智能编排"
           : runtimeMode === "preset_instant"
@@ -1223,7 +1303,7 @@ export function useRoundtableController() {
     handleReopenTopic,
     handleStepClick,
     clearActiveSession,
-    deleteSavedRoundtable,
-    appendReturnCheckIn,
+    deleteSavedRoundtable: handleDeleteSavedRoundtable,
+    appendReturnCheckIn: handleCheckInSavedCard,
   };
 }

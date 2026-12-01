@@ -245,4 +245,34 @@ describe("findUnsupportedQuantitativeClaims", () => {
       )
     ).toEqual([]);
   });
+
+  it("recognizes cross-unit Chinese salary paraphrases (20k <-> 2万 <-> 20000元, 15k <-> 1.5万 <-> 15000元)", () => {
+    expect(
+      findUnsupportedQuantitativeClaims(
+        "刚入职那会儿月薪20k，后来跳槽降到1.5万但不用天天加班 [来源:ans_101]。",
+        ["刚入职那会儿月薪2万，后来跳槽到15k，生活节奏舒服多了。"]
+      )
+    ).toEqual([]);
+
+    expect(
+      findUnsupportedQuantitativeClaims(
+        "原帖提到起薪20000元、试用期15000元，转正后才稳住 [来源:ans_101]。",
+        ["起薪 20k，试用期 1.5 万，转正后压力小了不少。"]
+      )
+    ).toEqual([]);
+
+    expect(
+      findUnsupportedQuantitativeClaims(
+        "月薪2万和15k其实已经超过不少应届生了 [来源:ans_101]。",
+        ["实际到手20000元和15000元，扣完房租还能攒一点。"]
+      )
+    ).toEqual([]);
+
+    // Still catches mismatched salary magnitudes (20k vs 25k)
+    expect(
+      findUnsupportedQuantitativeClaims("月薪25k才值得换 [来源:ans_101]。", [
+        "我现在月薪2万，每天准点下班。",
+      ])
+    ).toEqual(["25k"]);
+  });
 });

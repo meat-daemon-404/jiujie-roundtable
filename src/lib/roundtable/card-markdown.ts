@@ -213,7 +213,9 @@ export function downloadMinutesMarkdown(
       ? `纠结圆桌-观点复盘纪要-${Date.now()}.md`
       : `纠结圆桌-会议纪要-${Date.now()}.md`;
   link.href = url;
+  document.body.appendChild(link);
   link.click();
+  link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
@@ -224,6 +226,8 @@ export function downloadReviewIcs(card: DecisionCard) {
   const link = document.createElement("a");
   link.download = `纠结圆桌-7日复盘提醒.ics`;
   link.href = url;
+  document.body.appendChild(link);
   link.click();
+  link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

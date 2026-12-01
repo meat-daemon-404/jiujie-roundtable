@@ -44,6 +44,7 @@ export interface ConsumeTurnStreamDeps {
     text: string;
   }) => void;
   voiceStop: () => void;
+  onAssistantTurn?: () => void;
 }
 
 /**
@@ -123,6 +124,7 @@ export async function executeRoundtableTurnStream(
     }
 
     if (event.type === "turn_start") {
+      deps.onAssistantTurn?.();
       const placeholder: RoundtableTurn = {
         turnId: event.turnId,
         speakerType: event.speakerType,
@@ -168,6 +170,9 @@ export async function executeRoundtableTurnStream(
       safetyBlocked = true;
       dispatch({ type: "STREAM_SAFETY_BLOCK", safety: event.safety });
       return true;
+    } else if (event.type === "done") {
+      dispatch({ type: "STREAM_END" });
+      return true;
     } else if (event.type === "error") {
       throw new Error(event.message);
     }
@@ -212,6 +217,7 @@ export async function executeRoundtableTurnStream(
       cachedErrorPayload = await resp.json().catch(() => null);
       if (cachedErrorPayload?.code === "SESSION_EXPIRED") {
         cachedErrorPayload = null;
+        dispatch({ type: "PATCH", patch: { serverSessionId: undefined } });
         resp = await openStream(true);
       }
     }
@@ -219,6 +225,9 @@ export async function executeRoundtableTurnStream(
     if (!resp.ok || !resp.body) {
       const err =
         cachedErrorPayload ?? (await resp.json().catch(() => ({ error: "发言生成失败" })));
+      if (resp.status === 403 && err?.code === "SESSION_EXPIRED") {
+        dispatch({ type: "PATCH", patch: { serverSessionId: undefined } });
+      }
       throw new Error(err.error || "发言生成失败");
     }
 

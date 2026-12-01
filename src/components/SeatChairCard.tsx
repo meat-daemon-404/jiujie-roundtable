@@ -1,5 +1,14 @@
 "use client";
 
+import {
+  AlertTriangle,
+  ArrowUpRight,
+  Check,
+  Compass,
+  MessageSquare,
+  ShieldCheck,
+  Target,
+} from "lucide-react";
 import { MESSAGES } from "@/lib/i18n/messages";
 import { SEAT_PALETTE } from "@/lib/roundtable/constants";
 import type { RoundtableSeat, SourceReference } from "@/lib/roundtable/types";
@@ -16,6 +25,19 @@ const SHOCK_TAG_TONE: Record<SeatShockTag["tone"], string> = {
   honest: "border-indigo-300/90 bg-indigo-50 text-indigo-800",
   neutral: "border-stone-200 bg-stone-100 text-stone-700",
 };
+
+function ShockTagIcon({ tone }: { tone: SeatShockTag["tone"] }) {
+  if (tone === "shield") {
+    return <ShieldCheck className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden="true" />;
+  }
+  if (tone === "warn") {
+    return <AlertTriangle className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden="true" />;
+  }
+  if (tone === "honest") {
+    return <Compass className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden="true" />;
+  }
+  return <MessageSquare className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden="true" />;
+}
 
 export function VoiceBars({ colorClass }: { colorClass: string }) {
   return (
@@ -88,7 +110,10 @@ export function SeatChairCard({
           title={seat.matchReason || (isDebate ? "与你补充的关注视角最契合" : "与你补充的背景条件最相近")}
           className="mb-2 rounded-lg border border-rose-200/80 bg-rose-50/90 px-2 py-1 text-xs leading-tight text-rose-800"
         >
-          <div className="font-semibold">{isDebate ? "🎯 视角高度契合" : "🎯 处境高度相似"}</div>
+          <div className="inline-flex items-center gap-1 font-semibold">
+            <Target className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+            <span>{isDebate ? "视角高度契合" : "处境高度相似"}</span>
+          </div>
           {seat.matchReason && (
             <p className="mt-0.5 line-clamp-1 text-[11px] font-normal text-rose-700/90">
               {seat.matchReason}
@@ -117,9 +142,10 @@ export function SeatChairCard({
         </span>
         {shockTag && (
           <span
-            className={`stage-fade-in rounded border px-1.5 py-0.5 text-[11px] font-semibold ${SHOCK_TAG_TONE[shockTag.tone]}`}
+            className={`stage-fade-in inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] font-semibold ${SHOCK_TAG_TONE[shockTag.tone]}`}
           >
-            {shockTag.badge}
+            <ShockTagIcon tone={shockTag.tone} />
+            <span>{shockTag.badge.replace(/^(?:🛡️|⚠️|🧭|💬|👂)\s*/u, "")}</span>
           </span>
         )}
         {isSpeaking ? (
@@ -129,9 +155,10 @@ export function SeatChairCard({
         ) : hasSpoken ? (
           <span
             title="已在本场圆桌发言"
-            className="ml-auto shrink-0 text-xs font-medium text-emerald-600"
+            aria-label="已在本场圆桌发言"
+            className="ml-auto inline-flex shrink-0 items-center text-emerald-600"
           >
-            ✓
+            <Check className="h-3.5 w-3.5" strokeWidth={2.2} aria-hidden="true" />
           </span>
         ) : (
           <span
@@ -158,19 +185,22 @@ export function SeatChairCard({
           <button
             type="button"
             onClick={() => onOpenSources?.(allSources, seat.label)}
-            className="min-w-0 truncate text-xs font-medium text-blue-700 hover:underline"
+            className="inline-flex min-w-0 items-center gap-0.5 truncate text-xs font-medium text-blue-700 hover:underline"
           >
-            {allSources.length > 1
-              ? firstSrc.voteUpCount > 0
-                ? `${allSources.length}篇原帖 · ${firstSrc.voteUpCount}赞 ↗`
-                : firstSrc.origin === "direct_question"
-                  ? `${allSources.length}篇原问题回答 ↗`
-                  : `${allSources.length}篇知乎原帖 ↗`
-              : firstSrc.voteUpCount > 0
-                ? `原帖 · ${firstSrc.voteUpCount}赞 ↗`
-                : firstSrc.origin === "direct_question"
-                  ? "原问题回答 ↗"
-                  : "知乎原帖 ↗"}
+            <span className="truncate">
+              {allSources.length > 1
+                ? firstSrc.voteUpCount > 0
+                  ? `${allSources.length}篇原帖 · ${firstSrc.voteUpCount}赞`
+                  : firstSrc.origin === "direct_question"
+                    ? `${allSources.length}篇原问题回答`
+                    : `${allSources.length}篇知乎原帖`
+                : firstSrc.voteUpCount > 0
+                  ? `原帖 · ${firstSrc.voteUpCount}赞`
+                  : firstSrc.origin === "direct_question"
+                    ? "原问题回答"
+                    : "知乎原帖"}
+            </span>
+            <ArrowUpRight className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden="true" />
           </button>
         ) : (
           <span />
@@ -181,13 +211,16 @@ export function SeatChairCard({
           aria-pressed={isTargeted}
           aria-label={isTargeted ? `取消点名「${seat.label}」` : `点名「${seat.label}」发言`}
           onClick={() => onSelectSeat?.(seat.seatId)}
-          className={`tactile-btn min-h-8 shrink-0 whitespace-nowrap rounded-xl px-2.5 py-1 text-xs font-semibold disabled:opacity-40 ${
+          className={`tactile-btn inline-flex min-h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl px-2.5 py-1 text-xs font-semibold disabled:opacity-40 ${
             isTargeted
               ? "bg-stone-900 text-amber-100 shadow-2xs"
               : "bg-[#f4ece0] text-stone-800 hover:bg-stone-900 hover:text-amber-50"
           }`}
         >
-          {isTargeted ? t.chairActionCalled : t.chairActionCall}
+          {isTargeted && (
+            <Check className="h-3 w-3 shrink-0" strokeWidth={2.2} aria-hidden="true" />
+          )}
+          <span>{isTargeted ? t.chairActionCalled : t.chairActionCall}</span>
         </button>
       </div>
     </div>

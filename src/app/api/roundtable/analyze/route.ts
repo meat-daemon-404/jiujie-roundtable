@@ -56,23 +56,26 @@ export async function POST(request: Request) {
       });
     }
 
-    const { breakdown, mode } = await analyzeDilemma(rawInput, questionUrl, preferredTopicKind);
-    if (breakdown.sourceQuestionUrl) {
-      const postSafety = checkDilemmaSafetyFields([
-        breakdown.summary,
-        ...breakdown.options,
-        ...breakdown.searchQueries,
-        ...breakdown.followUpQuestions,
-        ...(breakdown.shockScenarios ?? []),
-        breakdown.userProfile.background,
-        ...(breakdown.userProfile.constraints ?? []),
-      ]);
-      if (!postSafety.safe) {
-        return NextResponse.json({
-          safe: false,
-          safety: postSafety,
-        });
-      }
+    const { breakdown, mode } = await analyzeDilemma(
+      rawInput,
+      questionUrl,
+      preferredTopicKind,
+      { signal: request.signal }
+    );
+    const postSafety = checkDilemmaSafetyFields([
+      breakdown.summary,
+      ...breakdown.options,
+      ...breakdown.searchQueries,
+      ...breakdown.followUpQuestions,
+      ...(breakdown.shockScenarios ?? []),
+      breakdown.userProfile.background,
+      ...(breakdown.userProfile.constraints ?? []),
+    ]);
+    if (!postSafety.safe) {
+      return NextResponse.json({
+        safe: false,
+        safety: postSafety,
+      });
     }
     return NextResponse.json({
       safe: true,

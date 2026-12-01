@@ -257,9 +257,7 @@ export function MinutesPanel({
               ) : (
                 <VolumeX className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden="true" />
               )}
-              <span>
-                {(voice.voiceMode ? t.voiceModeOn : t.voiceModeOff).replace(/^(?:🔊|🔇)\s*/u, "")}
-              </span>
+              <span>{voice.voiceMode ? t.voiceModeOn : t.voiceModeOff}</span>
             </button>
           )}
           {isRoundStreaming && (
@@ -269,7 +267,7 @@ export function MinutesPanel({
               className="tactile-btn inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
             >
               <Hand className="h-3 w-3 shrink-0" strokeWidth={1.9} aria-hidden="true" />
-              <span>{t.interruptBtn.replace(/^✋\s*/u, "")}</span>
+              <span>{t.interruptBtn}</span>
             </button>
           )}
           <span className="rounded-full bg-white px-2.5 py-1 text-[11px] font-medium tabular-nums text-stone-500 shadow-2xs">
@@ -369,7 +367,7 @@ export function MinutesPanel({
             disabled={isRoundStreaming}
             aria-pressed={effectiveFilter === "all"}
             onClick={() => setSpeakerFilter("all")}
-            className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold tabular-nums transition disabled:opacity-60 ${
+            className={`tactile-btn shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold tabular-nums disabled:opacity-60 ${
               effectiveFilter === "all"
                 ? "bg-stone-900 text-white shadow-2xs"
                 : "border border-stone-200 bg-white text-stone-600 hover:border-stone-300 hover:text-stone-900"
@@ -383,7 +381,7 @@ export function MinutesPanel({
               disabled={isRoundStreaming}
               aria-pressed={effectiveFilter === "host"}
               onClick={() => setSpeakerFilter("host")}
-              className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-medium tabular-nums transition disabled:opacity-60 ${
+              className={`tactile-btn shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-medium tabular-nums disabled:opacity-60 ${
                 effectiveFilter === "host"
                   ? "bg-blue-600 text-white shadow-2xs"
                   : "border border-blue-200/80 bg-white text-blue-800 hover:bg-blue-50"
@@ -407,7 +405,7 @@ export function MinutesPanel({
                 disabled={isRoundStreaming}
                 aria-pressed={active}
                 onClick={() => setSpeakerFilter(key)}
-                className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-medium tabular-nums transition disabled:opacity-60 ${
+                className={`tactile-btn inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-medium tabular-nums disabled:opacity-60 ${
                   active
                     ? "bg-stone-900 text-white shadow-2xs"
                     : "border border-stone-200 bg-white text-stone-700 hover:border-stone-300 hover:bg-stone-50"
@@ -593,10 +591,7 @@ export function MinutesPanel({
                         <Volume2 className="h-3 w-3 shrink-0" strokeWidth={1.9} aria-hidden="true" />
                       )}
                       <span>
-                        {(voice.speakingTurnId === turn.turnId ? t.stopReading : t.readAloud).replace(
-                          /^(?:🔊|⏹)\s*/u,
-                          ""
-                        )}
+                        {voice.speakingTurnId === turn.turnId ? t.stopReading : t.readAloud}
                       </span>
                     </button>
                   )}
@@ -632,9 +627,7 @@ export function MinutesPanel({
                         strokeWidth={2}
                         aria-hidden="true"
                       />
-                      <span>
-                        {(isResonated ? t.resonatedBtn : t.resonateBtn).replace(/^👍\s*/u, "")}
-                      </span>
+                      <span>{isResonated ? t.resonatedBtn : t.resonateBtn}</span>
                     </button>
                   )}
                 </div>
@@ -688,7 +681,7 @@ export function MinutesPanel({
                 title={q}
                 disabled={isBusy}
                 onClick={() => onNextTurn(q)}
-                className="shrink-0 rounded-full border border-stone-200 bg-white px-2.5 py-1 text-left text-xs text-stone-600 transition hover:border-blue-300 hover:text-blue-800 disabled:opacity-40"
+                className="tactile-btn shrink-0 rounded-full border border-stone-200 bg-white px-2.5 py-1 text-left text-xs text-stone-600 hover:border-blue-300 hover:text-blue-800 disabled:opacity-40"
               >
                 {shortLabel}
               </button>
@@ -760,7 +753,7 @@ export function MinutesPanel({
               className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50/75 px-2.5 py-1.5 text-xs font-semibold text-rose-900 hover:bg-rose-100 disabled:opacity-40"
             >
               <Swords className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
-              <span>{t.clashBtn.replace(/^⚡\s*/u, "")}</span>
+              <span>{t.clashBtn}</span>
             </button>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -787,7 +780,7 @@ export function MinutesPanel({
               className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-blue-700 disabled:opacity-50"
             >
               <FileCheck2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
-              <span>{(isDebate ? "生成观点复盘卡" : t.generateCardBtn).replace(/\s*→$/, "")}</span>
+              <span>{isDebate ? "生成观点复盘卡" : t.generateCardBtn}</span>
               <ArrowRight className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
             </button>
           </div>

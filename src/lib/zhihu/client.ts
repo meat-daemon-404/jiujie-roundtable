@@ -272,6 +272,9 @@ export class ZhihuClient {
       const data = normalizeItemsUrls(rawData);
       if (Array.isArray(data?.Items) && data.Items.length > 0) {
         answersCache.set(cacheKey, data);
+      } else if (data && typeof data === "object") {
+        // Short 2-min negative cache prevents /analyze + /convene from double-burning quota on 0-answer questions
+        answersCache.set(cacheKey, data, EMPTY_SEARCH_TTL_MS);
       }
       return data;
     });
@@ -326,6 +329,9 @@ export class ZhihuClient {
 
       if (!resp.ok) {
         await resp.body?.cancel().catch(() => {});
+        if (resp.status === 429) {
+          pushBackPacer(1200);
+        }
         throw new ZhihuApiError(`Zhida HTTP error ${resp.status}`, resp.status, resp.status, resp.status === 429);
       }
 

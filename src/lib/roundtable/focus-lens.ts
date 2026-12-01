@@ -278,7 +278,6 @@ const GENERIC_STOP_BIGRAMS = new Set([
   "空间",
   "水平",
   "程度",
-  "情况",
 ]);
 
 function clampWeight(weight: number): number {

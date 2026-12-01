@@ -60,6 +60,7 @@ export async function POST(request: Request) {
 
     const result = await conveneRoundtable(sanitizedBreakdown, followUpNote || undefined, {
       preferPresetId,
+      signal: request.signal,
     });
     return NextResponse.json(result);
   } catch (err) {

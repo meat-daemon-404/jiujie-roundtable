@@ -1,6 +1,18 @@
 "use client";
 
-import { useMemo, useState, type CSSProperties } from "react";
+import { useId, useMemo, useState, type CSSProperties } from "react";
+import {
+  AlertTriangle,
+  ArrowRight,
+  ArrowUpRight,
+  Calendar,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Search,
+  SlidersHorizontal,
+  Target,
+} from "lucide-react";
 import { SEAT_PALETTE } from "@/lib/roundtable/constants";
 import { auditSourceCredibility } from "@/lib/roundtable/credibility";
 import { evaluateFocusLens, type FactorWeight } from "@/lib/roundtable/focus-lens";
@@ -38,6 +50,7 @@ export function FocusLensPanel({
   onOpenSources,
   onAskWithWeights,
 }: FocusLensPanelProps) {
+  const uid = useId();
   const [showSliders, setShowSliders] = useState(false);
 
   const factors = useMemo(
@@ -76,8 +89,9 @@ export function FocusLensPanel({
       <div className="rounded-2xl border border-stone-200/90 bg-white p-4 shadow-2xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="text-xs font-bold text-stone-900">
-              🔍 维度覆盖与盲区透视（不替你打分，只帮你看清谁聊过、谁没提）
+            <h3 className="inline-flex items-center gap-1.5 text-xs font-bold text-stone-900">
+              <Search className="h-3.5 w-3.5 shrink-0 text-blue-700" strokeWidth={1.9} aria-hidden="true" />
+              <span>维度覆盖与盲区透视（不替你打分，只帮你看清谁聊过、谁没提）</span>
             </h3>
             {evaluation.blindSpotFactors.length === 0 ? (
               <p className="mt-0.5 text-xs leading-relaxed text-stone-600">
@@ -94,13 +108,24 @@ export function FocusLensPanel({
               type="button"
               aria-expanded={showSliders}
               onClick={() => setShowSliders((prev) => !prev)}
-              className={`min-h-8 rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
+              className={`tactile-btn inline-flex min-h-8 items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold ${
                 showSliders || hasCustomWeights
                   ? "border-blue-300 bg-blue-50 text-blue-800"
                   : "border-stone-200 bg-stone-50 text-stone-700 hover:bg-stone-100"
               }`}
             >
-              {showSliders ? "收起维度权重 ▲" : "⚖️ 调我的维度权重 ▾"}
+              {showSliders ? (
+                <>
+                  <span>收起维度权重</span>
+                  <ChevronUp className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+                </>
+              ) : (
+                <>
+                  <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+                  <span>调我的维度权重</span>
+                  <ChevronDown className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+                </>
+              )}
             </button>
             <button
               type="button"
@@ -112,9 +137,11 @@ export function FocusLensPanel({
                     : "";
                 onAskWithWeights(evaluation.suggestedPrompt, targetId);
               }}
-              className="min-h-8 rounded-lg bg-blue-600 px-3 py-1 text-xs font-semibold text-white shadow-2xs transition hover:bg-blue-700 disabled:opacity-50"
+              className="tactile-btn inline-flex min-h-8 items-center gap-1 rounded-lg bg-blue-600 px-3 py-1 text-xs font-semibold text-white shadow-2xs hover:bg-blue-700 disabled:opacity-50"
             >
-              🎯 针对重点发问 →
+              <Target className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+              <span>针对重点发问</span>
+              <ArrowRight className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -143,40 +170,47 @@ export function FocusLensPanel({
 
         {/* High-Priority Blind-Spot Alert */}
         {evaluation.blindSpotFactors.length > 0 && (
-          <div className="mt-2.5 rounded-xl border border-amber-300/90 bg-amber-50/80 px-3 py-2 text-xs leading-relaxed text-amber-950">
-            ⚠️ <strong>维度盲区提醒：</strong>
-            你非常看重「{evaluation.blindSpotFactors.join("、")}」，但本场 {seats.length} 位
-            {isDebate ? "知乎答主" : "知乎过来人"}中最多只有 1 位真正提及过该维度。建议点击上方「🎯
-            针对重点发问」追问，或结合一手渠道补充核实。
+          <div
+            role="status"
+            aria-live="polite"
+            className="mt-2.5 flex items-start gap-2 rounded-xl border border-amber-300/90 bg-amber-50/80 px-3 py-2 text-xs leading-relaxed text-amber-950"
+          >
+            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" strokeWidth={2} aria-hidden="true" />
+            <span>
+              <strong>维度盲区提醒：</strong>
+              你非常看重「{evaluation.blindSpotFactors.join("、")}」，但本场 {seats.length} 位
+              {isDebate ? "知乎答主" : "知乎过来人"}中最多只有 1 位真正提及过该维度。建议点击上方「针对重点发问」追问，或结合一手渠道补充核实。
+            </span>
           </div>
         )}
 
         {/* Collapsible 1–5 Weight Sliders */}
         {showSliders && (
-          <div className="mt-3 space-y-2 border-t border-stone-100 pt-3">
+          <div className="stage-fade-in mt-3 space-y-2 border-t border-stone-100 pt-3">
             <div className="flex items-center justify-between text-[11px] text-stone-500">
               <span>调高你最在乎的维度（4–5 档），下方 {seats.length} 张对照卡将实时重排并检测盲区</span>
               {hasCustomWeights && (
                 <button
                   type="button"
                   onClick={() => setWeightMap(Object.fromEntries(factors.map((f) => [f, 3])))}
-                  className="font-medium text-blue-700 hover:underline"
+                  className="tactile-btn min-h-8 rounded-lg px-2 font-medium text-blue-700 hover:bg-blue-50 hover:underline"
                 >
                   重置默认
                 </button>
               )}
             </div>
             <div className="grid gap-2.5 sm:grid-cols-2">
-              {factors.map((factor) => {
+              {factors.map((factor, idx) => {
                 const val = weightMap[factor] ?? 3;
                 const pct = ((val - 1) / 4) * 100;
+                const weightInputId = `${uid}-weight-${idx}`;
                 return (
                   <div
                     key={factor}
                     className="rounded-xl border border-stone-200/80 bg-[#faf7f2] px-3 py-2"
                   >
                     <div className="flex items-center justify-between gap-2 text-xs">
-                      <label htmlFor={`lens-weight-${factor}`} className="font-semibold text-stone-800">
+                      <label htmlFor={weightInputId} className="font-semibold text-stone-800">
                         {factor}
                       </label>
                       <span className="shrink-0 rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold tabular-nums text-blue-700 shadow-2xs">
@@ -184,7 +218,7 @@ export function FocusLensPanel({
                       </span>
                     </div>
                     <input
-                      id={`lens-weight-${factor}`}
+                      id={weightInputId}
                       type="range"
                       min={1}
                       max={5}
@@ -225,8 +259,8 @@ export function FocusLensPanel({
           return (
             <div
               key={seat.seatId}
-              className={`flex flex-col justify-between rounded-2xl border bg-white p-3.5 shadow-2xs transition ${p.border} ${
-                isTargeted ? p.ring : ""
+              className={`flex flex-col justify-between rounded-2xl border bg-white p-3.5 shadow-2xs transition-[border-color,box-shadow] ${p.border} ${
+                isTargeted ? p.ring : "salon-hover-lift"
               }`}
             >
               <div>
@@ -254,19 +288,20 @@ export function FocusLensPanel({
                   ) : seat.matchTier ? (
                     <span
                       title={seat.matchReason}
-                      className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                      className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
                         seat.matchTier === "high"
                           ? "bg-rose-100 text-rose-800"
                           : "bg-stone-100 text-stone-700"
                       }`}
                     >
-                      {seat.matchTier === "high"
-                        ? isDebate
-                          ? "🎯 视角高度契合"
-                          : "🎯 处境高度相似"
-                        : isDebate
-                          ? "视角部分契合"
-                          : "处境部分相近"}
+                      {seat.matchTier === "high" ? (
+                        <>
+                          <Target className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden="true" />
+                          <span>{isDebate ? "视角高度契合" : "处境高度相似"}</span>
+                        </>
+                      ) : (
+                        <span>{isDebate ? "视角部分契合" : "处境部分相近"}</span>
+                      )}
                     </span>
                   ) : null}
                 </div>
@@ -294,13 +329,15 @@ export function FocusLensPanel({
                       {audit.toneLabel}
                     </span>
                     {audit.hasConcreteData && (
-                      <span className="rounded-full bg-stone-100 px-2 py-0.5 text-stone-600">
-                        含数据/时间线 ✓
+                      <span className="inline-flex items-center gap-0.5 rounded-full bg-stone-100 px-2 py-0.5 text-stone-600">
+                        <span>含数据/时间线</span>
+                        <Check className="h-3 w-3 shrink-0 text-emerald-700" strokeWidth={2.2} aria-hidden="true" />
                       </span>
                     )}
                     {firstExp?.source.mentionedYear && (
-                      <span className="rounded-full bg-stone-100 px-2 py-0.5 tabular-nums text-stone-600">
-                        📅 {firstExp.source.mentionedYear}
+                      <span className="inline-flex items-center gap-1 rounded-full bg-stone-100 px-2 py-0.5 tabular-nums text-stone-600">
+                        <Calendar className="h-3 w-3 shrink-0 text-stone-500" strokeWidth={1.9} aria-hidden="true" />
+                        <span>{firstExp.source.mentionedYear}</span>
                       </span>
                     )}
                   </div>
@@ -320,21 +357,25 @@ export function FocusLensPanel({
                 <button
                   type="button"
                   onClick={() => onOpenSources?.(allSources, seat.label)}
-                  className="truncate text-xs font-medium text-blue-700 hover:underline"
+                  className="tactile-btn inline-flex min-h-8 items-center gap-0.5 truncate rounded-lg px-1.5 text-xs font-medium text-blue-700 hover:bg-blue-50/70 hover:underline"
                 >
-                  {allSources.length} 篇原帖核对 ↗
+                  <span>{allSources.length} 篇原帖核对</span>
+                  <ArrowUpRight className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
                 </button>
                 <button
                   type="button"
                   disabled={isBusy}
                   onClick={() => onSelectSeat?.(seat.seatId)}
-                  className={`min-h-8 rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                  className={`tactile-btn inline-flex min-h-8 items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold ${
                     isTargeted
                       ? "bg-stone-900 text-white"
                       : "bg-stone-100 text-stone-700 hover:bg-stone-200"
                   }`}
                 >
-                  {isTargeted ? "已点名 ✓" : "点名追问"}
+                  {isTargeted && (
+                    <Check className="h-3 w-3 shrink-0" strokeWidth={2.2} aria-hidden="true" />
+                  )}
+                  <span>{isTargeted ? "已点名" : "点名追问"}</span>
                 </button>
               </div>
             </div>

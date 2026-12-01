@@ -1193,4 +1193,39 @@ describe("conveneRoundtable and generateDecisionCard edge hardening", () => {
       else delete process.env.ZHIHU_ACCESS_SECRET;
     }
   });
+
+  it("matches Option 1 futureLetters and optionFits to the actual Option 1 seat instead of Option 0 regret seat", async () => {
+    const prevLlm = process.env.LLM_API_KEY;
+    const prevZhihu = process.env.ZHIHU_ACCESS_SECRET;
+    delete process.env.LLM_API_KEY;
+    delete process.env.ZHIHU_ACCESS_SECRET;
+
+    try {
+      // FALLBACK_PRESET has seats[0] = Option 0 positive, seats[1] = Option 0 regret ("二战失利"),
+      // seats[2] = Option 1 positive ("直接就业·三年跳槽"), seats[3] = Option 2 ("先工作再考公").
+      const cardRes = await generateDecisionCard({
+        breakdown: FALLBACK_PRESET.breakdown,
+        seats: FALLBACK_PRESET.seats,
+        history: [],
+      });
+
+      expect(cardRes.mode).toBe("heuristic");
+      const letters = cardRes.card.futureLetters ?? [];
+      expect(letters).toHaveLength(2);
+      expect(letters[0].option).toBe(FALLBACK_PRESET.breakdown.options[0]);
+      expect(letters[0].groundedSeatLabel).toBe(FALLBACK_PRESET.seats[0].label);
+      expect(letters[1].option).toBe(FALLBACK_PRESET.breakdown.options[1]);
+      expect(letters[1].groundedSeatLabel).toBe(FALLBACK_PRESET.seats[2].label);
+      expect(letters[1].groundedSeatLabel).not.toBe(FALLBACK_PRESET.seats[1].label);
+
+      expect(cardRes.card.optionFits[0].bestFor).toBe(FALLBACK_PRESET.seats[0].personaSummary);
+      expect(cardRes.card.optionFits[1].bestFor).toBe(FALLBACK_PRESET.seats[2].personaSummary);
+      expect(cardRes.card.optionFits[2].bestFor).toBe(FALLBACK_PRESET.seats[3].personaSummary);
+    } finally {
+      if (prevLlm !== undefined) process.env.LLM_API_KEY = prevLlm;
+      else delete process.env.LLM_API_KEY;
+      if (prevZhihu !== undefined) process.env.ZHIHU_ACCESS_SECRET = prevZhihu;
+      else delete process.env.ZHIHU_ACCESS_SECRET;
+    }
+  });
 });

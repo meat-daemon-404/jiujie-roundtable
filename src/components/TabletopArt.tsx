@@ -1,6 +1,7 @@
 "use client";
 
 import { useId } from "react";
+import { Flame } from "lucide-react";
 import { isValidClashPair } from "@/lib/roundtable/bias-mirror";
 
 interface TabletopArtProps {
@@ -81,7 +82,7 @@ export function TabletopArt({
     : isHostSpeaking
       ? "刘看山 · 主持中"
       : isShockMode
-        ? "💥 变数沙盘"
+        ? "变数沙盘"
         : topicBadge;
 
   const isLiveHighlight = Boolean(speakingSeatLabel) || isHostSpeaking;
@@ -453,6 +454,9 @@ export function TabletopArt({
                   : "bg-[#b6884e]"
             }`}
           />
+          {!isLiveHighlight && isShockMode && (
+            <Flame className="h-3 w-3 shrink-0 text-amber-700" strokeWidth={2} aria-hidden="true" />
+          )}
           <span className="truncate text-[11px] font-semibold tracking-wide">{plaqueLabel}</span>
           <span
             aria-hidden="true"

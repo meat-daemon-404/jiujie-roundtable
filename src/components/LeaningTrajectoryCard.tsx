@@ -37,7 +37,7 @@ export function LeaningTrajectoryCard({
           ) : (
             <>
               <Compass className="h-3.5 w-3.5 shrink-0 text-blue-700" strokeWidth={1.85} aria-hidden="true" />
-              <span>{t.leaningTrajectory.replace(/^🧭\s*/u, "")}</span>
+              <span>{t.leaningTrajectory}</span>
             </>
           )}
         </span>

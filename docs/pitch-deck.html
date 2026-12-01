@@ -651,11 +651,21 @@
       white-space: nowrap;
       flex-shrink: 0;
       cursor: pointer;
-      transition: background 0.16s ease;
+      transition: background-color 160ms ease, transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
     }
 
     .ctrl-btn:hover {
       background: rgba(255, 255, 255, 0.18);
+    }
+
+    .ctrl-btn:active {
+      transform: scale(0.96);
+    }
+
+    .ctrl-btn:focus-visible,
+    .dot-btn:focus-visible {
+      outline: 2px solid #60a5fa;
+      outline-offset: 2px;
     }
 
     .ctrl-btn[aria-pressed="true"] {
@@ -695,11 +705,12 @@
     .dot-nav {
       display: inline-flex;
       align-items: center;
-      gap: 7px;
-      padding: 0 6px;
+      gap: 9px;
+      padding: 4px 6px;
     }
 
     .dot-btn {
+      position: relative;
       width: 8px;
       height: 8px;
       padding: 0;
@@ -707,7 +718,13 @@
       border: none;
       background: rgba(255, 255, 255, 0.32);
       cursor: pointer;
-      transition: all 0.2s ease;
+      transition: width 200ms cubic-bezier(0.23, 1, 0.32, 1), background-color 200ms ease;
+    }
+
+    .dot-btn::before {
+      content: "";
+      position: absolute;
+      inset: -10px -4px;
     }
 
     .dot-btn.active {
@@ -1275,7 +1292,10 @@
   <aside class="speaker-notes-drawer" id="notesDrawer" aria-live="polite">
     <div class="notes-header">
       <span id="notesTitle">演讲提词器</span>
-      <span id="notesPace">0:00 – 0:30</span>
+      <div style="display: inline-flex; align-items: center; gap: 10px;">
+        <span id="notesPace">0:00 – 0:30</span>
+        <button type="button" class="ctrl-btn" id="closeNotesBtn" aria-label="关闭演讲提词器">关闭</button>
+      </div>
     </div>
     <div id="notesBody"></div>
   </aside>
@@ -1292,6 +1312,7 @@
       const prevBtn = document.getElementById("prevBtn");
       const nextBtn = document.getElementById("nextBtn");
       const notesBtn = document.getElementById("notesBtn");
+      const closeNotesBtn = document.getElementById("closeNotesBtn");
       const fsBtn = document.getElementById("fsBtn");
       const notesDrawer = document.getElementById("notesDrawer");
       const notesTitle = document.getElementById("notesTitle");
@@ -1357,9 +1378,15 @@
       prevBtn.addEventListener("click", () => goTo(current - 1));
       nextBtn.addEventListener("click", () => goTo(current + 1));
       notesBtn.addEventListener("click", toggleNotes);
+      closeNotesBtn.addEventListener("click", () => {
+        notesDrawer.classList.remove("open");
+        notesBtn.setAttribute("aria-pressed", "false");
+        notesBtn.focus();
+      });
       fsBtn.addEventListener("click", toggleFullscreen);
 
       window.addEventListener("keydown", (e) => {
+        if (e.metaKey || e.ctrlKey || e.altKey) return;
         if (e.key === "ArrowRight" || e.key === " " || e.key === "PageDown") {
           e.preventDefault();
           goTo(current + 1);

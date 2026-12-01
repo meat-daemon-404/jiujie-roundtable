@@ -199,7 +199,7 @@ function normalizeQuantitativeCorpus(raw: string): string {
     }
   );
 
-  // Canonicalize equivalent quantitative units (w <-> 万, k <-> 千, 千万 <-> *1000万, 百万 <-> *100万, 块 <-> 元)
+  // Canonicalize equivalent quantitative units (w <-> 万, k <-> 千, 千万 <-> *1000万, 百万 <-> *100万, 块 <-> 元, 千 <-> /10万, 元>=1000 <-> /10000万)
   text = text.replace(/(\d+(?:\.\d+)?)w(?![a-z])/g, "$1万");
   text = text.replace(/(\d+(?:\.\d+)?)k(?![a-z])/g, "$1千");
   text = text.replace(/(\d+(?:\.\d+)?)千万/g, (_, num: string) => {
@@ -211,6 +211,18 @@ function normalizeQuantitativeCorpus(raw: string): string {
     return `${scaled}万`;
   });
   text = text.replace(/(\d+(?:\.\d+)?)块/g, "$1元");
+  text = text.replace(/(\d+(?:\.\d+)?)千(?!万)/g, (_, num: string) => {
+    const scaled = Math.round((Number(num) / 10) * 1e6) / 1e6;
+    return `${scaled}万`;
+  });
+  text = text.replace(/(\d+(?:\.\d+)?)元/g, (full: string, num: string) => {
+    const val = Number(num);
+    if (val >= 1000) {
+      const scaled = Math.round((val / 10000) * 1e6) / 1e6;
+      return `${scaled}万`;
+    }
+    return full;
+  });
 
   return text;
 }

@@ -6,10 +6,20 @@ import {
   BarChart3,
   ChevronDown,
   ChevronUp,
+  Clock,
+  CloudRain,
+  Compass,
+  Ear,
+  Eye,
   Flame,
+  Lightbulb,
   Plus,
+  Scale,
   Search,
+  Swords,
+  TrendingDown,
   X,
+  Zap,
 } from "lucide-react";
 import { MESSAGES } from "@/lib/i18n/messages";
 import { buildCustomShockScenario, isValidClashPair } from "@/lib/roundtable/bias-mirror";
@@ -100,15 +110,16 @@ function BiasNudgeCard({
   return (
     <div className="stage-fade-in w-full max-w-[460px] rounded-2xl border border-indigo-200/85 bg-gradient-to-r from-indigo-50/90 via-[#fdfbf7] to-amber-50/85 px-3.5 py-2.5 shadow-2xs">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-semibold tracking-wide text-indigo-900">
-          🪞 刘看山 · 防偏听提醒
+        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-indigo-900">
+          <Eye className="h-3.5 w-3.5 shrink-0 text-indigo-700" strokeWidth={1.9} aria-hidden="true" />
+          <span>刘看山 · 防偏听提醒</span>
         </span>
         {onDismiss && (
           <button
             type="button"
             aria-label="收起提醒"
             onClick={onDismiss}
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-stone-500 transition hover:bg-stone-200/70 hover:text-stone-800"
+            className="tactile-btn inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-stone-500 hover:bg-stone-200/70 hover:text-stone-800"
           >
             <X className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
           </button>
@@ -122,9 +133,10 @@ function BiasNudgeCard({
         <button
           type="button"
           onClick={() => onAccept?.(nudge.prompt, nudge.suggestedSeatId)}
-          className="tactile-btn inline-flex shrink-0 items-center rounded-full bg-indigo-600 px-3 py-1 text-[11px] font-semibold text-white shadow-2xs hover:bg-indigo-700"
+          className="tactile-btn inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full bg-indigo-600 px-3 py-1 text-[11px] font-semibold text-white shadow-2xs hover:bg-indigo-700"
         >
-          {nudge.ctaLabel}
+          <Ear className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+          <span>{nudge.ctaLabel.replace(/^👂\s*/u, "")}</span>
         </button>
       </div>
     </div>
@@ -381,8 +393,9 @@ export function RoundtableStage({
             )}
 
           {evidenceAudit.temporalWarning && (
-            <div className="rounded-xl border border-amber-300/80 bg-amber-50/85 px-3 py-1.5 text-[11px] leading-relaxed text-amber-950">
-              🕰️ {evidenceAudit.temporalWarning}
+            <div className="flex items-start gap-1.5 rounded-xl border border-amber-300/80 bg-amber-50/85 px-3 py-1.5 text-[11px] leading-relaxed text-amber-950">
+              <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" strokeWidth={1.85} aria-hidden="true" />
+              <span>{evidenceAudit.temporalWarning}</span>
             </div>
           )}
         </div>
@@ -417,12 +430,12 @@ export function RoundtableStage({
         </div>
       ) : (
         <div id={spatialPanelId} role="tabpanel" aria-labelledby={spatialTabId}>
-      {/* === SPATIAL CIRCULAR ROUNDTABLE (@container >= 500px) === */}
+      {/* === SPATIAL CIRCULAR ROUNDTABLE (@container >= 620px) === */}
       <div className="roundtable-spatial">
         <div className="flex flex-col items-center gap-3.5">
           {/* 12 o'clock: Liu Kanshan Host Chair */}
           <div
-            className={`flex items-center gap-3 rounded-2xl border bg-white/95 px-4 py-2 shadow-sm transition ${
+            className={`flex items-center gap-3 rounded-2xl border bg-white/95 px-4 py-2 shadow-sm transition-[border-color,box-shadow] ${
               isHostSpeaking
                 ? "border-blue-400 ring-2 ring-blue-500/40"
                 : "border-stone-200/90"
@@ -557,8 +570,8 @@ export function RoundtableStage({
             {/* Center: Flagship 3D Warm Oak & Brass Editorial Tabletop */}
             <div className="relative z-10 flex items-center justify-center">
               {hasValidClash && clashPair && (
-                <div className="stage-fade-in pointer-events-none absolute -top-2.5 left-1/2 z-20 -translate-x-1/2 whitespace-nowrap rounded-full border border-rose-200/90 bg-white/95 px-2.5 py-0.5 text-[11px] font-semibold text-stone-800 shadow-[0_4px_12px_-4px_rgba(225,29,72,0.28)] backdrop-blur-xs">
-                  <span aria-hidden="true">⚔️</span>{" "}
+                <div className="stage-fade-in pointer-events-none absolute -top-2.5 left-1/2 z-20 inline-flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full border border-rose-200/90 bg-white/95 px-2.5 py-0.5 text-[11px] font-semibold text-stone-800 shadow-[0_4px_12px_-4px_rgba(225,29,72,0.28)] backdrop-blur-xs">
+                  <Swords className="h-3 w-3 shrink-0 text-rose-600" strokeWidth={2} aria-hidden="true" />
                   <span className="text-rose-700">{clashPair.label || "针锋相对"}</span>
                 </div>
               )}
@@ -627,7 +640,7 @@ export function RoundtableStage({
         </div>
       </div>
 
-      {/* === COMPACT MOBILE RING (@container < 500px) === */}
+      {/* === COMPACT MOBILE RING (@container < 620px) === */}
       <div className="roundtable-compact space-y-3">
         <div
           className={`salon-tabletop flex items-center gap-3 rounded-2xl border-2 p-3 transition-colors motion-reduce:transition-none ${
@@ -647,8 +660,9 @@ export function RoundtableStage({
               <span className="text-xs font-bold text-stone-900">刘看山 · 圆桌主持</span>
               {isHostSpeaking && <VoiceBars colorClass="bg-blue-600" />}
               {trimmedShockTitle && (
-                <span className="max-w-full truncate rounded-full bg-amber-950/90 px-2 py-0.5 text-[11px] font-medium text-amber-100">
-                  💥 {trimmedShockTitle}
+                <span className="inline-flex max-w-full items-center gap-1 truncate rounded-full bg-amber-950/90 px-2 py-0.5 text-[11px] font-medium text-amber-100">
+                  <Flame className="h-3 w-3 shrink-0 text-amber-300" strokeWidth={2} aria-hidden="true" />
+                  <span className="truncate">{trimmedShockTitle}</span>
                 </span>
               )}
             </div>
@@ -658,7 +672,7 @@ export function RoundtableStage({
 
         {hasValidClash && clashPair && (
           <div className="stage-fade-in flex items-center justify-center gap-1.5 rounded-xl border border-rose-200/90 bg-rose-50/85 px-3 py-1.5 text-xs font-semibold text-rose-800 shadow-2xs">
-            <span aria-hidden="true">⚔️</span>
+            <Swords className="h-3.5 w-3.5 shrink-0 text-rose-600" strokeWidth={2} aria-hidden="true" />
             <span className="truncate">{clashPair.label || "针锋相对"}</span>
           </div>
         )}
@@ -705,12 +719,14 @@ export function RoundtableStage({
           <div className="mt-3 rounded-2xl border border-amber-200/80 bg-gradient-to-r from-[#fffdf8] to-amber-50/45 px-3 py-2 shadow-2xs">
             <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
               <div className="flex flex-wrap items-center gap-1.5">
-                <h3 className="text-[11px] font-bold text-stone-800">
-                  💥 砸入现实变数 · 压力沙盘
+                <h3 className="inline-flex items-center gap-1 text-[11px] font-bold text-stone-800">
+                  <Flame className="h-3.5 w-3.5 shrink-0 text-amber-600" strokeWidth={1.9} aria-hidden="true" />
+                  <span>砸入现实变数 · 压力沙盘</span>
                 </h3>
                 {isCustomShockActive && (
                   <span className="inline-flex max-w-full items-center gap-1 rounded-full border border-amber-300 bg-amber-100/80 px-2 py-0.5 text-[11px] font-semibold text-amber-950">
-                    <span className="truncate">⚡ {trimmedShockTitle}</span>
+                    <Zap className="h-3 w-3 shrink-0 text-amber-700" strokeWidth={2} aria-hidden="true" />
+                    <span className="truncate">{trimmedShockTitle}</span>
                   </span>
                 )}
               </div>
@@ -733,7 +749,7 @@ export function RoundtableStage({
               </div>
             </div>
             <div className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-3">
-              {shockScenarios.map((scenario) => {
+              {shockScenarios.map((scenario, idx) => {
                 const isActiveShock = Boolean(trimmedShockTitle) && trimmedShockTitle === scenario.title;
                 return (
                   <button
@@ -749,16 +765,20 @@ export function RoundtableStage({
                         prompt: scenario.prompt,
                       })
                     }
-                    className={`flex min-w-0 flex-col gap-0.5 rounded-xl border px-2.5 py-1.5 text-left transition disabled:cursor-not-allowed disabled:opacity-55 sm:flex-row sm:items-center sm:gap-1.5 ${
+                    className={`tactile-btn flex min-h-9 min-w-0 flex-col gap-0.5 rounded-xl border px-2.5 py-1.5 text-left disabled:cursor-not-allowed disabled:opacity-55 sm:flex-row sm:items-center sm:gap-1.5 ${
                       isActiveShock
                         ? "border-amber-400 bg-amber-50/95 ring-1 ring-amber-400/50 shadow-2xs"
                         : "border-stone-200/90 bg-white/95 hover:border-amber-300 hover:bg-amber-50/40"
                     }`}
                   >
                     <span className="flex min-w-0 items-center gap-1.5">
-                      <span className="shrink-0 text-[11px]" aria-hidden="true">
-                        {scenario.badge.split(" ")[0]}
-                      </span>
+                      {idx % 3 === 0 ? (
+                        <Flame className="h-3.5 w-3.5 shrink-0 text-amber-600" strokeWidth={1.9} aria-hidden="true" />
+                      ) : idx % 3 === 1 ? (
+                        <CloudRain className="h-3.5 w-3.5 shrink-0 text-sky-600" strokeWidth={1.9} aria-hidden="true" />
+                      ) : (
+                        <TrendingDown className="h-3.5 w-3.5 shrink-0 text-rose-600" strokeWidth={1.9} aria-hidden="true" />
+                      )}
                       <span
                         className={`truncate text-xs font-semibold ${
                           isActiveShock ? "text-amber-950" : "text-stone-800"
@@ -768,7 +788,7 @@ export function RoundtableStage({
                       </span>
                     </span>
                     {scenario.impactHint && (
-                      <span className="line-clamp-1 pl-4 text-[11px] leading-snug text-stone-500 sm:hidden">
+                      <span className="line-clamp-1 pl-5 text-[11px] leading-snug text-stone-500 sm:hidden">
                         {scenario.impactHint}
                       </span>
                     )}
@@ -831,10 +851,17 @@ export function RoundtableStage({
           }`}
         >
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-            <label htmlFor="leaning-meter" className="font-semibold text-stone-800">
-              {breakdown?.topicKind === "public_debate"
-                ? "听完各方观点，你目前更认同哪一派？"
-                : t.leaningLabel}
+            <label htmlFor="leaning-meter" className="inline-flex items-center gap-1.5 font-semibold text-stone-800">
+              {breakdown?.topicKind === "public_debate" ? (
+                <Scale className="h-3.5 w-3.5 shrink-0 text-blue-700" strokeWidth={1.85} aria-hidden="true" />
+              ) : (
+                <Compass className="h-3.5 w-3.5 shrink-0 text-blue-700" strokeWidth={1.85} aria-hidden="true" />
+              )}
+              <span>
+                {breakdown?.topicKind === "public_debate"
+                  ? "听完各方观点，你目前更认同哪一派？"
+                  : t.leaningLabel}
+              </span>
             </label>
             <span className="font-medium tabular-nums text-blue-700">
               {leaning.currentValue < 40
@@ -853,7 +880,7 @@ export function RoundtableStage({
               <button
                 type="button"
                 onClick={() => onChangeLeaning(50)}
-                className={`rounded-full border px-2 py-0.5 text-[11px] transition ${
+                className={`tactile-btn rounded-full border px-2 py-0.5 text-[11px] ${
                   leaning.currentValue >= 40 && leaning.currentValue <= 60
                     ? "border-amber-300 bg-amber-50 font-semibold text-amber-900"
                     : "border-stone-200 bg-stone-50 text-stone-500 hover:bg-stone-100"
@@ -900,10 +927,13 @@ export function RoundtableStage({
             </div>
           </div>
           {showLeaningNudge && (
-            <p className="mt-2 rounded-xl border border-amber-200/80 bg-amber-50/75 px-3 py-1.5 text-[11px] leading-snug text-amber-900">
-              {isDebate
-                ? "💡 听完前两位交锋，你目前更认同哪一派？拨动滑块记录你的观点认同轨迹"
-                : "💡 听完前两位交锋，心里有没有稍微偏向哪一边？拨动滑块记录你的心路轨迹"}
+            <p className="mt-2 flex items-start gap-1.5 rounded-xl border border-amber-200/80 bg-amber-50/75 px-3 py-1.5 text-[11px] leading-snug text-amber-900">
+              <Lightbulb className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" strokeWidth={1.9} aria-hidden="true" />
+              <span>
+                {isDebate
+                  ? "听完前两位交锋，你目前更认同哪一派？拨动滑块记录你的观点认同轨迹"
+                  : "听完前两位交锋，心里有没有稍微偏向哪一边？拨动滑块记录你的心路轨迹"}
+              </span>
             </p>
           )}
         </div>

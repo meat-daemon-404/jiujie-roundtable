@@ -128,9 +128,16 @@ export class LlmClient {
       throw new LlmClientError(`LLM HTTP ${resp.status}: ${errText.slice(0, 200)}`, resp.status);
     }
 
-    const data = (await resp.json()) as {
+    let data: {
       choices?: Array<{ message?: { content?: string } }>;
     };
+    try {
+      data = (await resp.json()) as {
+        choices?: Array<{ message?: { content?: string } }>;
+      };
+    } catch {
+      throw new LlmClientError("LLM returned invalid JSON", 502);
+    }
     const content = data.choices?.[0]?.message?.content?.trim();
     if (!content) {
       throw new LlmClientError("LLM returned empty content", 502);
@@ -399,17 +406,36 @@ export class LlmClient {
   }
 
   async completeJson<T>(messages: LlmMessage[], options: LlmCompletionOptions = {}): Promise<T> {
+    const requestJson = async (ep?: LlmEndpointConfig): Promise<string> => {
+      try {
+        return ep
+          ? await this.completeWithEndpoint(ep, messages, { ...options, jsonMode: true })
+          : await this.complete(messages, { ...options, jsonMode: true });
+      } catch (err) {
+        if (options.signal?.aborted) throw err;
+        // Some OpenAI-compatible gateways reject response_format=json_object with HTTP 400; retry once in plain mode.
+        if (err instanceof LlmClientError && err.status === 400) {
+          return ep
+            ? await this.completeWithEndpoint(ep, messages, { ...options, jsonMode: false })
+            : await this.complete(messages, { ...options, jsonMode: false });
+        }
+        throw err;
+      }
+    };
+
+    const raw = await requestJson();
     try {
-      const raw = await this.complete(messages, { ...options, jsonMode: true });
       return parseLooseJson<T>(raw);
     } catch (err) {
-      if (options.signal?.aborted) throw err;
-      // Some OpenAI-compatible gateways reject response_format=json_object with HTTP 400; retry once in plain mode.
-      if (err instanceof LlmClientError && err.status === 400) {
-        const raw = await this.complete(messages, { ...options, jsonMode: false });
-        return parseLooseJson<T>(raw);
+      if (options.signal?.aborted || !(err instanceof SyntaxError)) {
+        throw err;
       }
-      throw err;
+      // Malformed JSON from model: fail over to fallback endpoint when configured, else retry once.
+      const retryRaw =
+        this.hasFallback && this.primary.apiKey.length > 0 && this.fallback
+          ? await requestJson(this.fallback)
+          : await requestJson();
+      return parseLooseJson<T>(retryRaw);
     }
   }
 }

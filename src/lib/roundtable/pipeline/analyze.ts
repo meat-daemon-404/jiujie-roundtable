@@ -12,11 +12,13 @@ import {
 export async function analyzeDilemma(
   rawInput: string,
   explicitQuestionUrl?: string,
-  preferredTopicKind?: "personal_choice" | "public_debate"
+  preferredTopicKind?: "personal_choice" | "public_debate",
+  options?: { signal?: AbortSignal }
 ): Promise<{
   breakdown: DilemmaBreakdown;
   mode: "llm" | "heuristic";
 }> {
+  const signal = options?.signal;
   const detectedUrl =
     (explicitQuestionUrl ? extractZhihuQuestionUrl(explicitQuestionUrl) : null) ??
     extractZhihuQuestionUrl(rawInput);
@@ -85,7 +87,7 @@ export async function analyzeDilemma(
         },
         { role: "user", content: userPrompt },
       ],
-      { tier: "fast", temperature: 0.3, maxTokens: 860, timeoutMs: 14_000 }
+      { tier: "fast", temperature: 0.3, maxTokens: 860, timeoutMs: 14_000, signal }
     );
 
     const cleanList = (raw: unknown, maxItems: number, maxLen: number): string[] => {
@@ -155,6 +157,7 @@ export async function analyzeDilemma(
       },
     };
   } catch (err) {
+    if (signal?.aborted) throw err;
     console.warn(
       "[analyzeDilemma] LLM breakdown fell back to heuristic:",
       err instanceof Error ? err.message : err

@@ -175,7 +175,7 @@ export function DecisionExportBar({
         ) : (
           <Share2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
         )}
-        <span>{(copied ? t.copiedIdea : t.copyIdea).replace(/\s*✓$/, "")}</span>
+        <span>{copied ? t.copiedIdea : t.copyIdea}</span>
       </button>
       <div ref={exportMenuRef} className="relative">
         <button
@@ -232,7 +232,7 @@ export function DecisionExportBar({
               className="flex items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-medium text-stone-700 transition-colors hover:bg-stone-50"
             >
               <Calendar className="h-3.5 w-3.5 shrink-0 text-stone-500" strokeWidth={1.75} aria-hidden="true" />
-              <span>{t.exportIcs.replace(/^📅\s*/u, "")}</span>
+              <span>{t.exportIcs}</span>
             </button>
             <button
               ref={(el) => {
@@ -259,7 +259,7 @@ export function DecisionExportBar({
           className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-medium text-stone-600 hover:bg-stone-100 hover:text-stone-900"
         >
           <ArrowLeft className="h-3.5 w-3.5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
-          <span>{t.backToTable.replace(/^←\s*/, "")}</span>
+          <span>{t.backToTable}</span>
         </button>
       )}
       {!onBackToRoundtable && onReopenTopic && (
