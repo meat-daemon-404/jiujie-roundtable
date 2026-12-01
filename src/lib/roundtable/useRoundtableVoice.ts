@@ -37,6 +37,50 @@ export function cleanTextForSpeech(raw: string): string {
     .trim();
 }
 
+export function splitSpeechChunks(text: string, maxChunkLen = 80): string[] {
+  const trimmed = text.trim();
+  if (!trimmed) return [];
+  const limit = Number.isFinite(maxChunkLen) && maxChunkLen > 0 ? Math.floor(maxChunkLen) : 80;
+  const minPreferredBreak = Math.floor(limit * 0.25);
+  const chunks: string[] = [];
+
+  for (const rawSentence of trimmed.split(/(?<=[。！？；\n])/)) {
+    let remaining = rawSentence.trim();
+    if (!remaining) continue;
+
+    while (remaining.length > limit) {
+      const window = remaining.slice(0, limit);
+      let cut = -1;
+      for (let i = window.length - 1; i >= minPreferredBreak; i -= 1) {
+        const ch = window[i];
+        if (
+          ch === "，" ||
+          ch === "," ||
+          ch === "、" ||
+          ch === "：" ||
+          ch === ":" ||
+          /\s/.test(ch)
+        ) {
+          cut = i + 1;
+          break;
+        }
+      }
+      if (cut <= 0) {
+        cut = limit;
+      }
+      const piece = remaining.slice(0, cut).trim();
+      if (piece) chunks.push(piece);
+      remaining = remaining.slice(cut).trim();
+    }
+
+    if (remaining) {
+      chunks.push(remaining);
+    }
+  }
+
+  return chunks;
+}
+
 function scoreChineseVoice(voice: Pick<SpeechSynthesisVoice, "name" | "lang">): number {
   const name = voice.name.toLowerCase();
   const lang = voice.lang.toLowerCase();
@@ -175,44 +219,64 @@ export function useRoundtableVoice() {
       }
 
       const cleanText = cleanTextForSpeech(next.text);
-      if (!cleanText) {
+      const chunks = splitSpeechChunks(cleanText);
+      if (chunks.length === 0) {
         pumpQueueRef.current();
         return;
       }
 
       const synth = window.speechSynthesis;
       const gen = ++playGenRef.current;
-      const utterance = new SpeechSynthesisUtterance(cleanText);
-      utterance.lang = "zh-CN";
 
       const profile =
         next.speakerType === "host"
           ? HOST_VOICE
-          : SEAT_VOICES[(next.seatIndex ?? 0) % SEAT_VOICES.length];
+          : SEAT_VOICES[Math.max(0, next.seatIndex ?? 0) % SEAT_VOICES.length];
       const pool = selectChineseVoicePool(synth.getVoices());
       const voice = pickVoiceForSpeaker(pool, next.speakerType, next.seatIndex);
-      if (voice) utterance.voice = voice;
       // When distinct neural voices are assigned per speaker, soften artificial pitch shift so voices stay natural
-      utterance.pitch = pool.length >= 2 ? Number((1 + (profile.pitch - 1) * 0.45).toFixed(2)) : profile.pitch;
-      utterance.rate = Math.min(2, Number((profile.rate * playbackRateRef.current).toFixed(2)));
+      const pitch =
+        pool.length >= 2 ? Number((1 + (profile.pitch - 1) * 0.45).toFixed(2)) : profile.pitch;
+      const rate = Math.min(2, Number((profile.rate * playbackRateRef.current).toFixed(2)));
 
       currentItemRef.current = next;
-      activeUtteranceRef.current = utterance;
       isPlayingRef.current = true;
       setSpeakingTurnId(next.turnId);
 
-      const handleFinish = () => {
+      const speakChunkAt = (chunkIdx: number) => {
         if (gen !== playGenRef.current) return;
-        currentItemRef.current = null;
-        activeUtteranceRef.current = null;
-        isPlayingRef.current = false;
-        setSpeakingTurnId(null);
-        pumpQueueRef.current();
-      };
-      utterance.onend = handleFinish;
-      utterance.onerror = handleFinish;
+        if (chunkIdx >= chunks.length) {
+          currentItemRef.current = null;
+          activeUtteranceRef.current = null;
+          isPlayingRef.current = false;
+          setSpeakingTurnId(null);
+          pumpQueueRef.current();
+          return;
+        }
 
-      synth.speak(utterance);
+        const utterance = new SpeechSynthesisUtterance(chunks[chunkIdx]);
+        utterance.lang = "zh-CN";
+        if (voice) utterance.voice = voice;
+        utterance.pitch = pitch;
+        utterance.rate = rate;
+        activeUtteranceRef.current = utterance;
+
+        let settled = false;
+        const advance = () => {
+          if (settled || gen !== playGenRef.current) return;
+          settled = true;
+          speakChunkAt(chunkIdx + 1);
+        };
+        utterance.onend = advance;
+        utterance.onerror = advance;
+
+        if (synth.paused) {
+          synth.resume();
+        }
+        synth.speak(utterance);
+      };
+
+      speakChunkAt(0);
     };
   }, []);
 
@@ -234,7 +298,9 @@ export function useRoundtableVoice() {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
     queueRef.current.push(item);
     setQueuedCount(queueRef.current.length);
-    pumpQueueRef.current();
+    if (cancelResumeTimerRef.current === null) {
+      pumpQueueRef.current();
+    }
   }, []);
 
   const speakNow = useCallback(

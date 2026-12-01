@@ -79,7 +79,11 @@ async function waitForZhihuSlot(): Promise<void> {
 
 function pushBackPacer(backoffMs: number): void {
   const state = getZhihuState();
-  state.lastZhihuRequestAt = Math.max(state.lastZhihuRequestAt, Date.now()) + backoffMs;
+  const now = Date.now();
+  state.lastZhihuRequestAt = Math.min(
+    Math.max(state.lastZhihuRequestAt, now + backoffMs),
+    now + MAX_PACER_WAIT_MS - MIN_REQUEST_INTERVAL_MS
+  );
 }
 
 function normalizeZhihuUrl(raw: string): string {

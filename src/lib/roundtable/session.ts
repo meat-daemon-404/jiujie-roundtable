@@ -73,14 +73,54 @@ function isValidActiveSession(value: unknown): value is ActiveRoundtableSession 
   if (
     typeof record.breakdown !== "object" ||
     record.breakdown === null ||
-    typeof (record.breakdown as Record<string, unknown>).summary !== "string"
+    Array.isArray(record.breakdown)
+  ) {
+    return false;
+  }
+  const breakdown = record.breakdown as Record<string, unknown>;
+  if (
+    typeof breakdown.summary !== "string" ||
+    typeof breakdown.rawInput !== "string" ||
+    !Array.isArray(breakdown.options) ||
+    !breakdown.options.every((item) => typeof item === "string") ||
+    !Array.isArray(breakdown.keyFactors) ||
+    !breakdown.keyFactors.every((item) => typeof item === "string")
   ) {
     return false;
   }
   if (!Array.isArray(record.seats) || !Array.isArray(record.sources) || !Array.isArray(record.turns)) {
     return false;
   }
-  if (record.evidenceAudit !== null && typeof record.evidenceAudit !== "object") {
+  if (
+    !record.seats.every(
+      (item) =>
+        typeof item === "object" &&
+        item !== null &&
+        !Array.isArray(item) &&
+        typeof (item as Record<string, unknown>).seatId === "string" &&
+        typeof (item as Record<string, unknown>).label === "string" &&
+        Array.isArray((item as Record<string, unknown>).experiences)
+    )
+  ) {
+    return false;
+  }
+  if (
+    !record.turns.every(
+      (item) =>
+        typeof item === "object" &&
+        item !== null &&
+        !Array.isArray(item) &&
+        typeof (item as Record<string, unknown>).turnId === "string" &&
+        typeof (item as Record<string, unknown>).content === "string" &&
+        Array.isArray((item as Record<string, unknown>).citedSourceIds)
+    )
+  ) {
+    return false;
+  }
+  if (
+    record.evidenceAudit !== null &&
+    (typeof record.evidenceAudit !== "object" || Array.isArray(record.evidenceAudit))
+  ) {
     return false;
   }
   if (typeof record.runtimeMode !== "string") {
@@ -91,6 +131,27 @@ function isValidActiveSession(value: unknown): value is ActiveRoundtableSession 
   }
   if (typeof record.roundIndex !== "number" || !Number.isFinite(record.roundIndex)) {
     return false;
+  }
+  if (record.leaning !== undefined) {
+    if (
+      typeof record.leaning !== "object" ||
+      record.leaning === null ||
+      Array.isArray(record.leaning)
+    ) {
+      return false;
+    }
+    const leaning = record.leaning as Record<string, unknown>;
+    if (
+      typeof leaning.initialValue !== "number" ||
+      !Number.isFinite(leaning.initialValue) ||
+      typeof leaning.currentValue !== "number" ||
+      !Number.isFinite(leaning.currentValue) ||
+      typeof leaning.leftOption !== "string" ||
+      typeof leaning.rightOption !== "string" ||
+      (leaning.history !== undefined && !Array.isArray(leaning.history))
+    ) {
+      return false;
+    }
   }
   if (
     typeof record.resonatedMap !== "object" ||
@@ -257,7 +318,11 @@ export function saveActiveSession(session: ActiveRoundtableSessionInput): void {
     cachedParsed = normalized;
     notify();
   } catch {
-    // Ignore quota or restricted storage errors
+    // Clear stale session so quota or restricted storage failures never leave an outdated topic behind
+    safeRemoveStorageItem();
+    cachedRaw = null;
+    cachedParsed = null;
+    notify();
   }
 }
 

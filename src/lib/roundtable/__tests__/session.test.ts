@@ -219,4 +219,59 @@ describe("active roundtable session persistence", () => {
     expect(loadedLegacy?.activeShockTitle).toBeUndefined();
     expect(loadedLegacy?.includeZhida).toBeUndefined();
   });
+
+  it("rejects malformed nested session fields (breakdown, seats, turns, leaning, evidenceAudit)", () => {
+    const base = createSampleSession(new Date().toISOString());
+
+    const invalidPayloads: unknown[] = [
+      // Missing breakdown.rawInput
+      { ...base, breakdown: { ...base.breakdown, rawInput: 123 } },
+      // Non-array breakdown.options / keyFactors
+      { ...base, breakdown: { ...base.breakdown, options: "辞职读研" } },
+      { ...base, breakdown: { ...base.breakdown, keyFactors: null } },
+      // Malformed seat item
+      { ...base, seats: [{ seatId: "seat_1", label: "前辈", experiences: "not-array" }] },
+      // Malformed turn item
+      { ...base, turns: [{ turnId: "t_1", content: 42, citedSourceIds: [] }] },
+      { ...base, turns: [{ turnId: "t_1", content: "ok", citedSourceIds: "SRC_1" }] },
+      // Invalid leaning values
+      { ...base, leaning: { ...base.leaning, currentValue: Number.NaN } },
+      { ...base, leaning: { ...base.leaning, leftOption: null } },
+      // Array evidenceAudit
+      { ...base, evidenceAudit: [] },
+    ];
+
+    for (const payload of invalidPayloads) {
+      mockStorage.setItem(ACTIVE_SESSION_STORAGE_KEY, JSON.stringify(payload));
+      expect(getActiveSessionSnapshot()).toBeNull();
+      expect(mockStorage.getItem(ACTIVE_SESSION_STORAGE_KEY)).toBeNull();
+    }
+  });
+
+  it("clears stale storage and cached state when saveActiveSession hits a quota error", () => {
+    const onChange = vi.fn();
+    const unsubscribe = subscribeActiveSession(onChange);
+
+    const first = createSampleSession(new Date().toISOString());
+    saveActiveSession(first);
+    expect(getActiveSessionSnapshot()).toEqual(first);
+    expect(onChange).toHaveBeenCalledTimes(1);
+
+    // Simulate QuotaExceededError on next save
+    const quotaError = new Error("QuotaExceededError");
+    const originalSetItem = mockStorage.setItem;
+    mockStorage.setItem = () => {
+      throw quotaError;
+    };
+
+    const second = { ...first, rawInput: "新议题：买房还是租房？" };
+    saveActiveSession(second);
+
+    mockStorage.setItem = originalSetItem;
+    expect(mockStorage.getItem(ACTIVE_SESSION_STORAGE_KEY)).toBeNull();
+    expect(getActiveSessionSnapshot()).toBeNull();
+    expect(onChange).toHaveBeenCalledTimes(2);
+
+    unsubscribe();
+  });
 });

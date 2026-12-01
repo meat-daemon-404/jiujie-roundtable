@@ -139,12 +139,16 @@ function truncateChars(value: string, maxLen: number): string {
  */
 export function parseZhihuUserLossless(rawJson: string): ZhihuUserProfile | null {
   const safeJson = rawJson.replace(/"uid"\s*:\s*(\d+)/g, '"uid":"$1"');
-  let parsed: Record<string, unknown>;
+  let rawParsed: unknown;
   try {
-    parsed = JSON.parse(safeJson) as Record<string, unknown>;
+    rawParsed = JSON.parse(safeJson) as unknown;
   } catch {
     return null;
   }
+  if (!rawParsed || typeof rawParsed !== "object" || Array.isArray(rawParsed)) {
+    return null;
+  }
+  const parsed = rawParsed as Record<string, unknown>;
 
   // Handle wrapped `{ code: 20000, data: { ... } }` or direct `{ uid, ... }`
   const maybeCode = parsed.code;
@@ -157,7 +161,10 @@ export function parseZhihuUserLossless(rawJson: string): ZhihuUserProfile | null
       ? (parsed.data as Record<string, unknown>)
       : parsed;
 
-  const uid = candidate.uid !== undefined && candidate.uid !== null ? String(candidate.uid).trim() : "";
+  const uid =
+    typeof candidate.uid === "string" || typeof candidate.uid === "number"
+      ? String(candidate.uid).trim()
+      : "";
   const hashId = typeof candidate.hash_id === "string" ? candidate.hash_id.trim() : "";
   const fullname = typeof candidate.fullname === "string" ? candidate.fullname.trim() : "";
 
@@ -197,6 +204,7 @@ export async function exchangeAuthorizationCode(
   });
 
   if (!resp.ok) {
+    await resp.body?.cancel().catch(() => {});
     throw new Error(`Zhihu OAuth token HTTP ${resp.status}`);
   }
 
@@ -246,6 +254,7 @@ export async function fetchZhihuUserProfile(
   });
 
   if (!resp.ok) {
+    await resp.body?.cancel().catch(() => {});
     throw new Error(`Zhihu /user HTTP ${resp.status}`);
   }
 

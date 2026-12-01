@@ -153,6 +153,11 @@ export class LlmClient {
     });
   }
 
+  private createAbortError(signal?: AbortSignal): Error {
+    if (signal?.reason instanceof Error) return signal.reason;
+    return new DOMException("The operation was aborted.", "AbortError");
+  }
+
   async complete(messages: LlmMessage[], options: LlmCompletionOptions = {}): Promise<string> {
     const endpoints = this.getOrderedEndpoints();
     if (endpoints.length === 0) {
@@ -183,6 +188,9 @@ export class LlmClient {
           if (isNonRetryable4xx || isTimeout || attempt >= maxForError - 1) break;
           const backoffMs = isRateLimit ? 1100 * (attempt + 1) : 320;
           await this.sleepWithAbort(backoffMs, options.signal);
+          if (options.signal?.aborted) {
+            throw this.createAbortError(options.signal);
+          }
         }
       }
     }
@@ -198,14 +206,68 @@ export class LlmClient {
       throw new LlmClientError("LLM_API_KEY is not configured", 503);
     }
 
-    let resp: Response | null = null;
     let lastErr: unknown;
     const streamTimeoutMs = options.timeoutMs ?? 28_000;
     const maxAttemptsPerEndpoint = endpoints.length === 1 ? 2 : 1;
+
+    const extractDelta = (
+      rawLine: string
+    ): { done: boolean; delta?: string; nonDataLine?: string } => {
+      const line = rawLine.trim();
+      if (!line || line.startsWith(":")) {
+        return { done: false };
+      }
+      if (!line.startsWith("data:")) {
+        if (line.startsWith("{")) {
+          try {
+            const parsedNonSse = JSON.parse(line) as { error?: unknown };
+            if (parsedNonSse && typeof parsedNonSse === "object" && parsedNonSse.error) {
+              const errDetail =
+                typeof parsedNonSse.error === "string"
+                  ? parsedNonSse.error
+                  : JSON.stringify(parsedNonSse.error);
+              throw new LlmClientError(`LLM stream error payload: ${errDetail.slice(0, 200)}`, 502);
+            }
+          } catch (err) {
+            if (err instanceof LlmClientError) throw err;
+          }
+        }
+        return { done: false, nonDataLine: line };
+      }
+      const payload = line.slice(5).trim();
+      if (payload === "[DONE]") {
+        return { done: true };
+      }
+      let parsed: {
+        error?: unknown;
+        choices?: Array<{ delta?: { content?: string | null } }>;
+      };
+      try {
+        parsed = JSON.parse(payload) as {
+          error?: unknown;
+          choices?: Array<{ delta?: { content?: string | null } }>;
+        };
+      } catch {
+        // Ignore malformed keep-alive fragments
+        return { done: false };
+      }
+      if (parsed && typeof parsed === "object" && parsed.error) {
+        const errDetail =
+          typeof parsed.error === "string" ? parsed.error : JSON.stringify(parsed.error);
+        throw new LlmClientError(`LLM stream inline error: ${errDetail.slice(0, 200)}`, 502);
+      }
+      const delta = parsed?.choices?.[0]?.delta?.content;
+      if (typeof delta === "string" && delta.length > 0) {
+        return { done: false, delta };
+      }
+      return { done: false };
+    };
+
     for (const ep of endpoints) {
-      // Single-endpoint setups allow 1 fast retry on transient 429/5xx/408;
+      // Single-endpoint setups allow 1 fast retry on transient 429/5xx/408/empty-stream;
       // multi-endpoint setups fail over immediately to the fallback endpoint.
       for (let attempt = 0; attempt < maxAttemptsPerEndpoint; attempt++) {
+        let yieldedAny = false;
         try {
           const candidate = await this.fetchImpl(`${ep.baseUrl}/chat/completions`, {
             method: "POST",
@@ -223,17 +285,97 @@ export class LlmClient {
             signal: this.buildSignal(options.signal, streamTimeoutMs),
             cache: "no-store",
           });
-          if (!candidate.ok || !candidate.body) {
+          if (!candidate.ok) {
             const errText = await candidate.text().catch(() => "");
             throw new LlmClientError(
               `LLM Stream HTTP ${candidate.status}: ${errText.slice(0, 200)}`,
               candidate.status
             );
           }
-          resp = candidate;
-          break;
+          if (!candidate.body) {
+            throw new LlmClientError("LLM Stream returned empty body", 502);
+          }
+
+          const reader = candidate.body.getReader();
+          const decoder = new TextDecoder("utf-8");
+          let buffer = "";
+          let nonDataBuffer = "";
+
+          try {
+            let sawDone = false;
+            while (true) {
+              const { done, value } = await reader.read();
+              if (done) {
+                buffer += decoder.decode();
+                if (buffer.trim()) {
+                  for (const rawLine of buffer.split(/\r?\n/)) {
+                    const res = extractDelta(rawLine);
+                    if (res.nonDataLine && !yieldedAny && nonDataBuffer.length < 4096) {
+                      nonDataBuffer += `${res.nonDataLine}\n`;
+                    }
+                    if (res.done) {
+                      sawDone = true;
+                      break;
+                    }
+                    if (res.delta) {
+                      yieldedAny = true;
+                      yield res.delta;
+                    }
+                  }
+                }
+                break;
+              }
+              buffer += decoder.decode(value, { stream: true });
+
+              const lines = buffer.split(/\r?\n/);
+              buffer = lines.pop() ?? "";
+
+              for (const rawLine of lines) {
+                const res = extractDelta(rawLine);
+                if (res.nonDataLine && !yieldedAny && nonDataBuffer.length < 4096) {
+                  nonDataBuffer += `${res.nonDataLine}\n`;
+                }
+                if (res.done) {
+                  sawDone = true;
+                  break;
+                }
+                if (res.delta) {
+                  yieldedAny = true;
+                  yield res.delta;
+                }
+              }
+              if (sawDone) break;
+            }
+          } finally {
+            await reader.cancel().catch(() => {});
+            reader.releaseLock();
+          }
+
+          if (!yieldedAny) {
+            const trimmedNonData = nonDataBuffer.trim();
+            if (trimmedNonData.startsWith("{")) {
+              try {
+                const parsedErr = JSON.parse(trimmedNonData) as { error?: unknown };
+                if (parsedErr && typeof parsedErr === "object" && parsedErr.error) {
+                  const errDetail =
+                    typeof parsedErr.error === "string"
+                      ? parsedErr.error
+                      : JSON.stringify(parsedErr.error);
+                  throw new LlmClientError(
+                    `LLM stream error payload: ${errDetail.slice(0, 200)}`,
+                    502
+                  );
+                }
+              } catch (err) {
+                if (err instanceof LlmClientError) throw err;
+              }
+            }
+            throw new LlmClientError("LLM stream returned empty content", 502);
+          }
+
+          return;
         } catch (err) {
-          if (options.signal?.aborted) throw err;
+          if (yieldedAny || options.signal?.aborted) throw err;
           lastErr = err;
           const isRateLimit = err instanceof LlmClientError && err.status === 429;
           const isNonRetryable4xx =
@@ -246,71 +388,14 @@ export class LlmClient {
           if (isNonRetryable4xx || isTimeout || attempt >= maxAttemptsPerEndpoint - 1) break;
           const backoffMs = isRateLimit ? 1100 : 320;
           await this.sleepWithAbort(backoffMs, options.signal);
-        }
-      }
-      if (resp) break;
-    }
-
-    if (!resp || !resp.body) {
-      throw lastErr instanceof Error ? lastErr : new LlmClientError("LLM stream failed", 502);
-    }
-
-    const reader = resp.body.getReader();
-    const decoder = new TextDecoder("utf-8");
-    let buffer = "";
-
-    const extractDelta = (rawLine: string): { done: boolean; delta?: string } => {
-      const line = rawLine.trim();
-      if (!line || line.startsWith(":") || !line.startsWith("data:")) {
-        return { done: false };
-      }
-      const payload = line.slice(5).trim();
-      if (payload === "[DONE]") {
-        return { done: true };
-      }
-      try {
-        const parsed = JSON.parse(payload) as {
-          choices?: Array<{ delta?: { content?: string | null } }>;
-        };
-        const delta = parsed.choices?.[0]?.delta?.content;
-        if (typeof delta === "string" && delta.length > 0) {
-          return { done: false, delta };
-        }
-      } catch {
-        // Ignore malformed keep-alive fragments
-      }
-      return { done: false };
-    };
-
-    try {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) {
-          buffer += decoder.decode();
-          if (buffer.trim()) {
-            for (const rawLine of buffer.split(/\r?\n/)) {
-              const res = extractDelta(rawLine);
-              if (res.done) return;
-              if (res.delta) yield res.delta;
-            }
+          if (options.signal?.aborted) {
+            throw this.createAbortError(options.signal);
           }
-          break;
-        }
-        buffer += decoder.decode(value, { stream: true });
-
-        const lines = buffer.split(/\r?\n/);
-        buffer = lines.pop() ?? "";
-
-        for (const rawLine of lines) {
-          const res = extractDelta(rawLine);
-          if (res.done) return;
-          if (res.delta) yield res.delta;
         }
       }
-    } finally {
-      await reader.cancel().catch(() => {});
-      reader.releaseLock();
     }
+
+    throw lastErr instanceof Error ? lastErr : new LlmClientError("LLM stream failed", 502);
   }
 
   async completeJson<T>(messages: LlmMessage[], options: LlmCompletionOptions = {}): Promise<T> {

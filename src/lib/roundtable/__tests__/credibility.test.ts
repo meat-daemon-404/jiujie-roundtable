@@ -48,6 +48,24 @@ describe("auditSourceCredibility", () => {
     expect(emphaticQuestions.emotionalPunctCount).toBe(3);
     expect(emphaticQuestions.toneLabel).toBe("情绪较强");
   });
+
+  it("does not misclassify negated or hedged forms of 一定/绝对 as absolute tone and stays aligned with highlights", () => {
+    const hedged = auditSourceCredibility("不一定适合所有人，换行业也不一定能复制");
+    expect(hedged.absoluteCount).toBe(0);
+    expect(hedged.hedgedCount).toBe(2);
+    expect(hedged.toneLabel).toBe("冷静克制");
+
+    const hedgedSegments = segmentCredibilityExcerpt("不一定适合所有人，换行业也不一定能复制");
+    expect(hedgedSegments.filter((s) => s.kind === "absolute")).toHaveLength(0);
+    expect(hedgedSegments.filter((s) => s.kind === "hedge")).toHaveLength(hedged.hedgedCount);
+
+    const degreeRisk = auditSourceCredibility("一定程度上有风险，未必绝对稳妥，但有退路可兜底。");
+    expect(degreeRisk.absoluteCount).toBe(0);
+    expect(degreeRisk.toneLabel).toBe("冷静克制");
+
+    const genuineAbsolute = auditSourceCredibility("一定后悔，绝对不要盲目裸辞！");
+    expect(genuineAbsolute.absoluteCount).toBe(2);
+  });
 });
 
 describe("segmentCredibilityExcerpt", () => {

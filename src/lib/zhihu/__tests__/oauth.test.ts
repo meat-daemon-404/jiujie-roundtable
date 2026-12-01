@@ -323,4 +323,58 @@ describe("Zhihu OAuth helpers", () => {
       )
     ).rejects.toThrow("invalid JSON");
   });
+
+  it("rejects JSON null/array payloads and non-primitive object uid without throwing or coercing to [object Object]", async () => {
+    expect(parseZhihuUserLossless("null")).toBeNull();
+    expect(parseZhihuUserLossless("[]")).toBeNull();
+    expect(parseZhihuUserLossless("123")).toBeNull();
+    expect(parseZhihuUserLossless('{"uid": {"nested": 1}}')).toBeNull();
+
+    const withHashId = parseZhihuUserLossless('{"uid": {"nested": 1}, "hash_id": "valid_hash"}');
+    expect(withHashId).not.toBeNull();
+    expect(withHashId?.uid).toBe("");
+    expect(withHashId?.hashId).toBe("valid_hash");
+
+    // Verify response bodies are cancelled on !resp.ok in both token & user calls
+    let tokenBodyCancelled = false;
+    let userBodyCancelled = false;
+    const errorFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(
+          new ReadableStream({
+            cancel() {
+              tokenBodyCancelled = true;
+            },
+          }),
+          { status: 502 }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          new ReadableStream({
+            cancel() {
+              userBodyCancelled = true;
+            },
+          }),
+          { status: 401 }
+        )
+      );
+
+    await expect(
+      exchangeAuthorizationCode(
+        {
+          appId: "app_1",
+          appKey: "key_1",
+          redirectUri: "https://jiujie.example.com/api/auth/zhihu/callback",
+        },
+        "code_err",
+        errorFetch
+      )
+    ).rejects.toThrow("Zhihu OAuth token HTTP 502");
+    expect(tokenBodyCancelled).toBe(true);
+
+    await expect(fetchZhihuUserProfile("tok_err", errorFetch)).rejects.toThrow("Zhihu /user HTTP 401");
+    expect(userBodyCancelled).toBe(true);
+  });
 });

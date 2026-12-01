@@ -38,9 +38,16 @@ export class LruTtlCache<T> {
     if (this.store.has(key)) {
       this.store.delete(key);
     } else if (this.store.size >= this.maxEntries) {
-      const oldestKey = this.store.keys().next().value;
-      if (oldestKey !== undefined) {
-        this.store.delete(oldestKey);
+      for (const [candidateKey, entry] of this.store.entries()) {
+        if (entry.expiresAt <= now) {
+          this.store.delete(candidateKey);
+        }
+      }
+      if (this.store.size >= this.maxEntries) {
+        const oldestKey = this.store.keys().next().value;
+        if (oldestKey !== undefined) {
+          this.store.delete(oldestKey);
+        }
       }
     }
 

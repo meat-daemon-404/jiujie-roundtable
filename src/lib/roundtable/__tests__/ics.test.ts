@@ -49,4 +49,42 @@ describe("buildDecisionReviewIcs", () => {
     }
     expect(folded.replace(/\r\n /g, "")).toBe(longLine);
   });
+
+  it("generates distinct deterministic UIDs for different cards exported at the same time and escapes standalone CR", () => {
+    const now = new Date("2026-11-26T00:00:00.000Z");
+    const baseCard: DecisionCard = {
+      dilemmaTitle: "大厂高薪加班 vs 国企稳定",
+      topFactors: ["薪资", "健康"],
+      optionFits: [{ option: "去大厂", bestFor: "能扛高压的人" }],
+      commonPitfalls: ["忽略健康透支"],
+      hostNote: "第一行\r第二行",
+      sources: [],
+      generatedAt: "2026-11-26T00:00:00.000Z",
+    };
+    const otherCard: DecisionCard = {
+      ...baseCard,
+      dilemmaTitle: "脱产考研 vs 直接就业",
+    };
+
+    const icsA1 = buildDecisionReviewIcs(baseCard, { daysAhead: 7, now });
+    const icsA2 = buildDecisionReviewIcs(baseCard, { daysAhead: 7, now });
+    const icsB = buildDecisionReviewIcs(otherCard, { daysAhead: 7, now });
+
+    const extractUid = (ics: string) =>
+      ics.replace(/\r\n /g, "").match(/^UID:(.+)$/m)?.[1] ?? "";
+
+    const uidA1 = extractUid(icsA1);
+    const uidA2 = extractUid(icsA2);
+    const uidB = extractUid(icsB);
+
+    expect(uidA1).toMatch(/^jiujie-review-\d+-[0-9a-f]{8}@jiujie-roundtable\.zhihu$/);
+    expect(uidB).toMatch(/^jiujie-review-\d+-[0-9a-f]{8}@jiujie-roundtable\.zhihu$/);
+    expect(uidA1).toBe(uidA2);
+    expect(uidA1).not.toBe(uidB);
+
+    // Standalone CR must be escaped as literal \n rather than breaking ICS line structure
+    const unfoldedA = icsA1.replace(/\r\n /g, "");
+    expect(unfoldedA).toContain("第一行\\n第二行");
+    expect(icsA1.replace(/\r\n/g, "")).not.toContain("\r");
+  });
 });

@@ -286,4 +286,22 @@ describe("stackPosterBlocks", () => {
     expect(lines).toEqual(["一二三四", "五。"]);
     expect(lines.every((l) => !l.startsWith("。"))).toBe(true);
   });
+
+  it("carries consecutive closing punctuation runs (。” / ）。 / ……) with an anchor character", () => {
+    const fakeCtx = {
+      measureText: (s: string) => ({ width: Array.from(s).length * 10 }) as TextMetrics,
+    };
+
+    const quoteLines = wrapCanvasText(fakeCtx, "一二三四。”", 50);
+    expect(quoteLines).toEqual(["一二三", "四。”"]);
+    expect(quoteLines.every((l) => !/^[。”]/.test(l))).toBe(true);
+
+    const parenLines = wrapCanvasText(fakeCtx, "一二三（好）。", 60);
+    expect(parenLines).toEqual(["一二三（", "好）。"]);
+    expect(parenLines.every((l) => !/^[）。]/.test(l))).toBe(true);
+
+    const ellipsisLines = wrapCanvasText(fakeCtx, "一二三四……", 50);
+    expect(ellipsisLines).toEqual(["一二三", "四……"]);
+    expect(ellipsisLines.every((l) => !l.startsWith("…"))).toBe(true);
+  });
 });

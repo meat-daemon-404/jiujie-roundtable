@@ -590,4 +590,88 @@ describe("evaluateFocusLens", () => {
     expect(aiCov?.isBlindSpot).toBe(false);
     expect(marketCov?.coveredSeatIds).toContain("ai_2");
   });
+
+  it("uses alphanumeric boundaries for short ASCII terms so AI/EV never match email/detail/review/level", () => {
+    const seats: RoundtableSeat[] = [
+      {
+        seatId: "seat_english_noise",
+        label: "流程沟通派",
+        stanceTag: "重视协同",
+        outcomeTag: "一线观察",
+        personaSummary: "日常通过 email 同步 detail，定期做 code review 和 level 校准。",
+        experiences: [
+          {
+            sourceId: "s_noise",
+            isFirstPerson: true,
+            hasOutcome: true,
+            chosenOption: "重视协同",
+            outcomeSentiment: "mixed",
+            backgroundTag: "研发经理",
+            keyTakeaway: "写清楚 email detail 和 review 节奏很重要。",
+            quote: "团队沟通靠 email detail，每季度做 level review 就能减少扯皮。",
+            credibilityScore: 0.85,
+            source: {
+              sourceId: "s_noise",
+              title: "团队协作与 review 经验",
+              url: "https://www.zhihu.com/question/2001/answer/1",
+              authorName: "协同答主",
+              voteUpCount: 120,
+              commentCount: 10,
+              authorityLevel: "2",
+              excerpt: "email detail review level",
+            },
+          },
+        ],
+      },
+      {
+        seatId: "seat_real_ai_ev",
+        label: "智能电车实战派",
+        stanceTag: "拥抱新技术",
+        outcomeTag: "一线观察",
+        personaSummary: "一线工程师分享 AI编程 提效与 EV车 续航实战。",
+        experiences: [
+          {
+            sourceId: "s_real",
+            isFirstPerson: true,
+            hasOutcome: true,
+            chosenOption: "拥抱新技术",
+            outcomeSentiment: "positive",
+            backgroundTag: "智驾工程师",
+            keyTakeaway: "AI编程辅助研发，EV车冬季续航仍需实测。",
+            quote: "我们用 AI编程 做原型，同时对比了三款 EV车 的真实补能体验。",
+            credibilityScore: 0.9,
+            source: {
+              sourceId: "s_real",
+              title: "AI编程与EV车一线实测",
+              url: "https://www.zhihu.com/question/2001/answer/2",
+              authorName: "智驾答主",
+              voteUpCount: 220,
+              commentCount: 15,
+              authorityLevel: "2",
+              excerpt: "AI编程 与 EV车 实战",
+            },
+          },
+        ],
+      },
+    ];
+
+    const res = evaluateFocusLens({
+      breakdown: {
+        ...SAMPLE_BREAKDOWN,
+        topicKind: "public_debate",
+        options: ["重视协同", "拥抱新技术"],
+        keyFactors: ["AI", "EV"],
+      },
+      seats,
+      weights: [
+        { factor: "AI", weight: 5 },
+        { factor: "EV", weight: 5 },
+      ],
+    });
+
+    const aiCov = res.factorCoverages.find((f) => f.factor === "AI");
+    const evCov = res.factorCoverages.find((f) => f.factor === "EV");
+    expect(aiCov?.coveredSeatIds).toEqual(["seat_real_ai_ev"]);
+    expect(evCov?.coveredSeatIds).toEqual(["seat_real_ai_ev"]);
+  });
 });

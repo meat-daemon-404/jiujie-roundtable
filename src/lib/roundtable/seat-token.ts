@@ -33,7 +33,7 @@ function compareCanonical(a: string, b: string): number {
 export function canonicalSeatDigest(seats: RoundtableSeat[]): string {
   const canonicalSeats = seats
     .map((s) => {
-      const experiences = (Array.isArray(s.experiences) ? s.experiences : [])
+      const experiences = (Array.isArray(s?.experiences) ? s.experiences : [])
         .map((e) => ({
           sourceId: String(e?.sourceId ?? ""),
           url: String(e?.source?.url ?? ""),
@@ -97,7 +97,7 @@ export function verifyRoundtableSeatsSignature(
   seats: RoundtableSeat[],
   signature: string | undefined
 ): boolean {
-  if (!signature || seats.length === 0) return false;
+  if (!signature || !Array.isArray(seats) || seats.length === 0) return false;
   const expected = signRoundtableSeats(seats);
   const a = Buffer.from(expected, "utf8");
   const b = Buffer.from(signature, "utf8");
@@ -118,10 +118,20 @@ export function isAllowedZhihuUrl(url: string | undefined | null): boolean {
  * Validates that every seat source URL is a legitimate Zhihu domain.
  */
 export function hasOnlyValidZhihuUrls(seats: RoundtableSeat[]): boolean {
+  if (!Array.isArray(seats)) return false;
   return seats.every(
     (s) =>
+      Boolean(s) &&
+      typeof s === "object" &&
       Array.isArray(s.experiences) &&
       s.experiences.length > 0 &&
-      s.experiences.every((e) => isAllowedZhihuUrl(e.source?.url))
+      s.experiences.every(
+        (e) =>
+          Boolean(e) &&
+          typeof e === "object" &&
+          Boolean(e.source) &&
+          typeof e.source === "object" &&
+          isAllowedZhihuUrl(e.source.url)
+      )
   );
 }

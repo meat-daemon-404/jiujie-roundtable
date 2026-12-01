@@ -308,6 +308,20 @@ function extractFilteredBigrams(text: string): Set<string> {
   return grams;
 }
 
+const ASCII_ALNUM_TERM_RE = /^[a-z0-9]+$/;
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function containsFactorTerm(haystack: string, term: string): boolean {
+  if (!term) return false;
+  if (ASCII_ALNUM_TERM_RE.test(term)) {
+    return new RegExp(`(?<![a-z0-9])${escapeRegExp(term)}(?![a-z0-9])`).test(haystack);
+  }
+  return haystack.includes(term);
+}
+
 function expandFactorTerms(
   factor: string,
   isPublicDebate = false
@@ -320,7 +334,7 @@ function expandFactorTerms(
   const clusterTerms = new Set<string>();
 
   for (const cluster of SEMANTIC_CLUSTERS) {
-    const matchedCluster = cluster.some((term) => rawLower.includes(term.toLowerCase()));
+    const matchedCluster = cluster.some((term) => containsFactorTerm(rawLower, term.toLowerCase()));
     if (matchedCluster) {
       for (const term of cluster) {
         clusterTerms.add(term.toLowerCase());
@@ -351,17 +365,17 @@ function computeFactorSeatMatch(
 
   // 1. Exact factor substring match
   if (rawLower.length >= 2) {
-    if (metaText.includes(rawLower)) strength += 3.0;
-    else if (quoteText.includes(rawLower)) strength += 2.2;
+    if (containsFactorTerm(metaText, rawLower)) strength += 3.0;
+    else if (containsFactorTerm(quoteText, rawLower)) strength += 2.2;
   }
 
   // 2. Semantic cluster term hits (high-precision domain vocabulary)
   let clusterHits = 0;
   for (const term of clusterTerms) {
-    if (metaText.includes(term)) {
+    if (containsFactorTerm(metaText, term)) {
       strength += 1.6;
       clusterHits += 1;
-    } else if (quoteText.includes(term)) {
+    } else if (containsFactorTerm(quoteText, term)) {
       strength += 1.2;
       clusterHits += 1;
     }
@@ -371,10 +385,10 @@ function computeFactorSeatMatch(
   // 3. Fallback direct bigram hits for unclustered custom factors
   let directHits = 0;
   for (const gram of directBigrams) {
-    if (metaText.includes(gram)) {
+    if (containsFactorTerm(metaText, gram)) {
       strength += 1.8;
       directHits += 1;
-    } else if (quoteText.includes(gram)) {
+    } else if (containsFactorTerm(quoteText, gram)) {
       strength += 1.3;
       directHits += 1;
     }

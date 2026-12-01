@@ -3,9 +3,19 @@ import type { DecisionCard } from "./types";
 function escapeIcsText(value: string): string {
   return value
     .replace(/\\/g, "\\\\")
-    .replace(/\r?\n/g, "\\n")
+    .replace(/\r\n|\r|\n/g, "\\n")
     .replace(/,/g, "\\,")
     .replace(/;/g, "\\;");
+}
+
+function fnv1aHex(input: string): string {
+  const bytes = new TextEncoder().encode(input);
+  let hash = 0x811c9dc5;
+  for (const b of bytes) {
+    hash ^= b;
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, "0");
 }
 
 /**
@@ -61,7 +71,8 @@ export function buildDecisionReviewIcs(
   const daysAhead = options?.daysAhead ?? 7;
   const now = options?.now ?? new Date();
 
-  const start = new Date(now.getTime() + daysAhead * 24 * 60 * 60 * 1000);
+  const start = new Date(now.getTime());
+  start.setDate(start.getDate() + daysAhead);
   // Schedule at 20:00 local evening time for calm reflection
   start.setHours(20, 0, 0, 0);
   const end = new Date(start.getTime() + 30 * 60 * 1000);
@@ -95,7 +106,8 @@ export function buildDecisionReviewIcs(
     ? `纠结圆桌观点跟踪复盘提醒：${card.dilemmaTitle}`
     : `纠结圆桌决策复盘提醒：${card.dilemmaTitle}`;
 
-  const uid = `jiujie-review-${start.getTime()}@jiujie-roundtable.zhihu`;
+  const hash = fnv1aHex(`${card.dilemmaTitle}|${card.generatedAt}|${daysAhead}`);
+  const uid = `jiujie-review-${start.getTime()}-${hash}@jiujie-roundtable.zhihu`;
   const lines = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",

@@ -82,4 +82,72 @@ describe("ZhihuClient caching, singleflight & quota protection", () => {
     expect(mockFetch).toHaveBeenCalledTimes(1);
     expect(getZhihuCacheStats().zhidaEntries).toBe(1);
   });
+
+  it("caps pacer cooldown under repeated 429 and 30001 backoffs without exceeding MAX_PACER_WAIT_MS", async () => {
+    vi.useFakeTimers();
+    try {
+      const seenQueries = new Map<string, number>();
+      const mockFetch = vi.fn<typeof fetch>(async (input) => {
+        const url = new URL(String(input));
+        const q = url.searchParams.get("Query") ?? "";
+        const count = (seenQueries.get(q) ?? 0) + 1;
+        seenQueries.set(q, count);
+
+        if (count === 1) {
+          // Alternate HTTP 429 and API Code 30001 across concurrent callers
+          if (q.endsWith("1") || q.endsWith("3") || q.endsWith("5") || q.endsWith("7")) {
+            return new Response("too many requests", { status: 429 });
+          }
+          return new Response(JSON.stringify({ Code: 30001, Message: "QPS limited", Data: null }), {
+            status: 200,
+          });
+        }
+
+        return new Response(
+          JSON.stringify({
+            Code: 0,
+            Message: "ok",
+            Data: {
+              Items: [
+                {
+                  Title: `回答-${q}`,
+                  Url: `https://www.zhihu.com/question/1/answer/${q}`,
+                  Excerpt: "内容",
+                  VoteUpCount: 10,
+                  CommentCount: 1,
+                  AuthorName: "知友",
+                },
+              ],
+            },
+          }),
+          { status: 200 }
+        );
+      });
+
+      const client = new ZhihuClient({ accessSecret: "test-secret", fetchImpl: mockFetch });
+      const globalState = globalThis as unknown as {
+        __jiujieZhihuClientState?: { lastZhihuRequestAt: number };
+      };
+
+      const promises = Array.from({ length: 8 }, (_, idx) =>
+        client.zhihuSearch(`backoff_q_${idx + 1}`, 5)
+      );
+
+      // Step timers forward incrementally and verify pacer never pushes beyond MAX_PACER_WAIT_MS (8000ms)
+      for (let step = 0; step < 30; step++) {
+        await vi.advanceTimersByTimeAsync(700);
+        const lastAt = globalState.__jiujieZhihuClientState?.lastZhihuRequestAt ?? 0;
+        const waitMs = Math.max(0, lastAt + 650 - Date.now());
+        expect(waitMs).toBeLessThanOrEqual(8_000);
+      }
+
+      const results = await Promise.all(promises);
+      expect(results).toHaveLength(8);
+      for (const r of results) {
+        expect(r.Items).toHaveLength(1);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

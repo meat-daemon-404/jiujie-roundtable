@@ -265,4 +265,176 @@ describe("LLM client", () => {
       "https://fallback.example.com/v1/chat/completions",
     ]);
   });
+
+  it("streamComplete fails over to fallback on HTTP 200 inline SSE error payload", async () => {
+    const encoder = new TextEncoder();
+    const primaryStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(
+          encoder.encode('data: {"error":{"message":"upstream overloaded","code":503}}\n\n')
+        );
+        controller.close();
+      },
+    });
+    const fallbackStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(
+          encoder.encode('data: {"choices":[{"delta":{"content":"来自备用节点的恢复输出"}}]}\n\ndata: [DONE]\n\n')
+        );
+        controller.close();
+      },
+    });
+
+    const mockFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(primaryStream, {
+          status: 200,
+          headers: { "Content-Type": "text/event-stream" },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(fallbackStream, {
+          status: 200,
+          headers: { "Content-Type": "text/event-stream" },
+        })
+      );
+
+    const client = new LlmClient({
+      primary: {
+        baseUrl: "https://primary.example.com/v1",
+        apiKey: "key_primary",
+        mainModel: "m1",
+        fastModel: "m1",
+      },
+      fallback: {
+        baseUrl: "https://fallback.example.com/v1",
+        apiKey: "key_fallback",
+        mainModel: "m2",
+        fastModel: "m2",
+      },
+      fetchImpl: mockFetch,
+    });
+
+    let collected = "";
+    for await (const chunk of client.streamComplete([{ role: "user", content: "hi" }])) {
+      collected += chunk;
+    }
+
+    expect(collected).toBe("来自备用节点的恢复输出");
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    expect(String(mockFetch.mock.calls[1][0])).toContain("fallback.example.com");
+  });
+
+  it("streamComplete fails over to fallback on HTTP 200 empty stream or non-data JSON error", async () => {
+    const encoder = new TextEncoder();
+    const emptyPrimaryStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+        controller.close();
+      },
+    });
+    const fallbackStream1 = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(
+          encoder.encode('data: {"choices":[{"delta":{"content":"空流切换成功"}}]}\n\ndata: [DONE]\n\n')
+        );
+        controller.close();
+      },
+    });
+    const jsonErrPrimaryStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode('{"error":{"message":"bad gateway"}}'));
+        controller.close();
+      },
+    });
+    const fallbackStream2 = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(
+          encoder.encode('data: {"choices":[{"delta":{"content":"JSON错误切换成功"}}]}\n\ndata: [DONE]\n\n')
+        );
+        controller.close();
+      },
+    });
+
+    const mockFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(emptyPrimaryStream, {
+          status: 200,
+          headers: { "Content-Type": "text/event-stream" },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(fallbackStream1, {
+          status: 200,
+          headers: { "Content-Type": "text/event-stream" },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(jsonErrPrimaryStream, {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(fallbackStream2, {
+          status: 200,
+          headers: { "Content-Type": "text/event-stream" },
+        })
+      );
+
+    const client = new LlmClient({
+      primary: {
+        baseUrl: "https://primary.example.com/v1",
+        apiKey: "key_primary",
+        mainModel: "m1",
+        fastModel: "m1",
+      },
+      fallback: {
+        baseUrl: "https://fallback.example.com/v1",
+        apiKey: "key_fallback",
+        mainModel: "m2",
+        fastModel: "m2",
+      },
+      fetchImpl: mockFetch,
+    });
+
+    let out1 = "";
+    for await (const chunk of client.streamComplete([{ role: "user", content: "hi" }])) {
+      out1 += chunk;
+    }
+    expect(out1).toBe("空流切换成功");
+
+    let out2 = "";
+    for await (const chunk of client.streamComplete([{ role: "user", content: "hi" }])) {
+      out2 += chunk;
+    }
+    expect(out2).toBe("JSON错误切换成功");
+    expect(mockFetch).toHaveBeenCalledTimes(4);
+  });
+
+  it("stops retrying immediately when aborted during retry backoff sleep", async () => {
+    const controller = new AbortController();
+    const mockFetch = vi.fn<typeof fetch>(async () => {
+      setTimeout(() => controller.abort(), 20);
+      return new Response("rate limited", { status: 429 });
+    });
+
+    const client = new LlmClient({
+      primary: {
+        baseUrl: "https://primary.example.com/v1",
+        apiKey: "key_primary",
+        mainModel: "m1",
+        fastModel: "m1",
+      },
+      fallback: null,
+      fetchImpl: mockFetch,
+    });
+
+    await expect(
+      client.complete([{ role: "user", content: "hi" }], { signal: controller.signal })
+    ).rejects.toThrow();
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
 });

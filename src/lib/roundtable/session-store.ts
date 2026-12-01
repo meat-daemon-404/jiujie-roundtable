@@ -6,7 +6,130 @@ import {
   hasOnlyValidZhihuUrls,
   verifyRoundtableSeatsSignature,
 } from "./seat-token";
-import type { DilemmaBreakdown, RoundtableSeat } from "./types";
+import type {
+  DilemmaBreakdown,
+  ExperienceRecord,
+  RoundtableSeat,
+  SourceReference,
+} from "./types";
+
+const VALID_OUTCOME_SENTIMENTS = new Set<ExperienceRecord["outcomeSentiment"]>([
+  "positive",
+  "mixed",
+  "regret",
+]);
+const VALID_SOURCE_ORIGINS = new Set<NonNullable<SourceReference["origin"]>>([
+  "direct_question",
+  "search_supplement",
+]);
+const VALID_MATCH_TIERS = new Set<NonNullable<RoundtableSeat["matchTier"]>>(["high", "medium"]);
+
+function clampText(value: unknown, maxLen: number): string {
+  if (typeof value !== "string") return "";
+  const trimmed = value.trim();
+  const chars = Array.from(trimmed);
+  return chars.length <= maxLen ? trimmed : chars.slice(0, maxLen).join("");
+}
+
+function clampFiniteInt(value: unknown, min: number, max: number, fallback: number): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
+  return Math.min(max, Math.max(min, Math.floor(value)));
+}
+
+/**
+ * Rebuilds clean RoundtableSeat / ExperienceRecord / SourceReference objects on the
+ * stateless HMAC path so unsigned fields (source.sourceId, outcomeSentiment, numeric stats,
+ * origin, personaSummary, matchTier/matchReason, unknown keys) cannot be tampered with.
+ */
+export function sanitizeVerifiedClientSeats(seats: RoundtableSeat[]): RoundtableSeat[] {
+  return seats
+    .filter((s): s is RoundtableSeat => Boolean(s) && typeof s === "object")
+    .map((s): RoundtableSeat => {
+      const rawExps = Array.isArray(s.experiences) ? s.experiences : [];
+      const experiences: ExperienceRecord[] = rawExps
+        .filter((e): e is ExperienceRecord => Boolean(e) && typeof e === "object")
+        .map((e): ExperienceRecord => {
+          const sourceId = typeof e.sourceId === "string" ? e.sourceId : String(e.sourceId ?? "");
+          const rawSource =
+            e.source && typeof e.source === "object" ? e.source : ({} as SourceReference);
+
+          const origin =
+            typeof rawSource.origin === "string" &&
+            VALID_SOURCE_ORIGINS.has(rawSource.origin as NonNullable<SourceReference["origin"]>)
+              ? (rawSource.origin as SourceReference["origin"])
+              : undefined;
+
+          const mentionedYear =
+            typeof rawSource.mentionedYear === "number" && Number.isFinite(rawSource.mentionedYear)
+              ? Math.min(2026, Math.max(2015, Math.floor(rawSource.mentionedYear)))
+              : undefined;
+
+          const source: SourceReference = {
+            sourceId,
+            title:
+              typeof rawSource.title === "string" ? rawSource.title : String(rawSource.title ?? ""),
+            url: typeof rawSource.url === "string" ? rawSource.url : String(rawSource.url ?? ""),
+            authorName:
+              typeof rawSource.authorName === "string"
+                ? rawSource.authorName
+                : String(rawSource.authorName ?? ""),
+            voteUpCount: clampFiniteInt(rawSource.voteUpCount, 0, 10_000_000, 0),
+            commentCount: clampFiniteInt(rawSource.commentCount, 0, 10_000_000, 0),
+            authorityLevel: clampText(rawSource.authorityLevel, 32),
+            excerpt:
+              typeof rawSource.excerpt === "string"
+                ? rawSource.excerpt
+                : String(rawSource.excerpt ?? ""),
+            ...(origin ? { origin } : {}),
+            ...(mentionedYear !== undefined ? { mentionedYear } : {}),
+          };
+
+          const outcomeSentiment: ExperienceRecord["outcomeSentiment"] =
+            typeof e.outcomeSentiment === "string" &&
+            VALID_OUTCOME_SENTIMENTS.has(
+              e.outcomeSentiment as ExperienceRecord["outcomeSentiment"]
+            )
+              ? (e.outcomeSentiment as ExperienceRecord["outcomeSentiment"])
+              : "mixed";
+
+          const credibilityScore =
+            typeof e.credibilityScore === "number" && Number.isFinite(e.credibilityScore)
+              ? Math.min(100, Math.max(0, e.credibilityScore))
+              : 0;
+
+          return {
+            sourceId,
+            isFirstPerson: Boolean(e.isFirstPerson),
+            hasOutcome: Boolean(e.hasOutcome),
+            chosenOption: clampText(e.chosenOption, 80),
+            outcomeSentiment,
+            backgroundTag: clampText(e.backgroundTag, 60),
+            keyTakeaway: clampText(e.keyTakeaway, 240),
+            quote: typeof e.quote === "string" ? e.quote : String(e.quote ?? ""),
+            credibilityScore,
+            source,
+          };
+        });
+
+      const matchTier =
+        typeof s.matchTier === "string" &&
+        VALID_MATCH_TIERS.has(s.matchTier as NonNullable<RoundtableSeat["matchTier"]>)
+          ? (s.matchTier as RoundtableSeat["matchTier"])
+          : undefined;
+      const matchReason = clampText(s.matchReason, 120);
+
+      return {
+        seatId: typeof s.seatId === "string" ? s.seatId : String(s.seatId ?? ""),
+        label: typeof s.label === "string" ? s.label : String(s.label ?? ""),
+        stanceTag: typeof s.stanceTag === "string" ? s.stanceTag : String(s.stanceTag ?? ""),
+        outcomeTag: typeof s.outcomeTag === "string" ? s.outcomeTag : String(s.outcomeTag ?? ""),
+        personaSummary: clampText(s.personaSummary, 240),
+        experiences,
+        ...(matchTier ? { matchTier } : {}),
+        ...(matchReason ? { matchReason } : {}),
+      };
+    });
+}
 
 const SESSION_ID_PREFIX = "rt_s_";
 const SESSION_CACHE_MAX_ENTRIES = 400;
@@ -127,7 +250,7 @@ export function resolveVerifiedRoundtableSeats(params: {
         typeof params.seatSignature === "string" &&
         verifyRoundtableSeatsSignature(clientSeats, params.seatSignature)
       ) {
-        return { ok: true, seats: clientSeats, trustSource: "hmac" };
+        return { ok: true, seats: sanitizeVerifiedClientSeats(clientSeats), trustSource: "hmac" };
       }
       return {
         ok: false,
@@ -160,7 +283,7 @@ export function resolveVerifiedRoundtableSeats(params: {
         typeof params.seatSignature === "string" &&
         verifyRoundtableSeatsSignature(clientSeats, params.seatSignature)
       ) {
-        return { ok: true, seats: clientSeats, trustSource: "hmac" };
+        return { ok: true, seats: sanitizeVerifiedClientSeats(clientSeats), trustSource: "hmac" };
       }
       return {
         ok: false,
@@ -198,5 +321,5 @@ export function resolveVerifiedRoundtableSeats(params: {
     };
   }
 
-  return { ok: true, seats: clientSeats, trustSource: "hmac" };
+  return { ok: true, seats: sanitizeVerifiedClientSeats(clientSeats), trustSource: "hmac" };
 }

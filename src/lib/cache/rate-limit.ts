@@ -18,18 +18,36 @@ const globalBuckets =
   (globalForRateLimit.__jiujieRateLimitBuckets = new Map<string, BucketRecord>());
 
 const ALLOWED_TRUSTED_IP_HEADERS = new Set(["cf-connecting-ip", "x-real-ip"]);
+const VALID_IP_TOKEN_RE = /^[0-9a-fA-F.:_-]{1,64}$/;
+
+function sanitizeIpToken(raw: string | null | undefined): string | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 64 || !VALID_IP_TOKEN_RE.test(trimmed)) {
+    return null;
+  }
+  return trimmed;
+}
+
+function getTrustedProxyHops(): number {
+  const raw = process.env.TRUSTED_PROXY_HOPS?.trim();
+  if (!raw) return 1;
+  const parsed = Number(raw);
+  if (!Number.isInteger(parsed)) return 1;
+  return Math.min(5, Math.max(1, parsed));
+}
 
 /**
  * Extracts client IP without blindly trusting spoofable single-vendor headers.
  * - Only trusts `cf-connecting-ip` / `x-real-ip` when explicitly opted in via
- *   `TRUSTED_PROXY_IP_HEADER` (matching the actual edge proxy in front of Node).
- * - Otherwise uses the trailing (rightmost proxy-appended) `x-forwarded-for` entry.
+ *   `TRUSTED_PROXY_IP_HEADER` (never falling back to client-spoofable X-Forwarded-For).
+ * - Otherwise selects `parts[Math.max(0, parts.length - hops)]` from `x-forwarded-for`
+ *   using `TRUSTED_PROXY_HOPS` (integer 1..5, default 1).
  */
 export function extractClientIp(request: Request): string {
   const configuredHeader = process.env.TRUSTED_PROXY_IP_HEADER?.trim().toLowerCase();
   if (configuredHeader && ALLOWED_TRUSTED_IP_HEADERS.has(configuredHeader)) {
-    const trustedIp = request.headers.get(configuredHeader)?.trim();
-    if (trustedIp) return trustedIp;
+    return sanitizeIpToken(request.headers.get(configuredHeader)) ?? "local";
   }
 
   const xff = request.headers.get("x-forwarded-for");
@@ -38,8 +56,11 @@ export function extractClientIp(request: Request): string {
       .split(",")
       .map((part) => part.trim())
       .filter(Boolean);
-    const last = parts[parts.length - 1];
-    if (last) return last;
+    if (parts.length > 0) {
+      const hops = getTrustedProxyHops();
+      const selected = parts[Math.max(0, parts.length - hops)];
+      return sanitizeIpToken(selected) ?? "local";
+    }
   }
 
   return "local";
@@ -58,6 +79,7 @@ function peekSlidingWindow(
   if (recent.length >= limit) {
     const oldest = recent[0] ?? now;
     const retryAfterSec = Math.max(1, Math.ceil((oldest + windowMs - now) / 1000));
+    globalBuckets.delete(key);
     globalBuckets.set(key, { timestamps: recent, windowMs });
     return {
       recent,
@@ -80,15 +102,23 @@ function pruneExpiredOrEvictFifo(now: number): void {
     }
   }
 
-  // Pass 2: only fall back to FIFO eviction if map is still at or above MAX_BUCKETS
+  // Pass 2: if still at or above MAX_BUCKETS, evict down to 90% preferring lowest-hit / earliest-expiring non-global buckets
   if (globalBuckets.size >= MAX_BUCKETS) {
-    for (const candidateKey of globalBuckets.keys()) {
-      if (!candidateKey.startsWith("__global__:")) {
-        globalBuckets.delete(candidateKey);
-        if (globalBuckets.size < MAX_BUCKETS) {
-          break;
-        }
-      }
+    const targetSize = Math.floor(MAX_BUCKETS * 0.9);
+    const candidates: Array<{ key: string; hits: number; expiresAt: number }> = [];
+    for (const [candidateKey, record] of globalBuckets.entries()) {
+      if (candidateKey.startsWith("__global__:")) continue;
+      const latestTs = record.timestamps[record.timestamps.length - 1] ?? 0;
+      candidates.push({
+        key: candidateKey,
+        hits: record.timestamps.length,
+        expiresAt: latestTs + record.windowMs,
+      });
+    }
+    candidates.sort((a, b) => a.hits - b.hits || a.expiresAt - b.expiresAt);
+    for (const candidate of candidates) {
+      if (globalBuckets.size <= targetSize) break;
+      globalBuckets.delete(candidate.key);
     }
   }
 }
@@ -104,6 +134,9 @@ function recordSlidingWindowHit(
   recent.push(now);
   if (!existing && globalBuckets.size >= MAX_BUCKETS) {
     pruneExpiredOrEvictFifo(now);
+  }
+  if (existing) {
+    globalBuckets.delete(key);
   }
   globalBuckets.set(key, { timestamps: recent, windowMs });
 

@@ -34,7 +34,7 @@ export function stackPosterBlocks(
   return { placed, totalHeight: cursorY + bottomPadding };
 }
 
-const NO_LINE_START_PUNCT_RE = /^[。，、！？；：）》】」』”’.,!?;:)]$/;
+const NO_LINE_START_PUNCT_RE = /^[。，、！？；：）》】」』”’…—%％.,!?;:)\]}]$/;
 
 export function wrapCanvasText(
   ctx: Pick<CanvasRenderingContext2D, "measureText">,
@@ -51,12 +51,19 @@ export function wrapCanvasText(
       const test = line + ch;
       if (ctx.measureText(test).width > maxWidth && line.length > 0) {
         if (NO_LINE_START_PUNCT_RE.test(ch)) {
-          // CJK Kinsoku (避头点): never let a closing punctuation mark start a new line alone.
+          // CJK Kinsoku (避头点): never let closing punctuation or consecutive punctuation runs start a new line.
           const chars = Array.from(line);
-          if (chars.length >= 2) {
-            const carried = chars.pop() as string;
-            lines.push(chars.join(""));
-            line = carried + ch;
+          let cutIdx = chars.length;
+          while (cutIdx > 0 && NO_LINE_START_PUNCT_RE.test(chars[cutIdx - 1])) {
+            cutIdx -= 1;
+          }
+          if (cutIdx > 0) {
+            cutIdx -= 1;
+          }
+          const carried = chars.slice(cutIdx).join("") + ch;
+          if (cutIdx >= 1 && ctx.measureText(carried).width <= maxWidth) {
+            lines.push(chars.slice(0, cutIdx).join(""));
+            line = carried;
           } else {
             line = test;
           }
@@ -256,7 +263,11 @@ export async function downloadDecisionCardPng(
 
   const measureCanvas = document.createElement("canvas");
   const mctx = measureCanvas.getContext("2d");
-  if (!mctx) return false;
+  if (!mctx) {
+    measureCanvas.width = 0;
+    measureCanvas.height = 0;
+    return false;
+  }
 
   const blocks: PosterBlock[] = [];
 
@@ -1085,80 +1096,91 @@ export async function downloadDecisionCardPng(
   // Single-source vertical layout computation
   const { placed, totalHeight: height } = stackPosterBlocks(blocks, 124, 52);
 
+  const MAX_CANVAS_AREA = 16_000_000;
+  const MAX_CANVAS_DIM = 16_384;
+  const effectiveScale = Math.min(
+    scale,
+    Math.sqrt(MAX_CANVAS_AREA / Math.max(1, width * height)),
+    MAX_CANVAS_DIM / Math.max(width, height)
+  );
+
   const canvas = document.createElement("canvas");
-  canvas.width = width * scale;
-  canvas.height = height * scale;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return false;
-
-  ctx.scale(scale, scale);
-
-  const grad = ctx.createLinearGradient(0, 0, width, height);
-  grad.addColorStop(0, "#fbf8f2");
-  grad.addColorStop(0.55, "#ffffff");
-  grad.addColorStop(1, "#f5ede0");
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, width, height);
-
-  ctx.strokeStyle = "#d6be9c";
-  ctx.lineWidth = 3;
-  drawRoundedRect(ctx, 22, 22, width - 44, height - 44, 28);
-  ctx.stroke();
-
-  drawVintageCornerOrnaments(ctx, width, height);
-  drawBrassSalonSeal(ctx, width - padding - 50, 88, fontFamily, isDebate);
-
-  ctx.fillStyle = "#1763e8";
-  ctx.font = `700 20px ${fontFamily}`;
-  ctx.fillText(
-    isDebate ? "◯ 纠结圆桌 · 多方观点复盘卡" : "◯ 纠结圆桌 · 个人决策卡",
-    padding,
-    70,
-    titleMaxWidth
-  );
-
-  ctx.fillStyle = "#8c6838";
-  ctx.font = `500 13.5px ${fontFamily}`;
-  ctx.fillText(
-    `2026 知乎黑客松 S3 · 沙龙典藏版 · ${formatPosterDate(card.generatedAt)} · 溯源 ${card.sources.length} 篇原帖`,
-    padding,
-    93,
-    titleMaxWidth
-  );
-
-  ctx.save();
-  ctx.strokeStyle = "rgba(198, 165, 118, 0.65)";
-  ctx.lineWidth = 1.2;
-  ctx.beginPath();
-  ctx.moveTo(padding, 108);
-  ctx.lineTo(width - padding - 122, 108);
-  ctx.stroke();
-  ctx.restore();
-
-  for (const { block, topY } of placed) {
-    block.draw(ctx, topY);
-  }
-
-  const filename = isDebate
-    ? `纠结圆桌-多方观点复盘卡-${Date.now()}.png`
-    : `纠结圆桌-决策卡-${Date.now()}.png`;
-
   try {
+    canvas.width = Math.ceil(width * effectiveScale);
+    canvas.height = Math.ceil(height * effectiveScale);
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return false;
+
+    ctx.scale(effectiveScale, effectiveScale);
+
+    const grad = ctx.createLinearGradient(0, 0, width, height);
+    grad.addColorStop(0, "#fbf8f2");
+    grad.addColorStop(0.55, "#ffffff");
+    grad.addColorStop(1, "#f5ede0");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, width, height);
+
+    ctx.strokeStyle = "#d6be9c";
+    ctx.lineWidth = 3;
+    drawRoundedRect(ctx, 22, 22, width - 44, height - 44, 28);
+    ctx.stroke();
+
+    drawVintageCornerOrnaments(ctx, width, height);
+    drawBrassSalonSeal(ctx, width - padding - 50, 88, fontFamily, isDebate);
+
+    ctx.fillStyle = "#1763e8";
+    ctx.font = `700 20px ${fontFamily}`;
+    ctx.fillText(
+      isDebate ? "◯ 纠结圆桌 · 多方观点复盘卡" : "◯ 纠结圆桌 · 个人决策卡",
+      padding,
+      70,
+      titleMaxWidth
+    );
+
+    ctx.fillStyle = "#8c6838";
+    ctx.font = `500 13.5px ${fontFamily}`;
+    ctx.fillText(
+      `2026 知乎黑客松 S3 · 沙龙典藏版 · ${formatPosterDate(card.generatedAt)} · 溯源 ${card.sources.length} 篇原帖`,
+      padding,
+      93,
+      titleMaxWidth
+    );
+
+    ctx.save();
+    ctx.strokeStyle = "rgba(198, 165, 118, 0.65)";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(padding, 108);
+    ctx.lineTo(width - padding - 122, 108);
+    ctx.stroke();
+    ctx.restore();
+
+    for (const { block, topY } of placed) {
+      block.draw(ctx, topY);
+    }
+
+    const filename = isDebate
+      ? `纠结圆桌-多方观点复盘卡-${Date.now()}.png`
+      : `纠结圆桌-决策卡-${Date.now()}.png`;
+
     if (typeof canvas.toBlob === "function") {
       const blob = await new Promise<Blob | null>((resolve) =>
         canvas.toBlob((result) => resolve(result), "image/png")
       );
-      if (blob) {
+      if (blob && blob.size > 0) {
         const objectUrl = URL.createObjectURL(blob);
         const link = document.createElement("a");
         link.download = filename;
         link.href = objectUrl;
         link.click();
-        setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+        setTimeout(() => URL.revokeObjectURL(objectUrl), 15_000);
         return true;
       }
     }
     const dataUrl = canvas.toDataURL("image/png");
+    if (!dataUrl.startsWith("data:image/png;base64,") || dataUrl.length <= 64) {
+      return false;
+    }
     const link = document.createElement("a");
     link.download = filename;
     link.href = dataUrl;
@@ -1167,6 +1189,11 @@ export async function downloadDecisionCardPng(
   } catch (err) {
     console.error("Failed to export decision card PNG:", err);
     return false;
+  } finally {
+    canvas.width = 0;
+    canvas.height = 0;
+    measureCanvas.width = 0;
+    measureCanvas.height = 0;
   }
 }
 

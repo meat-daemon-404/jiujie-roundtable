@@ -3,6 +3,7 @@ import {
   cleanTextForSpeech,
   pickVoiceForSpeaker,
   selectChineseVoicePool,
+  splitSpeechChunks,
 } from "../useRoundtableVoice";
 
 describe("useRoundtableVoice helpers", () => {
@@ -42,5 +43,30 @@ describe("useRoundtableVoice helpers", () => {
     const pool = selectChineseVoicePool([{ name: "Google 普通话", lang: "zh-CN" }]);
     expect(pickVoiceForSpeaker(pool, "host")?.name).toBe("Google 普通话");
     expect(pickVoiceForSpeaker(pool, "seat", 2)?.name).toBe("Google 普通话");
+  });
+
+  it("splits speech text on sentence boundaries and slices overlong clauses at comma/space or hard maxChunkLen", () => {
+    expect(splitSpeechChunks("   ")).toEqual([]);
+
+    const sentences = splitSpeechChunks("第一句交代背景。第二句反问？第三句强调！第四句补充；\n第五句收尾");
+    expect(sentences).toEqual([
+      "第一句交代背景。",
+      "第二句反问？",
+      "第三句强调！",
+      "第四句补充；",
+      "第五句收尾",
+    ]);
+
+    // Prefers comma break when clause exceeds maxChunkLen
+    const commaClause = "前半句讲清楚核心成本，后半句讲清楚止损条件和退路安排";
+    const commaChunks = splitSpeechChunks(commaClause, 14);
+    expect(commaChunks).toEqual(["前半句讲清楚核心成本，", "后半句讲清楚止损条件和退路安", "排"]);
+    expect(commaChunks.every((c) => c.length <= 14)).toBe(true);
+
+    // Hard-slices unpunctuated long runs at maxChunkLen
+    const unpunctuated = "甲".repeat(25);
+    const hardChunks = splitSpeechChunks(unpunctuated, 10);
+    expect(hardChunks).toEqual(["甲".repeat(10), "甲".repeat(10), "甲".repeat(5)]);
+    expect(hardChunks.every((c) => c.length <= 10)).toBe(true);
   });
 });

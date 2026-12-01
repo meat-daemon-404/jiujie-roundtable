@@ -7,6 +7,7 @@ import {
   resolveVerifiedRoundtableSeats,
   saveServerRoundtableSession,
 } from "../session-store";
+import type { RoundtableSeat } from "../types";
 
 describe("session-store & 3-tier verified seat resolution", () => {
   beforeEach(() => {
@@ -111,5 +112,80 @@ describe("session-store & 3-tier verified seat resolution", () => {
       expect(res.status).toBe(403);
       expect(res.code).toBe("SESSION_EXPIRED");
     }
+  });
+
+  it("returns 400 cleanly for null seats or null experiences instead of throwing", () => {
+    const resNullSeat = resolveVerifiedRoundtableSeats({
+      seats: [null as unknown as RoundtableSeat],
+    });
+    expect(resNullSeat.ok).toBe(false);
+    if (!resNullSeat.ok) expect(resNullSeat.status).toBe(400);
+
+    const pack = getPresetById("ky-vs-work");
+    if (!pack) return;
+    const nullExpSeats = structuredClone(pack.seats);
+    nullExpSeats[0].experiences = [null as unknown as (typeof nullExpSeats)[0]["experiences"][0]];
+    const resNullExp = resolveVerifiedRoundtableSeats({
+      seats: nullExpSeats,
+    });
+    expect(resNullExp.ok).toBe(false);
+    if (!resNullExp.ok) expect(resNullExp.status).toBe(400);
+  });
+
+  it("sanitizes unsigned fields and strips unknown keys on the stateless HMAC path", () => {
+    const pack = getPresetById("sz-vs-hometown");
+    if (!pack) return;
+    const sig = signRoundtableSeats(pack.seats);
+
+    const mutated = structuredClone(pack.seats) as Array<
+      RoundtableSeat & Record<string, unknown>
+    >;
+    const firstSeat = mutated[0];
+    const firstExp = firstSeat.experiences[0] as (typeof firstSeat.experiences)[0] &
+      Record<string, unknown>;
+    const firstSource = firstExp.source as (typeof firstExp.source) & Record<string, unknown>;
+
+    // Tamper unsigned fields without altering signed digest fields
+    const originalSourceId = firstExp.sourceId;
+    firstSource.sourceId = "spoofed_source_id";
+    firstSource.commentCount = 999_999_999;
+    firstSource.mentionedYear = 2099;
+    firstSource.origin = "evil_origin" as unknown as typeof firstSource.origin;
+    firstSource.extraSourceKey = "should_be_stripped";
+
+    firstExp.outcomeSentiment = "evil_sentiment" as unknown as typeof firstExp.outcomeSentiment;
+    firstExp.extraExpKey = "should_be_stripped";
+
+    firstSeat.personaSummary = "P".repeat(400);
+    firstSeat.matchTier = "ultra" as unknown as typeof firstSeat.matchTier;
+    firstSeat.matchReason = "R".repeat(200);
+    firstSeat.extraSeatKey = "should_be_stripped";
+
+    const res = resolveVerifiedRoundtableSeats({
+      seats: mutated,
+      seatSignature: sig,
+    });
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.trustSource).toBe("hmac");
+
+    const cleanSeat = res.seats[0] as RoundtableSeat & Record<string, unknown>;
+    const cleanExp = cleanSeat.experiences[0] as (typeof cleanSeat.experiences)[0] &
+      Record<string, unknown>;
+    const cleanSource = cleanExp.source as (typeof cleanExp.source) & Record<string, unknown>;
+
+    expect(cleanSource.sourceId).toBe(originalSourceId);
+    expect(cleanSource.commentCount).toBe(10_000_000);
+    expect(cleanSource.mentionedYear).toBe(2026);
+    expect(cleanSource.origin).toBeUndefined();
+    expect("extraSourceKey" in cleanSource).toBe(false);
+
+    expect(cleanExp.outcomeSentiment).toBe("mixed");
+    expect("extraExpKey" in cleanExp).toBe(false);
+
+    expect(cleanSeat.personaSummary.length).toBe(240);
+    expect(cleanSeat.matchTier).toBeUndefined();
+    expect(cleanSeat.matchReason?.length).toBe(120);
+    expect("extraSeatKey" in cleanSeat).toBe(false);
   });
 });

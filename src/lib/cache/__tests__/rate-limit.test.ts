@@ -78,6 +78,69 @@ describe("extractClientIp", () => {
     const req = new Request("https://example.com/api/test");
     expect(extractClientIp(req)).toBe("local");
   });
+
+  it("does not fall back to spoofable x-forwarded-for when TRUSTED_PROXY_IP_HEADER is configured but absent or invalid", () => {
+    const prev = process.env.TRUSTED_PROXY_IP_HEADER;
+    try {
+      process.env.TRUSTED_PROXY_IP_HEADER = "cf-connecting-ip";
+      const missingHeaderReq = new Request("https://example.com/api/test", {
+        headers: {
+          "x-forwarded-for": "203.0.113.55",
+        },
+      });
+      expect(extractClientIp(missingHeaderReq)).toBe("local");
+
+      const invalidCharReq = new Request("https://example.com/api/test", {
+        headers: {
+          "cf-connecting-ip": "1.2.3.4;drop",
+          "x-forwarded-for": "203.0.113.55",
+        },
+      });
+      expect(extractClientIp(invalidCharReq)).toBe("local");
+
+      const tooLongReq = new Request("https://example.com/api/test", {
+        headers: {
+          "cf-connecting-ip": "a".repeat(65),
+          "x-forwarded-for": "203.0.113.55",
+        },
+      });
+      expect(extractClientIp(tooLongReq)).toBe("local");
+    } finally {
+      if (prev === undefined) delete process.env.TRUSTED_PROXY_IP_HEADER;
+      else process.env.TRUSTED_PROXY_IP_HEADER = prev;
+    }
+  });
+
+  it("supports TRUSTED_PROXY_HOPS (1..5) and rejects malformed x-forwarded-for tokens", () => {
+    const prevHeader = process.env.TRUSTED_PROXY_IP_HEADER;
+    const prevHops = process.env.TRUSTED_PROXY_HOPS;
+    delete process.env.TRUSTED_PROXY_IP_HEADER;
+    try {
+      process.env.TRUSTED_PROXY_HOPS = "2";
+      const req = new Request("https://example.com/api/test", {
+        headers: {
+          "x-forwarded-for": "198.51.100.1, 203.0.113.9, 10.0.0.1",
+        },
+      });
+      expect(extractClientIp(req)).toBe("203.0.113.9");
+
+      process.env.TRUSTED_PROXY_HOPS = "9"; // clamped to 5 -> index 0
+      expect(extractClientIp(req)).toBe("198.51.100.1");
+
+      process.env.TRUSTED_PROXY_HOPS = "1";
+      const badTokenReq = new Request("https://example.com/api/test", {
+        headers: {
+          "x-forwarded-for": "203.0.113.9, bad/ip token",
+        },
+      });
+      expect(extractClientIp(badTokenReq)).toBe("local");
+    } finally {
+      if (prevHeader === undefined) delete process.env.TRUSTED_PROXY_IP_HEADER;
+      else process.env.TRUSTED_PROXY_IP_HEADER = prevHeader;
+      if (prevHops === undefined) delete process.env.TRUSTED_PROXY_HOPS;
+      else process.env.TRUSTED_PROXY_HOPS = prevHops;
+    }
+  });
 });
 
 describe("checkRequestRateLimit", () => {
@@ -154,5 +217,39 @@ describe("checkRequestRateLimit", () => {
     expect(r1.allowed).toBe(true);
     expect(r2.allowed).toBe(true);
     expect(r3.allowed).toBe(false);
+  });
+
+  it("evicts lowest-hit buckets down to 90% capacity while preserving active high-hit and __global__ buckets", () => {
+    const globalForRateLimit = globalThis as unknown as {
+      __jiujieRateLimitBuckets?: Map<string, { timestamps: number[]; windowMs: number }>;
+    };
+    const buckets = globalForRateLimit.__jiujieRateLimitBuckets;
+    buckets?.clear();
+
+    const now = Date.now();
+    const globalKey = "__global__:evict_test";
+    const heavyKey = "evict_test:198.51.100.200";
+    const shortExpiringKey = "evict_test:short_ttl";
+
+    // Seed global bucket, an active high-hit bucket, and an early-expiring 1-hit bucket
+    expect(checkSlidingWindowLimit(globalKey, 100, 60_000, now).allowed).toBe(true);
+    for (let i = 0; i < 5; i++) {
+      expect(checkSlidingWindowLimit(heavyKey, 5, 60_000, now + i).allowed).toBe(true);
+    }
+    expect(checkSlidingWindowLimit(heavyKey, 5, 60_000, now + 6).allowed).toBe(false);
+    expect(checkSlidingWindowLimit(shortExpiringKey, 5, 10_000, now + 5).allowed).toBe(true);
+
+    // Fill remaining slots up to MAX_BUCKETS (4000) + 1 more to trigger Pass 2 eviction
+    for (let i = 0; i < 3998; i++) {
+      checkSlidingWindowLimit(`evict_test:churn_${i}`, 5, 60_000, now + 10);
+    }
+
+    // Pass 2 evicts down to 90% (3600) before inserting the triggering key -> 3601 total
+    expect(buckets?.size).toBe(3601);
+    expect(buckets?.has(globalKey)).toBe(true);
+    expect(buckets?.has(heavyKey)).toBe(true);
+    expect(buckets?.has(shortExpiringKey)).toBe(false);
+    // Heavy abuser must still remain rate-limited
+    expect(checkSlidingWindowLimit(heavyKey, 5, 60_000, now + 20).allowed).toBe(false);
   });
 });

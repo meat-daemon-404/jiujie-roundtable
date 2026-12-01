@@ -63,7 +63,7 @@ const CONCRETE_DATA_RE =
 const HEDGED_RE =
   /(可能|也许|取决于|看个人|因人而异|不一定|对我来说|个人经历|仅供参考|前提是|分情况|至少|如果)/g;
 const ABSOLUTE_RE =
-  /(绝对|一定|必然|千万别|肯定会|毫无意义|彻底废了|永远|百分之百|100%|只能|唯一出路)/g;
+  /((?<!不|非|未|未必)绝对|(?<!不|非|未|未必)一定(?!程度|比例|范围|风险|阶段|时间|基础|帮助|空间|影响|意义|作用)|必然|千万别|肯定会|毫无意义|彻底废了|永远|百分之百|100%|只能|唯一出路)/g;
 const EMOTIONAL_PUNCT_RE = /[！!]{1,}|[？?]{2,}/g;
 
 export interface CredibilitySegment {
@@ -159,10 +159,11 @@ export function segmentCredibilityExcerpt(text: string): CredibilitySegment[] {
  */
 export function auditSourceCredibility(text: string): SourceCredibilityAudit {
   const normalized = text.trim();
+  const segments = segmentCredibilityExcerpt(normalized);
   const isFirstPerson = FIRST_PERSON_RE.test(normalized);
   const hasConcreteData = CONCRETE_DATA_RE.test(normalized);
-  const hedgedCount = normalized.match(HEDGED_RE)?.length ?? 0;
-  const absoluteCount = normalized.match(ABSOLUTE_RE)?.length ?? 0;
+  const hedgedCount = segments.filter((s) => s.kind === "hedge").length;
+  const absoluteCount = segments.filter((s) => s.kind === "absolute").length;
   const emotionalPunctCount = normalized.match(EMOTIONAL_PUNCT_RE)?.length ?? 0;
 
   let toneLabel: SourceCredibilityAudit["toneLabel"] = "冷静克制";

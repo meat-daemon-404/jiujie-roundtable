@@ -21,4 +21,20 @@ describe("LruTtlCache", () => {
     expect(cache.get("k1", 4)).toBe(1);
     expect(cache.get("k3", 4)).toBe(3);
   });
+
+  it("purges expired mixed-TTL entries before evicting an older live entry at capacity", () => {
+    const cache = new LruTtlCache<string>(2, 10_000);
+    // Older entry with long TTL (expires at 10_000)
+    cache.set("live-old", "keep-me", 10_000, 0);
+    // Newer entry with short TTL (expires at 110)
+    cache.set("expired-new", "drop-me", 100, 10);
+
+    // At t=200, expired-new is stale; inserting fresh should purge expired-new and keep live-old
+    cache.set("fresh", "new-value", 10_000, 200);
+
+    expect(cache.size).toBe(2);
+    expect(cache.get("expired-new", 200)).toBeUndefined();
+    expect(cache.get("live-old", 200)).toBe("keep-me");
+    expect(cache.get("fresh", 200)).toBe("new-value");
+  });
 });

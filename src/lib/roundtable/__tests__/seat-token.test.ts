@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { getPresetById } from "../presets";
 import {
+  canonicalSeatDigest,
   hasOnlyValidZhihuUrls,
   signRoundtableSeats,
   verifyRoundtableSeatsSignature,
 } from "../seat-token";
+import type { RoundtableSeat } from "../types";
 
 describe("seat-token HMAC integrity", () => {
   it("signs and verifies valid seats, and rejects tampered source URLs", () => {
@@ -54,5 +56,29 @@ describe("seat-token HMAC integrity", () => {
     const tamperedAuthor = structuredClone(pack.seats);
     tamperedAuthor[0].experiences[0].source.authorName = `${tamperedAuthor[0].experiences[0].source.authorName}_fake`;
     expect(verifyRoundtableSeatsSignature(tamperedAuthor, sig)).toBe(false);
+  });
+
+  it("safely rejects null/non-object seats or experiences without throwing and never signs matchTier/matchReason", () => {
+    const pack = getPresetById("ky-vs-work");
+    expect(pack).toBeDefined();
+    if (!pack) return;
+
+    expect(hasOnlyValidZhihuUrls([null as unknown as RoundtableSeat])).toBe(false);
+    expect(hasOnlyValidZhihuUrls(["bad" as unknown as RoundtableSeat])).toBe(false);
+
+    const nullExpSeat = structuredClone(pack.seats);
+    nullExpSeat[0].experiences = [null as unknown as (typeof nullExpSeat)[0]["experiences"][0]];
+    expect(hasOnlyValidZhihuUrls(nullExpSeat)).toBe(false);
+
+    expect(() => canonicalSeatDigest([null as unknown as RoundtableSeat])).not.toThrow();
+    expect(() => canonicalSeatDigest(nullExpSeat)).not.toThrow();
+
+    // Invariant #1: matchTier and matchReason must never affect canonicalSeatDigest / signature
+    const sig = signRoundtableSeats(pack.seats);
+    const withMatchMeta = structuredClone(pack.seats);
+    withMatchMeta[0].matchTier = "high";
+    withMatchMeta[0].matchReason = "背景高度相似";
+    expect(canonicalSeatDigest(withMatchMeta)).toBe(canonicalSeatDigest(pack.seats));
+    expect(verifyRoundtableSeatsSignature(withMatchMeta, sig)).toBe(true);
   });
 });
