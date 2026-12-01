@@ -72,7 +72,7 @@
     .deck-controls {
       position: fixed;
       left: 50%;
-      bottom: 22px;
+      bottom: 14px;
       transform: translateX(-50%);
       z-index: 1000;
     }
@@ -195,7 +195,7 @@
       position: relative;
       width: 1920px;
       height: 1080px;
-      padding: 68px 88px 84px;
+      padding: 60px 88px 118px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
@@ -625,16 +625,18 @@
     .deck-controls {
       display: inline-flex;
       align-items: center;
-      gap: 10px;
-      padding: 8px 14px;
+      gap: 8px;
+      max-width: calc(100vw - 20px);
+      padding: 6px 12px;
       border-radius: 999px;
-      background: rgba(24, 20, 16, 0.84);
-      border: 1px solid rgba(216, 183, 132, 0.32);
+      background: rgba(24, 20, 16, 0.86);
+      border: 1px solid rgba(216, 183, 132, 0.34);
       backdrop-filter: blur(10px);
       color: #f6efe4;
       font-family: var(--font-sans);
       font-size: 13px;
-      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4);
+      white-space: nowrap;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.38);
     }
 
     .ctrl-btn {
@@ -642,9 +644,12 @@
       background: rgba(255, 255, 255, 0.08);
       color: #f6efe4;
       border-radius: 999px;
-      padding: 6px 12px;
-      font-size: 13px;
+      padding: 5px 11px;
+      font-size: 12px;
       font-weight: 600;
+      line-height: 1.25;
+      white-space: nowrap;
+      flex-shrink: 0;
       cursor: pointer;
       transition: background 0.16s ease;
     }
@@ -656,6 +661,35 @@
     .ctrl-btn[aria-pressed="true"] {
       background: #1763e8;
       color: #fff;
+    }
+
+    .ctrl-label-wide {
+      display: inline;
+    }
+
+    @media (max-width: 640px) {
+      .deck-controls {
+        gap: 6px;
+        padding: 5px 10px;
+      }
+
+      .ctrl-btn {
+        padding: 5px 9px;
+        font-size: 12px;
+      }
+
+      .ctrl-label-wide {
+        display: none;
+      }
+
+      .dot-nav {
+        gap: 5px;
+        padding: 0 2px;
+      }
+
+      .dot-btn.active {
+        width: 16px;
+      }
     }
 
     .dot-nav {
@@ -856,9 +890,9 @@
                 </g>
 
                 <!-- 6 o'clock User Seat -->
-                <g transform="translate(226, 578)">
-                  <rect width="228" height="66" rx="18" fill="#1c1917" />
-                  <text x="114" y="41" text-anchor="middle" font-size="20" font-weight="800" fill="#f8e5c6">🪑 你的专属主位 · 决策权归你</text>
+                <g transform="translate(174, 578)">
+                  <rect width="332" height="66" rx="18" fill="#1c1917" />
+                  <text x="166" y="41" text-anchor="middle" font-size="20" font-weight="800" fill="#f8e5c6">🪑 你的专属主位 · 决策权归你</text>
                 </g>
               </svg>
             </div>
@@ -934,7 +968,7 @@
             <p class="subtitle">8 场 100% 真实知乎原帖预置包 <strong>0ms 秒入座</strong>，同时支持现场粘贴任意知乎问题 URL 或点击热榜实时聚席。</p>
           </div>
 
-          <div class="grid-3 reveal reveal-d2" style="margin-top: 28px; flex: 1;">
+          <div class="grid-3 reveal reveal-d2" style="margin-top: 26px; margin-bottom: 24px; flex: 1;">
             <div class="card" style="display: flex; flex-direction: column; justify-content: space-between;">
               <div>
                 <span class="demo-step-num">DEMO 01 · 0:25</span>
@@ -1230,12 +1264,12 @@
 
   <!-- Presenter Controls (outside fixed 1920x1080 stage) -->
   <nav class="deck-controls" aria-label="幻灯片播放控制">
-    <button type="button" class="ctrl-btn" id="prevBtn" aria-label="上一页">← 上一页</button>
+    <button type="button" class="ctrl-btn" id="prevBtn" aria-label="上一页">←<span class="ctrl-label-wide"> 上一页</span></button>
     <div class="dot-nav" id="dotNav" role="tablist" aria-label="页码快速跳转"></div>
     <span class="slide-counter" id="slideCounter">01 / 06</span>
-    <button type="button" class="ctrl-btn" id="nextBtn" aria-label="下一页">下一页 →</button>
-    <button type="button" class="ctrl-btn" id="notesBtn" aria-pressed="false" title="快捷键 N">提词器 (N)</button>
-    <button type="button" class="ctrl-btn" id="fsBtn" title="快捷键 F">全屏 (F)</button>
+    <button type="button" class="ctrl-btn" id="nextBtn" aria-label="下一页"><span class="ctrl-label-wide">下一页 </span>→</button>
+    <button type="button" class="ctrl-btn" id="notesBtn" aria-pressed="false" title="快捷键 N">提词<span class="ctrl-label-wide">器 (N)</span></button>
+    <button type="button" class="ctrl-btn" id="fsBtn" title="快捷键 F">全屏<span class="ctrl-label-wide"> (F)</span></button>
   </nav>
 
   <aside class="speaker-notes-drawer" id="notesDrawer" aria-live="polite">
