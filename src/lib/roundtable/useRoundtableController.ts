@@ -985,6 +985,7 @@ export function useRoundtableController() {
 
   const handleChangeRawInput = (value: string) => dispatch({ type: "CHANGE_RAW_INPUT", value });
   const handleOpenSavedCard = (savedCard: DecisionCard, recordId?: string) => {
+    beginNewSessionEpoch();
     const resolvedId =
       recordId ??
       savedHistory.find((h) => h.card.generatedAt === savedCard.generatedAt)?.id ??

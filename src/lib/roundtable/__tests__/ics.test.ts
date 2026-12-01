@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { buildDecisionReviewIcs } from "../ics";
+import { buildDecisionReviewIcs, foldIcsLine } from "../ics";
 import type { DecisionCard } from "../types";
 
 describe("buildDecisionReviewIcs", () => {
-  it("generates a valid RFC-5545 ICS calendar event with alarm and escaped fields", () => {
+  it("generates a valid RFC-5545 ICS calendar event with <=75-octet UTF-8 folding, alarm, and escaped fields", () => {
     const sampleCard: DecisionCard = {
       dilemmaTitle: "大厂高薪加班 vs 国企稳定",
       topFactors: ["薪资", "健康,精力"],
@@ -21,13 +21,32 @@ describe("buildDecisionReviewIcs", () => {
       now: new Date("2026-11-26T00:00:00.000Z"),
     });
 
-    expect(ics).toContain("BEGIN:VCALENDAR\r\n");
-    expect(ics).toContain("BEGIN:VEVENT\r\n");
-    expect(ics).toContain("BEGIN:VALARM\r\n");
-    expect(ics).toContain("SUMMARY:【纠结圆桌 · 7日复盘】大厂高薪加班 vs 国企稳定");
-    expect(ics).toContain("今晚联系一位目标部门前辈聊15分钟");
-    expect(ics).toContain("健康\\,精力");
-    expect(ics).toContain("把选择权握在自己手里\\;不焦虑。");
-    expect(ics).toContain("END:VCALENDAR\r\n");
+    // Every physical line must respect RFC 5545 Section 3.1 (<= 75 UTF-8 octets)
+    const encoder = new TextEncoder();
+    const physicalLines = ics.split("\r\n").filter((l) => l.length > 0);
+    for (const line of physicalLines) {
+      expect(encoder.encode(line).length).toBeLessThanOrEqual(75);
+    }
+
+    // Unfolded content must preserve all escaped Chinese fields intact without broken surrogates
+    const unfolded = ics.replace(/\r\n /g, "");
+    expect(unfolded).toContain("BEGIN:VCALENDAR\r\n");
+    expect(unfolded).toContain("BEGIN:VEVENT\r\n");
+    expect(unfolded).toContain("BEGIN:VALARM\r\n");
+    expect(unfolded).toContain("SUMMARY:【纠结圆桌 · 7日复盘】大厂高薪加班 vs 国企稳定");
+    expect(unfolded).toContain("今晚联系一位目标部门前辈聊15分钟");
+    expect(unfolded).toContain("健康\\,精力");
+    expect(unfolded).toContain("把选择权握在自己手里\\;不焦虑。");
+    expect(unfolded).toContain("END:VCALENDAR\r\n");
+  });
+
+  it("foldIcsLine never splits multi-byte CJK characters or emoji", () => {
+    const longLine = `SUMMARY:${"考研工作平衡🎯".repeat(12)}`;
+    const folded = foldIcsLine(longLine);
+    const encoder = new TextEncoder();
+    for (const part of folded.split("\r\n")) {
+      expect(encoder.encode(part).length).toBeLessThanOrEqual(75);
+    }
+    expect(folded.replace(/\r\n /g, "")).toBe(longLine);
   });
 });

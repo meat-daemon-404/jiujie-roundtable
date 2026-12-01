@@ -8,6 +8,36 @@ function escapeIcsText(value: string): string {
     .replace(/;/g, "\\;");
 }
 
+/**
+ * Folds an iCalendar content line per RFC 5545 Section 3.1 (<= 75 UTF-8 octets per line,
+ * continuation lines prefixed with a single space) without ever splitting multi-byte CJK code points.
+ */
+export function foldIcsLine(line: string, maxOctets = 75): string {
+  const encoder = new TextEncoder();
+  if (encoder.encode(line).length <= maxOctets) return line;
+
+  const chunks: string[] = [];
+  let current = "";
+  let currentOctets = 0;
+
+  for (const ch of line) {
+    const chOctets = encoder.encode(ch).length;
+    const limit = chunks.length === 0 ? maxOctets : maxOctets - 1; // Reserve 1 byte for leading space
+    if (currentOctets + chOctets > limit && current.length > 0) {
+      chunks.push(chunks.length === 0 ? current : ` ${current}`);
+      current = ch;
+      currentOctets = chOctets;
+    } else {
+      current += ch;
+      currentOctets += chOctets;
+    }
+  }
+  if (current.length > 0) {
+    chunks.push(chunks.length === 0 ? current : ` ${current}`);
+  }
+  return chunks.join("\r\n");
+}
+
 function formatUtcTimestamp(date: Date): string {
   const pad = (n: number) => String(n).padStart(2, "0");
   return (
@@ -88,5 +118,5 @@ export function buildDecisionReviewIcs(
     "END:VCALENDAR",
   ];
 
-  return `${lines.join("\r\n")}\r\n`;
+  return `${lines.map((l) => foldIcsLine(l)).join("\r\n")}\r\n`;
 }

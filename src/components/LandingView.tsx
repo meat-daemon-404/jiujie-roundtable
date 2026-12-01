@@ -177,7 +177,10 @@ export function LandingView({
                   type="button"
                   disabled={isBusy}
                   title="示例知乎问题：一个二战失败的计算机学生如何求职？（zhihu.com/question/272058469）"
-                  onClick={() => onChangeRawInput(SAMPLE_ZHIHU_QUESTION_INPUT)}
+                  onClick={() => {
+                    onChangeRawInput(SAMPLE_ZHIHU_QUESTION_INPUT);
+                    document.getElementById("dilemma-input")?.focus();
+                  }}
                   className="min-h-9 rounded-lg border border-blue-200/80 bg-blue-50/60 px-2.5 py-1 text-xs font-medium text-blue-700 transition hover:bg-blue-100 disabled:opacity-40"
                 >
                   🔗 试用真实知乎问题
@@ -306,11 +309,11 @@ export function LandingView({
             </span>
           </div>
           <div className="mt-2.5 grid gap-2.5 sm:grid-cols-2">
-            {hotDilemmas.map((h) => {
+            {hotDilemmas.map((h, idx) => {
               const isDebateHot = h.kind === "debate";
               return (
                 <button
-                  key={h.url}
+                  key={`${h.url}_${idx}`}
                   type="button"
                   disabled={isBusy}
                   onClick={() =>

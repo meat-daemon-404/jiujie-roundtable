@@ -21,6 +21,7 @@ export function ZhihuAuthBadge({
     authenticated: false,
     user: null,
   });
+  const [loggingOut, setLoggingOut] = useState(false);
   const onAuthChangeRef = useRef(onAuthChange);
 
   useEffect(() => {
@@ -28,34 +29,51 @@ export function ZhihuAuthBadge({
   }, [onAuthChange]);
 
   useEffect(() => {
-    let cancelled = false;
-    fetch("/api/auth/zhihu/me")
-      .then((r) => r.json())
-      .then((d: { configured?: boolean; authenticated?: boolean; user?: ZhihuUserProfile | null }) => {
-        if (cancelled) return;
-        const nextUser = d.authenticated && d.user ? d.user : null;
-        setAuth({
-          loaded: true,
-          configured: Boolean(d.configured),
-          authenticated: Boolean(d.authenticated),
-          user: nextUser,
-        });
-        onAuthChangeRef.current?.(nextUser);
-      })
+    const controller = new AbortController();
+    fetch("/api/auth/zhihu/me", { signal: controller.signal })
+      .then((r) => (r.ok ? r.json() : null))
+      .then(
+        (
+          d: { configured?: boolean; authenticated?: boolean; user?: ZhihuUserProfile | null } | null
+        ) => {
+          if (controller.signal.aborted) return;
+          if (!d) {
+            setAuth((prev) => ({ ...prev, loaded: true }));
+            onAuthChangeRef.current?.(null);
+            return;
+          }
+          const nextUser = d.authenticated && d.user ? d.user : null;
+          setAuth({
+            loaded: true,
+            configured: Boolean(d.configured),
+            authenticated: Boolean(d.authenticated),
+            user: nextUser,
+          });
+          onAuthChangeRef.current?.(nextUser);
+        }
+      )
       .catch(() => {
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
         setAuth((prev) => ({ ...prev, loaded: true }));
         onAuthChangeRef.current?.(null);
       });
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, []);
 
   const handleLogout = async () => {
-    await fetch("/api/auth/zhihu/logout", { method: "POST" });
-    setAuth((prev) => ({ ...prev, authenticated: false, user: null }));
-    onAuthChangeRef.current?.(null);
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      await fetch("/api/auth/zhihu/logout", { method: "POST" });
+    } catch {
+      // Clear local client badge state even if network hiccups
+    } finally {
+      setLoggingOut(false);
+      setAuth((prev) => ({ ...prev, authenticated: false, user: null }));
+      onAuthChangeRef.current?.(null);
+    }
   };
 
   if (!auth.loaded) return null;
@@ -81,10 +99,11 @@ export function ZhihuAuthBadge({
         </span>
         <button
           type="button"
+          disabled={loggingOut}
           onClick={handleLogout}
-          className="text-slate-400 hover:text-slate-700"
+          className="text-slate-400 hover:text-slate-700 disabled:opacity-40"
         >
-          退出
+          {loggingOut ? "退出中…" : "退出"}
         </button>
       </div>
     );

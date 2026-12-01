@@ -65,7 +65,7 @@ export async function conveneRoundtable(
     if (preset && preset.id === options.preferPresetId && preset.isRealZhihuPack) {
       const enriched = enrichSeatSimilarity(preset.seats, breakdown, {
         followUpNote,
-        hasUserBackground: false,
+        hasUserBackground: Boolean(followUpNote?.trim()),
       });
       const sources = enriched.flatMap((s) => s.experiences.map((e) => e.source));
       const audit =
