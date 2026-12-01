@@ -1,6 +1,24 @@
 "use client";
 
 import { useEffect, useRef, useState, type RefObject } from "react";
+import {
+  ArrowDown,
+  ArrowRight,
+  BellRing,
+  FileCheck2,
+  Hand,
+  Mic,
+  Paperclip,
+  Play,
+  Send,
+  SkipForward,
+  Square,
+  Swords,
+  ThumbsUp,
+  Volume2,
+  VolumeX,
+  X,
+} from "lucide-react";
 import { MESSAGES } from "@/lib/i18n/messages";
 import { CITATION_ID, CITATION_SPLIT, SEAT_PALETTE } from "@/lib/roundtable/constants";
 import { deriveSpokenSeatIds } from "@/lib/roundtable/roundtable-view-model";
@@ -198,14 +216,15 @@ export function MinutesPanel({
           <div className="flex items-center gap-2">
             <h2 className="text-sm font-bold text-stone-900">{t.minutesTitle}</h2>
             {resonatedCount > 0 && (
-              <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-emerald-700">
-                👍 {resonatedCount}
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-emerald-700">
+                <ThumbsUp className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden="true" />
+                <span>{resonatedCount}</span>
               </span>
             )}
           </div>
           <p className="truncate text-[11px] text-stone-500">
             {isDebate
-              ? "每句经历带 [来源] 可核验知乎原帖 · 点 🔊 可朗读听会"
+              ? "每句经历带 [来源] 可核验知乎原帖 · 支持语音朗读听会"
               : t.minutesSub}
           </p>
         </div>
@@ -215,9 +234,10 @@ export function MinutesPanel({
               type="button"
               onClick={handlePlayAll}
               title="一键像听播客一样连播本场圆桌全部发言"
-              className="rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-semibold text-blue-700 transition hover:bg-blue-100"
+              className="tactile-btn inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-100"
             >
-              ▶ 连播本场
+              <Play className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden="true" />
+              <span>连播本场</span>
             </button>
           )}
           {voice.supported && (
@@ -226,22 +246,30 @@ export function MinutesPanel({
               aria-pressed={voice.voiceMode}
               onClick={voice.toggleVoiceMode}
               title="开启后将用差异化语调自动朗读圆桌发言"
-              className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+              className={`tactile-btn inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
                 voice.voiceMode
                   ? "bg-blue-600 text-white shadow-2xs"
                   : "border border-stone-200 bg-white text-stone-600 hover:border-blue-300 hover:text-blue-700"
               }`}
             >
-              {voice.voiceMode ? t.voiceModeOn : t.voiceModeOff}
+              {voice.voiceMode ? (
+                <Volume2 className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden="true" />
+              ) : (
+                <VolumeX className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden="true" />
+              )}
+              <span>
+                {(voice.voiceMode ? t.voiceModeOn : t.voiceModeOff).replace(/^(?:🔊|🔇)\s*/u, "")}
+              </span>
             </button>
           )}
           {isRoundStreaming && (
             <button
               type="button"
               onClick={onInterruptStream}
-              className="rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
+              className="tactile-btn inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
             >
-              {t.interruptBtn}
+              <Hand className="h-3 w-3 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+              <span>{t.interruptBtn.replace(/^✋\s*/u, "")}</span>
             </button>
           )}
           <span className="rounded-full bg-white px-2.5 py-1 text-[11px] font-medium tabular-nums text-stone-500 shadow-2xs">
@@ -265,8 +293,9 @@ export function MinutesPanel({
                 style={{ animationDelay: "320ms" }}
               />
             </span>
-            <span className="truncate font-semibold">
-              🎙️ 正在播报：{activeVoiceTurn.speakerName}
+            <span className="inline-flex min-w-0 items-center gap-1.5 truncate font-semibold">
+              <Mic className="h-3.5 w-3.5 shrink-0 text-amber-200" strokeWidth={2} aria-hidden="true" />
+              <span className="truncate">正在播报：{activeVoiceTurn.speakerName}</span>
             </span>
             {(voice.distinctVoiceCount ?? 0) >= 2 && (
               <span className="hidden shrink-0 rounded-full bg-white/15 px-1.5 py-0.5 text-[11px] sm:inline">
@@ -283,7 +312,7 @@ export function MinutesPanel({
             <button
               type="button"
               onClick={voice.cyclePlaybackRate}
-              className="min-h-7 rounded-md bg-white/15 px-2.5 py-1 text-[11px] font-semibold hover:bg-white/25"
+              className="tactile-btn min-h-7 rounded-md bg-white/15 px-2.5 py-1 text-[11px] font-semibold hover:bg-white/25"
             >
               {voice.playbackRate}×
             </button>
@@ -291,17 +320,19 @@ export function MinutesPanel({
               <button
                 type="button"
                 onClick={voice.skipNext}
-                className="min-h-7 rounded-md bg-white/15 px-2.5 py-1 text-[11px] font-semibold hover:bg-white/25"
+                className="tactile-btn inline-flex min-h-7 items-center gap-1 rounded-md bg-white/15 px-2.5 py-1 text-[11px] font-semibold hover:bg-white/25"
               >
-                ⏭ 下一位
+                <SkipForward className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden="true" />
+                <span>下一位</span>
               </button>
             )}
             <button
               type="button"
               onClick={voice.stop}
-              className="min-h-7 rounded-md bg-white/20 px-2.5 py-1 text-[11px] font-semibold hover:bg-white/30"
+              className="tactile-btn inline-flex min-h-7 items-center gap-1 rounded-md bg-white/20 px-2.5 py-1 text-[11px] font-semibold hover:bg-white/30"
             >
-              ⏹ 停止
+              <Square className="h-3 w-3 shrink-0 fill-current" strokeWidth={1.8} aria-hidden="true" />
+              <span>停止</span>
             </button>
           </div>
         </div>
@@ -310,7 +341,7 @@ export function MinutesPanel({
       {showFirstGuide && turns.length <= 3 && (
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-blue-100/80 bg-blue-50/50 px-4 py-1.5 text-[11px] text-blue-900">
           <span>
-            💡 点 [来源] 核对原帖 · 点 👍 触发防偏听 · 砸入变数沙盘或直接
+            点 [来源] 核对原帖 · 点共鸣触发防偏听 · 砸入变数沙盘或直接
             {isDebate ? "生成观点复盘卡" : "生成决策卡"}
           </span>
           <button
@@ -319,7 +350,7 @@ export function MinutesPanel({
             aria-label="关闭引导提示"
             className="inline-flex min-h-8 min-w-8 shrink-0 items-center justify-center rounded-md text-blue-600 hover:bg-blue-100"
           >
-            ✕
+            <X className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
           </button>
         </div>
       )}
@@ -411,16 +442,32 @@ export function MinutesPanel({
       >
         {turns.length === 0 &&
           (isBusy ? (
-            <p className="py-8 text-center text-xs text-stone-500">正在请刘看山开场…</p>
+            <div className="space-y-3 py-2" aria-label="正在请刘看山开场">
+              <div className="rounded-2xl border border-blue-200/80 bg-gradient-to-r from-blue-50/65 to-[#f8fbff] p-3.5">
+                <div className="mb-2.5 flex items-center gap-2">
+                  <span className="skeleton-shimmer h-[22px] w-[22px] shrink-0 rounded-full" />
+                  <span className="skeleton-shimmer h-3.5 w-20 rounded-md" />
+                  <span className="ml-auto text-[11px] font-medium text-blue-600">
+                    正在请刘看山开场…
+                  </span>
+                </div>
+                <div className="space-y-2">
+                  <div className="skeleton-shimmer h-3 w-11/12 rounded-md" />
+                  <div className="skeleton-shimmer h-3 w-4/5 rounded-md" />
+                  <div className="skeleton-shimmer h-3 w-3/5 rounded-md" />
+                </div>
+              </div>
+            </div>
           ) : (
             <div className="flex flex-col items-center gap-2.5 py-8 text-center">
               <p className="text-xs text-stone-500">开场发言被中断或暂时未到达，你可以随时重新开聊</p>
               <button
                 type="button"
                 onClick={() => onNextTurn("", "normal", "")}
-                className="min-h-9 rounded-xl bg-stone-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-stone-800"
+                className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-stone-900 px-4 py-2 text-xs font-semibold text-white hover:bg-stone-800"
               >
-                🔔 重新请刘看山开场
+                <BellRing className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
+                <span>重新请刘看山开场</span>
               </button>
             </div>
           ))}
@@ -432,26 +479,25 @@ export function MinutesPanel({
           const isAnimatedHost =
             turn.speakerType === "host" &&
             (isStreamingThis || voice.speakingTurnId === turn.turnId || turn.turnId === lastHostTurnId);
+          const seatStyle = sIdx >= 0 ? SEAT_PALETTE[sIdx % SEAT_PALETTE.length] : null;
 
-          const seatAccentLeft =
-            sIdx >= 0 ? SEAT_PALETTE[sIdx % SEAT_PALETTE.length].accentLeft : "";
           return (
             <article
               key={turn.turnId}
-              className={`stage-fade-in rounded-2xl p-3.5 text-sm leading-relaxed transition ${
+              className={`stage-fade-in rounded-2xl p-3.5 text-sm leading-relaxed transition-colors ${
                 turn.speakerType === "user"
                   ? "ml-6 bg-gradient-to-br from-[#231e19] to-[#1c1917] text-amber-50/95 shadow-xs"
                   : turn.downgradedToSpeculation
                     ? "border border-dashed border-amber-300 bg-amber-50/75 text-stone-700"
                     : turn.speakerType === "host"
-                      ? "border border-blue-200/75 border-l-[3px] border-l-blue-600 bg-gradient-to-r from-blue-50/75 to-[#f8fbff] text-stone-800"
-                      : `border border-[#e7dccb]/90 border-l-[3px] ${seatAccentLeft || "border-l-stone-400"} bg-[#fcfaf5] text-stone-800 shadow-[0_2px_10px_-8px_rgba(72,46,18,0.28)] ${
+                      ? "border border-blue-200/85 bg-gradient-to-r from-blue-50/75 to-[#f8fbff] text-stone-800 shadow-[0_2px_10px_-8px_rgba(23,99,232,0.22)]"
+                      : `border border-[#e7dccb]/95 bg-[#fcfaf5] text-stone-800 shadow-[0_2px_10px_-8px_rgba(72,46,18,0.26)] ${
                           isResonated ? "ring-1 ring-emerald-300/85" : ""
                         }`
               }`}
             >
               <div className="mb-1.5 flex items-center justify-between gap-2 text-xs font-semibold">
-                <span className="flex items-center gap-2">
+                <span className="flex min-w-0 items-center gap-2">
                   {sIdx >= 0 && <SeatAvatar index={sIdx} size={22} />}
                   {turn.speakerType === "host" &&
                     (isAnimatedHost ? (
@@ -471,7 +517,13 @@ export function MinutesPanel({
                         山
                       </span>
                     ))}
-                  <span>{turn.speakerName}</span>
+                  {seatStyle && (
+                    <span
+                      aria-hidden="true"
+                      className={`h-2 w-2 shrink-0 rounded-full ${seatStyle.dot}`}
+                    />
+                  )}
+                  <span className="truncate">{turn.speakerName}</span>
                 </span>
                 {turn.downgradedToSpeculation ? (
                   <span className="rounded bg-amber-200/80 px-2 py-0.5 text-[11px] text-amber-900">
@@ -480,8 +532,9 @@ export function MinutesPanel({
                 ) : isStreamingThis ? (
                   <span className="text-xs font-normal text-blue-600">发言中…</span>
                 ) : turn.speakerType === "host" ? (
-                  <span className="rounded-full bg-blue-100/80 px-2 py-0.5 text-[11px] font-medium text-blue-800">
-                    🎙️ 主持串场
+                  <span className="inline-flex items-center gap-1 rounded-full bg-blue-100/80 px-2 py-0.5 text-[11px] font-medium text-blue-800">
+                    <Mic className="h-3 w-3 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+                    <span>主持串场</span>
                   </span>
                 ) : turn.speakerType === "seat" && turn.citedSourceIds.length > 0 ? (
                   <span className="flex flex-wrap items-center gap-1">
@@ -493,8 +546,9 @@ export function MinutesPanel({
                         ✓ 已按原帖核校
                       </span>
                     )}
-                    <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-800">
-                      📎 依据 {turn.citedSourceIds.length} 篇原帖
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-800">
+                      <Paperclip className="h-3 w-3 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+                      <span>依据 {turn.citedSourceIds.length} 篇原帖</span>
                     </span>
                   </span>
                 ) : null}
@@ -527,13 +581,23 @@ export function MinutesPanel({
                           });
                         }
                       }}
-                      className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
+                      className={`tactile-btn inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium ${
                         voice.speakingTurnId === turn.turnId
                           ? "bg-blue-600 text-white"
                           : "border border-stone-200 bg-white text-stone-500 hover:border-blue-300 hover:text-blue-700"
                       }`}
                     >
-                      {voice.speakingTurnId === turn.turnId ? t.stopReading : t.readAloud}
+                      {voice.speakingTurnId === turn.turnId ? (
+                        <Square className="h-3 w-3 shrink-0 fill-current" strokeWidth={1.8} aria-hidden="true" />
+                      ) : (
+                        <Volume2 className="h-3 w-3 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+                      )}
+                      <span>
+                        {(voice.speakingTurnId === turn.turnId ? t.stopReading : t.readAloud).replace(
+                          /^(?:🔊|⏹)\s*/u,
+                          ""
+                        )}
+                      </span>
                     </button>
                   )}
                   {turn.speakerType === "seat" && seats.length >= 2 && (
@@ -546,9 +610,10 @@ export function MinutesPanel({
                           ? "让立场最对立的另一位知乎一线答主直接反驳这句话"
                           : "让立场最对立的另一位知乎过来人直接反驳这句话"
                       }
-                      className="rounded-full border border-amber-200 bg-amber-50/80 px-2.5 py-1 text-[11px] font-medium text-amber-900 transition hover:bg-amber-100 disabled:opacity-40"
+                      className="tactile-btn inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50/80 px-2.5 py-1 text-[11px] font-medium text-amber-900 hover:bg-amber-100 disabled:opacity-40"
                     >
-                      ⚡ 找人反驳
+                      <Swords className="h-3 w-3 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+                      <span>找人反驳</span>
                     </button>
                   )}
                   {turn.speakerType === "seat" && (
@@ -556,13 +621,20 @@ export function MinutesPanel({
                       type="button"
                       aria-pressed={isResonated}
                       onClick={() => onToggleResonate(turn)}
-                      className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
+                      className={`tactile-btn inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium ${
                         isResonated
                           ? "bg-emerald-600 text-white"
                           : "border border-stone-200 bg-white text-stone-500 hover:border-emerald-300 hover:text-emerald-700"
                       }`}
                     >
-                      {isResonated ? t.resonatedBtn : t.resonateBtn}
+                      <ThumbsUp
+                        className={`h-3 w-3 shrink-0 ${isResonated ? "like-pop" : ""}`}
+                        strokeWidth={2}
+                        aria-hidden="true"
+                      />
+                      <span>
+                        {(isResonated ? t.resonatedBtn : t.resonateBtn).replace(/^👍\s*/u, "")}
+                      </span>
                     </button>
                   )}
                 </div>
@@ -581,9 +653,10 @@ export function MinutesPanel({
             setShowJumpLatest(false);
             el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
           }}
-          className="stage-fade-in absolute right-4 bottom-3 z-10 rounded-full border border-blue-200 bg-white/95 px-3 py-1 text-xs font-semibold text-blue-700 shadow-md backdrop-blur-xs transition hover:bg-blue-50"
+          className="stage-fade-in tactile-btn absolute right-4 bottom-3 z-10 inline-flex items-center gap-1 rounded-full border border-blue-200 bg-white/95 px-3 py-1 text-xs font-semibold text-blue-700 shadow-md backdrop-blur-xs hover:bg-blue-50"
         >
-          ↓ 回到最新发言
+          <ArrowDown className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+          <span>回到最新发言</span>
         </button>
       )}
       </div>
@@ -649,9 +722,10 @@ export function MinutesPanel({
             type="button"
             disabled={isBusy || !userFollowUp.trim()}
             onClick={() => onNextTurn()}
-            className="min-h-9 shrink-0 rounded-xl bg-stone-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-stone-800 disabled:opacity-40"
+            className="tactile-btn inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-xl bg-stone-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-stone-800 disabled:opacity-40"
           >
-            {t.speakBtn}
+            <Send className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
+            <span>{t.speakBtn}</span>
           </button>
         </div>
 
@@ -664,23 +738,29 @@ export function MinutesPanel({
                 if (targetSeatId) onClearTargetSeat();
                 onNextTurn("", "normal", "");
               }}
-              className={`min-h-9 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition disabled:opacity-40 ${
+              className={`tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold disabled:opacity-40 ${
                 unspokenCount > 0 && turns.length > 0
                   ? "border-amber-300 bg-amber-50 text-amber-950 hover:bg-amber-100"
                   : "border-stone-200 bg-white font-medium text-stone-700 hover:bg-stone-50"
               }`}
             >
-              {unspokenCount > 0 && turns.length > 0
-                ? `🎙️ 请另 ${unspokenCount} 位接力`
-                : t.nextRoundBtn}
+              {unspokenCount > 0 && turns.length > 0 ? (
+                <>
+                  <Mic className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+                  <span>请另 {unspokenCount} 位接力</span>
+                </>
+              ) : (
+                <span>{t.nextRoundBtn}</span>
+              )}
             </button>
             <button
               type="button"
               disabled={isBusy || seats.length < 2}
               onClick={() => onNextTurn("", "clash")}
-              className="min-h-9 rounded-lg border border-rose-200 bg-rose-50/75 px-2.5 py-1.5 text-xs font-semibold text-rose-900 transition hover:bg-rose-100 disabled:opacity-40"
+              className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50/75 px-2.5 py-1.5 text-xs font-semibold text-rose-900 hover:bg-rose-100 disabled:opacity-40"
             >
-              {t.clashBtn}
+              <Swords className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
+              <span>{t.clashBtn.replace(/^⚡\s*/u, "")}</span>
             </button>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -704,9 +784,11 @@ export function MinutesPanel({
               type="button"
               disabled={isBusy}
               onClick={onGenerateCard}
-              className="min-h-9 rounded-xl bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-blue-700 disabled:opacity-50"
+              className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-blue-700 disabled:opacity-50"
             >
-              {isDebate ? "生成观点复盘卡 →" : t.generateCardBtn}
+              <FileCheck2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+              <span>{(isDebate ? "生成观点复盘卡" : t.generateCardBtn).replace(/\s*→$/, "")}</span>
+              <ArrowRight className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
             </button>
           </div>
         </div>

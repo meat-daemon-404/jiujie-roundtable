@@ -1,6 +1,16 @@
 "use client";
 
 import { useId, useRef, useState, type KeyboardEvent } from "react";
+import {
+  Armchair,
+  BarChart3,
+  ChevronDown,
+  ChevronUp,
+  Flame,
+  Plus,
+  Search,
+  X,
+} from "lucide-react";
 import { MESSAGES } from "@/lib/i18n/messages";
 import { buildCustomShockScenario, isValidClashPair } from "@/lib/roundtable/bias-mirror";
 import { SEAT_PALETTE } from "@/lib/roundtable/constants";
@@ -100,7 +110,7 @@ function BiasNudgeCard({
             onClick={onDismiss}
             className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-stone-500 transition hover:bg-stone-200/70 hover:text-stone-800"
           >
-            ✕
+            <X className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
           </button>
         )}
       </div>
@@ -112,7 +122,7 @@ function BiasNudgeCard({
         <button
           type="button"
           onClick={() => onAccept?.(nudge.prompt, nudge.suggestedSeatId)}
-          className="inline-flex shrink-0 items-center rounded-full bg-indigo-600 px-3 py-1 text-[11px] font-semibold text-white shadow-2xs transition hover:bg-indigo-700"
+          className="tactile-btn inline-flex shrink-0 items-center rounded-full bg-indigo-600 px-3 py-1 text-[11px] font-semibold text-white shadow-2xs hover:bg-indigo-700"
         >
           {nudge.ctaLabel}
         </button>
@@ -255,13 +265,20 @@ export function RoundtableStage({
               type="button"
               aria-expanded={showAuditDetails}
               onClick={() => setShowAuditDetails((prev) => !prev)}
-              className="rounded-full border border-[#dfd1bc] bg-white/95 px-2.5 py-1 text-[11px] font-medium tabular-nums text-stone-700 transition hover:border-blue-300 hover:text-blue-700"
+              className="tactile-btn inline-flex items-center gap-1 rounded-full border border-[#dfd1bc] bg-white/95 px-2.5 py-1 text-[11px] font-medium tabular-nums text-stone-700 hover:border-blue-300 hover:text-blue-700"
             >
-              🔍 {evidenceAudit.seatSourceCount} 篇知乎原帖
-              {evidenceAudit.totalVotes > 0
-                ? ` · ${evidenceAudit.totalVotes.toLocaleString()}赞`
-                : ""}{" "}
-              {showAuditDetails ? "▲" : "▾"}
+              <Search className="h-3 w-3 shrink-0 text-stone-500" strokeWidth={1.85} aria-hidden="true" />
+              <span>
+                {evidenceAudit.seatSourceCount} 篇知乎原帖
+                {evidenceAudit.totalVotes > 0
+                  ? ` · ${evidenceAudit.totalVotes.toLocaleString()}赞`
+                  : ""}
+              </span>
+              {showAuditDetails ? (
+                <ChevronUp className="h-3 w-3 shrink-0 text-stone-500" strokeWidth={2} aria-hidden="true" />
+              ) : (
+                <ChevronDown className="h-3 w-3 shrink-0 text-stone-500" strokeWidth={2} aria-hidden="true" />
+              )}
             </button>
           )}
           <div
@@ -279,13 +296,14 @@ export function RoundtableStage({
               tabIndex={effectiveViewMode === "spatial" ? 0 : -1}
               onKeyDown={handleViewTabKeyDown}
               onClick={() => setViewMode("spatial")}
-              className={`rounded-full px-2.5 py-0.5 font-semibold transition ${
+              className={`tactile-btn inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-semibold ${
                 effectiveViewMode === "spatial"
                   ? "bg-stone-900 text-white"
                   : "text-stone-600 hover:text-stone-900"
               }`}
             >
-              🪑 围坐圆桌
+              <Armchair className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
+              <span>围坐圆桌</span>
             </button>
             {hasCompareView && (
               <button
@@ -298,13 +316,14 @@ export function RoundtableStage({
                 tabIndex={effectiveViewMode === "compare" ? 0 : -1}
                 onKeyDown={handleViewTabKeyDown}
                 onClick={() => setViewMode("compare")}
-                className={`rounded-full px-2.5 py-0.5 font-semibold transition ${
+                className={`tactile-btn inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-semibold ${
                   effectiveViewMode === "compare"
                     ? "bg-blue-600 text-white"
                     : "text-stone-600 hover:text-stone-900"
                 }`}
               >
-                📊 理性对照
+                <BarChart3 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
+                <span>理性对照</span>
               </button>
             )}
           </div>
@@ -704,9 +723,12 @@ export function RoundtableStage({
                   disabled={isBusy}
                   aria-expanded={showCustomShock}
                   onClick={() => setShowCustomShock((prev) => !prev)}
-                  className="rounded-full border border-amber-300/90 bg-white px-2 py-0.5 text-[11px] font-semibold text-amber-900 transition hover:bg-amber-50 disabled:cursor-not-allowed disabled:opacity-55"
+                  className="tactile-btn inline-flex items-center gap-1 rounded-full border border-amber-300/90 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-amber-900 hover:bg-amber-50 disabled:cursor-not-allowed disabled:opacity-55"
                 >
-                  {showCustomShock ? "收起" : "+ 自定义变数"}
+                  {!showCustomShock && (
+                    <Plus className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden="true" />
+                  )}
+                  <span>{showCustomShock ? "收起" : "自定义变数"}</span>
                 </button>
               </div>
             </div>
@@ -786,9 +808,10 @@ export function RoundtableStage({
                 <button
                   type="submit"
                   disabled={isBusy || !parsedCustomShock}
-                  className="shrink-0 whitespace-nowrap rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-45"
+                  className="tactile-btn inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-45"
                 >
-                  💥 砸上圆桌
+                  <Flame className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+                  <span>砸上圆桌</span>
                 </button>
               </form>
             )}
@@ -849,16 +872,32 @@ export function RoundtableStage({
                 {leaning.rightOption}
               </span>
             </div>
-            <input
-              id="leaning-meter"
-              type="range"
-              min={0}
-              max={100}
-              value={leaning.currentValue}
-              onChange={(e) => onChangeLeaning(Number(e.target.value))}
-              style={{ "--progress": `${leaning.currentValue}%` } as React.CSSProperties}
-              className="leaning-slider h-2 w-full cursor-pointer sm:order-2 sm:flex-1"
-            />
+            <div className="flex w-full flex-col gap-1 sm:order-2 sm:flex-1">
+              <input
+                id="leaning-meter"
+                type="range"
+                min={0}
+                max={100}
+                value={leaning.currentValue}
+                onChange={(e) => onChangeLeaning(Number(e.target.value))}
+                style={{ "--progress": `${leaning.currentValue}%` } as React.CSSProperties}
+                className="leaning-slider h-2 w-full cursor-pointer"
+              />
+              <div aria-hidden="true" className="flex items-center justify-between px-1.5">
+                {[0, 25, 50, 75, 100].map((tick) => (
+                  <span
+                    key={tick}
+                    className={`w-[1.5px] rounded-full transition-colors duration-150 ${
+                      tick === 50 ? "h-2" : "h-1.5"
+                    } ${
+                      leaning.currentValue >= tick
+                        ? "bg-blue-500/75"
+                        : "bg-[#d6c7b0]"
+                    }`}
+                  />
+                ))}
+              </div>
+            </div>
           </div>
           {showLeaningNudge && (
             <p className="mt-2 rounded-xl border border-amber-200/80 bg-amber-50/75 px-3 py-1.5 text-[11px] leading-snug text-amber-900">

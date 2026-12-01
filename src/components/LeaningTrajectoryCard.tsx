@@ -1,6 +1,7 @@
 "use client";
 
 import { type CSSProperties, useState } from "react";
+import { BookmarkPlus, Compass, Scale } from "lucide-react";
 import { MESSAGES } from "@/lib/i18n/messages";
 import { sampleLeaningMilestones } from "@/lib/roundtable/leaning";
 import type { UserLeaningSnapshot } from "@/lib/roundtable/types";
@@ -27,8 +28,18 @@ export function LeaningTrajectoryCard({
   return (
     <div className="print-avoid-break mt-4 rounded-2xl border border-blue-100 bg-blue-50/70 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-        <span className="font-semibold text-blue-900">
-          {isDebate ? "⚖️ 观点认同度演化轨迹" : t.leaningTrajectory}
+        <span className="inline-flex items-center gap-1.5 font-semibold text-blue-900">
+          {isDebate ? (
+            <>
+              <Scale className="h-3.5 w-3.5 shrink-0 text-blue-700" strokeWidth={1.85} aria-hidden="true" />
+              <span>观点认同度演化轨迹</span>
+            </>
+          ) : (
+            <>
+              <Compass className="h-3.5 w-3.5 shrink-0 text-blue-700" strokeWidth={1.85} aria-hidden="true" />
+              <span>{t.leaningTrajectory.replace(/^🧭\s*/u, "")}</span>
+            </>
+          )}
         </span>
         <div className="flex flex-wrap items-center gap-2">
           <span className="tabular-nums text-blue-700">
@@ -41,9 +52,10 @@ export function LeaningTrajectoryCard({
                 setCheckInVal(leaning.currentValue);
                 setShowInlineCheckIn(true);
               }}
-              className="print-hide rounded-lg bg-amber-100/90 px-2 py-0.5 text-xs font-semibold text-amber-900 hover:bg-amber-200/80"
+              className="tactile-btn print-hide inline-flex items-center gap-1 rounded-lg bg-amber-100/90 px-2 py-0.5 text-xs font-semibold text-amber-900 hover:bg-amber-200/80"
             >
-              {isDebate ? "🐾 更新观点倾向" : "🐾 记录复盘倾向"}
+              <BookmarkPlus className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
+              <span>{isDebate ? "更新观点倾向" : "记录复盘倾向"}</span>
             </button>
           )}
         </div>
@@ -51,7 +63,7 @@ export function LeaningTrajectoryCard({
 
       {showInlineCheckIn && onRecordReturnCheckIn && (
         <div className="print-hide mt-2.5 flex flex-wrap items-center gap-2 rounded-xl border border-blue-200 bg-white/95 px-3 py-2 text-xs">
-          <span className="font-semibold text-blue-900">新倾向 {checkInVal}%：</span>
+          <span className="font-semibold tabular-nums text-blue-900">新倾向 {checkInVal}%：</span>
           <div className="flex w-full min-w-0 flex-col gap-1.5 sm:min-w-[180px] sm:flex-1 sm:flex-row sm:items-center sm:gap-2">
             <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-stone-600 sm:contents">
               <span className="max-w-[46%] truncate sm:max-w-[30%]">
@@ -61,21 +73,33 @@ export function LeaningTrajectoryCard({
                 {leaning.rightOption}
               </span>
             </div>
-            <input
-              type="range"
-              min={0}
-              max={100}
-              value={checkInVal}
-              aria-label="记录当前复盘倾向"
-              onChange={(e) => setCheckInVal(Number(e.target.value))}
-              style={{ "--progress": `${checkInVal}%` } as CSSProperties}
-              className="leaning-slider h-2 w-full cursor-pointer sm:order-2 sm:min-w-[100px] sm:flex-1"
-            />
+            <div className="flex w-full flex-col gap-1 sm:order-2 sm:min-w-[100px] sm:flex-1">
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={checkInVal}
+                aria-label="记录当前复盘倾向"
+                onChange={(e) => setCheckInVal(Number(e.target.value))}
+                style={{ "--progress": `${checkInVal}%` } as CSSProperties}
+                className="leaning-slider h-2 w-full cursor-pointer"
+              />
+              <div aria-hidden="true" className="flex items-center justify-between px-1.5">
+                {[0, 25, 50, 75, 100].map((tick) => (
+                  <span
+                    key={tick}
+                    className={`w-[1.5px] rounded-full transition-colors duration-150 ${
+                      tick === 50 ? "h-2" : "h-1.5"
+                    } ${checkInVal >= tick ? "bg-blue-500/75" : "bg-[#d6c7b0]"}`}
+                  />
+                ))}
+              </div>
+            </div>
           </div>
           <button
             type="button"
             onClick={() => setShowInlineCheckIn(false)}
-            className="rounded-lg border border-stone-200 px-2.5 py-1 text-xs text-stone-600 hover:bg-stone-50"
+            className="tactile-btn rounded-lg border border-stone-200 px-2.5 py-1 text-xs text-stone-600 hover:bg-stone-50"
           >
             取消
           </button>
@@ -85,7 +109,7 @@ export function LeaningTrajectoryCard({
               onRecordReturnCheckIn(checkInVal);
               setShowInlineCheckIn(false);
             }}
-            className="rounded-lg bg-blue-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-blue-700"
+            className="tactile-btn rounded-lg bg-blue-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-blue-700"
           >
             {isDebate ? "更新观点曲线" : "更新心路曲线"}
           </button>

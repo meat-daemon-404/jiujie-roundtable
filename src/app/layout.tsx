@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { Toaster } from "sonner";
 import "./globals.css";
 
 function resolveMetadataBase(): URL {
@@ -65,6 +66,22 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="zh-CN" className="h-full antialiased">
       <body className="flex min-h-full flex-col bg-[#f6f2ea] text-stone-900">
         {children}
+        <Toaster
+          theme="dark"
+          position="bottom-center"
+          offset={20}
+          mobileOffset={16}
+          toastOptions={{
+            style: {
+              background: "rgba(28, 25, 23, 0.96)",
+              color: "#fbf7ef",
+              border: "1px solid rgba(216, 183, 132, 0.42)",
+              borderRadius: "16px",
+              boxShadow: "0 16px 38px -12px rgba(28, 25, 23, 0.45)",
+              fontSize: "13px",
+            },
+          }}
+        />
       </body>
     </html>
   );

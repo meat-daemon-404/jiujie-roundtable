@@ -7,6 +7,18 @@ import {
   useRef,
   useState,
 } from "react";
+import {
+  ArrowLeft,
+  Calendar,
+  Check,
+  ChevronDown,
+  Download,
+  FileText,
+  Plus,
+  Printer,
+  RefreshCw,
+  Share2,
+} from "lucide-react";
 import { MESSAGES } from "@/lib/i18n/messages";
 
 interface DecisionExportBarProps {
@@ -144,20 +156,26 @@ export function DecisionExportBar({
       <button
         type="button"
         onClick={onSavePng}
-        className="min-h-9 rounded-xl bg-stone-900 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-stone-800 sm:px-4"
+        className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-stone-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-stone-800 sm:px-4"
       >
-        {isDebate ? "保存高清复盘卡" : t.savePng}
+        <Download className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
+        <span>{isDebate ? "保存高清复盘卡" : t.savePng}</span>
       </button>
       <button
         type="button"
         onClick={onCopyShare}
-        className={`min-h-9 rounded-xl border px-3 py-2 text-xs font-semibold transition sm:px-3.5 ${
+        className={`tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold sm:px-3.5 ${
           copied
             ? "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100/80"
             : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
         }`}
       >
-        {copied ? t.copiedIdea : t.copyIdea}
+        {copied ? (
+          <Check className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+        ) : (
+          <Share2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
+        )}
+        <span>{(copied ? t.copiedIdea : t.copyIdea).replace(/\s*✓$/, "")}</span>
       </button>
       <div ref={exportMenuRef} className="relative">
         <button
@@ -167,16 +185,23 @@ export function DecisionExportBar({
           aria-expanded={showExportMenu}
           onClick={toggleExportMenu}
           onKeyDown={handleExportButtonKeyDown}
-          className="min-h-9 rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs font-semibold text-stone-700 transition hover:bg-stone-50"
+          className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50"
         >
-          更多导出 ▾
+          <span>更多导出</span>
+          <ChevronDown
+            className={`h-3.5 w-3.5 shrink-0 transition-transform duration-150 ${
+              showExportMenu ? "rotate-180" : ""
+            }`}
+            strokeWidth={1.85}
+            aria-hidden="true"
+          />
         </button>
         {showExportMenu && (
           <div
             role="menu"
             onKeyDown={handleExportMenuKeyDown}
-            className={`absolute z-20 mt-1.5 flex w-44 max-w-[calc(100vw-2rem)] flex-col gap-1 rounded-2xl border border-stone-200 bg-white p-1.5 shadow-lg ${
-              menuAlign === "left" ? "left-0" : "right-0"
+            className={`popover-enter absolute z-20 mt-1.5 flex w-44 max-w-[calc(100vw-2rem)] flex-col gap-1 rounded-2xl border border-stone-200 bg-white p-1.5 shadow-lg ${
+              menuAlign === "left" ? "left-0 origin-top-left" : "right-0 origin-top-right"
             }`}
           >
             <button
@@ -189,9 +214,10 @@ export function DecisionExportBar({
                 onExportMarkdown();
                 closeMenuAndRestoreFocus();
               }}
-              className="rounded-xl px-3 py-2 text-left text-xs font-medium text-stone-700 hover:bg-stone-50"
+              className="flex items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-medium text-stone-700 transition-colors hover:bg-stone-50"
             >
-              📝 {t.exportMd}
+              <FileText className="h-3.5 w-3.5 shrink-0 text-stone-500" strokeWidth={1.75} aria-hidden="true" />
+              <span>{t.exportMd}</span>
             </button>
             <button
               ref={(el) => {
@@ -203,9 +229,10 @@ export function DecisionExportBar({
                 onExportIcs();
                 closeMenuAndRestoreFocus();
               }}
-              className="rounded-xl px-3 py-2 text-left text-xs font-medium text-stone-700 hover:bg-stone-50"
+              className="flex items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-medium text-stone-700 transition-colors hover:bg-stone-50"
             >
-              {t.exportIcs}
+              <Calendar className="h-3.5 w-3.5 shrink-0 text-stone-500" strokeWidth={1.75} aria-hidden="true" />
+              <span>{t.exportIcs.replace(/^📅\s*/u, "")}</span>
             </button>
             <button
               ref={(el) => {
@@ -217,9 +244,10 @@ export function DecisionExportBar({
                 closeMenuAndRestoreFocus();
                 requestAnimationFrame(() => onPrint());
               }}
-              className="rounded-xl px-3 py-2 text-left text-xs font-medium text-stone-700 hover:bg-stone-50"
+              className="flex items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-medium text-stone-700 transition-colors hover:bg-stone-50"
             >
-              🖨️ 打印 / 存 PDF
+              <Printer className="h-3.5 w-3.5 shrink-0 text-stone-500" strokeWidth={1.75} aria-hidden="true" />
+              <span>打印 / 存 PDF</span>
             </button>
           </div>
         )}
@@ -228,26 +256,29 @@ export function DecisionExportBar({
         <button
           type="button"
           onClick={onBackToRoundtable}
-          className="min-h-9 rounded-xl px-2.5 py-2 text-xs font-medium text-stone-600 transition hover:bg-stone-100 hover:text-stone-900"
+          className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-medium text-stone-600 hover:bg-stone-100 hover:text-stone-900"
         >
-          {t.backToTable}
+          <ArrowLeft className="h-3.5 w-3.5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
+          <span>{t.backToTable.replace(/^←\s*/, "")}</span>
         </button>
       )}
       {!onBackToRoundtable && onReopenTopic && (
         <button
           type="button"
           onClick={() => onReopenTopic(dilemmaTitle)}
-          className="min-h-9 rounded-xl border border-amber-300/90 bg-amber-50/90 px-3 py-2 text-xs font-semibold text-amber-950 transition hover:bg-amber-100 sm:px-3.5"
+          className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-amber-300/90 bg-amber-50/90 px-3 py-2 text-xs font-semibold text-amber-950 hover:bg-amber-100 sm:px-3.5"
         >
-          🔄 以此议题新开一桌
+          <RefreshCw className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
+          <span>以此议题新开一桌</span>
         </button>
       )}
       <button
         type="button"
         onClick={onRestart}
-        className="min-h-9 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 transition hover:bg-blue-100 sm:px-3.5"
+        className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100 sm:px-3.5"
       >
-        {isDebate ? "新开一桌讨论" : t.newDilemma}
+        <Plus className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+        <span>{isDebate ? "新开一桌讨论" : t.newDilemma}</span>
       </button>
     </div>
   );

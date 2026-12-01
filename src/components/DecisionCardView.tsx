@@ -6,7 +6,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { createPortal } from "react-dom";
+import { toast } from "sonner";
 import { MESSAGES } from "@/lib/i18n/messages";
 import {
   downloadDecisionCardPng,
@@ -50,13 +50,11 @@ export function DecisionCardView({
   onReopenTopic?: (title: string) => void;
 }) {
   const [copied, setCopied] = useState(false);
-  const [exportToast, setExportToast] = useState<string | null>(null);
   const [detailTab, setDetailTab] = useState<"insights" | "sources">("insights");
   const [checkedActions, setCheckedActions] = useState<Record<number, boolean>>(() =>
     Object.fromEntries(initialCompletedActions.map((i) => [i, true]))
   );
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const exportToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const insightsTabRef = useRef<HTMLButtonElement | null>(null);
   const sourcesTabRef = useRef<HTMLButtonElement | null>(null);
   const t = MESSAGES;
@@ -64,24 +62,16 @@ export function DecisionCardView({
   useEffect(() => {
     return () => {
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
-      if (exportToastTimerRef.current) clearTimeout(exportToastTimerRef.current);
     };
   }, []);
 
-  const flashExportToast = (msg: string) => {
-    if (copyTimerRef.current) {
-      clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = null;
-    }
-    setCopied(false);
-    setExportToast(msg);
-    if (exportToastTimerRef.current) clearTimeout(exportToastTimerRef.current);
-    exportToastTimerRef.current = setTimeout(() => setExportToast(null), 3200);
-  };
-
   const handleSavePng = async () => {
     const ok = await downloadDecisionCardPng(card, completedIndices);
-    flashExportToast(ok ? "✓ 高清海报已保存到本地" : "海报导出失败，请稍后重试");
+    if (ok) {
+      toast.success("高清海报已保存到本地");
+    } else {
+      toast.error("海报导出失败，请稍后重试");
+    }
   };
 
   const handleTabKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -158,14 +148,21 @@ export function DecisionCardView({
       .filter(Boolean)
       .join("\n");
     await copyTextToClipboard(text);
-    if (exportToastTimerRef.current) {
-      clearTimeout(exportToastTimerRef.current);
-      exportToastTimerRef.current = null;
-    }
-    setExportToast(null);
     setCopied(true);
     if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
-    copyTimerRef.current = setTimeout(() => setCopied(false), 4500);
+    copyTimerRef.current = setTimeout(() => setCopied(false), 3000);
+    toast.success("知乎想法文案已复制到剪贴板", {
+      description: isDebate
+        ? "可直接粘贴发布给同样关注这个话题的朋友"
+        : "可直接粘贴发布给同样纠结的朋友",
+      duration: 5000,
+      action: {
+        label: "去知乎发想法 ↗",
+        onClick: () => {
+          window.open("https://www.zhihu.com/pin", "_blank", "noopener,noreferrer");
+        },
+      },
+    });
   };
 
   return (
@@ -232,11 +229,11 @@ export function DecisionCardView({
           onCopyShare={handleCopyShare}
           onExportMarkdown={() => {
             downloadMinutesMarkdown(card, turns, completedIndices);
-            flashExportToast("✓ Markdown 纪要已导出");
+            toast.success("Markdown 纪要已导出");
           }}
           onExportIcs={() => {
             downloadReviewIcs(card);
-            flashExportToast("✓ 7 日复盘日历已导出");
+            toast.success("7 日复盘日历已导出");
           }}
           onPrint={() => window.print()}
           onBackToRoundtable={onBackToRoundtable}
@@ -441,7 +438,7 @@ export function DecisionCardView({
             aria-selected={detailTab === "insights"}
             aria-controls="decision-tab-panel-insights"
             onClick={() => setDetailTab("insights")}
-            className={`flex min-h-10 w-full min-w-0 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition ${
+            className={`tactile-btn flex min-h-10 w-full min-w-0 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold ${
               detailTab === "insights"
                 ? "bg-white text-stone-900 shadow-xs ring-1 ring-[#d6be9c]/80"
                 : "text-stone-600 hover:bg-white/60 hover:text-stone-900"
@@ -468,7 +465,7 @@ export function DecisionCardView({
             aria-selected={detailTab === "sources"}
             aria-controls="decision-tab-panel-sources"
             onClick={() => setDetailTab("sources")}
-            className={`flex min-h-10 w-full min-w-0 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition ${
+            className={`tactile-btn flex min-h-10 w-full min-w-0 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold ${
               detailTab === "sources"
                 ? "bg-white text-stone-900 shadow-xs ring-1 ring-[#d6be9c]/80"
                 : "text-stone-600 hover:bg-white/60 hover:text-stone-900"
@@ -660,57 +657,6 @@ export function DecisionCardView({
           <p className="mt-4 text-[11px] leading-relaxed text-stone-500">{t.disclaimer}</p>
         </div>
       </div>
-
-      {exportToast &&
-        !copied &&
-        typeof document !== "undefined" &&
-        createPortal(
-          <div
-            role="status"
-            aria-live="polite"
-            className="print-hide fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-2xl border border-stone-200 bg-stone-900/95 px-4 py-2.5 text-xs font-medium text-white shadow-xl backdrop-blur-md"
-          >
-            <span>{exportToast}</span>
-          </div>,
-          document.body
-        )}
-
-      {copied &&
-        typeof document !== "undefined" &&
-        createPortal(
-          <div
-            role="status"
-            aria-live="polite"
-            className="print-hide fixed bottom-5 left-1/2 z-50 flex w-[min(92vw,520px)] -translate-x-1/2 flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-emerald-300/90 bg-emerald-50/95 px-4 py-2.5 text-xs text-emerald-950 shadow-xl shadow-emerald-950/15 backdrop-blur-md"
-          >
-            <span className="min-w-0 flex-1 font-medium leading-relaxed">
-              ✓ 知乎想法文案已复制到剪贴板，可直接粘贴
-              {isDebate ? "发布给同样关注这个话题的朋友" : "发布给同样纠结的朋友"}
-            </span>
-            <div className="flex shrink-0 items-center gap-1.5">
-              <a
-                href="https://www.zhihu.com/pin"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-7 items-center rounded-lg bg-blue-600 px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-blue-700"
-              >
-                去知乎发想法 ↗
-              </a>
-              <button
-                type="button"
-                aria-label="关闭提示"
-                onClick={() => {
-                  if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
-                  setCopied(false);
-                }}
-                className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-emerald-700/80 transition hover:bg-emerald-100 hover:text-emerald-950"
-              >
-                ✕
-              </button>
-            </div>
-          </div>,
-          document.body
-        )}
     </section>
   );
 }

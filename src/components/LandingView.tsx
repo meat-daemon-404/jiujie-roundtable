@@ -1,5 +1,14 @@
 "use client";
 
+import {
+  ArrowRight,
+  Link2,
+  MessageSquare,
+  RotateCcw,
+  Scale,
+  Shuffle,
+  Zap,
+} from "lucide-react";
 import { MESSAGES } from "@/lib/i18n/messages";
 import type { StarterDilemmaMeta } from "@/lib/roundtable/presets";
 import type { ActiveRoundtableSession } from "@/lib/roundtable/session";
@@ -94,8 +103,8 @@ export function LandingView({
       {activeSession && activeSession.seats.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-blue-200/90 bg-gradient-to-r from-blue-50/90 via-[#fdfbf7] to-amber-50/60 px-4 py-3 shadow-xs">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-sm text-white shadow-2xs">
-              🔄
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white shadow-2xs">
+              <RotateCcw className="h-4 w-4" strokeWidth={1.9} aria-hidden="true" />
             </span>
             <div className="min-w-0">
               <p className="text-xs font-bold text-stone-900">
@@ -112,14 +121,14 @@ export function LandingView({
               type="button"
               disabled={isBusy}
               onClick={onResumeActiveSession}
-              className="min-h-8 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white shadow-2xs transition hover:bg-blue-700 disabled:opacity-40"
+              className="tactile-btn min-h-8 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white shadow-2xs hover:bg-blue-700 disabled:opacity-40"
             >
               一键续聊
             </button>
             <button
               type="button"
               onClick={onClearActiveSession}
-              className="min-h-8 rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-medium text-stone-600 transition hover:bg-stone-50"
+              className="tactile-btn min-h-8 rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-medium text-stone-600 hover:bg-stone-50"
             >
               忽略
             </button>
@@ -130,11 +139,7 @@ export function LandingView({
       <section className="grid items-center gap-6 lg:grid-cols-12">
         <div className="space-y-4 lg:col-span-7">
           <div>
-            <span className="inline-flex items-center gap-2 rounded-full border border-[#dcc39b]/90 bg-[#fbf3e4] px-3 py-1 text-xs font-semibold text-[#7d5221] shadow-2xs">
-              <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-              知乎真实经历 · 4 席对立交锋 · 逐句可溯源
-            </span>
-            <h2 className="font-editorial mt-3 text-3xl font-bold leading-[1.18] tracking-tight text-stone-900 sm:text-[42px]">
+            <h2 className="font-editorial text-3xl font-bold leading-[1.18] tracking-tight text-stone-900 sm:text-[42px]">
               {t.heroTitle1}
               <span className="relative inline-block text-blue-700">
                 {t.heroTitle2}
@@ -144,6 +149,20 @@ export function LandingView({
                 />
               </span>
             </h2>
+            <p className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-medium text-[#7d5221]">
+              <span className="inline-flex items-center gap-1.5">
+                <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                知乎真实经历
+              </span>
+              <span aria-hidden="true" className="text-[#c8a675]">
+                ·
+              </span>
+              <span>4 席对立交锋</span>
+              <span aria-hidden="true" className="text-[#c8a675]">
+                ·
+              </span>
+              <span>逐句可溯源</span>
+            </p>
           </div>
 
           <KanshanHost
@@ -164,8 +183,9 @@ export function LandingView({
               >
                 {t.inputLabel}
               </label>
-              <span className="rounded-full border border-blue-200/80 bg-blue-50/80 px-2.5 py-0.5 text-[11px] font-semibold text-blue-700">
-                🔗 {t.zhihuUrlHint}
+              <span className="inline-flex items-center gap-1 rounded-full border border-blue-200/80 bg-blue-50/80 px-2.5 py-0.5 text-[11px] font-semibold text-blue-700">
+                <Link2 className="h-3 w-3 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+                <span>{t.zhihuUrlHint}</span>
               </span>
             </div>
             <textarea
@@ -198,17 +218,19 @@ export function LandingView({
                     onChangeRawInput(SAMPLE_ZHIHU_QUESTION_INPUT);
                     document.getElementById("dilemma-input")?.focus();
                   }}
-                  className="min-h-9 rounded-xl border border-blue-200/85 bg-blue-50/70 px-3 py-1 text-xs font-semibold text-blue-700 transition hover:bg-blue-100 disabled:opacity-40"
+                  className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-blue-200/85 bg-blue-50/70 px-3 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100 disabled:opacity-40"
                 >
-                  🔗 试用真实知乎问题
+                  <Link2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
+                  <span>试用真实知乎问题</span>
                 </button>
                 <button
                   type="button"
                   disabled={isBusy}
                   onClick={onRandomStarter}
-                  className="min-h-9 rounded-xl border border-[#dfd2be] bg-[#faf6ee] px-3 py-1 text-xs font-semibold text-stone-700 transition hover:border-[#c89d66] hover:bg-white disabled:opacity-40"
+                  className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[#dfd2be] bg-[#faf6ee] px-3 py-1 text-xs font-semibold text-stone-700 hover:border-[#c89d66] hover:bg-white disabled:opacity-40"
                 >
-                  🎲 随机秒开一桌
+                  <Shuffle className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
+                  <span>随机秒开一桌</span>
                 </button>
                 <span className="hidden text-xs tabular-nums text-stone-500 sm:inline">
                   {loadingText || `${t.shortcutHint} · ${rawInput.length}/800`}
@@ -223,9 +245,12 @@ export function LandingView({
                 type="button"
                 disabled={isBusy}
                 onClick={() => onAnalyze()}
-                className="w-full rounded-xl bg-gradient-to-r from-blue-600 to-blue-700 px-5 py-2.5 text-sm font-semibold text-white shadow-[0_8px_20px_-8px_rgba(23,99,232,0.7)] transition hover:from-blue-700 hover:to-blue-800 active:scale-[0.99] disabled:opacity-50 sm:w-auto"
+                className="tactile-btn inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-blue-700 px-5 py-2.5 text-sm font-semibold text-white shadow-[0_8px_20px_-8px_rgba(23,99,232,0.7)] hover:from-blue-700 hover:to-blue-800 disabled:opacity-50 sm:w-auto"
               >
-                {loadingText ? t.analyzingCta : t.analyzeCta}
+                <span>{loadingText ? t.analyzingCta : t.analyzeCta.replace(/\s*→$/, "")}</span>
+                {!loadingText && (
+                  <ArrowRight className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden="true" />
+                )}
               </button>
             </div>
           </div>
@@ -265,7 +290,7 @@ export function LandingView({
                 type="button"
                 aria-pressed={categoryFilter === cat.key}
                 onClick={() => onChangeCategoryFilter(cat.key)}
-                className={`min-h-8 rounded-full px-3 py-1 text-xs font-medium transition ${
+                className={`tactile-btn min-h-8 rounded-full px-3 py-1 text-xs font-medium ${
                   categoryFilter === cat.key
                     ? "bg-stone-900 text-white"
                     : "border border-stone-200 bg-white text-stone-600 hover:bg-stone-50"
@@ -281,7 +306,7 @@ export function LandingView({
           {filteredStarters.map((item) => (
             <article
               key={item.id}
-              className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-[#dfd2be]/90 bg-white/95 p-4 shadow-[0_6px_20px_-14px_rgba(92,58,20,0.22)] transition-all duration-200 motion-reduce:transition-none hover:border-[#c89d66] hover:bg-white hover:shadow-[0_14px_30px_-18px_rgba(92,58,20,0.32)] motion-safe:hover:-translate-y-0.5"
+              className="salon-hover-lift group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-[#dfd2be]/90 bg-white/95 p-4 shadow-[0_6px_20px_-14px_rgba(92,58,20,0.22)] hover:border-[#c89d66] hover:bg-white hover:shadow-[0_14px_30px_-18px_rgba(92,58,20,0.32)]"
             >
               <span
                 aria-hidden="true"
@@ -305,15 +330,16 @@ export function LandingView({
                   type="button"
                   disabled={isBusy}
                   onClick={() => onOpenStarter(item.id, true)}
-                  className="min-h-9 flex-1 rounded-xl bg-stone-900 px-2.5 py-1.5 text-xs font-semibold text-amber-50 transition hover:bg-blue-700 hover:text-white disabled:opacity-40"
+                  className="tactile-btn inline-flex min-h-9 flex-1 items-center justify-center gap-1 rounded-xl bg-stone-900 px-2.5 py-1.5 text-xs font-semibold text-amber-50 hover:bg-blue-700 hover:text-white disabled:opacity-40"
                 >
-                  {t.instantJoin}
+                  <Zap className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+                  <span>{t.instantJoin.replace(/^⚡\s*/u, "")}</span>
                 </button>
                 <button
                   type="button"
                   disabled={isBusy}
                   onClick={() => onOpenStarter(item.id, false)}
-                  className="min-h-9 rounded-xl px-2.5 py-1.5 text-xs font-medium text-stone-500 transition hover:bg-[#f6efe2] hover:text-stone-900 disabled:opacity-40"
+                  className="tactile-btn min-h-9 rounded-xl px-2.5 py-1.5 text-xs font-medium text-stone-500 hover:bg-[#f6efe2] hover:text-stone-900 disabled:opacity-40"
                 >
                   {t.viewAgenda}
                 </button>
@@ -351,20 +377,30 @@ export function LandingView({
                       isDebateHot ? "public_debate" : "personal_choice"
                     )
                   }
-                  className={`flex items-start gap-2 rounded-xl border px-3.5 py-2.5 text-left text-xs font-medium text-stone-800 transition ${
+                  className={`tactile-btn flex items-start gap-2 rounded-xl border px-3.5 py-2.5 text-left text-xs font-medium text-stone-800 ${
                     isDebateHot
                       ? "border-blue-200/80 bg-blue-50/40 hover:border-blue-400 hover:bg-blue-50/80"
                       : "border-amber-200/70 bg-amber-50/50 hover:border-amber-400 hover:bg-amber-50"
                   }`}
                 >
                   <span
-                    className={`mt-0.5 shrink-0 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${
+                    className={`mt-0.5 inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${
                       isDebateHot
                         ? "bg-blue-100/90 text-blue-800"
                         : "bg-amber-100/90 text-amber-900"
                     }`}
                   >
-                    {isDebateHot ? "💬 观点圆桌" : "⚖️ 热门抉择"}
+                    {isDebateHot ? (
+                      <>
+                        <MessageSquare className="h-3 w-3 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+                        <span>观点圆桌</span>
+                      </>
+                    ) : (
+                      <>
+                        <Scale className="h-3 w-3 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+                        <span>热门抉择</span>
+                      </>
+                    )}
                   </span>
                   <span className="line-clamp-2 leading-snug">{h.title}</span>
                 </button>

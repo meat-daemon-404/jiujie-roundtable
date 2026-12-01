@@ -1,6 +1,18 @@
 "use client";
 
 import { useEffect } from "react";
+import {
+  ArrowLeft,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Link2,
+  MonitorPlay,
+  Search,
+  Target,
+  X,
+} from "lucide-react";
+import { toast } from "sonner";
 import { MESSAGES } from "@/lib/i18n/messages";
 import { useRoundtableController } from "@/lib/roundtable/useRoundtableController";
 import { AgendaWarmupPanel } from "./AgendaWarmupPanel";
@@ -81,23 +93,48 @@ export function RoundtableWorkspace() {
 
           <div className="flex flex-wrap items-center gap-2">
             {ctrl.demoMode && (
-              <button type="button" onClick={() => ctrl.setDemoMode(false)} className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100">
-                🎬 演示模式 · 退出
+              <button
+                type="button"
+                onClick={() => ctrl.setDemoMode(false)}
+                className="tactile-btn inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+              >
+                <MonitorPlay className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
+                <span>演示模式 · 退出</span>
               </button>
             )}
             <ZhihuAuthBadge onAuthChange={ctrl.handleAuthChange} />
             {ctrl.stage === "roundtable" && (
-              <button type="button" onClick={ctrl.handleCopyInviteLink} className="rounded-xl border border-blue-200 bg-blue-50/70 px-3 py-1.5 text-xs font-medium text-blue-800 transition hover:bg-blue-100">
-                {ctrl.linkCopied ? "已复制链接 ✓" : "🔗 分享本场"}
+              <button
+                type="button"
+                onClick={() => {
+                  void ctrl.handleCopyInviteLink().then(() => {
+                    toast.success("本场圆桌链接已复制到剪贴板");
+                  });
+                }}
+                className="tactile-btn inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50/70 px-3 py-1.5 text-xs font-medium text-blue-800 hover:bg-blue-100"
+              >
+                {ctrl.linkCopied ? (
+                  <Check className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+                ) : (
+                  <Link2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
+                )}
+                <span>{ctrl.linkCopied ? "已复制链接" : "分享本场"}</span>
               </button>
             )}
             {ctrl.stage !== "input" && (
-              <button type="button" onClick={ctrl.stage === "card" ? ctrl.handleRestart : ctrl.handleEditDilemma} className="rounded-xl border border-stone-200 bg-white px-3.5 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-50">
-                {ctrl.stage === "card"
-                  ? isPublicDebate
-                    ? "← 换个议题"
-                    : t.switchDilemma
-                  : "← 修改议题"}
+              <button
+                type="button"
+                onClick={ctrl.stage === "card" ? ctrl.handleRestart : ctrl.handleEditDilemma}
+                className="tactile-btn inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3.5 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-50"
+              >
+                <ArrowLeft className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
+                <span>
+                  {ctrl.stage === "card"
+                    ? isPublicDebate
+                      ? "换个议题"
+                      : t.switchDilemma.replace(/^←\s*/, "")
+                    : "修改议题"}
+                </span>
               </button>
             )}
           </div>
@@ -170,7 +207,7 @@ export function RoundtableWorkspace() {
             onClick={() => ctrl.setAuthNotice(null)}
             className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg opacity-70 transition hover:bg-black/5 hover:opacity-100"
           >
-            ✕
+            <X className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
           </button>
         </div>
       )}
@@ -187,7 +224,7 @@ export function RoundtableWorkspace() {
             onClick={ctrl.clearError}
             className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-rose-700/80 transition hover:bg-rose-100 hover:text-rose-950"
           >
-            ✕
+            <X className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
           </button>
         </div>
       )}
@@ -205,7 +242,7 @@ export function RoundtableWorkspace() {
               onClick={ctrl.clearSafetyBlock}
               className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-amber-800/80 transition hover:bg-amber-100 hover:text-amber-950"
             >
-              ✕
+              <X className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
             </button>
           </div>
           <p className="mt-2">{ctrl.safetyBlock.guidance}</p>
@@ -278,14 +315,19 @@ export function RoundtableWorkspace() {
                       type="button"
                       aria-expanded={ctrl.showContextDrawer}
                       onClick={ctrl.handleToggleContextDrawer}
-                      className="inline-flex items-center gap-2 text-xs font-semibold text-stone-700 transition hover:text-blue-700"
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-700 transition hover:text-blue-700"
                     >
+                      {ctrl.breakdown.topicKind === "public_debate" ? (
+                        <Search className="h-3.5 w-3.5 shrink-0 text-blue-600" strokeWidth={1.85} aria-hidden="true" />
+                      ) : (
+                        <Target className="h-3.5 w-3.5 shrink-0 text-blue-600" strokeWidth={1.85} aria-hidden="true" />
+                      )}
                       <span className="text-left">
                         {ctrl.breakdown.topicKind === "public_debate" ? (
-                          "🔍 补充我最关心的视角"
+                          "补充我最关心的视角"
                         ) : (
                           <>
-                            🎯 补充我的处境
+                            补充我的处境
                             <span className="hidden font-normal text-stone-500 sm:inline">
                               （实时点亮最像你的过来人）
                             </span>
@@ -297,7 +339,11 @@ export function RoundtableWorkspace() {
                           已选 {ctrl.selectedContextParts.length} 项
                         </span>
                       )}
-                      <span className="text-stone-500">{ctrl.showContextDrawer ? "▴" : "▾"}</span>
+                      {ctrl.showContextDrawer ? (
+                        <ChevronUp className="h-3.5 w-3.5 shrink-0 text-stone-500" strokeWidth={1.85} aria-hidden="true" />
+                      ) : (
+                        <ChevronDown className="h-3.5 w-3.5 shrink-0 text-stone-500" strokeWidth={1.85} aria-hidden="true" />
+                      )}
                     </button>
                     {ctrl.breakdown.sourceQuestionUrl && (
                       <a
@@ -306,7 +352,8 @@ export function RoundtableWorkspace() {
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-1 rounded-full bg-blue-50/80 px-2.5 py-0.5 text-[11px] font-medium text-blue-700 hover:bg-blue-100"
                       >
-                        🔗 直连原知乎问题 ↗
+                        <Link2 className="h-3 w-3 shrink-0" strokeWidth={1.85} aria-hidden="true" />
+                        <span>直连原知乎问题 ↗</span>
                       </a>
                     )}
                   </div>
