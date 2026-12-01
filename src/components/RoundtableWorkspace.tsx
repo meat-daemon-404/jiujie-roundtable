@@ -48,14 +48,32 @@ export function RoundtableWorkspace() {
         跳至主内容
       </a>
       {/* Salon Top Bar + Meeting Progress Stepper */}
-      <header className="flex flex-col gap-3 border-b border-stone-200/80 pb-4">
+      <header className="flex flex-col gap-3 border-b border-[#dfd2bd]/85 pb-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-stone-900 text-lg text-amber-200 shadow-xs">◯</div>
+            <div
+              aria-hidden="true"
+              className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-[#c89d66]/45 bg-gradient-to-br from-[#231d17] via-[#1c1917] to-[#2e241a] shadow-[0_6px_16px_-6px_rgba(62,40,16,0.55)]"
+            >
+              <svg viewBox="0 0 36 36" width={26} height={26} fill="none">
+                <circle cx="18" cy="18" r="12.5" stroke="#d9b27c" strokeWidth="1.2" strokeOpacity="0.45" strokeDasharray="2.5 2.5" />
+                <circle cx="18" cy="18" r="7.5" fill="url(#brandOak)" stroke="#e7c694" strokeWidth="1.4" />
+                <circle cx="18" cy="4.8" r="2.2" fill="#60a5fa" />
+                <circle cx="31.2" cy="18" r="2.1" fill="#e9c793" />
+                <circle cx="18" cy="31.2" r="2.1" fill="#34d399" />
+                <circle cx="4.8" cy="18" r="2.1" fill="#fb7185" />
+                <defs>
+                  <radialGradient id="brandOak" cx="40%" cy="35%" r="65%">
+                    <stop offset="0%" stopColor="#f3d8ad" />
+                    <stop offset="100%" stopColor="#a8763e" />
+                  </radialGradient>
+                </defs>
+              </svg>
+            </div>
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-xl font-bold tracking-tight text-stone-900 sm:text-2xl">{t.brand}</h1>
-                <span className="rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-700">{t.trackBadge}</span>
+                <h1 className="font-editorial text-xl font-bold tracking-tight text-stone-900 sm:text-2xl">{t.brand}</h1>
+                <span className="rounded-full border border-blue-200/90 bg-blue-50/90 px-2.5 py-0.5 text-[11px] font-semibold text-blue-700">{t.trackBadge}</span>
               </div>
               <p className="text-xs text-stone-500">{t.tagline}</p>
             </div>

@@ -246,7 +246,7 @@ export function DecisionCardView({
       </div>
 
       <div className="mt-4 border-t border-[#e5d4ba]/75 pt-4">
-        <h2 className="break-words text-xl font-bold leading-snug text-stone-900 sm:text-2xl">
+        <h2 className="font-editorial break-words text-xl font-bold leading-snug tracking-tight text-stone-900 sm:text-[26px]">
           {card.dilemmaTitle}
         </h2>
       </div>
