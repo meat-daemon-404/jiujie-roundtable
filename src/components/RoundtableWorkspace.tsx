@@ -411,7 +411,6 @@ export function RoundtableWorkspace() {
                   userFollowUp={ctrl.userFollowUp}
                   onChangeFollowUp={ctrl.setUserFollowUp}
                   followUpInputRef={ctrl.followUpInputRef}
-                  transcriptEndRef={ctrl.transcriptEndRef}
                   activePromptChips={ctrl.activePromptChips}
                   includeZhida={ctrl.includeZhida}
                   onChangeIncludeZhida={ctrl.setIncludeZhida}

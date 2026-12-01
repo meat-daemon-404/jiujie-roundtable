@@ -88,28 +88,52 @@ export async function analyzeDilemma(
       { tier: "fast", temperature: 0.3, maxTokens: 860, timeoutMs: 14_000 }
     );
 
+    const cleanList = (raw: unknown, maxItems: number, maxLen: number): string[] => {
+      if (!Array.isArray(raw)) return [];
+      const seen = new Set<string>();
+      const out: string[] = [];
+      for (const item of raw) {
+        if (typeof item !== "string") continue;
+        const t = item.trim().slice(0, maxLen);
+        if (!t || seen.has(t)) continue;
+        seen.add(t);
+        out.push(t);
+        if (out.length >= maxItems) break;
+      }
+      return out;
+    };
+
     const fallback = heuristicBreakdown(baseTextForFallback);
     const topicKind: "personal_choice" | "public_debate" =
       preferredTopicKind ??
       (parsed.topicKind === "public_debate" || parsed.topicKind === "personal_choice"
         ? parsed.topicKind
         : fallback.topicKind ?? "personal_choice");
-    const keyFactors = parsed.keyFactors?.length ? parsed.keyFactors.slice(0, 4) : fallback.keyFactors;
+    const parsedSummary =
+      typeof parsed.summary === "string" && parsed.summary.trim().length >= 2
+        ? parsed.summary.trim().slice(0, 120)
+        : fallback.summary;
+    const parsedOptions = cleanList(parsed.options, 3, 24);
+    const parsedFactors = cleanList(parsed.keyFactors, 4, 24);
+    const parsedQueries = cleanList(parsed.searchQueries, 2, 60);
+    const parsedFollowUps = cleanList(parsed.followUpQuestions, 2, 80);
+    const keyFactors = parsedFactors.length > 0 ? parsedFactors : fallback.keyFactors;
     const shockScenarios = normalizeShockScenarios(parsed.shockScenarios);
+    const rawProfile =
+      parsed.userProfile && typeof parsed.userProfile === "object" && !Array.isArray(parsed.userProfile)
+        ? parsed.userProfile
+        : fallback.userProfile;
+
     return {
       mode: "llm",
       breakdown: {
         rawInput: rawInput.trim(),
-        summary: parsed.summary || fallback.summary,
-        options: parsed.options?.length ? parsed.options.slice(0, 3) : fallback.options,
+        summary: parsedSummary,
+        options: parsedOptions.length >= 2 ? parsedOptions : fallback.options,
         keyFactors,
-        userProfile: parsed.userProfile || fallback.userProfile,
-        searchQueries: parsed.searchQueries?.length
-          ? parsed.searchQueries.slice(0, 2)
-          : fallback.searchQueries.slice(0, 2),
-        followUpQuestions: parsed.followUpQuestions?.length
-          ? parsed.followUpQuestions.slice(0, 2)
-          : fallback.followUpQuestions,
+        userProfile: rawProfile,
+        searchQueries: parsedQueries.length > 0 ? parsedQueries : fallback.searchQueries.slice(0, 2),
+        followUpQuestions: parsedFollowUps.length > 0 ? parsedFollowUps : fallback.followUpQuestions,
         sourceQuestionUrl: detectedUrl ?? undefined,
         topicKind,
         quickContextChips: normalizeQuickContextChips(parsed.quickContextChips, keyFactors, topicKind),

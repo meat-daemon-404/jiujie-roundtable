@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
   useEffect,
   useRef,
@@ -14,7 +13,10 @@ import {
   downloadMinutesMarkdown,
   downloadReviewIcs,
 } from "@/lib/roundtable/card-export";
+import { copyTextToClipboard } from "@/lib/roundtable/clipboard";
 import type { DecisionCard, RoundtableTurn } from "@/lib/roundtable/types";
+import { DecisionExportBar } from "./DecisionExportBar";
+import { LeaningTrajectoryCard } from "./LeaningTrajectoryCard";
 import { TimeCapsuleSection } from "./TimeCapsuleSection";
 
 function formatCardDate(iso: string): string {
@@ -49,18 +51,12 @@ export function DecisionCardView({
 }) {
   const [copied, setCopied] = useState(false);
   const [exportToast, setExportToast] = useState<string | null>(null);
-  const [showExportMenu, setShowExportMenu] = useState(false);
-  const [showInlineCheckIn, setShowInlineCheckIn] = useState(false);
-  const [checkInVal, setCheckInVal] = useState(card.leaning?.currentValue ?? 50);
   const [detailTab, setDetailTab] = useState<"insights" | "sources">("insights");
   const [checkedActions, setCheckedActions] = useState<Record<number, boolean>>(() =>
     Object.fromEntries(initialCompletedActions.map((i) => [i, true]))
   );
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const exportToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const exportMenuRef = useRef<HTMLDivElement | null>(null);
-  const exportButtonRef = useRef<HTMLButtonElement | null>(null);
-  const exportMenuItemRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const insightsTabRef = useRef<HTMLButtonElement | null>(null);
   const sourcesTabRef = useRef<HTMLButtonElement | null>(null);
   const t = MESSAGES;
@@ -82,50 +78,6 @@ export function DecisionCardView({
     const ok = await downloadDecisionCardPng(card, completedIndices);
     flashExportToast(ok ? "✓ 高清海报已保存到本地" : "海报导出失败，请稍后重试");
   };
-
-  const handleExportMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    const items = exportMenuItemRefs.current.filter((el): el is HTMLButtonElement => Boolean(el));
-    if (items.length === 0) return;
-    const currentIdx = items.indexOf(document.activeElement as HTMLButtonElement);
-    let nextIdx: number | null = null;
-    if (event.key === "ArrowDown") {
-      nextIdx = currentIdx < 0 ? 0 : (currentIdx + 1) % items.length;
-    } else if (event.key === "ArrowUp") {
-      nextIdx = currentIdx <= 0 ? items.length - 1 : currentIdx - 1;
-    } else if (event.key === "Home") {
-      nextIdx = 0;
-    } else if (event.key === "End") {
-      nextIdx = items.length - 1;
-    }
-    if (nextIdx === null) return;
-    event.preventDefault();
-    items[nextIdx]?.focus();
-  };
-
-  useEffect(() => {
-    if (!showExportMenu) return;
-    const handlePointerDown = (event: PointerEvent) => {
-      if (
-        exportMenuRef.current &&
-        event.target instanceof Node &&
-        !exportMenuRef.current.contains(event.target)
-      ) {
-        setShowExportMenu(false);
-      }
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setShowExportMenu(false);
-        exportButtonRef.current?.focus();
-      }
-    };
-    document.addEventListener("pointerdown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [showExportMenu]);
 
   const handleTabKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     const tabs: Array<"insights" | "sources"> = ["insights", "sources"];
@@ -198,19 +150,7 @@ export function DecisionCardView({
     ]
       .filter(Boolean)
       .join("\n");
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      // Fallback for restricted clipboard contexts
-      const area = document.createElement("textarea");
-      area.value = text;
-      area.style.position = "fixed";
-      area.style.opacity = "0";
-      document.body.appendChild(area);
-      area.select();
-      document.execCommand("copy");
-      document.body.removeChild(area);
-    }
+    await copyTextToClipboard(text);
     setCopied(true);
     if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
     copyTimerRef.current = setTimeout(() => setCopied(false), 4500);
@@ -272,115 +212,25 @@ export function DecisionCardView({
           </span>
         </div>
 
-        <div className="print-hide flex max-w-full flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => void handleSavePng()}
-            className="min-h-9 rounded-xl bg-stone-900 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-stone-800 sm:px-4"
-          >
-            {isDebate ? "保存高清复盘卡" : t.savePng}
-          </button>
-          <button
-            type="button"
-            onClick={handleCopyShare}
-            className={`min-h-9 rounded-xl border px-3 py-2 text-xs font-semibold transition sm:px-3.5 ${
-              copied
-                ? "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100/80"
-                : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
-            }`}
-          >
-            {copied ? t.copiedIdea : t.copyIdea}
-          </button>
-          <div ref={exportMenuRef} className="relative">
-            <button
-              ref={exportButtonRef}
-              type="button"
-              aria-haspopup="menu"
-              aria-expanded={showExportMenu}
-              onClick={() => setShowExportMenu((prev) => !prev)}
-              className="min-h-9 rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs font-semibold text-stone-700 transition hover:bg-stone-50"
-            >
-              更多导出 ▾
-            </button>
-            {showExportMenu && (
-              <div
-                role="menu"
-                onKeyDown={handleExportMenuKeyDown}
-                className="absolute right-0 z-20 mt-1.5 flex w-44 max-w-[calc(100vw-2rem)] flex-col gap-1 rounded-2xl border border-stone-200 bg-white p-1.5 shadow-lg"
-              >
-                <button
-                  ref={(el) => {
-                    exportMenuItemRefs.current[0] = el;
-                  }}
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    downloadMinutesMarkdown(card, turns, completedIndices);
-                    setShowExportMenu(false);
-                    flashExportToast("✓ Markdown 纪要已导出");
-                  }}
-                  className="rounded-xl px-3 py-2 text-left text-xs font-medium text-stone-700 hover:bg-stone-50"
-                >
-                  📝 {t.exportMd}
-                </button>
-                <button
-                  ref={(el) => {
-                    exportMenuItemRefs.current[1] = el;
-                  }}
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    downloadReviewIcs(card);
-                    setShowExportMenu(false);
-                    flashExportToast("✓ 7 日复盘日历已导出");
-                  }}
-                  className="rounded-xl px-3 py-2 text-left text-xs font-medium text-stone-700 hover:bg-stone-50"
-                >
-                  {t.exportIcs}
-                </button>
-                <button
-                  ref={(el) => {
-                    exportMenuItemRefs.current[2] = el;
-                  }}
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setShowExportMenu(false);
-                    requestAnimationFrame(() => window.print());
-                  }}
-                  className="rounded-xl px-3 py-2 text-left text-xs font-medium text-stone-700 hover:bg-stone-50"
-                >
-                  🖨️ 打印 / 存 PDF
-                </button>
-              </div>
-            )}
-          </div>
-          {onBackToRoundtable && (
-            <button
-              type="button"
-              onClick={onBackToRoundtable}
-              className="min-h-9 rounded-xl px-2.5 py-2 text-xs font-medium text-stone-600 transition hover:bg-stone-100 hover:text-stone-900"
-            >
-              {t.backToTable}
-            </button>
-          )}
-          {!onBackToRoundtable && onReopenTopic && (
-            <button
-              type="button"
-              onClick={() => onReopenTopic(card.dilemmaTitle)}
-              className="min-h-9 rounded-xl border border-amber-300/90 bg-amber-50/90 px-3 py-2 text-xs font-semibold text-amber-950 transition hover:bg-amber-100 sm:px-3.5"
-            >
-              🔄 以此议题新开一桌
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={onRestart}
-            className="min-h-9 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 transition hover:bg-blue-100 sm:px-3.5"
-          >
-            {isDebate ? "新开一桌讨论" : t.newDilemma}
-          </button>
-        </div>
+        <DecisionExportBar
+          dilemmaTitle={card.dilemmaTitle}
+          isDebate={isDebate}
+          copied={copied}
+          onSavePng={() => void handleSavePng()}
+          onCopyShare={handleCopyShare}
+          onExportMarkdown={() => {
+            downloadMinutesMarkdown(card, turns, completedIndices);
+            flashExportToast("✓ Markdown 纪要已导出");
+          }}
+          onExportIcs={() => {
+            downloadReviewIcs(card);
+            flashExportToast("✓ 7 日复盘日历已导出");
+          }}
+          onPrint={() => window.print()}
+          onBackToRoundtable={onBackToRoundtable}
+          onReopenTopic={onReopenTopic}
+          onRestart={onRestart}
+        />
       </div>
 
       <div className="mt-4 border-t border-[#e5d4ba]/75 pt-4">
@@ -390,162 +240,11 @@ export function DecisionCardView({
       </div>
 
       {card.leaning && (
-        <div className="print-avoid-break mt-4 rounded-2xl border border-blue-100 bg-blue-50/70 p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="font-semibold text-blue-900">
-              {isDebate ? "⚖️ 观点认同度演化轨迹" : t.leaningTrajectory}
-            </span>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="tabular-nums text-blue-700">
-                {`开桌 ${card.leaning.initialValue}% → 当前 ${card.leaning.currentValue}%`}
-              </span>
-              {onRecordReturnCheckIn && !showInlineCheckIn && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCheckInVal(card.leaning?.currentValue ?? 50);
-                    setShowInlineCheckIn(true);
-                  }}
-                  className="print-hide rounded-lg bg-amber-100/90 px-2 py-0.5 text-xs font-semibold text-amber-900 hover:bg-amber-200/80"
-                >
-                  {isDebate ? "🐾 更新观点倾向" : "🐾 记录复盘倾向"}
-                </button>
-              )}
-            </div>
-          </div>
-          {showInlineCheckIn && onRecordReturnCheckIn && (
-            <div className="print-hide mt-2.5 flex flex-wrap items-center gap-2 rounded-xl border border-blue-200 bg-white/95 px-3 py-2 text-xs">
-              <span className="font-semibold text-blue-900">新倾向 {checkInVal}%：</span>
-              <div className="flex min-w-[180px] flex-1 items-center gap-2">
-                <span className="max-w-[30%] truncate text-[11px] font-medium text-stone-600">
-                  {card.leaning.leftOption}
-                </span>
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  value={checkInVal}
-                  aria-label="记录当前复盘倾向"
-                  onChange={(e) => setCheckInVal(Number(e.target.value))}
-                  style={{ "--progress": `${checkInVal}%` } as CSSProperties}
-                  className="leaning-slider h-2 min-w-[100px] flex-1 cursor-pointer"
-                />
-                <span className="max-w-[30%] truncate text-right text-[11px] font-medium text-stone-600">
-                  {card.leaning.rightOption}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowInlineCheckIn(false)}
-                className="rounded-lg border border-stone-200 px-2.5 py-1 text-xs text-stone-600 hover:bg-stone-50"
-              >
-                取消
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onRecordReturnCheckIn(checkInVal);
-                  setShowInlineCheckIn(false);
-                }}
-                className="rounded-lg bg-blue-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-blue-700"
-              >
-                {isDebate ? "更新观点曲线" : "更新心路曲线"}
-              </button>
-            </div>
-          )}
-          <div className="mt-2.5 flex items-center gap-3 text-[11px] font-medium text-stone-600">
-            <span className="max-w-[36%] truncate">{card.leaning.leftOption}</span>
-            <div className="relative h-2 min-w-[60px] flex-1 rounded-full bg-stone-200">
-              <div
-                className="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-blue-600 shadow-xs"
-                style={{ left: `${card.leaning.currentValue}%` }}
-              />
-            </div>
-            <span className="max-w-[36%] truncate text-right">{card.leaning.rightOption}</span>
-          </div>
-          {card.leaning.history && card.leaning.history.length >= 2 && (
-            <div className="mt-3 rounded-xl bg-white/80 px-3 py-2">
-              <svg
-                viewBox="0 0 360 80"
-                className="h-[74px] w-full overflow-visible"
-                role="img"
-                aria-label={isDebate ? "观点认同度变化折线图" : "内心倾向变化折线图"}
-              >
-                <line
-                  x1="28"
-                  y1="30"
-                  x2="332"
-                  y2="30"
-                  stroke="#cbd5e1"
-                  strokeDasharray="3 3"
-                  strokeWidth="1"
-                />
-                {(() => {
-                  const rawPts = card.leaning.history!;
-                  const pts =
-                    rawPts.length <= 5
-                      ? rawPts
-                      : [
-                          rawPts[0],
-                          rawPts[Math.floor(rawPts.length * 0.25)],
-                          rawPts[Math.floor(rawPts.length * 0.5)],
-                          rawPts[Math.floor(rawPts.length * 0.75)],
-                          rawPts[rawPts.length - 1],
-                        ];
-                  const coords = pts.map((pt, i) => {
-                    const x =
-                      pts.length === 1
-                        ? 180
-                        : 28 + (i / (pts.length - 1)) * 304;
-                    const y = 46 - (Math.max(0, Math.min(100, pt.value)) / 100) * 34;
-                    return { x, y, ...pt };
-                  });
-                  const poly = coords.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(" ");
-                  const staggerLabels = coords.length >= 4;
-                  return (
-                    <>
-                      <polyline
-                        fill="none"
-                        stroke="#1763e8"
-                        strokeWidth="2.2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        points={poly}
-                      />
-                      {coords.map((c, idx) => (
-                        <g key={`${c.label}_${idx}`}>
-                          <circle
-                            cx={c.x}
-                            cy={c.y}
-                            r="3.8"
-                            fill="#ffffff"
-                            stroke="#1763e8"
-                            strokeWidth="2"
-                          />
-                          <text
-                            x={c.x}
-                            y={staggerLabels && idx % 2 === 1 ? "76" : "63"}
-                            textAnchor={
-                              idx === 0
-                                ? "start"
-                                : idx === coords.length - 1
-                                  ? "end"
-                                  : "middle"
-                            }
-                            fontSize="10.5"
-                            fill="#475569"
-                          >
-                            {c.label} {c.value}%
-                          </text>
-                        </g>
-                      ))}
-                    </>
-                  );
-                })()}
-              </svg>
-            </div>
-          )}
-        </div>
+        <LeaningTrajectoryCard
+          leaning={card.leaning}
+          isDebate={isDebate}
+          onRecordReturnCheckIn={onRecordReturnCheckIn}
+        />
       )}
 
       {listeningMirror && (

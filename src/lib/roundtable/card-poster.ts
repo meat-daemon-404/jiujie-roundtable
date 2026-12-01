@@ -1,5 +1,6 @@
 import { isPartialSeatConsensus } from "./card-markdown";
-import type { DecisionCard, LeaningMilestone } from "./types";
+import { sampleLeaningMilestones } from "./leaning";
+import type { DecisionCard } from "./types";
 
 export interface PosterBlock {
   id: string;
@@ -198,17 +199,6 @@ function drawBrassSalonSeal(
   ctx.restore();
 }
 
-function sampleMilestones(rawPts: LeaningMilestone[]): LeaningMilestone[] {
-  if (rawPts.length <= 5) return rawPts;
-  return [
-    rawPts[0],
-    rawPts[Math.floor(rawPts.length * 0.25)],
-    rawPts[Math.floor(rawPts.length * 0.5)],
-    rawPts[Math.floor(rawPts.length * 0.75)],
-    rawPts[rawPts.length - 1],
-  ];
-}
-
 const SHOCK_PILL_COLORS: Record<
   "shield" | "warn" | "honest" | "neutral",
   { bg: string; border: string; text: string }
@@ -296,7 +286,7 @@ export async function downloadDecisionCardPng(
     : [];
   const sparkPoints =
     card.leaning?.history && card.leaning.history.length >= 2
-      ? sampleMilestones(card.leaning.history)
+      ? sampleLeaningMilestones(card.leaning.history)
       : [];
   if (leaningLines.length > 0 || sparkPoints.length >= 2) {
     const sparkBoxH = sparkPoints.length >= 2 ? 112 : 0;

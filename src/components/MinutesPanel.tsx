@@ -42,7 +42,6 @@ interface MinutesPanelProps {
   userFollowUp: string;
   onChangeFollowUp: (value: string) => void;
   followUpInputRef: RefObject<HTMLInputElement | null>;
-  transcriptEndRef: RefObject<HTMLDivElement | null>;
   activePromptChips: string[];
   topicKind?: "personal_choice" | "public_debate";
   includeZhida: boolean;
@@ -75,7 +74,6 @@ export function MinutesPanel({
   userFollowUp,
   onChangeFollowUp,
   followUpInputRef,
-  transcriptEndRef,
   activePromptChips,
   topicKind = "personal_choice",
   includeZhida,
@@ -564,7 +562,6 @@ export function MinutesPanel({
             </article>
           );
         })}
-        <div ref={transcriptEndRef} />
       </div>
       {showJumpLatest && (
         <button

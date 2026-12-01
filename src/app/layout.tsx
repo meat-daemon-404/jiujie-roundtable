@@ -21,11 +21,20 @@ export const metadata: Metadata = {
     type: "website",
     locale: "zh_CN",
     siteName: "纠结圆桌 Jiujie Roundtable",
+    images: [
+      {
+        url: "/og-cover.png",
+        width: 1200,
+        height: 630,
+        alt: "纠结圆桌 · 让知乎上的“过来人”陪你做决定",
+      },
+    ],
   },
   twitter: {
     card: "summary_large_image",
     title: "纠结圆桌 · Jiujie Roundtable",
     description: "刘看山主持的知乎真实“过来人”空间圆桌会议室。",
+    images: ["/og-cover.png"],
   },
 };
 

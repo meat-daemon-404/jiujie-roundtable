@@ -2,7 +2,7 @@
 /**
  * End-to-End Production Smoke Verification for 「纠结圆桌」
  *
- * Verifies all 7 core contracts against a live local or deployed URL
+ * Verifies all 9 core contracts against a live local or deployed URL
  * WITHOUT burning Zhihu Search quota (uses preset convene pack).
  *
  * Usage:
@@ -319,6 +319,36 @@ await runCheck("7. 个人决策卡安全门禁 + 生成完整性 (POST /api/roun
   assert(Array.isArray(card.futureLetters) && card.futureLetters.length >= 1, "Missing futureLetters");
   assert(Array.isArray(card.sources) && card.sources.length > 0, "Missing card.sources");
   return `consensus=${card.consensusPoints.length}, letters=${card.futureLetters.length}, gaps=${card.unverifiedGaps.length}, actions=${card.nextStepActions.length}, sources=${card.sources.length}`;
+});
+
+// 8. Cross-origin CSRF guard across all 4 POST roundtable endpoints
+await runCheck("8. 跨站防刷门禁 (Cross-Origin POST -> 403)", async () => {
+  const endpoints = ["analyze", "convene", "turn", "card"];
+  for (const ep of endpoints) {
+    const res = await fetch(`${BASE_URL}/api/roundtable/${ep}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "https://evil.example",
+      },
+      body: JSON.stringify({ rawInput: "test" }),
+    });
+    assert(res.status === 403, `Expected 403 for cross-origin /api/roundtable/${ep}, got ${res.status}`);
+  }
+  return "4/4 POST routes blocked cross-origin with HTTP 403";
+});
+
+// 9. Brand assets, PWA manifest & 404 boundary
+await runCheck("9. 品牌分享封面 / PWA 清单 / 404 边界", async () => {
+  const manifestRes = await fetch(`${BASE_URL}/manifest.webmanifest`);
+  assert(manifestRes.status === 200, `Expected manifest 200, got ${manifestRes.status}`);
+  const ogRes = await fetch(`${BASE_URL}/og-cover.png`);
+  assert(ogRes.status === 200, `Expected og-cover.png 200, got ${ogRes.status}`);
+  const ogBytes = (await ogRes.arrayBuffer()).byteLength;
+  assert(ogBytes > 10_000, `Unexpected tiny og-cover.png (${ogBytes} bytes)`);
+  const nfRes = await fetch(`${BASE_URL}/nonexistent-smoke-room`);
+  assert(nfRes.status === 404, `Expected custom 404, got ${nfRes.status}`);
+  return `manifest=200, og-cover.png=${ogBytes}B, not-found=404`;
 });
 
 const failed = results.filter((r) => !r.ok);

@@ -13,6 +13,13 @@ import {
   type SeatShockTag,
 } from "@/lib/roundtable/bias-mirror";
 import { CITATION_SPLIT } from "@/lib/roundtable/constants";
+import { buildShareDeepLink, copyTextToClipboard } from "@/lib/roundtable/clipboard";
+import {
+  deriveActiveQuote,
+  deriveKanshanMood,
+  derivePromptChips,
+  deriveSpokenSeatIds,
+} from "@/lib/roundtable/roundtable-view-model";
 import type { ZhihuUserProfile } from "@/lib/zhihu/oauth";
 import {
   appendReturnCheckIn,
@@ -132,7 +139,6 @@ export function useRoundtableController() {
     getServerActiveSessionSnapshot
   );
 
-  const transcriptEndRef = useRef<HTMLDivElement>(null);
   const followUpInputRef = useRef<HTMLInputElement>(null);
   const sessionEpochRef = useRef(0);
   const analyzeAbortRef = useRef<AbortController | null>(null);
@@ -203,40 +209,12 @@ export function useRoundtableController() {
   const sourceMap = useMemo(() => new Map(sources.map((s) => [s.sourceId, s])), [sources]);
   const seatIndexMap = useMemo(() => new Map(seats.map((s, idx) => [s.seatId, idx])), [seats]);
 
-  const spokenSeatIds = useMemo(() => {
-    const ids = new Set<string>();
-    for (const item of turns) {
-      if (item.seatId && item.turnId !== streamingTurnId) {
-        ids.add(item.seatId);
-      }
-    }
-    return ids;
-  }, [turns, streamingTurnId]);
+  const spokenSeatIds = useMemo(
+    () => deriveSpokenSeatIds(turns, streamingTurnId),
+    [turns, streamingTurnId]
+  );
 
-  const activePromptChips = useMemo(() => {
-    if (!breakdown) {
-      return [
-        "你当时最难熬的瞬间是什么？",
-        "如果重来一次，你会怎么调整选择？",
-        "普通人最容易忽略什么隐性代价？",
-      ];
-    }
-    const opt0 = breakdown.options[0] || "第一条路";
-    const opt1 = breakdown.options[1] || "另一条路";
-    const factor0 = breakdown.keyFactors[0] || "长期成本";
-    if (breakdown.topicKind === "public_debate") {
-      return [
-        `支持「${opt0}」与质疑「${opt1}」的真正分歧焦点在哪？`,
-        `关于「${factor0}」，一线从业者最容易忽略什么前提？`,
-        "把时间拉长到三年后，哪种判断更可能被现实证伪？",
-      ];
-    }
-    return [
-      `先走「${opt0}」再转「${opt1}」，现实可行吗？`,
-      `关于「${factor0}」，最容易忽略什么隐性代价？`,
-      "如果时光倒流，你会给自己设什么止损线？",
-    ];
-  }, [breakdown]);
+  const activePromptChips = useMemo(() => derivePromptChips(breakdown), [breakdown]);
 
   const voiceActiveTurn = useMemo(
     () => (voice.speakingTurnId ? turns.find((item) => item.turnId === voice.speakingTurnId) : undefined),
@@ -265,21 +243,12 @@ export function useRoundtableController() {
     pendingStream ||
     Boolean(streamingTurnId);
 
-  const kanshanMood: KanshanMood = useMemo(() => {
-    if (loadingText || isConvening) return "laptop";
-    if (streamingTurnId) return speakingSeatId ? "idle" : "sway";
-    if (stage === "input") return "wave";
-    if (stage === "breakdown") return "idle";
-    if (stage === "card") return "dribble";
-    return "sway";
-  }, [loadingText, isConvening, streamingTurnId, speakingSeatId, stage]);
+  const kanshanMood: KanshanMood = useMemo(
+    () => deriveKanshanMood({ loadingText, isConvening, streamingTurnId, speakingSeatId, stage }),
+    [loadingText, isConvening, streamingTurnId, speakingSeatId, stage]
+  );
 
-  const activeQuote = useMemo(() => {
-    const latest = [...turns].reverse().find((item) => item.content.trim().length > 0);
-    if (!latest) return undefined;
-    const stripped = latest.content.replace(CITATION_SPLIT, "").trim();
-    return stripped.length > 48 ? `${stripped.slice(0, 48)}…` : stripped;
-  }, [turns]);
+  const activeQuote = useMemo(() => deriveActiveQuote(turns), [turns]);
 
   const toggleResonate = (turn: RoundtableTurn) => {
     dispatch({ type: "TOGGLE_RESONATE", turn });
@@ -639,27 +608,15 @@ export function useRoundtableController() {
   });
 
   const handleCopyInviteLink = async () => {
-    const shareUrl = new URL(window.location.origin);
-    if (selectedStarterId) {
-      shareUrl.searchParams.set("starter", selectedStarterId);
-    } else if (breakdown?.sourceQuestionUrl) {
-      shareUrl.searchParams.set("q", breakdown.sourceQuestionUrl);
-    } else if (breakdown?.summary) {
-      shareUrl.searchParams.set("q", breakdown.summary);
-    }
-    const text = shareUrl.toString();
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      const area = document.createElement("textarea");
-      area.value = text;
-      area.style.position = "fixed";
-      area.style.opacity = "0";
-      document.body.appendChild(area);
-      area.select();
-      document.execCommand("copy");
-      document.body.removeChild(area);
-    }
+    const text =
+      buildShareDeepLink({
+        origin: window.location.origin,
+        stage,
+        selectedStarterId,
+        breakdown,
+        card,
+      }) ?? window.location.origin;
+    await copyTextToClipboard(text);
     dispatch({ type: "PATCH", patch: { linkCopied: true } });
     if (linkCopyTimerRef.current) clearTimeout(linkCopyTimerRef.current);
     linkCopyTimerRef.current = setTimeout(
@@ -1133,28 +1090,19 @@ export function useRoundtableController() {
     });
   };
 
-  const shareDeepLink = useMemo(() => {
-    if (typeof window === "undefined") return undefined;
-    const shareUrl = new URL(window.location.origin);
-    if (stage === "card" && card && !breakdown && !selectedStarterId) {
-      shareUrl.searchParams.set("q", card.dilemmaTitle);
-      return shareUrl.toString();
-    }
-    if (selectedStarterId) {
-      shareUrl.searchParams.set("starter", selectedStarterId);
-      return shareUrl.toString();
-    }
-    if (breakdown?.sourceQuestionUrl) {
-      shareUrl.searchParams.set("q", breakdown.sourceQuestionUrl);
-      return shareUrl.toString();
-    }
-    const topic = card?.dilemmaTitle || breakdown?.summary;
-    if (topic) {
-      shareUrl.searchParams.set("q", topic);
-      return shareUrl.toString();
-    }
-    return undefined;
-  }, [stage, selectedStarterId, breakdown, card]);
+  const shareDeepLink = useMemo(
+    () =>
+      typeof window === "undefined"
+        ? undefined
+        : buildShareDeepLink({
+            origin: window.location.origin,
+            stage,
+            selectedStarterId,
+            breakdown,
+            card,
+          }),
+    [stage, selectedStarterId, breakdown, card]
+  );
 
   const clearError = () => dispatch({ type: "PATCH", patch: { errorMsg: null } });
   const clearSafetyBlock = () => dispatch({ type: "PATCH", patch: { safetyBlock: null } });
@@ -1221,7 +1169,6 @@ export function useRoundtableController() {
     handleDismissBiasNudge,
     handleAcceptBiasNudge,
     handleTriggerShock,
-    transcriptEndRef,
     followUpInputRef,
     voice,
     detectedQuestionUrl,

@@ -256,7 +256,13 @@ export function FocusLensPanel({
                           : "bg-stone-100 text-stone-700"
                       }`}
                     >
-                      {seat.matchTier === "high" ? "🎯 处境高度相似" : "处境部分相近"}
+                      {seat.matchTier === "high"
+                        ? isDebate
+                          ? "🎯 视角高度契合"
+                          : "🎯 处境高度相似"
+                        : isDebate
+                          ? "视角部分契合"
+                          : "处境部分相近"}
                     </span>
                   ) : null}
                 </div>

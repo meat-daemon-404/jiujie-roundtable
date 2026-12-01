@@ -1,0 +1,177 @@
+"use client";
+
+import { type CSSProperties, useState } from "react";
+import { MESSAGES } from "@/lib/i18n/messages";
+import { sampleLeaningMilestones } from "@/lib/roundtable/leaning";
+import type { UserLeaningSnapshot } from "@/lib/roundtable/types";
+
+interface LeaningTrajectoryCardProps {
+  leaning: UserLeaningSnapshot;
+  isDebate: boolean;
+  onRecordReturnCheckIn?: (newLeaningValue: number) => void;
+}
+
+export function LeaningTrajectoryCard({
+  leaning,
+  isDebate,
+  onRecordReturnCheckIn,
+}: LeaningTrajectoryCardProps) {
+  const [showInlineCheckIn, setShowInlineCheckIn] = useState(false);
+  const [checkInVal, setCheckInVal] = useState(leaning.currentValue);
+  const t = MESSAGES;
+
+  const milestones = leaning.history && leaning.history.length >= 2
+    ? sampleLeaningMilestones(leaning.history)
+    : null;
+
+  return (
+    <div className="print-avoid-break mt-4 rounded-2xl border border-blue-100 bg-blue-50/70 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span className="font-semibold text-blue-900">
+          {isDebate ? "⚖️ 观点认同度演化轨迹" : t.leaningTrajectory}
+        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="tabular-nums text-blue-700">
+            {`开桌 ${leaning.initialValue}% → 当前 ${leaning.currentValue}%`}
+          </span>
+          {onRecordReturnCheckIn && !showInlineCheckIn && (
+            <button
+              type="button"
+              onClick={() => {
+                setCheckInVal(leaning.currentValue);
+                setShowInlineCheckIn(true);
+              }}
+              className="print-hide rounded-lg bg-amber-100/90 px-2 py-0.5 text-xs font-semibold text-amber-900 hover:bg-amber-200/80"
+            >
+              {isDebate ? "🐾 更新观点倾向" : "🐾 记录复盘倾向"}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {showInlineCheckIn && onRecordReturnCheckIn && (
+        <div className="print-hide mt-2.5 flex flex-wrap items-center gap-2 rounded-xl border border-blue-200 bg-white/95 px-3 py-2 text-xs">
+          <span className="font-semibold text-blue-900">新倾向 {checkInVal}%：</span>
+          <div className="flex min-w-[180px] flex-1 items-center gap-2">
+            <span className="max-w-[30%] truncate text-[11px] font-medium text-stone-600">
+              {leaning.leftOption}
+            </span>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={checkInVal}
+              aria-label="记录当前复盘倾向"
+              onChange={(e) => setCheckInVal(Number(e.target.value))}
+              style={{ "--progress": `${checkInVal}%` } as CSSProperties}
+              className="leaning-slider h-2 min-w-[100px] flex-1 cursor-pointer"
+            />
+            <span className="max-w-[30%] truncate text-right text-[11px] font-medium text-stone-600">
+              {leaning.rightOption}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowInlineCheckIn(false)}
+            className="rounded-lg border border-stone-200 px-2.5 py-1 text-xs text-stone-600 hover:bg-stone-50"
+          >
+            取消
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              onRecordReturnCheckIn(checkInVal);
+              setShowInlineCheckIn(false);
+            }}
+            className="rounded-lg bg-blue-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-blue-700"
+          >
+            {isDebate ? "更新观点曲线" : "更新心路曲线"}
+          </button>
+        </div>
+      )}
+
+      <div className="mt-2.5 flex items-center gap-3 text-[11px] font-medium text-stone-600">
+        <span className="max-w-[36%] truncate">{leaning.leftOption}</span>
+        <div className="relative h-2 min-w-[60px] flex-1 rounded-full bg-stone-200">
+          <div
+            className="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-blue-600 shadow-xs"
+            style={{ left: `${leaning.currentValue}%` }}
+          />
+        </div>
+        <span className="max-w-[36%] truncate text-right">{leaning.rightOption}</span>
+      </div>
+
+      {milestones && (
+        <div className="mt-3 rounded-xl bg-white/80 px-3 py-2">
+          <svg
+            viewBox="0 0 360 80"
+            className="h-[74px] w-full overflow-visible"
+            role="img"
+            aria-label={isDebate ? "观点认同度变化折线图" : "内心倾向变化折线图"}
+          >
+            <line
+              x1="28"
+              y1="30"
+              x2="332"
+              y2="30"
+              stroke="#cbd5e1"
+              strokeDasharray="3 3"
+              strokeWidth="1"
+            />
+            {(() => {
+              const coords = milestones.map((pt, i) => {
+                const x =
+                  milestones.length === 1
+                    ? 180
+                    : 28 + (i / (milestones.length - 1)) * 304;
+                const y = 46 - (Math.max(0, Math.min(100, pt.value)) / 100) * 34;
+                return { x, y, ...pt };
+              });
+              const poly = coords.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(" ");
+              const staggerLabels = coords.length >= 4;
+              return (
+                <>
+                  <polyline
+                    fill="none"
+                    stroke="#1763e8"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    points={poly}
+                  />
+                  {coords.map((c, idx) => (
+                    <g key={`${c.label}_${idx}`}>
+                      <circle
+                        cx={c.x}
+                        cy={c.y}
+                        r="3.8"
+                        fill="#ffffff"
+                        stroke="#1763e8"
+                        strokeWidth="2"
+                      />
+                      <text
+                        x={c.x}
+                        y={staggerLabels && idx % 2 === 1 ? "76" : "63"}
+                        textAnchor={
+                          idx === 0
+                            ? "start"
+                            : idx === coords.length - 1
+                              ? "end"
+                              : "middle"
+                        }
+                        fontSize="10.5"
+                        fill="#475569"
+                      >
+                        {c.label} {c.value}%
+                      </text>
+                    </g>
+                  ))}
+                </>
+              );
+            })()}
+          </svg>
+        </div>
+      )}
+    </div>
+  );
+}

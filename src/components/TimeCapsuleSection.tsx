@@ -63,7 +63,7 @@ export function TimeCapsuleSection({
           return (
             <div
               key={`${item.option}_${idx}`}
-              className={`rounded-2xl border transition-all ${
+              className={`print-avoid-break rounded-2xl border transition-all ${
                 isOpen
                   ? "border-amber-300/90 bg-white/95 shadow-sm"
                   : "border-[#d6be9c]/80 bg-[#faf4e8]/90 hover:border-amber-400 hover:bg-white print:border-amber-300/90 print:bg-white"
@@ -72,6 +72,7 @@ export function TimeCapsuleSection({
               {!isOpen && (
                 <button
                   type="button"
+                  aria-expanded={false}
                   onClick={() => setOpenedMap((prev) => ({ ...prev, [idx]: true }))}
                   className="flex w-full flex-col items-start gap-2.5 p-4 text-left print:hidden"
                 >

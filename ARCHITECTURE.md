@@ -68,10 +68,10 @@
 ## 四、改完代码后的标准验收口令
 
 ```bash
-pnpm test          # 23 组 / 149 项单元测试
+pnpm test          # 25 组 / 160 项单元测试
 pnpm typecheck     # next typegen + tsc --noEmit
 pnpm lint          # ESLint 0 警告
 pnpm check:submit  # 全仓库 Git 跟踪文件静态密钥零泄漏与合规门禁
-pnpm build         # Next.js standalone 生产构建
-pnpm smoke:e2e     # 7 项零知乎额度端到端契约冒烟（需 dev/prod 服务运行）
+pnpm build         # Next.js standalone 生产构建（国内离线无外网字体依赖）
+pnpm smoke:e2e     # 9 项零知乎额度端到端契约冒烟（含跨站 403 / OG / PWA / 404 边界）
 ```

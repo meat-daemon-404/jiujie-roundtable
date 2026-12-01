@@ -1,0 +1,217 @@
+"use client";
+
+import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState } from "react";
+import { MESSAGES } from "@/lib/i18n/messages";
+
+interface DecisionExportBarProps {
+  dilemmaTitle: string;
+  isDebate: boolean;
+  copied: boolean;
+  onSavePng: () => void;
+  onCopyShare: () => void;
+  onExportMarkdown: () => void;
+  onExportIcs: () => void;
+  onPrint: () => void;
+  onBackToRoundtable?: () => void;
+  onReopenTopic?: (title: string) => void;
+  onRestart: () => void;
+}
+
+export function DecisionExportBar({
+  dilemmaTitle,
+  isDebate,
+  copied,
+  onSavePng,
+  onCopyShare,
+  onExportMarkdown,
+  onExportIcs,
+  onPrint,
+  onBackToRoundtable,
+  onReopenTopic,
+  onRestart,
+}: DecisionExportBarProps) {
+  const [showExportMenu, setShowExportMenu] = useState(false);
+  const [menuAlign, setMenuAlign] = useState<"left" | "right">("right");
+  const exportMenuRef = useRef<HTMLDivElement | null>(null);
+  const exportButtonRef = useRef<HTMLButtonElement | null>(null);
+  const exportMenuItemRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const t = MESSAGES;
+
+  const toggleExportMenu = () => {
+    setShowExportMenu((prev) => {
+      const next = !prev;
+      if (next && typeof window !== "undefined" && exportButtonRef.current) {
+        const rect = exportButtonRef.current.getBoundingClientRect();
+        const menuWidth = 176;
+        const margin = 16;
+        const fitsLeftAligned = rect.left + menuWidth <= window.innerWidth - margin;
+        const fitsRightAligned = rect.right - menuWidth >= margin;
+        if (fitsRightAligned && !fitsLeftAligned) {
+          setMenuAlign("right");
+        } else if (fitsLeftAligned && !fitsRightAligned) {
+          setMenuAlign("left");
+        } else {
+          // Both fit: align right on desktop, left when near left edge on narrow viewports
+          setMenuAlign(rect.left < window.innerWidth / 2 ? "left" : "right");
+        }
+      }
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    if (!showExportMenu) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      if (
+        exportMenuRef.current &&
+        event.target instanceof Node &&
+        !exportMenuRef.current.contains(event.target)
+      ) {
+        setShowExportMenu(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setShowExportMenu(false);
+        exportButtonRef.current?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [showExportMenu]);
+
+  const handleExportMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const items = exportMenuItemRefs.current.filter((el): el is HTMLButtonElement => Boolean(el));
+    if (items.length === 0) return;
+    const currentIdx = items.indexOf(document.activeElement as HTMLButtonElement);
+    let nextIdx: number | null = null;
+    if (event.key === "ArrowDown") {
+      nextIdx = currentIdx < 0 ? 0 : (currentIdx + 1) % items.length;
+    } else if (event.key === "ArrowUp") {
+      nextIdx = currentIdx <= 0 ? items.length - 1 : currentIdx - 1;
+    } else if (event.key === "Home") {
+      nextIdx = 0;
+    } else if (event.key === "End") {
+      nextIdx = items.length - 1;
+    }
+    if (nextIdx === null) return;
+    event.preventDefault();
+    items[nextIdx]?.focus();
+  };
+
+  return (
+    <div className="print-hide flex max-w-full flex-wrap items-center gap-2">
+      <button
+        type="button"
+        onClick={onSavePng}
+        className="min-h-9 rounded-xl bg-stone-900 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-stone-800 sm:px-4"
+      >
+        {isDebate ? "保存高清复盘卡" : t.savePng}
+      </button>
+      <button
+        type="button"
+        onClick={onCopyShare}
+        className={`min-h-9 rounded-xl border px-3 py-2 text-xs font-semibold transition sm:px-3.5 ${
+          copied
+            ? "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100/80"
+            : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
+        }`}
+      >
+        {copied ? t.copiedIdea : t.copyIdea}
+      </button>
+      <div ref={exportMenuRef} className="relative">
+        <button
+          ref={exportButtonRef}
+          type="button"
+          aria-haspopup="menu"
+          aria-expanded={showExportMenu}
+          onClick={toggleExportMenu}
+          className="min-h-9 rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs font-semibold text-stone-700 transition hover:bg-stone-50"
+        >
+          更多导出 ▾
+        </button>
+        {showExportMenu && (
+          <div
+            role="menu"
+            onKeyDown={handleExportMenuKeyDown}
+            className={`absolute z-20 mt-1.5 flex w-44 max-w-[calc(100vw-2rem)] flex-col gap-1 rounded-2xl border border-stone-200 bg-white p-1.5 shadow-lg ${
+              menuAlign === "left" ? "left-0" : "right-0"
+            }`}
+          >
+            <button
+              ref={(el) => {
+                exportMenuItemRefs.current[0] = el;
+              }}
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                onExportMarkdown();
+                setShowExportMenu(false);
+              }}
+              className="rounded-xl px-3 py-2 text-left text-xs font-medium text-stone-700 hover:bg-stone-50"
+            >
+              📝 {t.exportMd}
+            </button>
+            <button
+              ref={(el) => {
+                exportMenuItemRefs.current[1] = el;
+              }}
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                onExportIcs();
+                setShowExportMenu(false);
+              }}
+              className="rounded-xl px-3 py-2 text-left text-xs font-medium text-stone-700 hover:bg-stone-50"
+            >
+              {t.exportIcs}
+            </button>
+            <button
+              ref={(el) => {
+                exportMenuItemRefs.current[2] = el;
+              }}
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setShowExportMenu(false);
+                requestAnimationFrame(() => onPrint());
+              }}
+              className="rounded-xl px-3 py-2 text-left text-xs font-medium text-stone-700 hover:bg-stone-50"
+            >
+              🖨️ 打印 / 存 PDF
+            </button>
+          </div>
+        )}
+      </div>
+      {onBackToRoundtable && (
+        <button
+          type="button"
+          onClick={onBackToRoundtable}
+          className="min-h-9 rounded-xl px-2.5 py-2 text-xs font-medium text-stone-600 transition hover:bg-stone-100 hover:text-stone-900"
+        >
+          {t.backToTable}
+        </button>
+      )}
+      {!onBackToRoundtable && onReopenTopic && (
+        <button
+          type="button"
+          onClick={() => onReopenTopic(dilemmaTitle)}
+          className="min-h-9 rounded-xl border border-amber-300/90 bg-amber-50/90 px-3 py-2 text-xs font-semibold text-amber-950 transition hover:bg-amber-100 sm:px-3.5"
+        >
+          🔄 以此议题新开一桌
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={onRestart}
+        className="min-h-9 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 transition hover:bg-blue-100 sm:px-3.5"
+      >
+        {isDebate ? "新开一桌讨论" : t.newDilemma}
+      </button>
+    </div>
+  );
+}
