@@ -69,6 +69,11 @@ export function DecisionCardView({
   }, []);
 
   const flashExportToast = (msg: string) => {
+    if (copyTimerRef.current) {
+      clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = null;
+    }
+    setCopied(false);
     setExportToast(msg);
     if (exportToastTimerRef.current) clearTimeout(exportToastTimerRef.current);
     exportToastTimerRef.current = setTimeout(() => setExportToast(null), 3200);
@@ -145,12 +150,19 @@ export function DecisionCardView({
       ...card.optionFits.map((o) => `- ${o.option}：${o.bestFor}`),
       `${isDebate ? "常见误区" : "避坑提醒"}：${card.commonPitfalls[0] ?? ""}`,
       `刘看山说：“${card.hostNote}”`,
-      trimmedDeepLink ? `👇 围观/复现同款知乎过来人圆桌：${trimmedDeepLink}` : "",
+      trimmedDeepLink
+        ? `${isDebate ? "👇 围观/复现同款知乎一线观点圆桌：" : "👇 围观/复现同款知乎过来人圆桌："}${trimmedDeepLink}`
+        : "",
       `#知乎黑客松 2026 #纠结圆桌`,
     ]
       .filter(Boolean)
       .join("\n");
     await copyTextToClipboard(text);
+    if (exportToastTimerRef.current) {
+      clearTimeout(exportToastTimerRef.current);
+      exportToastTimerRef.current = null;
+    }
+    setExportToast(null);
     setCopied(true);
     if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
     copyTimerRef.current = setTimeout(() => setCopied(false), 4500);
@@ -611,8 +623,10 @@ export function DecisionCardView({
                       <>
                         （<span className="tabular-nums">{src.voteUpCount}</span> 赞）
                       </>
-                    ) : (
+                    ) : src.origin === "direct_question" ? (
                       "（原问题直连回答）"
+                    ) : (
+                      "（知乎站内回答）"
                     )}{" "}
                     ↗
                   </a>

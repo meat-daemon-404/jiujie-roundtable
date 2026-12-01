@@ -48,9 +48,15 @@ export function enrichSeatSimilarity(
 
   const userCorpus = [
     hasUserBackground ? breakdown.rawInput : "",
-    hasUserBackground ? breakdown.userProfile?.stage ?? "" : "",
-    hasUserBackground ? breakdown.userProfile?.background ?? "" : "",
-    ...(hasUserBackground ? breakdown.userProfile?.constraints ?? [] : []),
+    hasUserBackground && typeof breakdown.userProfile?.stage === "string"
+      ? breakdown.userProfile.stage
+      : "",
+    hasUserBackground && typeof breakdown.userProfile?.background === "string"
+      ? breakdown.userProfile.background
+      : "",
+    ...(hasUserBackground && Array.isArray(breakdown.userProfile?.constraints)
+      ? breakdown.userProfile.constraints.filter((c): c is string => typeof c === "string")
+      : []),
     followUpNote,
   ]
     .filter(Boolean)

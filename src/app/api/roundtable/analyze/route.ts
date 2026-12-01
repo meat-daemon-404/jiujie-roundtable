@@ -2,7 +2,7 @@ import { connection, NextResponse } from "next/server";
 import { checkRequestRateLimit } from "@/lib/cache/rate-limit";
 import { isSameOriginRequest, readJsonWithLimit } from "@/lib/http/request-guard";
 import { analyzeDilemma } from "@/lib/roundtable/pipeline";
-import { checkDilemmaSafety } from "@/lib/roundtable/safety";
+import { checkDilemmaSafety, checkDilemmaSafetyFields } from "@/lib/roundtable/safety";
 
 export async function POST(request: Request) {
   await connection();
@@ -57,6 +57,15 @@ export async function POST(request: Request) {
     }
 
     const { breakdown, mode } = await analyzeDilemma(rawInput, questionUrl, preferredTopicKind);
+    if (breakdown.sourceQuestionUrl) {
+      const postSafety = checkDilemmaSafetyFields([breakdown.summary, ...breakdown.options]);
+      if (!postSafety.safe) {
+        return NextResponse.json({
+          safe: false,
+          safety: postSafety,
+        });
+      }
+    }
     return NextResponse.json({
       safe: true,
       mode,

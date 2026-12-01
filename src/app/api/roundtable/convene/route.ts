@@ -46,6 +46,10 @@ export async function POST(request: Request) {
       sanitizedBreakdown.rawInput,
       sanitizedBreakdown.summary,
       followUpNote,
+      ...sanitizedBreakdown.options,
+      ...sanitizedBreakdown.searchQueries,
+      sanitizedBreakdown.userProfile.background,
+      ...(sanitizedBreakdown.userProfile.constraints ?? []),
     ]);
     if (!safety.safe) {
       return NextResponse.json(

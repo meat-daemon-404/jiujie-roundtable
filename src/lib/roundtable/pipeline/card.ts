@@ -71,8 +71,11 @@ export async function generateDecisionCard(params: {
   const sources = Array.from(
     new Map(seats.flatMap((s) => s.experiences.map((e) => [e.sourceId, e.source]))).values()
   );
+  const validSeatIds = new Set(seats.map((s) => s.seatId));
   const participatingSeatCount = new Set(
-    history.filter((h) => h.speakerType === "seat" && h.seatId).map((h) => h.seatId as string)
+    history
+      .map((h) => h.seatId ?? h.originSeatId)
+      .filter((id): id is string => typeof id === "string" && validSeatIds.has(id))
   ).size;
   const totalSeatCount = seats.length;
 
@@ -171,12 +174,25 @@ export async function generateDecisionCard(params: {
     const fallbackLetters = buildFallbackFutureLetters();
     if (!Array.isArray(raw) || raw.length === 0) return fallbackLetters;
     const cleaned = raw
-      .filter((item) => item && typeof item.option === "string" && typeof item.letter === "string" && item.letter.trim().length >= 24)
+      .filter(
+        (item) =>
+          item &&
+          typeof item === "object" &&
+          typeof item.option === "string" &&
+          item.option.trim().length > 0 &&
+          typeof item.letter === "string" &&
+          item.letter.trim().length >= 24
+      )
       .slice(0, 2)
       .map((item, idx): FutureLetter | null => {
-        const safeIds = (Array.isArray(item.sourceIds) ? item.sourceIds : []).filter((id) =>
-          sourceById.has(id)
-        );
+        const safeOption = item.option.trim();
+        const safeIds = Array.from(
+          new Set(
+            (Array.isArray(item.sourceIds) ? item.sourceIds : []).filter(
+              (id): id is string => typeof id === "string" && sourceById.has(id)
+            )
+          )
+        ).slice(0, 2);
         const fallbackSeat = seats[idx] ?? seats[0];
         const finalIds =
           safeIds.length > 0
@@ -186,33 +202,32 @@ export async function generateDecisionCard(params: {
         const backingQuotes = finalIds
           .map((id) => quoteById.get(id) ?? sourceById.get(id)?.excerpt ?? "")
           .filter(Boolean);
+        const safeTitle =
+          (typeof item.title === "string" ? item.title.trim() : "") ||
+          (isDebate
+            ? `「${safeOption}」一线答主 · 核心判断提醒`
+            : `走过「${safeOption}」的知乎过来人 · 回望提醒`);
         const unsupported = findUnsupportedQuantitativeClaims(
-          item.letter,
+          `${safeTitle} ${item.letter}`,
           backingQuotes,
           cardEvidenceContext
         );
-        if (unsupported.length > 0 && !fallbackLetters[idx]) {
-          return null;
+        if (unsupported.length > 0) {
+          const matchedFallback =
+            fallbackLetters.find((fb) => fb.option === safeOption) ?? fallbackLetters[idx];
+          return matchedFallback ?? null;
         }
-        const safeLetter =
-          unsupported.length > 0 && fallbackLetters[idx]
-            ? fallbackLetters[idx].letter
-            : item.letter.trim();
         return {
-          option: item.option.trim(),
-          title:
-            item.title?.trim() ||
-            (isDebate
-              ? `「${item.option.trim()}」一线答主 · 核心判断提醒`
-              : `走过「${item.option.trim()}」的知乎过来人 · 回望提醒`),
+          option: safeOption,
+          title: safeTitle,
           verbatimQuote: primarySrc?.excerpt
             ? extractCompleteSentenceExcerpt(primarySrc.excerpt, 104)
             : undefined,
           sourceAuthor: primarySrc?.authorName,
           sourceVotes: primarySrc?.voteUpCount,
-          letter: safeLetter,
+          letter: item.letter.trim(),
           groundedSeatLabel:
-            item.groundedSeatLabel?.trim() ||
+            (typeof item.groundedSeatLabel === "string" ? item.groundedSeatLabel.trim() : "") ||
             fallbackSeat?.label ||
             (isDebate ? "知乎一线答主" : "知乎过来人"),
           sourceIds: finalIds,
@@ -369,6 +384,12 @@ export async function generateDecisionCard(params: {
       zhidaPromise,
     ]);
 
+    const parsedTitle =
+      typeof parsed.dilemmaTitle === "string" ? parsed.dilemmaTitle.trim() : "";
+    const parsedDivergence =
+      typeof parsed.coreDivergence === "string" ? parsed.coreDivergence.trim() : "";
+    const parsedHostNote =
+      typeof parsed.hostNote === "string" ? parsed.hostNote.trim() : "";
     const parsedFactors = dedupeStrings(parsed.topFactors, 4);
     const parsedConsensus = dedupeStrings(parsed.consensusPoints, 2);
     const parsedFits = dedupeOptionFits(parsed.optionFits);
@@ -379,7 +400,7 @@ export async function generateDecisionCard(params: {
     return {
       mode: "llm",
       card: {
-        dilemmaTitle: parsed.dilemmaTitle || breakdown.summary,
+        dilemmaTitle: parsedTitle || breakdown.summary,
         topicKind: breakdown.topicKind,
         topFactors: parsedFactors.length > 0 ? parsedFactors : breakdown.keyFactors,
         consensusPoints:
@@ -389,7 +410,7 @@ export async function generateDecisionCard(params: {
               ? ["正反两派都认同：应把已发生的一手事实与短期情绪判断分开核验"]
               : ["所有过来人都提醒：先算清现实底线与退路，再决定是否承担试错代价"],
         coreDivergence:
-          parsed.coreDivergence ||
+          parsedDivergence ||
           (isDebate
             ? "已披露的行业事实与案例可以交叉核对，真正分歧在于各方看重的评估周期与前提假设。"
             : "客观门槛与现金流可以提前核对，真正的分歧在于你更看重短期确定性还是长期上限。"),
@@ -436,7 +457,7 @@ export async function generateDecisionCard(params: {
                   "约定 7 天后复盘当前心态，不做情绪化冲动决定",
                 ],
         hostNote:
-          parsed.hostNote ||
+          parsedHostNote ||
           (isDebate
             ? "热点讨论越喧嚣，越值得把正反两派一线亲历摆在同一张桌上对照看清。"
             : "听完过来人的故事，最终的罗盘依然在你手里。"),

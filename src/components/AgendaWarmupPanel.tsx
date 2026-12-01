@@ -292,6 +292,7 @@ export function AgendaWarmupPanel({
             ) : (
               <input
                 type="text"
+                aria-label={isDebate ? "补充想追问的细节或关注视角" : "补充我的个人处境"}
                 value={userContext}
                 onChange={(e) => onChangeUserContext(e.target.value)}
                 placeholder={
@@ -299,7 +300,7 @@ export function AgendaWarmupPanel({
                     ? "也可以自由补充你最想追问的细节，留空直接开桌…"
                     : t.agendaFollowupPlaceholder
                 }
-                className="mt-2.5 w-full rounded-xl border border-blue-200 bg-white px-3 py-2 text-sm text-stone-900 outline-none focus:border-blue-400"
+                className="mt-2.5 w-full rounded-xl border border-blue-200 bg-white px-3 py-2 text-sm text-stone-900 focus:border-blue-400"
               />
             )}
           </div>

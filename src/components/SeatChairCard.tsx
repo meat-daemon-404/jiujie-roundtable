@@ -161,10 +161,14 @@ export function SeatChairCard({
             {allSources.length > 1
               ? firstSrc.voteUpCount > 0
                 ? `${allSources.length}篇原帖 · ${firstSrc.voteUpCount}赞 ↗`
-                : `${allSources.length}篇原问题回答 ↗`
+                : firstSrc.origin === "direct_question"
+                  ? `${allSources.length}篇原问题回答 ↗`
+                  : `${allSources.length}篇知乎原帖 ↗`
               : firstSrc.voteUpCount > 0
                 ? `原帖 · ${firstSrc.voteUpCount}赞 ↗`
-                : "原问题回答 ↗"}
+                : firstSrc.origin === "direct_question"
+                  ? "原问题回答 ↗"
+                  : "知乎原帖 ↗"}
           </button>
         ) : (
           <span />
@@ -172,8 +176,10 @@ export function SeatChairCard({
         <button
           type="button"
           disabled={isBusy}
+          aria-pressed={isTargeted}
+          aria-label={isTargeted ? `取消点名「${seat.label}」` : `点名「${seat.label}」发言`}
           onClick={() => onSelectSeat?.(seat.seatId)}
-          className={`min-h-8 shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+          className={`min-h-8 shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-semibold transition disabled:opacity-40 ${
             isTargeted
               ? "bg-stone-900 text-white"
               : "bg-stone-100 text-stone-700 hover:bg-stone-200"

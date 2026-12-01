@@ -202,7 +202,13 @@ export function SourceDialog({
                       : "bg-stone-100 text-stone-600 hover:bg-stone-200"
                   }`}
                 >
-                  支撑原帖 {idx + 1}（{s.voteUpCount > 0 ? `${s.voteUpCount}赞` : "原问题答主"}）
+                  支撑原帖 {idx + 1}（
+                  {s.voteUpCount > 0
+                    ? `${s.voteUpCount}赞`
+                    : s.origin === "direct_question"
+                      ? "原问题答主"
+                      : "知乎原帖"}
+                  ）
                 </button>
               ))}
             </div>
@@ -216,7 +222,11 @@ export function SourceDialog({
           <div className="mt-3 flex flex-wrap items-center gap-3 text-xs tabular-nums text-stone-600">
             <span>作者：{current.authorName}</span>
             <span>
-              {current.voteUpCount > 0 ? `赞同：${current.voteUpCount}` : "来源：原问题直连回答"}
+              {current.voteUpCount > 0
+                ? `赞同：${current.voteUpCount}`
+                : current.origin === "direct_question"
+                  ? "来源：原问题直连回答"
+                  : "来源：知乎站内回答"}
             </span>
             {current.commentCount > 0 && <span>评论：{current.commentCount}</span>}
             <span className="font-mono text-[11px] text-stone-500">{current.sourceId}</span>

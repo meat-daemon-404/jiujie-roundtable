@@ -170,4 +170,58 @@ describe("findUnsupportedQuantitativeClaims", () => {
     const backed = "原帖提到涨薪四成但隐性成本很高、成长曲线很陡 [来源:ans_101]。";
     expect(findUnsupportedQuantitativeClaims(backed, ["当年跳槽涨薪40%，但前期适应很辛苦。"])).toEqual([]);
   });
+
+  it("enforces right-hand unit boundaries for 千/千万 and 分/分钟", () => {
+    // "3千万" in source must NOT approve "3千", and "2千元" must NOT approve "2千万"
+    expect(
+      findUnsupportedQuantitativeClaims("月薪只有3千太低了 [来源:ans_101]。", [
+        "那家公司当年融资3千万，但基层待遇很一般。",
+      ])
+    ).toEqual(["3千"]);
+
+    expect(
+      findUnsupportedQuantitativeClaims("公司融资2千万扩张很快 [来源:ans_101]。", [
+        "实习补贴2千元勉强够房租。",
+      ])
+    ).toEqual(["2千万"]);
+
+    // Exact matches still pass
+    expect(
+      findUnsupportedQuantitativeClaims("融资3千万确实激进 [来源:ans_101]。", [
+        "当年融资三千万扩张过快。",
+      ])
+    ).toEqual([]);
+
+    // "5分钟" in source must NOT approve score claim "5分"
+    expect(
+      findUnsupportedQuantitativeClaims("复试线高了5分才稳 [来源:ans_101]。", [
+        "地铁口到公司走路只要5分钟。",
+      ])
+    ).toEqual(["5分"]);
+
+    // Duration "5分钟" itself is not misclassified as a score claim
+    expect(
+      findUnsupportedQuantitativeClaims("每天通勤5分钟很省时间 [来源:ans_101]。", [
+        "离公司很近，不用早起。",
+      ])
+    ).toEqual([]);
+  });
+
+  it("catches and normalizes 百万/百 claims and optional approximators (三百万, 两百块, 30多万, 10多年, 二十余万)", () => {
+    const fabricated =
+      "套现三百万后我连两百块都要精打细算，在行业熬了10多年才攒下30多万和二十余万备用金 [来源:ans_101]。";
+    const emptyQuotes = ["这些年经历了不少起伏，心态比以前稳多了。"];
+    expect(findUnsupportedQuantitativeClaims(fabricated, emptyQuotes)).toEqual([
+      "三百万",
+      "两百块",
+      "10多年",
+      "30多万",
+      "二十余万",
+    ]);
+
+    const matchingQuotes = [
+      "当年卖出股权拿了 300w，平时省 200 元都开心，干了十年才存够 30 万和 20 万备用金。",
+    ];
+    expect(findUnsupportedQuantitativeClaims(fabricated, matchingQuotes)).toEqual([]);
+  });
 });

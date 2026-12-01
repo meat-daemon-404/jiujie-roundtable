@@ -1,5 +1,23 @@
+import { CITATION_ID, CITATION_SPLIT } from "./constants";
 import { buildDecisionReviewIcs } from "./ics";
 import type { DecisionCard, RoundtableTurn } from "./types";
+
+function formatTurnContentForMarkdown(
+  content: string,
+  sourceMap: Map<string, DecisionCard["sources"][number]>
+): string {
+  const resolved = content
+    .split(CITATION_SPLIT)
+    .map((part) => {
+      const match = part.match(CITATION_ID);
+      if (!match) return part;
+      const src = sourceMap.get(match[1]);
+      return src ? `[来源 · ${src.authorName}](${src.url})` : "";
+    })
+    .join("")
+    .trim();
+  return resolved.replace(/\r?\n/g, "\n  ");
+}
 
 export function isPartialSeatConsensus(card: DecisionCard): boolean {
   return Boolean(
@@ -138,11 +156,15 @@ export function buildMinutesMarkdown(
 
   lines.push(`## 刘看山对你说`, ``, `> ${card.hostNote}`, ``);
 
+  const sourceMap = new Map(card.sources.map((s) => [s.sourceId, s]));
+
   if (turns.length > 0) {
     lines.push(
       `## 本场圆桌实录`,
       ``,
-      ...turns.map((t) => `- **${t.speakerName}**：${t.content}`),
+      ...turns.map(
+        (t) => `- **${t.speakerName}**：${formatTurnContentForMarkdown(t.content, sourceMap)}`
+      ),
       ``
     );
   }
@@ -156,7 +178,9 @@ export function buildMinutesMarkdown(
           ? s.origin === "direct_question"
             ? `原问题直连 · ${s.voteUpCount} 赞`
             : `${s.voteUpCount} 赞`
-          : "原问题回答";
+          : s.origin === "direct_question"
+            ? "原问题回答"
+            : "知乎原帖";
       const yearTag = s.mentionedYear ? ` · ${s.mentionedYear} 年` : "";
       return `- [《${s.title}》](${s.url}) — ${s.authorName}（${voteTag}${yearTag}）`;
     }),

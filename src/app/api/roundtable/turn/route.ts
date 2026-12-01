@@ -103,6 +103,7 @@ export async function POST(request: Request) {
       cleanShockTitle,
       sanitizedLeaning?.leftOption,
       sanitizedLeaning?.rightOption,
+      ...sanitizedHistory.history.map((h) => h.content),
     ]);
     if (!safety.safe) {
       if (!wantsStream) {
@@ -152,7 +153,7 @@ export async function POST(request: Request) {
     };
 
     if (!wantsStream) {
-      const result = await generateRoundtableTurns(params);
+      const result = await generateRoundtableTurns({ ...params, signal: request.signal });
       return NextResponse.json(result);
     }
 
@@ -194,6 +195,7 @@ export async function POST(request: Request) {
             }
           }
         } finally {
+          streamAbort.abort();
           request.signal.removeEventListener("abort", handleRequestAbort);
           try {
             controller.close();

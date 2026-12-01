@@ -36,6 +36,7 @@ interface MinutesPanelProps {
   resonatedMap: Record<string, ResonatedPoint>;
   resonatedCount: number;
   streamingTurnId: string | null;
+  isStreaming?: boolean;
   roundIndex: number;
   isBusy: boolean;
   targetSeatId: string;
@@ -68,6 +69,7 @@ export function MinutesPanel({
   resonatedMap,
   resonatedCount,
   streamingTurnId,
+  isStreaming,
   roundIndex,
   isBusy,
   targetSeatId,
@@ -129,8 +131,9 @@ export function MinutesPanel({
     speakerFilter === "all" ||
     (speakerFilter === "host" && hostTurnCount > 0) ||
     filterableSeats.some((s) => `seat:${s.seatId}` === speakerFilter);
+  const isRoundStreaming = isStreaming ?? Boolean(streamingTurnId);
   const effectiveFilter =
-    streamingTurnId || turns.length < 5 || !isValidFilter ? "all" : speakerFilter;
+    isRoundStreaming || turns.length < 5 || !isValidFilter ? "all" : speakerFilter;
   const visibleTurns =
     effectiveFilter === "all"
       ? turns
@@ -173,7 +176,11 @@ export function MinutesPanel({
           onClick={() => onOpenSource(src)}
           className="mx-1 inline-flex items-center rounded-md border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-xs font-medium text-blue-800 transition hover:bg-blue-100"
         >
-          {src.voteUpCount > 0 ? `来源 · ${src.voteUpCount}赞` : "来源 · 原问题答主"}
+          {src.voteUpCount > 0
+            ? `来源 · ${src.voteUpCount}赞`
+            : src.origin === "direct_question"
+              ? "来源 · 原问题答主"
+              : "来源 · 知乎原帖"}
         </button>
       );
     });
@@ -228,7 +235,7 @@ export function MinutesPanel({
               {voice.voiceMode ? t.voiceModeOn : t.voiceModeOff}
             </button>
           )}
-          {streamingTurnId && (
+          {isRoundStreaming && (
             <button
               type="button"
               onClick={onInterruptStream}
@@ -328,7 +335,7 @@ export function MinutesPanel({
           </span>
           <button
             type="button"
-            disabled={Boolean(streamingTurnId)}
+            disabled={isRoundStreaming}
             aria-pressed={effectiveFilter === "all"}
             onClick={() => setSpeakerFilter("all")}
             className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold tabular-nums transition disabled:opacity-60 ${
@@ -342,7 +349,7 @@ export function MinutesPanel({
           {hostTurnCount > 0 && (
             <button
               type="button"
-              disabled={Boolean(streamingTurnId)}
+              disabled={isRoundStreaming}
               aria-pressed={effectiveFilter === "host"}
               onClick={() => setSpeakerFilter("host")}
               className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-medium tabular-nums transition disabled:opacity-60 ${
@@ -366,7 +373,7 @@ export function MinutesPanel({
                 key={seat.seatId}
                 type="button"
                 title={seat.label}
-                disabled={Boolean(streamingTurnId)}
+                disabled={isRoundStreaming}
                 aria-pressed={active}
                 onClick={() => setSpeakerFilter(key)}
                 className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-medium tabular-nums transition disabled:opacity-60 ${
@@ -398,7 +405,7 @@ export function MinutesPanel({
         ref={scrollContainerRef}
         onScroll={handleLogScroll}
         role="log"
-        aria-busy={Boolean(streamingTurnId)}
+        aria-busy={isRoundStreaming}
         aria-label="圆桌会议实时发言记录"
         className="minutes-scroll flex-1 space-y-3 overflow-y-auto px-4 py-4 sm:px-5"
       >

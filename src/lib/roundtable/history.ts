@@ -31,6 +31,12 @@ export function isValidSavedRecord(item: unknown): item is SavedRoundtableRecord
     return false;
   }
   const card = record.card as Record<string, unknown>;
+  if (typeof card.dilemmaTitle !== "string") return false;
+  if (typeof card.hostNote !== "string") return false;
+  if (typeof card.generatedAt !== "string") return false;
+  if (!Array.isArray(card.topFactors)) return false;
+  if (!Array.isArray(card.optionFits)) return false;
+  if (!Array.isArray(card.commonPitfalls)) return false;
   if (!Array.isArray(card.sources)) return false;
   return true;
 }
@@ -149,22 +155,20 @@ export function appendReturnCheckIn(id: string, newLeaningValue: number): Decisi
   if (typeof window === "undefined") return null;
   const existing = getRoundtableHistorySnapshot();
   const target = existing.find((rec) => rec.id === id);
-  if (!target) return null;
-  const clamped = Math.max(0, Math.min(100, Math.round(newLeaningValue)));
-  const updatedCard = buildCardWithReturnCheckIn(target.card, clamped);
-  if (!updatedCard) return null;
+  if (!target || !target.card.leaning) return null;
+  const updatedCard = buildCardWithReturnCheckIn(target.card, newLeaningValue);
   const next = existing.map((rec) => (rec.id === id ? { ...rec, card: updatedCard } : rec));
   persistHistory(next);
   return updatedCard;
 }
 
-function buildCardWithReturnCheckIn(
+export function buildCardWithReturnCheckIn(
   card: DecisionCard,
-  newLeaningValue: number
-): DecisionCard | null {
+  newValue: number
+): DecisionCard {
   const prevLeaning = card.leaning;
-  if (!prevLeaning) return null;
-  const clamped = Math.max(0, Math.min(100, Math.round(newLeaningValue)));
+  if (!prevLeaning) return card;
+  const clamped = Math.max(0, Math.min(100, Math.round(newValue)));
   const baseHistory = prevLeaning.history?.length
     ? prevLeaning.history
     : [

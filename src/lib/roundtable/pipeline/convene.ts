@@ -2,7 +2,7 @@ import { createLlmClient } from "@/lib/llm/client";
 import { createZhihuClient, ZhihuApiError } from "@/lib/zhihu/client";
 import type { ZhihuSearchItem } from "@/lib/zhihu/types";
 import { findMatchingPreset } from "../presets";
-import { signRoundtableSeats } from "../seat-token";
+import { isAllowedZhihuUrl, signRoundtableSeats } from "../seat-token";
 import { saveServerRoundtableSession } from "../session-store";
 import { enrichSeatSimilarity } from "../similarity";
 import type {
@@ -20,7 +20,16 @@ import {
 } from "./shared";
 
 function normalizeHttpsUrl(url: string): string {
-  return url.replace(/^http:\/\//i, "https://");
+  return url.trim().replace(/^http:\/\//i, "https://");
+}
+
+function canonicalUrlKey(url: string): string | null {
+  try {
+    const parsed = new URL(url);
+    return `${parsed.origin.toLowerCase()}${parsed.pathname.replace(/\/+$/, "")}`;
+  } catch {
+    return null;
+  }
 }
 
 function normalizeRecordUrl(record: ExperienceRecord): ExperienceRecord {
@@ -109,9 +118,10 @@ export async function conveneRoundtable(
     if (breakdown.sourceQuestionUrl) {
       try {
         const qa = await zhihu.getQuestionAnswers(breakdown.sourceQuestionUrl, 0, 20);
-        directRawCount = (qa.Items || []).length;
+        const qaItems = Array.isArray(qa?.Items) ? qa.Items : [];
+        directRawCount = qaItems.length;
         directRecords = questionAnswersToRecords(
-          qa.Items || [],
+          qaItems,
           breakdown.sourceQuestionUrl,
           breakdown.summary,
           breakdown.options
@@ -135,7 +145,7 @@ export async function conveneRoundtable(
       const settled = await Promise.allSettled(queries.map((q) => zhihu.zhihuSearch(q, 10)));
       settled.forEach((outcome, idx) => {
         if (outcome.status === "fulfilled") {
-          allItems.push(...(outcome.value.Items || []));
+          allItems.push(...(outcome.value?.Items || []));
         } else {
           lastSearchError = outcome.reason;
           console.warn(
@@ -149,9 +159,22 @@ export async function conveneRoundtable(
     const rawFetched = directRawCount + allItems.length;
     const searchRecords = scoreAndClassifyHeuristic(allItems, breakdown.options);
     const mergedMap = new Map<string, ExperienceRecord>();
+    const seenCanonicalUrls = new Set<string>();
+    const questionUrlKey = breakdown.sourceQuestionUrl
+      ? canonicalUrlKey(normalizeHttpsUrl(breakdown.sourceQuestionUrl))
+      : null;
     for (const rawRecord of [...directRecords, ...searchRecords]) {
       const r = normalizeRecordUrl(rawRecord);
-      if (!mergedMap.has(r.sourceId)) mergedMap.set(r.sourceId, r);
+      if (!isAllowedZhihuUrl(r.source.url)) continue;
+      if (mergedMap.has(r.sourceId)) continue;
+      const urlKey = canonicalUrlKey(r.source.url);
+      const isBareQuestionFallback =
+        r.source.origin === "direct_question" && questionUrlKey !== null && urlKey === questionUrlKey;
+      if (urlKey && !isBareQuestionFallback) {
+        if (seenCanonicalUrls.has(urlKey)) continue;
+        seenCanonicalUrls.add(urlKey);
+      }
+      mergedMap.set(r.sourceId, r);
     }
     const validCandidates = Array.from(mergedMap.values());
     if (validCandidates.length === 0 && lastSearchError) {
@@ -237,7 +260,9 @@ export async function conveneRoundtable(
         );
 
         const byId = new Map(ranked.map((r) => [r.sourceId, r]));
+        const assignedSourceIds = new Set<string>();
         const llmSeats: RoundtableSeat[] = [];
+        let seatsWithUniquePrimary = 0;
         const rawSeats = Array.isArray(clustered?.seats) ? clustered.seats : [];
 
         for (const s of rawSeats) {
@@ -247,32 +272,44 @@ export async function conveneRoundtable(
                 new Set(s.sourceIds.filter((id): id is string => typeof id === "string" && id.trim().length > 0))
               )
             : [];
-          const exps = uniqueSourceIds
+          const validExps = uniqueSourceIds
             .map((id) => byId.get(id))
             .filter((x): x is ExperienceRecord => Boolean(x));
-          if (exps.length === 0) continue;
+          if (validExps.length === 0) continue;
+
+          const unassignedExps = validExps.filter((e) => !assignedSourceIds.has(e.sourceId));
+          const exps = (unassignedExps.length > 0 ? unassignedExps : validExps).slice(0, 3);
+          if (unassignedExps.length > 0) {
+            seatsWithUniquePrimary += 1;
+          }
+          for (const e of exps) {
+            assignedSourceIds.add(e.sourceId);
+          }
+
           const defaultOutcomeTag = isDebate ? "一线观察" : "过程分享";
           const rawOutcome = typeof s.outcomeTag === "string" ? s.outcomeTag.trim() : "";
-          const honestOutcome =
-            s.hasOutcome === false ? defaultOutcomeTag : rawOutcome || defaultOutcomeTag;
-          const rawLabel = typeof s.label === "string" ? s.label.trim() : "";
-          const rawStance = typeof s.stanceTag === "string" ? s.stanceTag.trim() : "";
-          const rawPersona = typeof s.personaSummary === "string" ? s.personaSummary.trim() : "";
-          const rawMatchReason = typeof s.matchReason === "string" ? s.matchReason.trim() : "";
+          const honestOutcome = (
+            s.hasOutcome === false ? defaultOutcomeTag : rawOutcome || defaultOutcomeTag
+          ).slice(0, 16);
+          const rawLabel = typeof s.label === "string" ? s.label.trim().slice(0, 24) : "";
+          const rawStance = typeof s.stanceTag === "string" ? s.stanceTag.trim().slice(0, 16) : "";
+          const rawPersona = typeof s.personaSummary === "string" ? s.personaSummary.trim().slice(0, 60) : "";
+          const rawMatchReason = typeof s.matchReason === "string" ? s.matchReason.trim().slice(0, 32) : "";
           llmSeats.push({
             seatId: `seat_${llmSeats.length + 1}`,
             label:
               rawLabel ||
               (isDebate ? `观察立场 ${llmSeats.length + 1}` : `过来人 ${llmSeats.length + 1}`),
-            stanceTag: rawStance || exps[0].chosenOption,
+            stanceTag: (rawStance || exps[0].chosenOption).slice(0, 16),
             outcomeTag: honestOutcome,
-            personaSummary: rawPersona || exps[0].keyTakeaway.slice(0, 28),
+            personaSummary: (rawPersona || exps[0].keyTakeaway.slice(0, 28)).slice(0, 60),
             matchReason: rawMatchReason || undefined,
             experiences: exps,
           });
+          if (llmSeats.length >= 4) break;
         }
 
-        if (llmSeats.length >= 2) {
+        if (llmSeats.length >= 2 && seatsWithUniquePrimary >= 2) {
           const enrichedSeats = enrichSeatSimilarity(llmSeats.slice(0, 4), breakdown, {
             followUpNote,
             hasUserBackground: true,

@@ -788,4 +788,409 @@ describe("conveneRoundtable and generateDecisionCard edge hardening", () => {
       else delete process.env.ZHIHU_ACCESS_SECRET;
     }
   });
+
+  it("filters invalid Zhihu URLs/titles, deduplicates hybrid canonical URLs, and enforces LLM seat clustering bounds", async () => {
+    const prevZhihu = process.env.ZHIHU_ACCESS_SECRET;
+    const prevLlm = process.env.LLM_API_KEY;
+    process.env.ZHIHU_ACCESS_SECRET = "mock-zhihu";
+    process.env.LLM_API_KEY = "mock-llm";
+
+    vi.spyOn(ZhihuClient.prototype, "getQuestionAnswers").mockResolvedValueOnce({
+      Items: [
+        {
+          ContentType: "Answer",
+          ContentToken: "ans_dup",
+          Url: "https://www.zhihu.com/question/555/answer/777?utm_source=test",
+          Summary:
+            "我当年毕业直接进大厂干了两年多，虽然日常加班强度不小但项目经历帮我后续跳槽涨薪不少，回头看整体觉得非常值得。",
+        },
+        {
+          ContentType: "Answer",
+          ContentToken: "ans_bad_url",
+          Url: "https://evil.example/question/555/answer/999",
+          Summary:
+            "我当年选了另一条路结果踩坑后悔了很久，每天都很煎熬内耗，这是一条恶意外部链接回答，应当被系统直接过滤掉。",
+        },
+      ],
+      Paging: { IsEnd: true },
+    });
+
+    vi.spyOn(ZhihuClient.prototype, "zhihuSearch")
+      .mockResolvedValueOnce({
+        HasMore: false,
+        Items: [
+          {
+            // Same canonical URL as ans_dup — must be deduplicated in hybrid mode
+            ContentID: "777",
+            ContentType: "Answer",
+            Title: "大厂还是考研 - 知乎",
+            Url: "http://www.zhihu.com/question/555/answer/777/",
+            AuthorName: "重复答主",
+            AuthorAvatar: "",
+            AuthorBadge: "",
+            AuthorBadgeText: "大厂工程师",
+            EditTime: 1730000000,
+            VoteUpCount: 500,
+            CommentCount: 40,
+            AuthorityLevel: "2",
+            ContentText:
+              "我当年毕业直接进大厂，前两年成长确实很快，项目经历帮我后续跳槽涨薪，整体觉得非常值得。",
+          },
+          {
+            // Missing title — must be filtered out
+            ContentID: "888",
+            ContentType: "Answer",
+            Title: "   ",
+            Url: "https://www.zhihu.com/question/555/answer/888",
+            AuthorName: "无标题答主",
+            AuthorAvatar: "",
+            AuthorBadge: "",
+            AuthorBadgeText: "",
+            EditTime: 1730000000,
+            VoteUpCount: 100,
+            CommentCount: 10,
+            AuthorityLevel: "1",
+            ContentText:
+              "我当年读研踩坑了，导师放养导致延期毕业，每天都很焦虑后悔，但标题缺失应该被过滤掉。",
+          },
+          {
+            // Non-Zhihu URL — must be filtered out
+            ContentID: "889",
+            ContentType: "Answer",
+            Title: "外部恶意链接 - 知乎",
+            Url: "https://not-zhihu.example/p/889",
+            AuthorName: "外部答主",
+            AuthorAvatar: "",
+            AuthorBadge: "",
+            AuthorBadgeText: "",
+            EditTime: 1730000000,
+            VoteUpCount: 100,
+            CommentCount: 10,
+            AuthorityLevel: "1",
+            ContentText:
+              "我当年辞职创业踩坑了，现金流断裂很后悔，但链接不是合法知乎域名，应当被直接过滤掉。",
+          },
+          {
+            ContentID: "901",
+            ContentType: "Answer",
+            Title: "考研上岸后的真实体验 - 知乎",
+            Url: "https://zhuanlan.zhihu.com/p/901",
+            AuthorName: "考研答主乙",
+            AuthorAvatar: "",
+            AuthorBadge: "",
+            AuthorBadgeText: "在读硕士",
+            EditTime: 1730000100,
+            VoteUpCount: 240,
+            CommentCount: 25,
+            AuthorityLevel: "2",
+            ContentText:
+              "我自己二战考研上岸后发现实验室节奏很紧，短期经济压力不小但也拿到了更好的校招简历敲门砖，整体成长和学历背书还是带来了新的机会。",
+          },
+          {
+            ContentID: "902",
+            ContentType: "Answer",
+            Title: "进国企后的踩坑复盘 - 知乎",
+            Url: "https://www.zhihu.com/question/555/answer/902",
+            AuthorName: "复盘答主丙",
+            AuthorAvatar: "",
+            AuthorBadge: "",
+            AuthorBadgeText: "职场过来人",
+            EditTime: 1730000200,
+            VoteUpCount: 180,
+            CommentCount: 19,
+            AuthorityLevel: "2",
+            ContentText:
+              "我当年为了求稳放弃大厂去了传统单位，后来后悔晋升太慢且技能退化明显，日常杂活消耗很大，提醒大家提前想清自己的底线和长期退路。",
+          },
+          {
+            ContentID: "903",
+            ContentType: "Answer",
+            Title: "先工作再读研的折中路径 - 知乎",
+            Url: "https://www.zhihu.com/question/555/answer/903",
+            AuthorName: "折中答主丁",
+            AuthorAvatar: "",
+            AuthorBadge: "",
+            AuthorBadgeText: "在职硕士",
+            EditTime: 1730000300,
+            VoteUpCount: 150,
+            CommentCount: 12,
+            AuthorityLevel: "2",
+            ContentText:
+              "我自己先工作两年攒下安全垫再读研，亲身感受是经济压力小了很多，带着实际职场问题回学校学习也能更清楚自己真正需要什么。",
+          },
+        ],
+      })
+      .mockResolvedValueOnce(undefined as never);
+
+    vi.spyOn(LlmClient.prototype, "completeJson").mockResolvedValueOnce({
+      seats: [
+        {
+          label: "超长席位标签".repeat(10),
+          stanceTag: "超长立场标签".repeat(6),
+          outcomeTag: "超长结局标签".repeat(6),
+          personaSummary: "超长人设简介内容".repeat(15),
+          matchReason: "超长契合原因说明".repeat(10),
+          sourceIds: ["zh_ans_ans_dup", "zh_901", "zh_902", "zh_903"],
+        },
+        {
+          label: "复盘席二",
+          stanceTag: "先工作",
+          outcomeTag: "提醒避坑",
+          personaSummary: "复盘席简介",
+          // Overlaps with Seat 1's assigned sources + includes unassigned zh_903
+          sourceIds: ["zh_ans_ans_dup", "zh_903"],
+        },
+      ],
+    });
+
+    try {
+      const res = await conveneRoundtable({
+        ...FALLBACK_PRESET.breakdown,
+        sourceQuestionUrl: "https://www.zhihu.com/question/555",
+        searchQueries: ["考研 大厂 亲历", "国企 复盘"],
+      });
+
+      expect(res.degraded).toBe(false);
+      // Duplicate canonical URL zh_777, blank title zh_888, and non-Zhihu URLs must be excluded
+      const sourceIds = res.sources.map((s) => s.sourceId);
+      expect(sourceIds).toContain("zh_ans_ans_dup");
+      expect(sourceIds).not.toContain("zh_777");
+      expect(sourceIds).not.toContain("zh_888");
+      expect(sourceIds).not.toContain("zh_889");
+      expect(sourceIds).not.toContain("zh_ans_ans_bad_url");
+
+      // LLM clustering caps exps to 3, clamps fields, and assigns unassigned zh_903 to Seat 2
+      expect(res.seats).toHaveLength(2);
+      expect(res.seats[0].experiences).toHaveLength(3);
+      expect(res.seats[0].label.length).toBeLessThanOrEqual(24);
+      expect(res.seats[0].stanceTag.length).toBeLessThanOrEqual(16);
+      expect(res.seats[0].outcomeTag.length).toBeLessThanOrEqual(16);
+      expect(res.seats[0].personaSummary.length).toBeLessThanOrEqual(60);
+      expect(res.seats[1].experiences.map((e) => e.sourceId)).toEqual(["zh_903"]);
+    } finally {
+      vi.restoreAllMocks();
+      if (prevZhihu !== undefined) process.env.ZHIHU_ACCESS_SECRET = prevZhihu;
+      else delete process.env.ZHIHU_ACCESS_SECRET;
+      if (prevLlm !== undefined) process.env.LLM_API_KEY = prevLlm;
+      else delete process.env.LLM_API_KEY;
+    }
+  });
+
+  it("falls back to heuristic clustering when LLM seats fail to retain at least 2 unique primary sources", async () => {
+    const prevZhihu = process.env.ZHIHU_ACCESS_SECRET;
+    const prevLlm = process.env.LLM_API_KEY;
+    process.env.ZHIHU_ACCESS_SECRET = "mock-zhihu";
+    process.env.LLM_API_KEY = "mock-llm";
+
+    vi.spyOn(ZhihuClient.prototype, "zhihuSearch").mockResolvedValue({
+      HasMore: false,
+      Items: [
+        {
+          ContentID: "951",
+          ContentType: "Answer",
+          Title: "直接工作三年真实复盘 - 知乎",
+          Url: "https://www.zhihu.com/question/666/answer/951",
+          AuthorName: "答主一",
+          AuthorAvatar: "",
+          AuthorBadge: "",
+          AuthorBadgeText: "工程师",
+          EditTime: 1730000000,
+          VoteUpCount: 300,
+          CommentCount: 20,
+          AuthorityLevel: "2",
+          ContentText:
+            "我当年毕业直接工作三年攒下了第一桶金和扎实的实战项目经验，虽然加班节奏紧凑但很庆幸当年没有盲目脱产备考，现金流给了我很大底气。",
+        },
+        {
+          ContentID: "952",
+          ContentType: "Answer",
+          Title: "二战考研踩坑教训 - 知乎",
+          Url: "https://www.zhihu.com/question/666/answer/952",
+          AuthorName: "答主二",
+          AuthorAvatar: "",
+          AuthorBadge: "",
+          AuthorBadgeText: "应届生",
+          EditTime: 1730000100,
+          VoteUpCount: 250,
+          CommentCount: 15,
+          AuthorityLevel: "2",
+          ContentText:
+            "我自己当年脱产备考压力极大后来落榜踩坑，非常后悔没有提前留好实习和秋招退路，提醒大家备考前一定要把财务和时间止损线想清楚。",
+        },
+      ],
+    });
+
+    // Both LLM seats reuse the exact same single source zh_951 -> < 2 unique primary sources
+    vi.spyOn(LlmClient.prototype, "completeJson").mockResolvedValueOnce({
+      seats: [
+        {
+          label: "重复席位一",
+          stanceTag: "工作",
+          outcomeTag: "值得",
+          personaSummary: "复用同一来源",
+          sourceIds: ["zh_951"],
+        },
+        {
+          label: "重复席位二",
+          stanceTag: "考研",
+          outcomeTag: "后悔",
+          personaSummary: "还是复用同一来源",
+          sourceIds: ["zh_951"],
+        },
+      ],
+    });
+
+    try {
+      const res = await conveneRoundtable({
+        ...FALLBACK_PRESET.breakdown,
+        sourceQuestionUrl: undefined,
+        searchQueries: ["考研 工作 复盘"],
+      });
+      expect(res.mode).toBe("live_heuristic");
+      expect(res.seats.length).toBeGreaterThanOrEqual(2);
+      expect(res.seats.map((s) => s.label)).not.toContain("重复席位一");
+    } finally {
+      vi.restoreAllMocks();
+      if (prevZhihu !== undefined) process.env.ZHIHU_ACCESS_SECRET = prevZhihu;
+      else delete process.env.ZHIHU_ACCESS_SECRET;
+      if (prevLlm !== undefined) process.env.LLM_API_KEY = prevLlm;
+      else delete process.env.LLM_API_KEY;
+    }
+  });
+
+  it("sanitizes malformed LLM userProfile and guards non-array constraints in enrichSeatSimilarity", async () => {
+    const prevLlm = process.env.LLM_API_KEY;
+    process.env.LLM_API_KEY = "mock-llm";
+
+    vi.spyOn(LlmClient.prototype, "completeJson").mockResolvedValueOnce({
+      summary: "考研还是工作选择",
+      options: ["考研", "直接工作"],
+      keyFactors: ["现金流", "长期成长"],
+      userProfile: {
+        stage: "  应届生阶段  ".repeat(10),
+        background: "背景".repeat(150),
+        constraints: "不是数组" as unknown as string[],
+      },
+      searchQueries: ["考研 工作 亲历"],
+      followUpQuestions: ["最担心什么？"],
+    });
+
+    try {
+      const analyzed = await analyzeDilemma("纠结考研还是直接工作");
+      expect(analyzed.mode).toBe("llm");
+      expect(analyzed.breakdown.userProfile.stage?.length).toBeLessThanOrEqual(40);
+      expect(analyzed.breakdown.userProfile.background?.length).toBeLessThanOrEqual(200);
+      expect(analyzed.breakdown.userProfile.constraints).toBeUndefined();
+
+      // Even if a caller passes malformed non-array constraints directly, enrichSeatSimilarity must not throw
+      const enriched = enrichSeatSimilarity(FALLBACK_PRESET.seats, {
+        ...analyzed.breakdown,
+        userProfile: {
+          stage: "应届生",
+          background: "双非本科",
+          constraints: "bad-constraints" as unknown as string[],
+        },
+      });
+      expect(enriched.length).toBe(FALLBACK_PRESET.seats.length);
+    } finally {
+      vi.restoreAllMocks();
+      if (prevLlm !== undefined) process.env.LLM_API_KEY = prevLlm;
+      else delete process.env.LLM_API_KEY;
+    }
+  });
+
+  it("counts originSeatId in participatingSeatCount, guards non-string card fields, and replaces entire ungrounded futureLetter", async () => {
+    const prevLlm = process.env.LLM_API_KEY;
+    const prevZhihu = process.env.ZHIHU_ACCESS_SECRET;
+    process.env.LLM_API_KEY = "mock-llm";
+    delete process.env.ZHIHU_ACCESS_SECRET;
+
+    const seats = FALLBACK_PRESET.seats.slice(0, 2);
+    const opt0 = FALLBACK_PRESET.breakdown.options[0];
+    const opt1 = FALLBACK_PRESET.breakdown.options[1];
+
+    vi.spyOn(LlmClient.prototype, "completeJson").mockResolvedValueOnce({
+      dilemmaTitle: 12345 as unknown as string,
+      coreDivergence: { nested: true } as unknown as string,
+      hostNote: ["not-a-string"] as unknown as string,
+      futureLetters: [
+        {
+          option: opt1,
+          // Unsupported quantitative figure injected into title must trigger whole-entry replacement
+          title: "年薪999万的回望提醒",
+          letter:
+            "当年走这条路最想提醒你的是，提前评估自己的真实承压能力，不要盲目跟风做决定。",
+          groundedSeatLabel: 42 as unknown as string,
+          sourceIds: [
+            seats[0].experiences[0].sourceId,
+            seats[0].experiences[0].sourceId,
+            seats[1].experiences[0].sourceId,
+            "nonexistent",
+          ],
+        },
+        {
+          option: opt0,
+          title: 999 as unknown as string,
+          letter:
+            "当年走这条路最想提醒你的是，提前把最坏情况的兜底线写清楚，心里才能真正稳住。",
+          groundedSeatLabel: null as unknown as string,
+          sourceIds: [
+            seats[0].experiences[0].sourceId,
+            seats[0].experiences[0].sourceId,
+            seats[1].experiences[0].sourceId,
+          ],
+        },
+      ],
+    });
+
+    try {
+      const cardRes = await generateDecisionCard({
+        breakdown: FALLBACK_PRESET.breakdown,
+        seats,
+        history: [
+          {
+            turnId: "t_seat_1",
+            speakerType: "seat",
+            seatId: seats[0].seatId,
+            speakerName: seats[0].label,
+            content: "正常席位发言",
+            citedSourceIds: [seats[0].experiences[0].sourceId],
+          },
+          {
+            turnId: "t_seat_2_downgraded",
+            speakerType: "host",
+            originSeatId: seats[1].seatId,
+            speakerName: "刘看山（补充提示）",
+            content: "降级后的席位二发言",
+            citedSourceIds: [],
+            downgradedToSpeculation: true,
+          },
+        ],
+      });
+
+      expect(cardRes.card.participatingSeatCount).toBe(2);
+      expect(cardRes.card.dilemmaTitle).toBe(FALLBACK_PRESET.breakdown.summary);
+      expect(typeof cardRes.card.coreDivergence).toBe("string");
+      expect(typeof cardRes.card.hostNote).toBe("string");
+
+      // First entry had "999万" in title -> ENTIRE entry replaced by matching option fallback (opt1)
+      expect(cardRes.card.futureLetters?.[0]?.option).toBe(opt1);
+      expect(cardRes.card.futureLetters?.[0]?.title).not.toContain("999万");
+      expect(cardRes.card.futureLetters?.[0]?.title).toContain(opt1);
+
+      // Second entry kept with non-string title/groundedSeatLabel safely defaulted and sourceIds deduped & capped <= 2
+      expect(cardRes.card.futureLetters?.[1]?.option).toBe(opt0);
+      expect(cardRes.card.futureLetters?.[1]?.title).toContain(opt0);
+      expect(cardRes.card.futureLetters?.[1]?.sourceIds).toEqual([
+        seats[0].experiences[0].sourceId,
+        seats[1].experiences[0].sourceId,
+      ]);
+    } finally {
+      vi.restoreAllMocks();
+      if (prevLlm !== undefined) process.env.LLM_API_KEY = prevLlm;
+      else delete process.env.LLM_API_KEY;
+      if (prevZhihu !== undefined) process.env.ZHIHU_ACCESS_SECRET = prevZhihu;
+      else delete process.env.ZHIHU_ACCESS_SECRET;
+    }
+  });
 });

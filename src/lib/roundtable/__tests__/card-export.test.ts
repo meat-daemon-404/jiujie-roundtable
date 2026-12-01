@@ -213,6 +213,47 @@ describe("buildMinutesMarkdown", () => {
     expect(md).toContain("「入职半年遭遇业务裁撤」");
     expect(md).toContain("大厂冲刺派：🛡️ 原帖有缓冲退路");
   });
+
+  it("resolves [来源:id] tags in Markdown turns, indents multiline turns, and does not mislabel 0-vote search_supplement sources", () => {
+    const supplementCard: DecisionCard = {
+      ...SAMPLE_CARD,
+      sources: [
+        ...SAMPLE_CARD.sources,
+        {
+          sourceId: "zh_sup_0",
+          title: "站内检索补充的低赞经验贴",
+          url: "https://www.zhihu.com/question/55555/answer/77777",
+          authorName: "站内补充答主",
+          voteUpCount: 0,
+          commentCount: 0,
+          authorityLevel: "1",
+          excerpt: "补充参考经验……",
+          origin: "search_supplement",
+        },
+      ],
+    };
+    const turnsWithCitations: RoundtableTurn[] = [
+      {
+        turnId: "s1",
+        speakerType: "seat",
+        seatId: "seat_1",
+        speakerName: "大厂冲刺派",
+        content: "第一段亲历[来源:zh_1]。\n第二段补充[来源:zh_missing]结束。",
+        citedSourceIds: ["zh_1"],
+      },
+    ];
+
+    const md = buildMinutesMarkdown(supplementCard, turnsWithCitations, []);
+    expect(md).toContain(
+      "- **大厂冲刺派**：第一段亲历[来源 · 知乎过来人](https://www.zhihu.com/question/12345/answer/67890)。\n  第二段补充结束。"
+    );
+    expect(md).not.toContain("[来源:zh_1]");
+    expect(md).not.toContain("[来源:zh_missing]");
+    expect(md).toContain(
+      "《站内检索补充的低赞经验贴》](https://www.zhihu.com/question/55555/answer/77777) — 站内补充答主（知乎原帖）"
+    );
+    expect(md).not.toContain("站内补充答主（原问题");
+  });
 });
 
 describe("stackPosterBlocks", () => {

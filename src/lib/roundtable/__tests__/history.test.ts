@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   appendReturnCheckIn,
+  buildCardWithReturnCheckIn,
   deleteSavedRoundtable,
   getRoundtableHistorySnapshot,
   isValidSavedRecord,
@@ -162,5 +163,52 @@ describe("roundtable history persistence", () => {
     const afterUpdate = getRoundtableHistorySnapshot();
     expect(afterUpdate.find((x) => x.id === first!.id)?.completedActionIndices).toEqual([1]);
     expect(afterUpdate.find((x) => x.id === second!.id)?.completedActionIndices).toBeUndefined();
+  });
+
+  it("rejects saved records with malformed required card fields in isValidSavedRecord", () => {
+    const baseRecord = {
+      id: "rt_valid_2",
+      savedAt: "2026-11-26T00:00:00.000Z",
+      dilemmaTitle: SAMPLE_CARD.dilemmaTitle,
+      options: ["去大厂", "留国企"],
+      seatCount: 4,
+      sourceCount: 0,
+      card: SAMPLE_CARD,
+    };
+    const malformedCards = [
+      { ...SAMPLE_CARD, dilemmaTitle: 123 },
+      { ...SAMPLE_CARD, hostNote: null },
+      { ...SAMPLE_CARD, generatedAt: undefined },
+      { ...SAMPLE_CARD, topFactors: "not-array" },
+      { ...SAMPLE_CARD, optionFits: null },
+      { ...SAMPLE_CARD, commonPitfalls: {} },
+    ];
+
+    expect(isValidSavedRecord(baseRecord)).toBe(true);
+    for (const card of malformedCards) {
+      expect(isValidSavedRecord({ ...baseRecord, card })).toBe(false);
+    }
+  });
+
+  it("builds updated return check-in card purely in memory without requiring localStorage", () => {
+    const updated = buildCardWithReturnCheckIn(SAMPLE_CARD, 84.6);
+    expect(updated.leaning?.currentValue).toBe(85);
+    expect(updated.leaning?.history).toEqual([
+      { label: "开桌前", value: 50 },
+      { label: "散会", value: 60 },
+      { label: "回访复盘", value: 85 },
+    ]);
+    expect(updated.leaningShiftSummary).toContain("回访复盘 85%");
+    expect(updated.leaningShiftSummary).toContain("留国企");
+
+    // Re-updating replaces the previous 回访复盘 milestone and clamps bounds
+    const clamped = buildCardWithReturnCheckIn(updated, -10);
+    expect(clamped.leaning?.currentValue).toBe(0);
+    expect(clamped.leaning?.history?.filter((m) => m.label === "回访复盘")).toHaveLength(1);
+    expect(clamped.leaningShiftSummary).toContain("去大厂");
+
+    // Card without leaning is returned unchanged
+    const withoutLeaning: DecisionCard = { ...SAMPLE_CARD, leaning: undefined };
+    expect(buildCardWithReturnCheckIn(withoutLeaning, 70)).toBe(withoutLeaning);
   });
 });

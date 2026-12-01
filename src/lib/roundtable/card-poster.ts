@@ -1035,7 +1035,12 @@ export async function downloadDecisionCardPng(
   // 14. Source Attribution Footer (with origin & mentionedYear metadata)
   const topSourceLines = card.sources.slice(0, 4).map((s) => {
     const shortTitle = `${s.title.slice(0, 24)}${s.title.length > 24 ? "…" : ""}`;
-    const voteLabel = s.voteUpCount > 0 ? `${s.voteUpCount} 赞` : "原问题直连";
+    const voteLabel =
+      s.voteUpCount > 0
+        ? `${s.voteUpCount} 赞`
+        : s.origin === "direct_question"
+          ? "原问题直连"
+          : "知乎原帖";
     const yearTag = s.mentionedYear ? ` · ${s.mentionedYear}` : "";
     return `• 《${shortTitle}》— ${s.authorName}（${voteLabel}${yearTag}）`;
   });

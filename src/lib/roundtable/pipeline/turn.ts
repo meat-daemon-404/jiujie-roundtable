@@ -671,6 +671,7 @@ export async function generateRoundtableTurns(params: {
   shockTitle?: string;
   leaning?: UserLeaningSnapshot;
   openingSeatCount?: number;
+  signal?: AbortSignal;
 }): Promise<{ turns: RoundtableTurn[]; mode: "llm" | "heuristic" }> {
   const turns: RoundtableTurn[] = [];
   let mode: "llm" | "heuristic" = "heuristic";

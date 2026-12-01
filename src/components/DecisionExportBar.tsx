@@ -1,6 +1,12 @@
 "use client";
 
-import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState } from "react";
+import {
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { MESSAGES } from "@/lib/i18n/messages";
 
 interface DecisionExportBarProps {
@@ -37,26 +43,56 @@ export function DecisionExportBar({
   const exportMenuItemRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const t = MESSAGES;
 
-  const toggleExportMenu = () => {
-    setShowExportMenu((prev) => {
-      const next = !prev;
-      if (next && typeof window !== "undefined" && exportButtonRef.current) {
-        const rect = exportButtonRef.current.getBoundingClientRect();
-        const menuWidth = 176;
-        const margin = 16;
-        const fitsLeftAligned = rect.left + menuWidth <= window.innerWidth - margin;
-        const fitsRightAligned = rect.right - menuWidth >= margin;
-        if (fitsRightAligned && !fitsLeftAligned) {
-          setMenuAlign("right");
-        } else if (fitsLeftAligned && !fitsRightAligned) {
-          setMenuAlign("left");
-        } else {
-          // Both fit: align right on desktop, left when near left edge on narrow viewports
-          setMenuAlign(rect.left < window.innerWidth / 2 ? "left" : "right");
-        }
+  const computeMenuAlign = () => {
+    if (typeof window === "undefined" || !exportButtonRef.current) return;
+    const rect = exportButtonRef.current.getBoundingClientRect();
+    const menuWidth = 176;
+    const margin = 16;
+    const fitsLeftAligned = rect.left + menuWidth <= window.innerWidth - margin;
+    const fitsRightAligned = rect.right - menuWidth >= margin;
+    if (fitsRightAligned && !fitsLeftAligned) {
+      setMenuAlign("right");
+    } else if (fitsLeftAligned && !fitsRightAligned) {
+      setMenuAlign("left");
+    } else {
+      // Both fit: align right on desktop, left when near left edge on narrow viewports
+      setMenuAlign(rect.left < window.innerWidth / 2 ? "left" : "right");
+    }
+  };
+
+  const openExportMenu = (focusFirstItem: boolean) => {
+    computeMenuAlign();
+    setShowExportMenu(true);
+    if (focusFirstItem) {
+      requestAnimationFrame(() => {
+        exportMenuItemRefs.current[0]?.focus();
+      });
+    }
+  };
+
+  const toggleExportMenu = (event: ReactMouseEvent<HTMLButtonElement>) => {
+    const next = !showExportMenu;
+    if (next) {
+      openExportMenu(event.detail === 0);
+    } else {
+      setShowExportMenu(false);
+    }
+  };
+
+  const handleExportButtonKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      if (!showExportMenu) {
+        openExportMenu(true);
+      } else {
+        exportMenuItemRefs.current[0]?.focus();
       }
-      return next;
-    });
+    }
+  };
+
+  const closeMenuAndRestoreFocus = () => {
+    setShowExportMenu(false);
+    exportButtonRef.current?.focus();
   };
 
   useEffect(() => {
@@ -130,6 +166,7 @@ export function DecisionExportBar({
           aria-haspopup="menu"
           aria-expanded={showExportMenu}
           onClick={toggleExportMenu}
+          onKeyDown={handleExportButtonKeyDown}
           className="min-h-9 rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs font-semibold text-stone-700 transition hover:bg-stone-50"
         >
           更多导出 ▾
@@ -150,7 +187,7 @@ export function DecisionExportBar({
               role="menuitem"
               onClick={() => {
                 onExportMarkdown();
-                setShowExportMenu(false);
+                closeMenuAndRestoreFocus();
               }}
               className="rounded-xl px-3 py-2 text-left text-xs font-medium text-stone-700 hover:bg-stone-50"
             >
@@ -164,7 +201,7 @@ export function DecisionExportBar({
               role="menuitem"
               onClick={() => {
                 onExportIcs();
-                setShowExportMenu(false);
+                closeMenuAndRestoreFocus();
               }}
               className="rounded-xl px-3 py-2 text-left text-xs font-medium text-stone-700 hover:bg-stone-50"
             >
@@ -177,7 +214,7 @@ export function DecisionExportBar({
               type="button"
               role="menuitem"
               onClick={() => {
-                setShowExportMenu(false);
+                closeMenuAndRestoreFocus();
                 requestAnimationFrame(() => onPrint());
               }}
               className="rounded-xl px-3 py-2 text-left text-xs font-medium text-stone-700 hover:bg-stone-50"

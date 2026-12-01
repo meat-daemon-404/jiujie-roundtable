@@ -121,8 +121,22 @@ export async function analyzeDilemma(
     const shockScenarios = normalizeShockScenarios(parsed.shockScenarios);
     const rawProfile =
       parsed.userProfile && typeof parsed.userProfile === "object" && !Array.isArray(parsed.userProfile)
-        ? parsed.userProfile
-        : fallback.userProfile;
+        ? (parsed.userProfile as Record<string, unknown>)
+        : null;
+    const sanitizedStage =
+      rawProfile && typeof rawProfile.stage === "string" && rawProfile.stage.trim()
+        ? rawProfile.stage.trim().slice(0, 40)
+        : fallback.userProfile.stage;
+    const sanitizedBackground =
+      rawProfile && typeof rawProfile.background === "string" && rawProfile.background.trim()
+        ? rawProfile.background.trim().slice(0, 200)
+        : fallback.userProfile.background;
+    const sanitizedConstraints = rawProfile ? cleanList(rawProfile.constraints, 5, 40) : [];
+    const sanitizedUserProfile: DilemmaBreakdown["userProfile"] = {
+      ...(sanitizedStage ? { stage: sanitizedStage } : {}),
+      ...(sanitizedBackground ? { background: sanitizedBackground } : {}),
+      ...(sanitizedConstraints.length > 0 ? { constraints: sanitizedConstraints } : {}),
+    };
 
     return {
       mode: "llm",
@@ -131,7 +145,7 @@ export async function analyzeDilemma(
         summary: parsedSummary,
         options: parsedOptions.length >= 2 ? parsedOptions : fallback.options,
         keyFactors,
-        userProfile: rawProfile,
+        userProfile: sanitizedUserProfile,
         searchQueries: parsedQueries.length > 0 ? parsedQueries : fallback.searchQueries.slice(0, 2),
         followUpQuestions: parsedFollowUps.length > 0 ? parsedFollowUps : fallback.followUpQuestions,
         sourceQuestionUrl: detectedUrl ?? undefined,

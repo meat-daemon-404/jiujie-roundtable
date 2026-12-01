@@ -35,17 +35,78 @@ describe("isSameOriginRequest", () => {
     expect(isSameOriginRequest(sameRefererReq)).toBe(true);
   });
 
-  it("allows matching reverse-proxied HTTPS origin via X-Forwarded headers", () => {
-    const proxiedReq = new Request("http://127.0.0.1:3000/api/roundtable/convene", {
-      method: "POST",
-      headers: {
-        host: "127.0.0.1:3000",
-        "x-forwarded-proto": "https",
-        "x-forwarded-host": "roundtable.zhihu-demo.example",
-        origin: "https://roundtable.zhihu-demo.example",
-      },
-    });
-    expect(isSameOriginRequest(proxiedReq)).toBe(true);
+  it("rejects forged X-Forwarded-Host by default and honors configured public origins or TRUST_PROXY_HEADERS=1 rightmost host", () => {
+    const prevTrust = process.env.TRUST_PROXY_HEADERS;
+    const prevPublic = process.env.APP_PUBLIC_ORIGIN;
+    const prevSite = process.env.NEXT_PUBLIC_SITE_URL;
+    const prevRedirect = process.env.ZHIHU_OAUTH_REDIRECT_URI;
+    delete process.env.TRUST_PROXY_HEADERS;
+    delete process.env.APP_PUBLIC_ORIGIN;
+    delete process.env.NEXT_PUBLIC_SITE_URL;
+    delete process.env.ZHIHU_OAUTH_REDIRECT_URI;
+
+    try {
+      // 1. Forged X-Forwarded-Host without TRUST_PROXY_HEADERS=1 must be rejected
+      const forgedReq = new Request("http://127.0.0.1:3000/api/roundtable/convene", {
+        method: "POST",
+        headers: {
+          host: "127.0.0.1:3000",
+          "x-forwarded-proto": "https",
+          "x-forwarded-host": "roundtable.zhihu-demo.example",
+          origin: "https://roundtable.zhihu-demo.example",
+        },
+      });
+      expect(isSameOriginRequest(forgedReq)).toBe(false);
+
+      // 2. Configured public origins (APP_PUBLIC_ORIGIN / NEXT_PUBLIC_SITE_URL / ZHIHU_OAUTH_REDIRECT_URI) are allowed
+      process.env.ZHIHU_OAUTH_REDIRECT_URI = "https://roundtable.zhihu-demo.example/api/auth/zhihu/callback";
+      expect(isSameOriginRequest(forgedReq)).toBe(true);
+      delete process.env.ZHIHU_OAUTH_REDIRECT_URI;
+
+      process.env.APP_PUBLIC_ORIGIN = "https://public.zhihu-demo.example";
+      const publicOriginReq = new Request("http://127.0.0.1:3000/api/roundtable/convene", {
+        method: "POST",
+        headers: {
+          host: "127.0.0.1:3000",
+          origin: "https://public.zhihu-demo.example",
+        },
+      });
+      expect(isSameOriginRequest(publicOriginReq)).toBe(true);
+      delete process.env.APP_PUBLIC_ORIGIN;
+
+      // 3. With TRUST_PROXY_HEADERS=1, trust only the rightmost proxy-appended X-Forwarded-Host
+      process.env.TRUST_PROXY_HEADERS = "1";
+      const chainedLegitReq = new Request("http://127.0.0.1:3000/api/roundtable/convene", {
+        method: "POST",
+        headers: {
+          host: "127.0.0.1:3000",
+          "x-forwarded-proto": "http, https",
+          "x-forwarded-host": "evil.example, roundtable.zhihu-demo.example",
+          origin: "https://roundtable.zhihu-demo.example",
+        },
+      });
+      expect(isSameOriginRequest(chainedLegitReq)).toBe(true);
+
+      const chainedForgedReq = new Request("http://127.0.0.1:3000/api/roundtable/convene", {
+        method: "POST",
+        headers: {
+          host: "127.0.0.1:3000",
+          "x-forwarded-proto": "https",
+          "x-forwarded-host": "evil.example, roundtable.zhihu-demo.example",
+          origin: "https://evil.example",
+        },
+      });
+      expect(isSameOriginRequest(chainedForgedReq)).toBe(false);
+    } finally {
+      if (prevTrust !== undefined) process.env.TRUST_PROXY_HEADERS = prevTrust;
+      else delete process.env.TRUST_PROXY_HEADERS;
+      if (prevPublic !== undefined) process.env.APP_PUBLIC_ORIGIN = prevPublic;
+      else delete process.env.APP_PUBLIC_ORIGIN;
+      if (prevSite !== undefined) process.env.NEXT_PUBLIC_SITE_URL = prevSite;
+      else delete process.env.NEXT_PUBLIC_SITE_URL;
+      if (prevRedirect !== undefined) process.env.ZHIHU_OAUTH_REDIRECT_URI = prevRedirect;
+      else delete process.env.ZHIHU_OAUTH_REDIRECT_URI;
+    }
   });
 
   it("rejects cross-origin Origin, cross-origin Referer, and null Origin", () => {
@@ -163,5 +224,35 @@ describe("readJsonWithLimit, sanitizeBreakdownInput & sanitizeHistoryInput", () 
     if (!res.ok) return;
     expect(res.history).toHaveLength(30);
     expect(res.history[0].content.length).toBeLessThanOrEqual(1000);
+  });
+
+  it("preserves trimmed and bounded originSeatId on downgraded turns in sanitizeHistoryInput", () => {
+    const longOriginId = `  seat_${"a".repeat(80)}  `;
+    const res = sanitizeHistoryInput([
+      {
+        turnId: "t_downgraded",
+        speakerType: "host",
+        originSeatId: longOriginId,
+        speakerName: "刘看山（补充提示）",
+        content: "降级后的补充提示内容",
+        citedSourceIds: ["zh_1"],
+        downgradedToSpeculation: true,
+      },
+      {
+        turnId: "t_normal",
+        speakerType: "seat",
+        seatId: "seat_2",
+        originSeatId: "   ",
+        speakerName: "过来人二",
+        content: "正常席位发言",
+        citedSourceIds: ["zh_2"],
+      },
+    ]);
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.history).toHaveLength(2);
+    expect(res.history[0].originSeatId).toBe(`seat_${"a".repeat(59)}`);
+    expect(res.history[0].originSeatId?.length).toBe(64);
+    expect(res.history[1].originSeatId).toBeUndefined();
   });
 });

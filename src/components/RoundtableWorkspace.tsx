@@ -337,6 +337,11 @@ export function RoundtableWorkspace() {
                       <div className="mt-2 flex flex-wrap items-center gap-2">
                         <input
                           type="text"
+                          aria-label={
+                            ctrl.breakdown.topicKind === "public_debate"
+                              ? "补充我最关心的切入视角或争议点"
+                              : "补充我的个人处境"
+                          }
                           value={ctrl.userContext}
                           onChange={(e) => ctrl.applyUserContext(e.target.value)}
                           placeholder={
@@ -344,7 +349,7 @@ export function RoundtableWorkspace() {
                               ? "输入你最关心的切入视角或争议点，立即实时高亮最契合的一线答主…"
                               : "输入你的具体处境（如存款、城市、年级或顾虑），立即实时更新席位匹配…"
                           }
-                          className="min-w-[200px] flex-1 rounded-xl border border-stone-200 bg-[#faf7f2] px-3 py-1.5 text-xs text-stone-900 outline-none focus:border-blue-400 focus:bg-white"
+                          className="min-w-[200px] flex-1 rounded-xl border border-stone-200 bg-[#faf7f2] px-3 py-1.5 text-xs text-stone-900 focus:border-blue-400 focus:bg-white"
                         />
                         {ctrl.userContext.trim() && (
                           <button type="button" onClick={() => ctrl.applyUserContext("")} className="rounded-lg border border-stone-200 px-2.5 py-1.5 text-xs text-stone-500 hover:bg-stone-50">
@@ -404,6 +409,7 @@ export function RoundtableWorkspace() {
                   resonatedMap={ctrl.resonatedMap}
                   resonatedCount={ctrl.resonatedCount}
                   streamingTurnId={ctrl.streamingTurnId}
+                  isStreaming={ctrl.pendingStream || Boolean(ctrl.streamingTurnId)}
                   roundIndex={ctrl.roundIndex}
                   isBusy={ctrl.isBusy}
                   targetSeatId={ctrl.targetSeatId}

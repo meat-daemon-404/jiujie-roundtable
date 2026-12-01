@@ -1,5 +1,6 @@
 import type { QuestionAnswerSummaryItem, ZhihuSearchItem } from "@/lib/zhihu/types";
 import { extractMentionedYear, OLDER_CYCLE_MAX_YEAR } from "../credibility";
+import { isAllowedZhihuUrl } from "../seat-token";
 import type {
   DilemmaBreakdown,
   EvidenceAudit,
@@ -202,13 +203,18 @@ export function heuristicBreakdown(rawInput: string): DilemmaBreakdown {
 }
 
 export function toSourceReference(item: ZhihuSearchItem): SourceReference {
-  const title = item.Title.replace(/\s*-\s*知乎$/, "").trim();
+  const title = (typeof item.Title === "string" ? item.Title : "")
+    .replace(/\s*-\s*知乎$/, "")
+    .trim();
+  const url = (typeof item.Url === "string" ? item.Url : "")
+    .trim()
+    .replace(/^http:\/\//i, "https://");
   const fullCleanText = cleanExcerpt(item.ContentText || "");
   const mentionedYear = extractMentionedYear(`${title} ${fullCleanText}`);
   return {
     sourceId: `zh_${item.ContentID}`,
     title,
-    url: item.Url,
+    url,
     authorName: item.AuthorName || "知乎用户",
     voteUpCount: item.VoteUpCount || 0,
     commentCount: item.CommentCount || 0,
@@ -228,10 +234,14 @@ export function scoreAndClassifyHeuristic(
   const records: ExperienceRecord[] = [];
 
   for (const item of items) {
-    if (!item.ContentID || seen.has(item.ContentID)) continue;
+    if (!item || !item.ContentID || seen.has(item.ContentID)) continue;
+    const rawTitle = typeof item.Title === "string" ? item.Title.trim() : "";
+    const normalizedUrl =
+      typeof item.Url === "string" ? item.Url.trim().replace(/^http:\/\//i, "https://") : "";
+    if (!rawTitle || !isAllowedZhihuUrl(normalizedUrl)) continue;
     seen.add(item.ContentID);
 
-    const text = `${item.Title} ${cleanExcerpt(item.ContentText || "")}`;
+    const text = `${rawTitle} ${cleanExcerpt(item.ContentText || "")}`;
     if (text.length < 60) continue;
     if (MARKETING_NOISE.test(text) && (item.VoteUpCount || 0) < 20) continue;
 
@@ -373,8 +383,14 @@ export function questionAnswersToRecords(
 
   for (let i = 0; i < items.length; i++) {
     const item = items[i];
+    if (!item) continue;
     const token = item.ContentToken || `${qid}_${i + 1}`;
     if (seen.has(token)) continue;
+
+    const rawUrl =
+      typeof item.Url === "string" && item.Url.trim().length > 0 ? item.Url.trim() : questionUrl;
+    const normalizedUrl = rawUrl.replace(/^http:\/\//i, "https://");
+    if (!isAllowedZhihuUrl(normalizedUrl)) continue;
     seen.add(token);
 
     const excerpt = cleanExcerpt(item.Summary || "");
@@ -393,12 +409,12 @@ export function questionAnswersToRecords(
         return key.length >= 2 && excerpt.includes(key);
       }) || options[records.length % Math.max(1, options.length)] || "原题观点";
 
-    const title = questionTitle || `知乎问题 #${qid}`;
+    const title = questionTitle.trim() || `知乎问题 #${qid}`;
     const mentionedYear = extractMentionedYear(`${title} ${excerpt}`);
     const source: SourceReference = {
       sourceId: `zh_ans_${token}`,
       title,
-      url: item.Url || questionUrl,
+      url: normalizedUrl,
       authorName: `原问题答主 #${records.length + 1}`,
       voteUpCount: 0,
       commentCount: 0,

@@ -69,48 +69,40 @@ export function TimeCapsuleSection({
                   : "border-[#d6be9c]/80 bg-[#faf4e8]/90 hover:border-amber-400 hover:bg-white print:border-amber-300/90 print:bg-white"
               }`}
             >
-              {!isOpen && (
-                <button
-                  type="button"
-                  aria-expanded={false}
-                  onClick={() => setOpenedMap((prev) => ({ ...prev, [idx]: true }))}
-                  className="flex w-full flex-col items-start gap-2.5 p-4 text-left print:hidden"
-                >
-                  <div className="flex w-full items-center justify-between gap-2">
-                    <span className="rounded-full bg-amber-100/90 px-2.5 py-0.5 text-[11px] font-semibold text-amber-950">
-                      {isDebate ? "立场" : "路径"} {idx === 0 ? "A" : "B"} · {item.option}
-                    </span>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-rose-700 px-2.5 py-0.5 text-[11px] font-semibold text-amber-50 shadow-2xs">
-                      {isDebate ? "🎙️ 展开观点" : "🕰️ 开启胶囊"}
-                    </span>
-                  </div>
-                  <p className="text-sm font-bold leading-snug text-stone-900">{item.title}</p>
-                  <p className="text-xs text-stone-500">
+              <button
+                type="button"
+                aria-expanded={isOpen}
+                onClick={() => setOpenedMap((prev) => ({ ...prev, [idx]: !prev[idx] }))}
+                className={`flex w-full flex-col items-start gap-2.5 p-4 text-left ${
+                  isOpen ? "border-b border-amber-100 pb-3" : ""
+                }`}
+              >
+                <div className="flex w-full flex-wrap items-center justify-between gap-2">
+                  <span className="min-w-0 max-w-full break-words rounded-full bg-amber-100/90 px-2.5 py-0.5 text-[11px] font-semibold text-amber-950">
+                    {isDebate ? "立场" : "路径"} {idx === 0 ? "A" : "B"} · {item.option}
+                  </span>
+                  <span
+                    className={`print-hide inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition ${
+                      isOpen
+                        ? "border border-stone-200 bg-stone-100 text-stone-600"
+                        : "bg-rose-700 text-amber-50 shadow-2xs"
+                    }`}
+                  >
+                    {isOpen ? "收起 ▴" : isDebate ? "🎙️ 展开观点" : "🕰️ 开启胶囊"}
+                  </span>
+                </div>
+                <h4 className="text-sm font-bold leading-snug text-stone-900">{item.title}</h4>
+                {!isOpen && (
+                  <p className="print-hide text-xs text-stone-500">
                     原帖答主：{item.sourceAuthor || item.groundedSeatLabel}
                     {item.sourceVotes && item.sourceVotes > 0 ? ` · ${item.sourceVotes}赞` : ""}
                   </p>
-                </button>
-              )}
+                )}
+              </button>
 
-              <div className={isOpen ? "stage-fade-in p-4" : "hidden p-4 print:block"}>
-                <div className="flex items-start justify-between gap-2 border-b border-amber-100 pb-2.5">
-                  <div>
-                    <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-900">
-                      {isDebate ? "立场" : "路径"} {idx === 0 ? "A" : "B"} · {item.option}
-                    </span>
-                    <h4 className="mt-1.5 text-xs font-bold text-stone-900">{item.title}</h4>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setOpenedMap((prev) => ({ ...prev, [idx]: false }))}
-                    className="print-hide shrink-0 rounded-md px-2 py-0.5 text-xs text-stone-500 hover:bg-stone-100 hover:text-stone-700"
-                  >
-                    收起
-                  </button>
-                </div>
-
+              <div className={isOpen ? "stage-fade-in px-4 pt-3 pb-4" : "hidden px-4 pt-3 pb-4 print:block"}>
                 {item.verbatimQuote && (
-                  <blockquote className="mt-3 rounded-xl border-l-2 border-amber-400 bg-[#faf7f2] px-3 py-2 text-xs leading-relaxed text-stone-600">
+                  <blockquote className="rounded-xl border-l-2 border-amber-400 bg-[#faf7f2] px-3 py-2 text-xs leading-relaxed text-stone-600">
                     <span className="font-semibold text-stone-700">
                       原帖实录（{item.sourceAuthor || "知乎答主"}）：
                     </span>
@@ -118,7 +110,9 @@ export function TimeCapsuleSection({
                   </blockquote>
                 )}
 
-                <p className="mt-2.5 whitespace-pre-wrap text-[13.5px] leading-relaxed text-stone-700">
+                <p
+                  className={`${item.verbatimQuote ? "mt-2.5 " : ""}whitespace-pre-wrap text-[13.5px] leading-relaxed text-stone-700`}
+                >
                   {item.letter}
                 </p>
 

@@ -107,6 +107,7 @@ export async function POST(request: Request) {
       sanitizedLeaning?.leftOption,
       sanitizedLeaning?.rightOption,
       ...cleanResonatedPoints.map((p) => p.excerpt),
+      ...sanitizedHistory.history.map((h) => h.content),
     ]);
     if (!safety.safe) {
       return NextResponse.json(

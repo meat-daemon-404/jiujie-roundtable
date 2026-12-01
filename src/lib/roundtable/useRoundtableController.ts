@@ -23,6 +23,7 @@ import {
 import type { ZhihuUserProfile } from "@/lib/zhihu/oauth";
 import {
   appendReturnCheckIn,
+  buildCardWithReturnCheckIn,
   deleteSavedRoundtable,
   getRoundtableHistorySnapshot,
   getServerHistorySnapshot,
@@ -1010,13 +1011,16 @@ export function useRoundtableController() {
     updateSavedCardActionsById(activeSavedRecordId, indices);
   };
   const handleRecordReturnCheckIn = (val: number) => {
-    if (!card || !activeSavedRecordId) return;
-    const updated = appendReturnCheckIn(activeSavedRecordId, val);
-    if (updated) dispatch({ type: "PATCH", patch: { card: updated } });
+    if (!card || !card.leaning) return;
+    const updated = activeSavedRecordId
+      ? (appendReturnCheckIn(activeSavedRecordId, val) ?? buildCardWithReturnCheckIn(card, val))
+      : buildCardWithReturnCheckIn(card, val);
+    dispatch({ type: "PATCH", patch: { card: updated } });
   };
   const handleReopenTopic = (title: string) => {
+    const topicKind = card?.topicKind;
     handleRestart();
-    void handleAnalyze(title);
+    void handleAnalyze(title, undefined, undefined, topicKind);
   };
   const handleStepClick = (key: "input" | "roundtable" | "card") => {
     if (key === "input") {
@@ -1152,6 +1156,7 @@ export function useRoundtableController() {
     hotDilemmas,
     loadingText,
     isConvening,
+    pendingStream,
     showContextDrawer,
     errorMsg,
     clearError,

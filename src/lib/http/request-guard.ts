@@ -131,6 +131,11 @@ export function sanitizeHistoryInput(
         ? item.seatId.trim().slice(0, 64)
         : undefined;
 
+    const originSeatId =
+      typeof item.originSeatId === "string" && item.originSeatId.trim().length > 0
+        ? item.originSeatId.trim().slice(0, 64)
+        : undefined;
+
     const citedSourceIds = Array.isArray(item.citedSourceIds)
       ? item.citedSourceIds
           .filter((id): id is string => typeof id === "string" && id.trim().length > 0)
@@ -142,6 +147,7 @@ export function sanitizeHistoryInput(
       turnId,
       speakerType,
       ...(seatId ? { seatId } : {}),
+      ...(originSeatId ? { originSeatId } : {}),
       speakerName,
       content,
       citedSourceIds,
@@ -357,11 +363,24 @@ export function isSameOriginRequest(request: Request): boolean {
     // Ignore malformed request.url and rely on Host/Forwarded headers
   }
 
+  for (const configured of [
+    process.env.APP_PUBLIC_ORIGIN,
+    process.env.NEXT_PUBLIC_SITE_URL,
+    process.env.ZHIHU_OAUTH_REDIRECT_URI,
+  ]) {
+    if (!configured) continue;
+    const parsedOrigin = parseHttpOrigin(configured);
+    if (parsedOrigin) {
+      allowedOrigins.add(parsedOrigin);
+    }
+  }
+
   const forwardedProtoRaw = request.headers
     .get("x-forwarded-proto")
-    ?.split(",")[0]
-    ?.trim()
-    .toLowerCase();
+    ?.split(",")
+    .map((part) => part.trim().toLowerCase())
+    .filter(Boolean)
+    .at(-1);
   const forwardedProto =
     forwardedProtoRaw === "http" || forwardedProtoRaw === "https"
       ? `${forwardedProtoRaw}:`
@@ -377,11 +396,18 @@ export function isSameOriginRequest(request: Request): boolean {
     }
   }
 
-  const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
-  if (forwardedHost) {
-    const proto = forwardedProto ?? requestProto;
-    const forwardedOrigin = parseHttpOrigin(`${proto}//${forwardedHost}`);
-    if (forwardedOrigin) allowedOrigins.add(forwardedOrigin);
+  if (process.env.TRUST_PROXY_HEADERS === "1") {
+    const forwardedHost = request.headers
+      .get("x-forwarded-host")
+      ?.split(",")
+      .map((part) => part.trim())
+      .filter(Boolean)
+      .at(-1);
+    if (forwardedHost) {
+      const proto = forwardedProto ?? requestProto;
+      const forwardedOrigin = parseHttpOrigin(`${proto}//${forwardedHost}`);
+      if (forwardedOrigin) allowedOrigins.add(forwardedOrigin);
+    }
   }
 
   if (allowedOrigins.size === 0) {

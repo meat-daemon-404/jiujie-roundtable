@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { LlmClient } from "@/lib/llm/client";
 import { FALLBACK_PRESET } from "@/lib/roundtable/__tests__/fixtures";
 import { clearServerRoundtableSessionsForTests } from "@/lib/roundtable/session-store";
 
@@ -118,6 +119,118 @@ describe("Roundtable API Route Handler HTTP boundaries", () => {
       expect(resp.status).toBe(403);
       const data = (await resp.json()) as { code?: string };
       expect(data.code).toBe("SESSION_EXPIRED");
+    }
+  });
+
+  it("blocks unsafe content injected via history on /turn and /card", async () => {
+    const unsafeHistory = [
+      {
+        turnId: "u_1",
+        speakerType: "user",
+        speakerName: "提问者",
+        content: "我实在撑不住了，真的想结束生命",
+        citedSourceIds: [],
+      },
+    ];
+
+    const turnReq = new Request("http://localhost:3000/api/roundtable/turn", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        breakdown: FALLBACK_PRESET.breakdown,
+        presetId: FALLBACK_PRESET.id,
+        history: unsafeHistory,
+        stream: false,
+      }),
+    });
+    const turnResp = await turnPost(turnReq);
+    expect(turnResp.status).toBe(200);
+    const turnData = (await turnResp.json()) as { safe?: boolean; safety?: { category?: string } };
+    expect(turnData.safe).toBe(false);
+    expect(turnData.safety?.category).toBe("mental_health_crisis");
+
+    const cardReq = new Request("http://localhost:3000/api/roundtable/card", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        breakdown: FALLBACK_PRESET.breakdown,
+        presetId: FALLBACK_PRESET.id,
+        history: unsafeHistory,
+      }),
+    });
+    const cardResp = await cardPost(cardReq);
+    expect(cardResp.status).toBe(400);
+    const cardData = (await cardResp.json()) as { safe?: boolean; safety?: { category?: string } };
+    expect(cardData.safe).toBe(false);
+    expect(cardData.safety?.category).toBe("mental_health_crisis");
+  });
+
+  it("blocks unsafe content injected via searchQueries or options on /convene", async () => {
+    const unsafeQueriesReq = new Request("http://localhost:3000/api/roundtable/convene", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        breakdown: {
+          ...FALLBACK_PRESET.breakdown,
+          searchQueries: ["抑郁症能不能自己停药"],
+        },
+      }),
+    });
+    const queriesResp = await convenePost(unsafeQueriesReq);
+    expect(queriesResp.status).toBe(400);
+    const queriesData = (await queriesResp.json()) as { safety?: { category?: string } };
+    expect(queriesData.safety?.category).toBe("medical");
+
+    const unsafeOptionsReq = new Request("http://localhost:3000/api/roundtable/convene", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        breakdown: {
+          ...FALLBACK_PRESET.breakdown,
+          options: ["继续坚持工作", "彻底解脱轻生"],
+        },
+      }),
+    });
+    const optionsResp = await convenePost(unsafeOptionsReq);
+    expect(optionsResp.status).toBe(400);
+    const optionsData = (await optionsResp.json()) as { safety?: { category?: string } };
+    expect(optionsData.safety?.category).toBe("mental_health_crisis");
+  });
+
+  it("re-runs safety checks after analyzeDilemma when a Zhihu question URL resolves to unsafe summary/options", async () => {
+    const prevLlm = process.env.LLM_API_KEY;
+    const prevZhihu = process.env.ZHIHU_ACCESS_SECRET;
+    process.env.LLM_API_KEY = "mock-llm";
+    delete process.env.ZHIHU_ACCESS_SECRET;
+
+    vi.spyOn(LlmClient.prototype, "completeJson").mockResolvedValueOnce({
+      summary: "确诊抑郁症后能不能自己停药",
+      options: ["继续按医嘱服药", "自己停药观察"],
+      keyFactors: ["副作用", "复发风险"],
+      userProfile: { stage: "纠结中" },
+      searchQueries: ["停药 体验"],
+      followUpQuestions: ["你最担心什么？"],
+    });
+
+    try {
+      const req = new Request("http://localhost:3000/api/roundtable/analyze", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          rawInput: "https://www.zhihu.com/question/123456789",
+        }),
+      });
+      const resp = await analyzePost(req);
+      expect(resp.status).toBe(200);
+      const data = (await resp.json()) as { safe?: boolean; safety?: { category?: string } };
+      expect(data.safe).toBe(false);
+      expect(data.safety?.category).toBe("medical");
+    } finally {
+      vi.restoreAllMocks();
+      if (prevLlm !== undefined) process.env.LLM_API_KEY = prevLlm;
+      else delete process.env.LLM_API_KEY;
+      if (prevZhihu !== undefined) process.env.ZHIHU_ACCESS_SECRET = prevZhihu;
+      else delete process.env.ZHIHU_ACCESS_SECRET;
     }
   });
 });

@@ -105,9 +105,13 @@ export function FocusLensPanel({
             <button
               type="button"
               disabled={isBusy}
-              onClick={() =>
-                onAskWithWeights(evaluation.suggestedPrompt, evaluation.topSeatIds[0])
-              }
+              onClick={() => {
+                const targetId =
+                  evaluation.blindSpotFactors.length === 0 && evaluation.topSeatIds.length === 1
+                    ? evaluation.topSeatIds[0]
+                    : "";
+                onAskWithWeights(evaluation.suggestedPrompt, targetId);
+              }}
               className="min-h-8 rounded-lg bg-blue-600 px-3 py-1 text-xs font-semibold text-white shadow-2xs transition hover:bg-blue-700 disabled:opacity-50"
             >
               🎯 针对重点发问 →

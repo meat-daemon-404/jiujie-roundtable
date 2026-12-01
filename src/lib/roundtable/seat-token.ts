@@ -105,6 +105,15 @@ export function verifyRoundtableSeatsSignature(
   return crypto.timingSafeEqual(a, b);
 }
 
+const ALLOWED_ZHIHU_URL_RE = /^https:\/\/(?:www\.|zhuanlan\.|m\.)?zhihu\.com\//;
+
+/**
+ * Validates that a single URL belongs to a legitimate Zhihu HTTPS origin.
+ */
+export function isAllowedZhihuUrl(url: string | undefined | null): boolean {
+  return typeof url === "string" && ALLOWED_ZHIHU_URL_RE.test(url);
+}
+
 /**
  * Validates that every seat source URL is a legitimate Zhihu domain.
  */
@@ -113,8 +122,6 @@ export function hasOnlyValidZhihuUrls(seats: RoundtableSeat[]): boolean {
     (s) =>
       Array.isArray(s.experiences) &&
       s.experiences.length > 0 &&
-      s.experiences.every((e) =>
-        /^https:\/\/(?:www\.|zhuanlan\.|m\.)?zhihu\.com\//.test(e.source?.url || "")
-      )
+      s.experiences.every((e) => isAllowedZhihuUrl(e.source?.url))
   );
 }

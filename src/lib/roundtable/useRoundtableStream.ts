@@ -146,6 +146,8 @@ export async function executeRoundtableTurnStream(
         type: "PATCH",
         patch: {
           turns: workingTurns,
+          streamingTurnId: null,
+          pendingStream: true,
           speakingSpeakerType: null,
           speakingSeatId: null,
         },

@@ -275,4 +275,80 @@ describe("roundtableReducer FSM atomic transitions", () => {
     expect(opened.turns).toEqual([]);
     expect(opened.card?.dilemmaTitle).toBe("大厂 vs 国企");
   });
+
+  it("resets all async/streaming flags on OPEN_SAVED_CARD, PREPARE_STARTER_AGENDA, and OPEN_STARTER_OPTIMISTIC to prevent isBusy deadlock", () => {
+    const busyState = roundtableReducer(INITIAL_ROUNDTABLE_STATE, {
+      type: "PATCH",
+      patch: {
+        loadingText: "刘看山正在拆解你的问题…",
+        isConvening: true,
+        pendingStream: true,
+        streamingTurnId: "turn_in_flight",
+        speakingSpeakerType: "seat",
+        speakingSeatId: "seat_1",
+      },
+    });
+
+    const expectIdleFlags = (s: typeof busyState) => {
+      expect(s.loadingText).toBeNull();
+      expect(s.isConvening).toBe(false);
+      expect(s.pendingStream).toBe(false);
+      expect(s.streamingTurnId).toBeNull();
+      expect(s.speakingSpeakerType).toBeNull();
+      expect(s.speakingSeatId).toBeNull();
+    };
+
+    const openedSaved = roundtableReducer(busyState, {
+      type: "OPEN_SAVED_CARD",
+      savedRecordId: "rec_busy",
+      card: {
+        dilemmaTitle: "存档议题",
+        topFactors: ["成本"],
+        optionFits: [{ option: "A", bestFor: "A" }],
+        commonPitfalls: ["坑"],
+        hostNote: "收尾",
+        sources: [],
+        generatedAt: "2026-12-01T00:00:00.000Z",
+      },
+    });
+    expectIdleFlags(openedSaved);
+
+    const preparedAgenda = roundtableReducer(busyState, {
+      type: "PREPARE_STARTER_AGENDA",
+      rawInput: "考研还是工作",
+      starterId: "ky-vs-work",
+      breakdown: FALLBACK_PRESET.breakdown,
+      leaning: {
+        initialValue: 50,
+        currentValue: 50,
+        leftOption: "考研",
+        rightOption: "工作",
+      },
+    });
+    expectIdleFlags(preparedAgenda);
+
+    const openedStarter = roundtableReducer(busyState, {
+      type: "OPEN_STARTER_OPTIMISTIC",
+      rawInput: "考研还是工作",
+      starterId: "ky-vs-work",
+      breakdown: FALLBACK_PRESET.breakdown,
+      leaning: {
+        initialValue: 50,
+        currentValue: 50,
+        leftOption: "考研",
+        rightOption: "工作",
+      },
+      seats: FALLBACK_PRESET.seats,
+      sources: [],
+      evidenceAudit: {
+        rawFetched: 4,
+        dedupOrFiltered: 0,
+        candidatesKept: 4,
+        firstPersonCount: 4,
+        seatSourceCount: 4,
+        totalVotes: 100,
+      },
+    });
+    expectIdleFlags(openedStarter);
+  });
 });

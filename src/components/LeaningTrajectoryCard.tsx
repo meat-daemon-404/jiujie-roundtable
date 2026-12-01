@@ -52,10 +52,15 @@ export function LeaningTrajectoryCard({
       {showInlineCheckIn && onRecordReturnCheckIn && (
         <div className="print-hide mt-2.5 flex flex-wrap items-center gap-2 rounded-xl border border-blue-200 bg-white/95 px-3 py-2 text-xs">
           <span className="font-semibold text-blue-900">新倾向 {checkInVal}%：</span>
-          <div className="flex min-w-[180px] flex-1 items-center gap-2">
-            <span className="max-w-[30%] truncate text-[11px] font-medium text-stone-600">
-              {leaning.leftOption}
-            </span>
+          <div className="flex w-full min-w-0 flex-col gap-1.5 sm:min-w-[180px] sm:flex-1 sm:flex-row sm:items-center sm:gap-2">
+            <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-stone-600 sm:contents">
+              <span className="max-w-[46%] truncate sm:max-w-[30%]">
+                {leaning.leftOption}
+              </span>
+              <span className="max-w-[46%] truncate text-right sm:order-3 sm:max-w-[30%]">
+                {leaning.rightOption}
+              </span>
+            </div>
             <input
               type="range"
               min={0}
@@ -64,11 +69,8 @@ export function LeaningTrajectoryCard({
               aria-label="记录当前复盘倾向"
               onChange={(e) => setCheckInVal(Number(e.target.value))}
               style={{ "--progress": `${checkInVal}%` } as CSSProperties}
-              className="leaning-slider h-2 min-w-[100px] flex-1 cursor-pointer"
+              className="leaning-slider h-2 w-full cursor-pointer sm:order-2 sm:min-w-[100px] sm:flex-1"
             />
-            <span className="max-w-[30%] truncate text-right text-[11px] font-medium text-stone-600">
-              {leaning.rightOption}
-            </span>
           </div>
           <button
             type="button"
