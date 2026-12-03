@@ -146,15 +146,21 @@
     :root {
       --stage-bg: #17130f;
       --slide-bg: #f6f2ea;
+      --oak-wash: #f4ead9;
       --paper-card: #fffdf9;
-      --paper-soft: #fbf7ef;
+      --paper-soft: #faf7f2;
       --ink: #1c1917;
-      --ink-muted: #57534e;
-      --ink-faint: #8a8177;
+      --ink-body: #3d3833;
+      --ink-muted: #6c655d;
+      --ink-faint: #8c847a;
+      --hairline-soft: #ebe1d0;
+      --hairline: #dfd2be;
+      --hairline-strong: #d4b88f;
       --brass: #c89d66;
       --brass-deep: #8b5e2b;
-      --brass-line: rgba(200, 157, 102, 0.34);
+      --brass-line: rgba(212, 184, 143, 0.52);
       --zhihu: #1763e8;
+      --zhihu-hover: #1354c7;
       --zhihu-soft: #eaf2ff;
       --emerald: #047857;
       --emerald-soft: #ecfdf5;
@@ -162,12 +168,12 @@
       --rose-soft: #fff1f2;
       --amber: #b45309;
       --amber-soft: #fffbeb;
-      --dark-bg: #1b1713;
+      --dark-bg: #1c1917;
       --dark-card: #26201a;
-      --dark-line: rgba(216, 183, 132, 0.24);
+      --dark-line: rgba(200, 157, 102, 0.28);
       --font-display: "Songti SC", "Noto Serif SC", "STSong", "Source Han Serif CN", "SimSun", Georgia, serif;
-      --font-sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
-      --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, "SFMono-Regular", monospace;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
     }
 
     * {
@@ -178,8 +184,8 @@
       font-family: var(--font-sans);
       color: var(--ink);
       background:
-        radial-gradient(circle at 12% 8%, rgba(200, 157, 102, 0.14), transparent 40%),
-        radial-gradient(circle at 92% 88%, rgba(23, 99, 232, 0.08), transparent 42%),
+        radial-gradient(ellipse 90% 55% at 50% -8%, rgba(23, 99, 232, 0.07), transparent 64%),
+        radial-gradient(ellipse 70% 50% at 86% 94%, rgba(200, 157, 102, 0.13), transparent 68%),
         var(--slide-bg);
     }
 
@@ -255,6 +261,7 @@
       font-family: var(--font-mono);
       font-size: 19px;
       font-weight: 600;
+      font-variant-numeric: tabular-nums;
       color: var(--ink-faint);
     }
 
@@ -349,11 +356,15 @@
 
     /* Cards & Grids */
     .card {
+      position: relative;
       background: var(--paper-card);
-      border: 1px solid rgba(200, 157, 102, 0.35);
+      border: 1px solid var(--hairline);
       border-radius: 26px;
       padding: 32px 34px;
-      box-shadow: 0 14px 36px -22px rgba(72, 46, 18, 0.22);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.85),
+        0 1px 2px rgba(72, 46, 18, 0.06),
+        0 16px 40px -24px rgba(84, 53, 21, 0.22);
     }
 
     .card-dark {
@@ -361,6 +372,9 @@
       border: 1px solid var(--dark-line);
       border-radius: 24px;
       padding: 28px 32px;
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.06),
+        0 14px 32px -20px rgba(0, 0, 0, 0.48);
     }
 
     .grid-2 {
@@ -432,15 +446,20 @@
 
     .metric-mini {
       background: var(--paper-card);
-      border: 1px solid rgba(200, 157, 102, 0.38);
+      border: 1px solid var(--hairline);
       border-radius: 20px;
       padding: 20px 22px;
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.78),
+        0 1px 2px rgba(72, 46, 18, 0.04),
+        0 8px 22px -18px rgba(84, 53, 21, 0.18);
     }
 
     .metric-mini-val {
       font-family: var(--font-mono);
       font-size: 38px;
       font-weight: 800;
+      font-variant-numeric: tabular-nums;
       color: var(--ink);
       line-height: 1.1;
     }
@@ -473,7 +492,7 @@
       gap: 14px;
       font-size: 22px;
       line-height: 1.5;
-      color: var(--ink-muted);
+      color: var(--ink-body);
     }
 
     .feature-list strong {
@@ -484,6 +503,7 @@
       font-family: var(--font-mono);
       font-size: 20px;
       font-weight: 800;
+      font-variant-numeric: tabular-nums;
       color: var(--zhihu);
       background: var(--zhihu-soft);
       border: 1px solid rgba(23, 99, 232, 0.22);
@@ -498,19 +518,20 @@
       font-weight: 800;
       color: var(--ink);
       line-height: 1.25;
+      letter-spacing: -0.01em;
     }
 
     .demo-card-desc {
       margin: 0;
       font-size: 21px;
-      line-height: 1.58;
-      color: var(--ink-muted);
+      line-height: 1.62;
+      color: var(--ink-body);
     }
 
     .demo-tag-row {
       margin-top: 22px;
       padding-top: 18px;
-      border-top: 1px dashed rgba(200, 157, 102, 0.45);
+      border-top: 1px dashed var(--hairline-strong);
       display: flex;
       flex-wrap: wrap;
       gap: 10px;
@@ -520,6 +541,7 @@
       font-family: var(--font-mono);
       font-size: 56px;
       font-weight: 800;
+      font-variant-numeric: tabular-nums;
       line-height: 1.08;
       color: #f8e5c6;
     }
@@ -535,8 +557,8 @@
     .kpi-sub {
       margin-top: 10px;
       font-size: 19px;
-      line-height: 1.45;
-      color: rgba(247, 243, 235, 0.72);
+      line-height: 1.48;
+      color: rgba(247, 243, 235, 0.76);
     }
 
     .eco-grid {
@@ -548,13 +570,17 @@
 
     .eco-card {
       background: var(--paper-card);
-      border: 1px solid rgba(200, 157, 102, 0.34);
+      border: 1px solid var(--hairline);
       border-radius: 22px;
       padding: 24px 24px 22px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
       min-height: 220px;
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.78),
+        0 1px 2px rgba(72, 46, 18, 0.04),
+        0 8px 22px -18px rgba(84, 53, 21, 0.18);
     }
 
     .eco-api {
@@ -578,21 +604,24 @@
     .eco-desc {
       margin: 0;
       font-size: 18px;
-      line-height: 1.5;
-      color: var(--ink-muted);
+      line-height: 1.54;
+      color: var(--ink-body);
     }
 
     .quote-banner {
       margin-top: 32px;
-      background: linear-gradient(135deg, #211b15 0%, #2d241b 100%);
-      color: #f9efe0;
-      border: 1px solid rgba(216, 183, 132, 0.42);
+      background: linear-gradient(135deg, #1c1917 0%, #26201a 100%);
+      color: #fbf7ef;
+      border: 1px solid rgba(200, 157, 102, 0.36);
       border-radius: 28px;
       padding: 42px 52px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 44px;
+      box-shadow:
+        inset 0 1px 0 rgba(200, 157, 102, 0.25),
+        0 18px 42px -22px rgba(28, 25, 23, 0.45);
     }
 
     .quote-text {
@@ -735,6 +764,7 @@
     .slide-counter {
       font-family: var(--font-mono);
       font-size: 13px;
+      font-variant-numeric: tabular-nums;
       color: rgba(246, 239, 228, 0.8);
       min-width: 56px;
       text-align: center;
@@ -939,7 +969,7 @@
           </div>
 
           <div class="compare-row reveal reveal-d2">
-            <div class="card" style="background: #f2ece2; border-style: dashed;">
+            <div class="card" style="background: var(--paper-soft); border-color: var(--hairline-strong); border-style: dashed; box-shadow: none;">
               <span class="pill pill-rose">传统解法困局</span>
               <h3 style="margin: 18px 0 8px; font-size: 32px; font-weight: 800;">通用 AI 摘要 vs 碎片翻帖</h3>
               <ul class="feature-list">
@@ -1073,7 +1103,7 @@
               <rect x="438" y="20" width="388" height="145" rx="20" fill="#1e2b42" stroke="#60a5fa" stroke-opacity="0.6" stroke-width="2" />
               <text x="462" y="58" font-size="18" font-weight="800" fill="#93c5fd">STEP 2 · Broadcast-Delay 重叠发射</text>
               <text x="462" y="92" font-size="18" fill="#f7f3eb">刘看山开场真流式播报（~3s）同时</text>
-              <text x="462" y="120" font-size="17" fill="#cbd5e1">后台并行预取席位草稿（压测 4 席两波并行）</text>
+              <text x="462" y="120" font-size="17" fill="#d6cfc7">后台并行预取席位草稿（压测 4 席两波并行）</text>
               <text x="462" y="146" font-size="16" fill="#34d399">首轮并发提速 16.5% · 压测全桌仅 ~5.6s</text>
 
               <line x1="830" y1="92" x2="896" y2="92" stroke="#e9c793" stroke-width="2.5" marker-end="url(#arrowGold)" />
@@ -1194,7 +1224,7 @@
               <span style="font-size: 15px; font-weight: 700; color: var(--zhihu);">HMAC HttpOnly Cookie</span>
             </div>
 
-            <div class="eco-card" style="grid-column: span 2; background: linear-gradient(135deg, #fffdf9 0%, #f5ebd8 100%);">
+            <div class="eco-card" style="grid-column: span 2; background: linear-gradient(135deg, #fffdf9 0%, #f4ead9 100%);">
               <div>
                 <span class="eco-api" style="background: #1c1917; color: #f8e5c6;">刘看山官方 IP × 创作者尊重</span>
                 <h3 class="eco-name">有温度的思辨陪伴，而非冷冰冰的工具</h3>

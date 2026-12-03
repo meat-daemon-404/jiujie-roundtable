@@ -119,15 +119,15 @@ function BiasNudgeCard({
             type="button"
             aria-label="收起提醒"
             onClick={onDismiss}
-            className="tactile-btn inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-stone-500 hover:bg-stone-200/70 hover:text-stone-800"
+            className="tactile-btn inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-[#6c655d] hover:bg-[#f4ece0] hover:text-[#1c1917]"
           >
             <X className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
           </button>
         )}
       </div>
-      <p className="mt-1 text-xs leading-relaxed text-stone-700">{nudge.message}</p>
+      <p className="mt-1 text-xs leading-relaxed text-[#3d3833]">{nudge.message}</p>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-        <span className="truncate text-[11px] text-stone-500">
+        <span className="truncate text-[11px] text-[#6c655d]">
           建议倾听：{nudge.suggestedSeatLabel}
         </span>
         <button
@@ -250,22 +250,22 @@ export function RoundtableStage({
   const bestMatchSeatId = seats.find((s) => s.matchTier === "high")?.seatId ?? null;
 
   return (
-    <div className="roundtable-arena-wrap salon-desk-card relative overflow-hidden rounded-[28px] border border-[#dcc8a9]/90 bg-gradient-to-b from-[#fffdf9] via-[#fbf7ef] to-[#f4ebdc]/85 p-4 sm:p-5">
+    <div className="roundtable-arena-wrap salon-desk-card relative overflow-hidden rounded-[28px] border border-[#d4b88f]/90 bg-gradient-to-b from-[#fffdf9] via-[#fbf7ef] to-[#f4ead9]/85 p-4 sm:p-5">
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-[#c89d66]/75 to-transparent"
+        className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-[#c89d66]/70 to-transparent"
       />
       {/* Decluttered Top Status Bar: 2 sharp views + single-line expandable evidence pill */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex h-2 w-2 rounded-full bg-emerald-500 ring-4 ring-emerald-500/15" />
-          <span className="text-xs font-bold text-stone-900">
+          <span className="inline-flex h-2 w-2 rounded-full bg-emerald-600 ring-4 ring-emerald-500/15" />
+          <span className="text-xs font-bold text-[#1c1917]">
             {isDebate
               ? `圆桌现场 · ${seats.length} 位知乎答主已入座`
               : t.seatStageTitle(seats.length)}
           </span>
           {spokenSeatIds && seats.length > 0 && (
-            <span className="rounded-full border border-[#e6d9c4] bg-white/95 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-stone-700 shadow-2xs">
+            <span className="rounded-full border border-[#dfd2be] bg-[#fffdf9] px-2 py-0.5 text-[11px] font-semibold tabular-nums text-[#3d3833] shadow-2xs">
               已发言 {Math.min(spokenSeatIds.size, seats.length)}/{seats.length}
             </span>
           )}
@@ -277,9 +277,9 @@ export function RoundtableStage({
               type="button"
               aria-expanded={showAuditDetails}
               onClick={() => setShowAuditDetails((prev) => !prev)}
-              className="tactile-btn inline-flex items-center gap-1 rounded-full border border-[#dfd1bc] bg-white/95 px-2.5 py-1 text-[11px] font-medium tabular-nums text-stone-700 hover:border-blue-300 hover:text-blue-700"
+              className="tactile-btn inline-flex min-h-8 items-center gap-1 rounded-full border border-[#dfd2be] bg-[#fffdf9] px-2.5 py-1 text-[11px] font-medium tabular-nums text-[#3d3833] hover:border-[#c89d66] hover:bg-white hover:text-[#1763e8]"
             >
-              <Search className="h-3 w-3 shrink-0 text-stone-500" strokeWidth={1.85} aria-hidden="true" />
+              <Search className="h-3 w-3 shrink-0 text-[#6c655d]" strokeWidth={1.85} aria-hidden="true" />
               <span>
                 {evidenceAudit.seatSourceCount} 篇知乎原帖
                 {evidenceAudit.totalVotes > 0
@@ -287,16 +287,16 @@ export function RoundtableStage({
                   : ""}
               </span>
               {showAuditDetails ? (
-                <ChevronUp className="h-3 w-3 shrink-0 text-stone-500" strokeWidth={2} aria-hidden="true" />
+                <ChevronUp className="h-3 w-3 shrink-0 text-[#6c655d]" strokeWidth={2} aria-hidden="true" />
               ) : (
-                <ChevronDown className="h-3 w-3 shrink-0 text-stone-500" strokeWidth={2} aria-hidden="true" />
+                <ChevronDown className="h-3 w-3 shrink-0 text-[#6c655d]" strokeWidth={2} aria-hidden="true" />
               )}
             </button>
           )}
           <div
             role="tablist"
             aria-label="圆桌视图切换"
-            className="inline-flex rounded-full border border-stone-200 bg-white p-0.5 text-xs"
+            className="inline-flex rounded-full border border-[#dfd2be] bg-[#f4ece0]/90 p-0.5 text-xs shadow-[inset_0_1px_2px_rgba(84,53,21,0.06)]"
           >
             <button
               ref={spatialTabRef}
@@ -308,10 +308,10 @@ export function RoundtableStage({
               tabIndex={effectiveViewMode === "spatial" ? 0 : -1}
               onKeyDown={handleViewTabKeyDown}
               onClick={() => setViewMode("spatial")}
-              className={`tactile-btn inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-semibold ${
+              className={`tactile-btn inline-flex min-h-7 items-center gap-1 rounded-full px-2.5 py-0.5 font-semibold ${
                 effectiveViewMode === "spatial"
-                  ? "bg-stone-900 text-white"
-                  : "text-stone-600 hover:text-stone-900"
+                  ? "bg-[#1c1917] text-[#fbf7ef] shadow-[0_1px_2px_rgba(28,25,23,0.2)]"
+                  : "text-[#6c655d] hover:text-[#1c1917]"
               }`}
             >
               <Armchair className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
@@ -328,13 +328,19 @@ export function RoundtableStage({
                 tabIndex={effectiveViewMode === "compare" ? 0 : -1}
                 onKeyDown={handleViewTabKeyDown}
                 onClick={() => setViewMode("compare")}
-                className={`tactile-btn inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-semibold ${
+                className={`tactile-btn inline-flex min-h-7 items-center gap-1 rounded-full px-2.5 py-0.5 font-semibold ${
                   effectiveViewMode === "compare"
-                    ? "bg-blue-600 text-white"
-                    : "text-stone-600 hover:text-stone-900"
+                    ? "bg-white text-[#1c1917] shadow-[0_1px_3px_rgba(72,46,18,0.14)] ring-1 ring-[#dfd2be]/70"
+                    : "text-[#6c655d] hover:text-[#1c1917]"
                 }`}
               >
-                <BarChart3 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
+                <BarChart3
+                  className={`h-3.5 w-3.5 shrink-0 ${
+                    effectiveViewMode === "compare" ? "text-[#1763e8]" : ""
+                  }`}
+                  strokeWidth={1.85}
+                  aria-hidden="true"
+                />
                 <span>理性对照</span>
               </button>
             )}
@@ -344,17 +350,17 @@ export function RoundtableStage({
 
       {/* Expandable White-Box Evidence Funnel & Sentiment Distribution */}
       {showAuditDetails && evidenceAudit && (
-        <div className="stage-fade-in mb-3 space-y-2 rounded-2xl border border-stone-200/80 bg-white/90 px-3.5 py-2.5 text-xs tabular-nums text-stone-600">
+        <div className="stage-fade-in mb-3 space-y-2 rounded-2xl border border-[#dfd2be] bg-[#fffdf9]/95 px-3.5 py-2.5 text-xs tabular-nums text-[#3d3833]">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="font-semibold text-stone-800">白盒漏斗：</span>
+              <span className="font-semibold text-[#1c1917]">白盒漏斗：</span>
               <span>实查知乎 {evidenceAudit.rawFetched} 帖</span>
-              <span className="text-stone-300">→</span>
+              <span className="text-[#8c847a]">→</span>
               <span>
                 去重/去噪 {evidenceAudit.dedupOrFiltered} 帖（候选 {evidenceAudit.candidatesKept} 篇）
               </span>
-              <span className="text-stone-300">→</span>
-              <span className="font-semibold text-blue-700">
+              <span className="text-[#8c847a]">→</span>
+              <span className="font-semibold text-[#1763e8]">
                 入座 {evidenceAudit.seatSourceCount} 篇原帖
               </span>
             </div>
@@ -362,14 +368,14 @@ export function RoundtableStage({
               <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-medium text-emerald-800">
                 {t.positiveTag} {sentimentCounts.positive}
               </span>
-              <span className="rounded-full bg-stone-100 px-2 py-0.5 font-medium text-stone-700">
+              <span className="rounded-full bg-[#f4ece0] px-2 py-0.5 font-medium text-[#3d3833]">
                 {t.mixedTag} {sentimentCounts.mixed}
               </span>
               <span className="rounded-full bg-amber-50 px-2 py-0.5 font-medium text-amber-800">
                 {t.regretTag} {sentimentCounts.regret}
               </span>
               {modeLabel && (
-                <span className="rounded-full border border-stone-200 bg-white px-2 py-0.5 text-stone-600">
+                <span className="rounded-full border border-[#dfd2be] bg-[#faf7f2] px-2 py-0.5 text-[#6c655d]">
                   {modeLabel}
                 </span>
               )}
@@ -378,14 +384,14 @@ export function RoundtableStage({
 
           {(evidenceAudit.directSourceCount ?? 0) > 0 &&
             (evidenceAudit.supplementSourceCount ?? 0) > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5 border-t border-stone-100 pt-2 text-[11px] text-stone-600">
-                <span className="font-semibold text-stone-700">来源血统：</span>
+              <div className="flex flex-wrap items-center gap-1.5 border-t border-[#ebe1d0] pt-2 text-[11px] text-[#6c655d]">
+                <span className="font-semibold text-[#3d3833]">来源血统：</span>
                 <span>
-                  <span className="font-medium text-blue-700">
+                  <span className="font-medium text-[#1763e8]">
                     原问题答主 {evidenceAudit.directSourceCount} 篇
                   </span>
                   {" + "}
-                  <span className="font-medium text-stone-700">
+                  <span className="font-medium text-[#3d3833]">
                     站内延伸补充 {evidenceAudit.supplementSourceCount} 篇
                   </span>
                 </span>
@@ -435,10 +441,10 @@ export function RoundtableStage({
         <div className="flex flex-col items-center gap-3.5">
           {/* 12 o'clock: Liu Kanshan Host Chair */}
           <div
-            className={`flex items-center gap-3 rounded-2xl border bg-white/95 px-4 py-2 shadow-sm transition-[border-color,box-shadow] ${
+            className={`flex items-center gap-3 rounded-2xl border px-4 py-2 transition-[border-color,background-color,box-shadow] ${
               isHostSpeaking
-                ? "border-blue-400 ring-2 ring-blue-500/40"
-                : "border-stone-200/90"
+                ? "border-[#1763e8]/60 bg-white shadow-sm ring-2 ring-[#1763e8]/30"
+                : "salon-card-subtle border-[#dfd2be] bg-[#fffdf9]/95"
             }`}
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -447,17 +453,17 @@ export function RoundtableStage({
               alt="刘看山主持人"
               width={44}
               height={44}
-              className="h-11 w-11 shrink-0 rounded-xl bg-blue-50/70 object-contain"
+              className="h-11 w-11 shrink-0 rounded-xl bg-[#eaf2ff]/70 object-contain"
             />
             <div>
               <div className="flex items-center gap-2">
-                <span className="text-xs font-bold text-stone-900">刘看山</span>
-                <span className="whitespace-nowrap rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700">
+                <span className="text-xs font-bold text-[#1c1917]">刘看山</span>
+                <span className="whitespace-nowrap rounded-full border border-[#dfd2be]/80 bg-[#faf7f2] px-2 py-0.5 text-[11px] font-semibold text-[#1763e8]">
                   {t.hostRole}
                 </span>
-                {isHostSpeaking && <VoiceBars colorClass="bg-blue-600" />}
+                {isHostSpeaking && <VoiceBars colorClass="bg-[#1763e8]" />}
               </div>
-              <p className="mt-0.5 text-xs text-stone-500">
+              <p className="mt-0.5 text-xs text-[#6c655d]">
                 {isHostSpeaking
                   ? "正在主持串场…"
                   : speakingSeat
@@ -614,23 +620,23 @@ export function RoundtableStage({
           </div>
 
           {/* 6 o'clock: User's Own Chair */}
-          <div className="flex max-w-full items-center gap-2 rounded-full border border-stone-300/80 bg-white px-4 py-1.5 text-xs shadow-xs">
-            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-stone-900 text-[11px] font-bold text-white">
+          <div className="salon-card-subtle flex max-w-full items-center gap-2 rounded-full border border-[#dfd2be] bg-[#fffdf9] px-4 py-1.5 text-xs">
+            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#1c1917] text-[11px] font-bold text-[#fbf7ef]">
               {trimmedUserName ? trimmedUserName.slice(0, 1) : "你"}
             </span>
-            <span className="max-w-[180px] truncate whitespace-nowrap font-semibold text-stone-800">
+            <span className="max-w-[180px] truncate whitespace-nowrap font-semibold text-[#1c1917]">
               {trimmedUserName
                 ? `${trimmedUserName}（${isDebate ? "观战者" : "当事者"}）`
                 : isDebate
                   ? "观战席位"
                   : t.userSeatTitle}
             </span>
-            <span className="text-stone-400">·</span>
-            <span className="truncate text-stone-600">
+            <span className="text-[#8c847a]">·</span>
+            <span className="truncate text-[#6c655d]">
               {targetSeat ? (
                 <>
                   正准备向{" "}
-                  <strong className="text-blue-700">「{targetSeat.label}」</strong> 追问
+                  <strong className="text-[#1763e8]">「{targetSeat.label}」</strong> 追问
                 </>
               ) : (
                 t.userSeatIdle
@@ -644,7 +650,7 @@ export function RoundtableStage({
       <div className="roundtable-compact space-y-3">
         <div
           className={`salon-tabletop flex items-center gap-3 rounded-2xl border-2 p-3 transition-colors motion-reduce:transition-none ${
-            trimmedShockTitle ? "border-amber-400/90" : "border-[#d6be9c]"
+            trimmedShockTitle ? "border-amber-400/90" : "border-[#d4b88f]"
           }`}
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -657,8 +663,8 @@ export function RoundtableStage({
           />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-xs font-bold text-stone-900">刘看山 · 圆桌主持</span>
-              {isHostSpeaking && <VoiceBars colorClass="bg-blue-600" />}
+              <span className="text-xs font-bold text-[#1c1917]">刘看山 · 圆桌主持</span>
+              {isHostSpeaking && <VoiceBars colorClass="bg-[#1763e8]" />}
               {trimmedShockTitle && (
                 <span className="inline-flex max-w-full items-center gap-1 truncate rounded-full bg-amber-950/90 px-2 py-0.5 text-[11px] font-medium text-amber-100">
                   <Flame className="h-3 w-3 shrink-0 text-amber-300" strokeWidth={2} aria-hidden="true" />
@@ -666,7 +672,7 @@ export function RoundtableStage({
                 </span>
               )}
             </div>
-            <p className="mt-0.5 line-clamp-2 text-[11px] text-stone-700">{topicSummary}</p>
+            <p className="mt-0.5 line-clamp-2 text-[11px] text-[#3d3833]">{topicSummary}</p>
           </div>
         </div>
 
@@ -716,11 +722,11 @@ export function RoundtableStage({
           !shockScenarios.some((s) => s.title === trimmedShockTitle);
         const parsedCustomShock = buildCustomShockScenario(customShockInput, isDebate);
         return (
-          <div className="mt-3 rounded-2xl border border-amber-200/80 bg-gradient-to-r from-[#fffdf8] to-amber-50/45 px-3 py-2 shadow-2xs">
+          <div className="mt-3 rounded-2xl border border-[#dfd2be] bg-[#faf7f2]/95 px-3 py-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.75)]">
             <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
               <div className="flex flex-wrap items-center gap-1.5">
-                <h3 className="inline-flex items-center gap-1 text-[11px] font-bold text-stone-800">
-                  <Flame className="h-3.5 w-3.5 shrink-0 text-amber-600" strokeWidth={1.9} aria-hidden="true" />
+                <h3 className="inline-flex items-center gap-1 text-[11px] font-bold text-[#1c1917]">
+                  <Flame className="h-3.5 w-3.5 shrink-0 text-amber-700" strokeWidth={1.9} aria-hidden="true" />
                   <span>砸入现实变数 · 压力沙盘</span>
                 </h3>
                 {isCustomShockActive && (
@@ -731,7 +737,7 @@ export function RoundtableStage({
                 )}
               </div>
               <div className="flex items-center gap-2">
-                <span className="hidden text-[11px] text-stone-500 sm:inline">
+                <span className="hidden text-[11px] text-[#6c655d] sm:inline">
                   按知乎原帖抗压边界推演
                 </span>
                 <button
@@ -739,7 +745,7 @@ export function RoundtableStage({
                   disabled={isBusy}
                   aria-expanded={showCustomShock}
                   onClick={() => setShowCustomShock((prev) => !prev)}
-                  className="tactile-btn inline-flex items-center gap-1 rounded-full border border-amber-300/90 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-amber-900 hover:bg-amber-50 disabled:cursor-not-allowed disabled:opacity-55"
+                  className="tactile-btn inline-flex min-h-7 items-center gap-1 rounded-full border border-[#dfd2be] bg-[#fffdf9] px-2.5 py-0.5 text-[11px] font-semibold text-[#8b5e2b] hover:border-[#c89d66] hover:bg-white disabled:cursor-not-allowed disabled:opacity-55"
                 >
                   {!showCustomShock && (
                     <Plus className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden="true" />
@@ -768,7 +774,7 @@ export function RoundtableStage({
                     className={`tactile-btn flex min-h-9 min-w-0 flex-col gap-0.5 rounded-xl border px-2.5 py-1.5 text-left disabled:cursor-not-allowed disabled:opacity-55 sm:flex-row sm:items-center sm:gap-1.5 ${
                       isActiveShock
                         ? "border-amber-400 bg-amber-50/95 ring-1 ring-amber-400/50 shadow-2xs"
-                        : "border-stone-200/90 bg-white/95 hover:border-amber-300 hover:bg-amber-50/40"
+                        : "border-[#dfd2be] bg-[#fffdf9] hover:border-[#c89d66] hover:bg-white"
                     }`}
                   >
                     <span className="flex min-w-0 items-center gap-1.5">
@@ -781,14 +787,14 @@ export function RoundtableStage({
                       )}
                       <span
                         className={`truncate text-xs font-semibold ${
-                          isActiveShock ? "text-amber-950" : "text-stone-800"
+                          isActiveShock ? "text-amber-950" : "text-[#1c1917]"
                         }`}
                       >
                         {scenario.title}
                       </span>
                     </span>
                     {scenario.impactHint && (
-                      <span className="line-clamp-1 pl-5 text-[11px] leading-snug text-stone-500 sm:hidden">
+                      <span className="line-clamp-1 pl-5 text-[11px] leading-snug text-[#6c655d] sm:hidden">
                         {scenario.impactHint}
                       </span>
                     )}
@@ -809,7 +815,7 @@ export function RoundtableStage({
                   setCustomShockInput("");
                   setShowCustomShock(false);
                 }}
-                className="stage-fade-in mt-2 flex flex-col gap-1.5 rounded-xl border border-amber-200/90 bg-white/95 p-2 sm:flex-row sm:items-center"
+                className="stage-fade-in mt-2 flex flex-col gap-1.5 rounded-xl border border-[#dfd2be] bg-[#fffdf9] p-2 sm:flex-row sm:items-center"
               >
                 <input
                   type="text"
@@ -823,12 +829,12 @@ export function RoundtableStage({
                       ? "输入你想测的反事实变数（4-28字，如：明年行业补贴突然取消）"
                       : "输入你最担心的突发变数（4-28字，如：家里突然要还一笔大额开销）"
                   }
-                  className="min-w-0 flex-1 rounded-lg border border-stone-200 bg-stone-50/60 px-2.5 py-1.5 text-xs text-stone-900 placeholder:text-stone-400 focus:border-amber-400 focus:bg-white"
+                  className="min-w-0 flex-1 rounded-lg border border-[#dfd2be] bg-[#faf7f2] px-2.5 py-1.5 text-xs text-[#1c1917] placeholder:text-[#8c847a] focus:border-amber-500 focus:bg-white"
                 />
                 <button
                   type="submit"
                   disabled={isBusy || !parsedCustomShock}
-                  className="tactile-btn inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-45"
+                  className="tactile-btn inline-flex min-h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-lg bg-amber-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-800 disabled:cursor-not-allowed disabled:opacity-45"
                 >
                   <Flame className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
                   <span>砸上圆桌</span>
@@ -846,16 +852,16 @@ export function RoundtableStage({
         <div
           className={`mt-4 rounded-2xl border px-4 py-3 transition-colors ${
             showLeaningNudge
-              ? "border-amber-300/85 bg-white/95"
-              : "border-stone-200/80 bg-white/90"
+              ? "border-amber-300/90 bg-white"
+              : "border-[#dfd2be] bg-[#fffdf9]/95"
           }`}
         >
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-            <label htmlFor="leaning-meter" className="inline-flex items-center gap-1.5 font-semibold text-stone-800">
+            <label htmlFor="leaning-meter" className="inline-flex items-center gap-1.5 font-semibold text-[#1c1917]">
               {breakdown?.topicKind === "public_debate" ? (
-                <Scale className="h-3.5 w-3.5 shrink-0 text-blue-700" strokeWidth={1.85} aria-hidden="true" />
+                <Scale className="h-3.5 w-3.5 shrink-0 text-[#1763e8]" strokeWidth={1.85} aria-hidden="true" />
               ) : (
-                <Compass className="h-3.5 w-3.5 shrink-0 text-blue-700" strokeWidth={1.85} aria-hidden="true" />
+                <Compass className="h-3.5 w-3.5 shrink-0 text-[#1763e8]" strokeWidth={1.85} aria-hidden="true" />
               )}
               <span>
                 {breakdown?.topicKind === "public_debate"
@@ -863,7 +869,7 @@ export function RoundtableStage({
                   : t.leaningLabel}
               </span>
             </label>
-            <span className="font-medium tabular-nums text-blue-700">
+            <span className="font-semibold tabular-nums text-[#1763e8]">
               {leaning.currentValue < 40
                 ? t.leaningToward(leaning.leftOption)
                 : leaning.currentValue > 60
@@ -880,10 +886,10 @@ export function RoundtableStage({
               <button
                 type="button"
                 onClick={() => onChangeLeaning(50)}
-                className={`tactile-btn rounded-full border px-2 py-0.5 text-[11px] ${
+                className={`tactile-btn rounded-full border px-2.5 py-0.5 text-[11px] ${
                   leaning.currentValue >= 40 && leaning.currentValue <= 60
                     ? "border-amber-300 bg-amber-50 font-semibold text-amber-900"
-                    : "border-stone-200 bg-stone-50 text-stone-500 hover:bg-stone-100"
+                    : "border-[#dfd2be] bg-[#faf7f2] text-[#6c655d] hover:border-[#c89d66] hover:bg-white hover:text-[#1c1917]"
                 }`}
               >
                 折中/第三路：{breakdown.options[2]}
@@ -891,7 +897,7 @@ export function RoundtableStage({
             </div>
           )}
           <div className="mt-2 flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-            <div className="flex items-center justify-between text-[11px] font-medium text-stone-600 sm:contents">
+            <div className="flex items-center justify-between text-[11px] font-medium text-[#6c655d] sm:contents">
               <span className="max-w-[46%] truncate sm:max-w-[112px]">
                 {leaning.leftOption}
               </span>

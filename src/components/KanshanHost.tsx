@@ -51,23 +51,24 @@ export function KanshanHost({
     <div
       role={live ? "status" : undefined}
       aria-live={live ? "polite" : undefined}
-      className={`flex items-start gap-3.5 rounded-2xl border border-[#d6be9c]/65 bg-[#fffdf9] shadow-xs sm:items-center sm:gap-4 ${
-        compact ? "px-4 py-3" : "px-5 py-4"
+      className={`flex items-start gap-3 rounded-2xl border border-[#e4d6c0] bg-[#faf7f2]/95 sm:items-center sm:gap-3.5 ${
+        compact ? "px-3.5 py-2.5" : "px-4 py-3.5"
       }`}
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={meta.src}
         alt=""
-        width={compact ? 52 : 68}
-        height={compact ? 52 : 68}
-        className="shrink-0 rounded-xl bg-[#fbf8f2] object-contain p-1 shadow-2xs"
+        width={compact ? 48 : 60}
+        height={compact ? 48 : 60}
+        className="shrink-0 rounded-xl border border-[#ebe1d0] bg-[#fffdf9] object-contain p-1"
       />
       <div className="min-w-0 flex-1 text-left">
-        <span className="inline-flex items-center rounded-full border border-blue-200/80 bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-700">
-          {badge}
-        </span>
-        <p className="mt-1.5 text-sm leading-relaxed text-stone-700">{message}</p>
+        <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.02em] text-[#8b5e2b]">
+          <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#1763e8]" />
+          <span>{badge}</span>
+        </p>
+        <p className="mt-1 text-[13px] leading-[1.6] text-[#3d3833] sm:text-sm">{message}</p>
       </div>
     </div>
   );

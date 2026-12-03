@@ -436,45 +436,45 @@ export function TabletopArt({
       <div className="relative z-10 flex w-[144px] flex-col items-center">
         {/* Engraved Brass Speaker / Host / Shock Nameplate */}
         <div
-          className={`inline-flex max-w-[138px] items-center gap-1 rounded-full border px-2 py-0.5 shadow-[0_1px_3px_rgba(105,70,28,0.16)] ${
+          className={`inline-flex max-w-[140px] items-center gap-1 rounded-full border px-2.5 py-0.5 shadow-[0_1px_3px_rgba(105,70,28,0.16)] ${
             isLiveHighlight
-              ? "border-blue-300/85 bg-gradient-to-b from-[#ffffff] to-[#eff6ff] text-blue-800"
+              ? "border-blue-300/90 bg-gradient-to-b from-[#ffffff] to-[#eaf2ff] text-[#1354c7]"
               : isShockMode
                 ? "border-amber-400/90 bg-gradient-to-b from-[#fffbeb] to-[#fef3c7] text-amber-950"
-                : "border-[#c89d66]/80 bg-gradient-to-b from-[#fffdf8] to-[#f4e6cd] text-amber-950"
+                : "border-[#c89d66]/85 bg-gradient-to-b from-[#fffdf9] to-[#f4ead9] text-[#8b5e2b]"
           }`}
         >
           <span
             aria-hidden="true"
             className={`h-1 w-1 shrink-0 rounded-full ${
               isLiveHighlight
-                ? "bg-blue-500"
+                ? "bg-[#1763e8]"
                 : isShockMode
-                  ? "bg-amber-500"
-                  : "bg-[#b6884e]"
+                  ? "bg-amber-600"
+                  : "bg-[#c89d66]"
             }`}
           />
           {!isLiveHighlight && isShockMode && (
             <Flame className="h-3 w-3 shrink-0 text-amber-700" strokeWidth={2} aria-hidden="true" />
           )}
-          <span className="truncate text-[11px] font-semibold tracking-wide">{plaqueLabel}</span>
+          <span className="truncate text-[11px] font-semibold tracking-[0.04em]">{plaqueLabel}</span>
           <span
             aria-hidden="true"
             className={`h-1 w-1 shrink-0 rounded-full ${
               isLiveHighlight
-                ? "bg-blue-500"
+                ? "bg-[#1763e8]"
                 : isShockMode
-                  ? "bg-amber-500"
-                  : "bg-[#b6884e]"
+                  ? "bg-amber-600"
+                  : "bg-[#c89d66]"
             }`}
           />
         </div>
 
         {/* Core Topic Heading */}
         <p
-          className={`${
+          className={`font-editorial ${
             isShockMode && activeQuote ? "mt-1 line-clamp-1" : "mt-1.5 line-clamp-2"
-          } w-full text-xs font-bold leading-[1.3] text-stone-900`}
+          } w-full text-[13px] font-bold leading-[1.3] tracking-[-0.01em] text-[#1c1917]`}
         >
           {topicSummary || "正在讨论中"}
         </p>
@@ -491,13 +491,13 @@ export function TabletopArt({
 
         {/* Live Quote Card */}
         {activeQuote ? (
-          <div className="mt-1.5 w-full rounded-xl border border-[#d6be9c]/60 bg-[#fffdf9]/90 px-2 py-1 shadow-[0_2px_6px_-2px_rgba(84,53,21,0.14)] backdrop-blur-[2px]">
-            <p className="line-clamp-2 text-[11px] leading-[1.3] text-stone-700">
+          <div className="mt-1.5 w-full rounded-xl border border-[#dfd2be]/90 bg-[#fffdf9]/95 px-2.5 py-1 shadow-[0_2px_6px_-2px_rgba(84,53,21,0.14)] backdrop-blur-[2px]">
+            <p className="line-clamp-2 text-[11px] leading-[1.38] text-[#3d3833]">
               “{activeQuote}”
             </p>
           </div>
         ) : !isShockMode ? (
-          <p className="mt-1.5 text-[11px] font-medium leading-[1.3] text-stone-600">
+          <p className="mt-1.5 text-[11px] font-medium leading-[1.35] text-[#6c655d]">
             基于知乎真实原帖
           </p>
         ) : null}
@@ -507,7 +507,7 @@ export function TabletopArt({
           role="status"
           aria-label={`圆桌发言进度：已发言 ${clampedSpoken} / ${safeTotal} 席`}
           title={`已发言 ${clampedSpoken}/${safeTotal} 席`}
-          className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-[#c89d66]/55 bg-[#fbf6ec]/92 px-2.5 py-1 shadow-2xs"
+          className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-[#c89d66]/65 bg-[#faf7f2]/95 px-2.5 py-1 shadow-2xs"
         >
           {Array.from({ length: safeTotal }).map((_, idx) => {
             const lit = idx < clampedSpoken;
@@ -518,7 +518,7 @@ export function TabletopArt({
                 className={`h-2 w-2 rounded-full transition-colors duration-200 motion-reduce:transition-none ${
                   lit
                     ? "bg-emerald-500 ring-2 ring-emerald-200/85 shadow-[0_0_5px_rgba(16,185,129,0.55)]"
-                    : "bg-stone-300/95 ring-1 ring-[#b89b72]/45"
+                    : "bg-[#d6c7b0]/90 ring-1 ring-[#b89b72]/45"
                 }`}
               />
             );

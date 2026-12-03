@@ -33,16 +33,16 @@ export function ArchiveSection({
   if (items.length === 0) return null;
 
   return (
-    <section className="rounded-3xl border border-[#dfd2be]/90 bg-[#fffdf9]/90 p-4 shadow-2xs sm:p-5">
+    <section className="salon-card-subtle rounded-3xl border border-[#dfd2be]/90 bg-[#fffdf9] p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wider text-stone-600 uppercase">
-          <Archive className="h-3.5 w-3.5 shrink-0 text-amber-800" strokeWidth={1.85} aria-hidden="true" />
-          <span>
+        <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-[0.06em] text-[#6c655d]">
+          <Archive className="h-3.5 w-3.5 shrink-0 text-[#8b5e2b]" strokeWidth={1.85} aria-hidden="true" />
+          <span className="tabular-nums">
             {title}（{items.length}）
           </span>
         </h3>
-        <span className="inline-flex items-center gap-1.5 text-xs text-stone-500">
-          <History className="h-3.5 w-3.5 shrink-0 text-amber-700" strokeWidth={1.85} aria-hidden="true" />
+        <span className="inline-flex items-center gap-1.5 text-xs text-[#6c655d]">
+          <History className="h-3.5 w-3.5 shrink-0 text-[#8b5e2b]" strokeWidth={1.85} aria-hidden="true" />
           <span>刘看山回访：过几天回来记录一次新倾向，演化曲线会自动追加复盘节点</span>
         </span>
       </div>
@@ -55,7 +55,7 @@ export function ArchiveSection({
           return (
             <div
               key={item.id}
-              className="salon-hover-lift flex flex-col gap-2 rounded-2xl border border-[#dfd2be]/90 bg-white p-3.5 shadow-2xs hover:border-[#c89d66]"
+              className="salon-hover-lift salon-card-subtle flex flex-col gap-2 rounded-2xl border border-[#dfd2be]/90 bg-white p-3.5 hover:border-[#c89d66]"
             >
               <div className="flex items-start justify-between gap-2">
                 <button
@@ -63,15 +63,15 @@ export function ArchiveSection({
                   onClick={() => onOpenCard(item.card, item.id)}
                   className="min-w-0 flex-1 text-left"
                 >
-                  <p className="line-clamp-1 text-xs font-bold text-stone-900 transition-colors hover:text-blue-700">
+                  <p className="line-clamp-1 text-[13px] font-bold text-[#1c1917] transition-colors hover:text-[#1763e8]">
                     {item.dilemmaTitle}
                   </p>
-                  <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs tabular-nums text-stone-500">
+                  <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs tabular-nums text-[#6c655d]">
                     <span>
                       {item.seatCount} 席 · {item.sourceCount} 篇知乎原帖
                     </span>
                     {item.card.nextStepActions?.length ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[#eaf2ff] px-2 py-0.5 text-[11px] font-medium tabular-nums text-[#1763e8]">
                         <CheckCircle2 className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden="true" />
                         <span>
                           {isDebate ? "核查" : "行动"} {item.completedActionIndices?.length ?? 0}/
@@ -97,7 +97,7 @@ export function ArchiveSection({
                       ref={cancelDeleteRef}
                       type="button"
                       onClick={() => setConfirmDeleteId(null)}
-                      className="tactile-btn min-h-8 rounded-md border border-stone-200 px-2 py-1 text-[11px] text-stone-600 hover:bg-stone-100"
+                      className="tactile-btn min-h-8 rounded-md border border-[#dfd2be] bg-[#fffdf9] px-2 py-1 text-[11px] text-[#6c655d] hover:bg-[#f4ece0]/80"
                     >
                       取消
                     </button>
@@ -107,7 +107,7 @@ export function ArchiveSection({
                     type="button"
                     aria-label={`删除档案：${item.dilemmaTitle}`}
                     onClick={() => setConfirmDeleteId(item.id)}
-                    className="tactile-btn inline-flex min-h-8 min-w-8 shrink-0 items-center justify-center rounded-md text-stone-500 hover:bg-stone-100 hover:text-stone-700"
+                    className="tactile-btn inline-flex min-h-8 min-w-8 shrink-0 items-center justify-center rounded-md text-[#8c847a] hover:bg-[#f4ece0]/80 hover:text-[#1c1917]"
                   >
                     <X className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
                   </button>
@@ -123,10 +123,10 @@ export function ArchiveSection({
                       ? `上次${isDebate ? "认同" : "偏向"}「${rightOption}」${currentValue}%`
                       : `上次${isDebate ? "中立观察" : "居中权衡"} ${currentValue}%`;
                 return (
-                  <div className="flex items-center justify-between gap-2 border-t border-stone-100 pt-2 text-xs">
+                  <div className="flex items-center justify-between gap-2 border-t border-[#ebe1d0] pt-2 text-xs">
                     <span
                       title={leaningSummary}
-                      className="min-w-0 truncate tabular-nums text-stone-500"
+                      className="min-w-0 truncate tabular-nums text-[#6c655d]"
                     >
                       {leaningSummary}
                     </span>
@@ -137,7 +137,7 @@ export function ArchiveSection({
                         setCheckInRecordId(item.id);
                         setCheckInValue(currentValue);
                       }}
-                      className="tactile-btn inline-flex min-h-8 shrink-0 items-center gap-1 rounded-lg bg-amber-50 px-2.5 py-1 font-semibold text-amber-900 hover:bg-amber-100"
+                      className="tactile-btn inline-flex min-h-8 shrink-0 items-center gap-1 rounded-lg border border-amber-200/80 bg-amber-50/85 px-2.5 py-1 font-semibold text-amber-900 hover:bg-amber-100"
                     >
                       <BookmarkPlus className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
                       <span>{isDebate ? "更新观点" : "回访打卡"}</span>
@@ -147,15 +147,15 @@ export function ArchiveSection({
               })()}
 
               {isCheckingIn && item.card.leaning && (
-                <div className="stage-fade-in space-y-2 rounded-xl border border-blue-100 bg-blue-50/50 p-2.5 text-xs">
-                  <div className="flex items-center justify-between text-blue-900">
+                <div className="stage-fade-in space-y-2 rounded-xl border border-[#c6d8f8] bg-[#faf7f2] p-2.5 text-xs">
+                  <div className="flex items-center justify-between text-[#1763e8]">
                     <span className="font-semibold">
                       {isDebate ? "现在你的观点认同度是？" : "现在你的倾向是？"}
                     </span>
                     <span className="font-bold tabular-nums">{checkInValue}%</span>
                   </div>
                   <div className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-2 text-[11px] text-stone-600">
+                    <div className="flex items-center justify-between gap-2 text-[11px] text-[#6c655d]">
                       <span className="truncate">{item.card.leaning.leftOption}</span>
                       <span className="truncate text-right">{item.card.leaning.rightOption}</span>
                     </div>
@@ -174,7 +174,7 @@ export function ArchiveSection({
                     <button
                       type="button"
                       onClick={() => setCheckInRecordId(null)}
-                      className="tactile-btn min-h-8 rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-xs text-stone-600 hover:bg-stone-50"
+                      className="tactile-btn min-h-8 rounded-lg border border-[#dfd2be] bg-[#fffdf9] px-2.5 py-1 text-xs text-[#6c655d] hover:border-[#c89d66] hover:bg-white"
                     >
                       取消
                     </button>
@@ -184,7 +184,7 @@ export function ArchiveSection({
                         onCheckIn(item.id, checkInValue);
                         setCheckInRecordId(null);
                       }}
-                      className="tactile-btn min-h-8 rounded-lg bg-blue-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-blue-700"
+                      className="tactile-btn min-h-8 rounded-lg bg-[#1763e8] px-2.5 py-1 text-xs font-semibold text-white hover:bg-[#1354c7]"
                     >
                       保存复盘
                     </button>

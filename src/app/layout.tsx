@@ -64,7 +64,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="zh-CN" className="h-full antialiased">
-      <body className="flex min-h-full flex-col bg-[#f6f2ea] text-stone-900">
+      <body className="flex min-h-full flex-col bg-[#f6f2ea] text-[#1c1917]">
         {children}
         <Toaster
           theme="dark"
@@ -75,9 +75,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             style: {
               background: "rgba(28, 25, 23, 0.96)",
               color: "#fbf7ef",
-              border: "1px solid rgba(216, 183, 132, 0.42)",
+              border: "1px solid rgba(200, 157, 102, 0.38)",
               borderRadius: "16px",
-              boxShadow: "0 16px 38px -12px rgba(28, 25, 23, 0.45)",
+              boxShadow:
+                "inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 16px 38px -12px rgba(28, 25, 23, 0.45)",
               fontSize: "13px",
             },
           }}

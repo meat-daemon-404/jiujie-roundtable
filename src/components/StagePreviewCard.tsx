@@ -71,19 +71,19 @@ export function StagePreviewCard({ kanshanMood }: { kanshanMood: KanshanMood }) 
   const clashGradId = `${uid}-preview-clash`;
 
   return (
-    <div className="preview-arena-wrap salon-desk-card relative overflow-hidden rounded-[28px] border border-[#dcc8a9]/90 bg-gradient-to-b from-[#fffdf9] via-[#fbf7ef] to-[#f4ebdc]/85 p-4 sm:p-5">
+    <div className="preview-arena-wrap salon-desk-card relative overflow-hidden rounded-[28px] border border-[#d4b88f]/90 bg-[#fffdf9] p-4 sm:p-5">
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-[#c89d66]/80 to-transparent"
+        className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-[#c89d66]/65 to-transparent"
       />
-      <div className="mb-3.5 flex items-center justify-between gap-2">
+      <div className="mb-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
-          <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-blue-600" />
-          <span className="text-[11px] font-semibold tracking-wider text-stone-600">
+          <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#1763e8]" />
+          <span className="text-[11px] font-semibold tracking-[0.06em] text-[#6c655d]">
             {t.previewTitle}
           </span>
         </div>
-        <span className="shrink-0 whitespace-nowrap rounded-full border border-amber-200/90 bg-amber-50/95 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900">
+        <span className="shrink-0 whitespace-nowrap text-[11px] font-medium text-[#8b5e2b]">
           {t.previewBadge}
         </span>
       </div>
@@ -91,10 +91,10 @@ export function StagePreviewCard({ kanshanMood }: { kanshanMood: KanshanMood }) 
       {/* Wide interactive circular oak preview (>= 350px container: all desktop viewports) */}
       <div className="preview-spatial">
         <div className="mb-1.5 flex justify-center">
-          <span className="inline-flex items-center gap-1 rounded-full border border-rose-200/90 bg-rose-50/95 px-2.5 py-0.5 text-[11px] font-bold text-rose-700 shadow-2xs">
-            <Swords className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden="true" />
+          <p className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#6c655d]">
+            <Swords className="h-3 w-3 shrink-0 text-rose-700" strokeWidth={2} aria-hidden="true" />
             <span>跨席观点交锋 · 悬停或点击切换席位</span>
-          </span>
+          </p>
         </div>
         <div className="relative grid grid-cols-[minmax(0,1fr)_108px_minmax(0,1fr)] items-center gap-2 py-1">
           {/* Ambient radial sight-lines & rose-to-cobalt clash arc */}
@@ -151,13 +151,13 @@ export function StagePreviewCard({ kanshanMood }: { kanshanMood: KanshanMood }) 
                   onClick={() => setActiveIdx(i)}
                   className={`tactile-btn flex w-full cursor-pointer items-center gap-1.5 rounded-2xl border px-2 py-2 text-left transition-[border-color,background-color,box-shadow] ${
                     isSelected
-                      ? "border-blue-400 bg-white shadow-sm ring-2 ring-blue-500/15"
-                      : "border-[#e2d4be]/90 bg-white/90 hover:border-[#c89d66] hover:bg-white"
+                      ? "border-[#1763e8]/75 bg-white shadow-sm ring-2 ring-[#1763e8]/15"
+                      : "salon-card-subtle border-[#dfd2be] bg-[#fffdf9] hover:border-[#c89d66] hover:bg-white"
                   }`}
                 >
                   <SeatAvatar index={i} size={22} />
                   <div className="min-w-0">
-                    <p className="truncate text-[11px] font-bold text-stone-900">{chair.title}</p>
+                    <p className="truncate text-[11px] font-bold text-[#1c1917]">{chair.title}</p>
                     <p className={`truncate text-[11px] font-medium ${chair.stanceColor}`}>
                       {chair.tag}
                     </p>
@@ -178,7 +178,7 @@ export function StagePreviewCard({ kanshanMood }: { kanshanMood: KanshanMood }) 
               height={42}
               className="relative z-10 h-10 w-10 rounded-full bg-white/90 object-contain p-0.5 shadow-2xs"
             />
-            <span className="relative z-10 mt-0.5 text-[11px] font-bold text-stone-900">
+            <span className="relative z-10 mt-0.5 text-[11px] font-bold text-[#1c1917]">
               刘看山 · 主持
             </span>
           </div>
@@ -197,13 +197,13 @@ export function StagePreviewCard({ kanshanMood }: { kanshanMood: KanshanMood }) 
                   onClick={() => setActiveIdx(i)}
                   className={`tactile-btn flex w-full cursor-pointer items-center gap-1.5 rounded-2xl border px-2 py-2 text-left transition-[border-color,background-color,box-shadow] ${
                     isSelected
-                      ? "border-blue-400 bg-white shadow-sm ring-2 ring-blue-500/15"
-                      : "border-[#e2d4be]/90 bg-white/90 hover:border-[#c89d66] hover:bg-white"
+                      ? "border-[#1763e8]/75 bg-white shadow-sm ring-2 ring-[#1763e8]/15"
+                      : "salon-card-subtle border-[#dfd2be] bg-[#fffdf9] hover:border-[#c89d66] hover:bg-white"
                   }`}
                 >
                   <SeatAvatar index={i} size={22} />
                   <div className="min-w-0">
-                    <p className="truncate text-[11px] font-bold text-stone-900">{chair.title}</p>
+                    <p className="truncate text-[11px] font-bold text-[#1c1917]">{chair.title}</p>
                     <p className={`truncate text-[11px] font-medium ${chair.stanceColor}`}>
                       {chair.tag}
                     </p>
@@ -227,8 +227,8 @@ export function StagePreviewCard({ kanshanMood }: { kanshanMood: KanshanMood }) 
             className="h-11 w-11 shrink-0 rounded-full bg-white/90 object-contain p-0.5"
           />
           <div className="min-w-0">
-            <p className="text-xs font-bold text-stone-900">刘看山 · 圆桌主持</p>
-            <p className="text-[11px] text-stone-600">点击下方任意席位预览原帖发言</p>
+            <p className="text-xs font-bold text-[#1c1917]">刘看山 · 圆桌主持</p>
+            <p className="text-[11px] text-[#6c655d]">点击下方任意席位预览原帖发言</p>
           </div>
         </div>
         <div className="grid grid-cols-2 gap-2">
@@ -243,13 +243,13 @@ export function StagePreviewCard({ kanshanMood }: { kanshanMood: KanshanMood }) 
                 onClick={() => setActiveIdx(i)}
                 className={`tactile-btn flex items-center gap-2 rounded-2xl border px-2.5 py-2 text-left transition-[border-color,background-color,box-shadow] ${
                   isSelected
-                    ? "border-blue-400 bg-white shadow-2xs ring-1 ring-blue-500/20"
-                    : "border-[#e2d4be]/90 bg-white/90"
+                    ? "border-[#1763e8]/75 bg-white shadow-2xs ring-1 ring-[#1763e8]/20"
+                    : "border-[#dfd2be] bg-[#fffdf9]"
                 }`}
               >
                 <SeatAvatar index={i} size={24} />
                 <div className="min-w-0">
-                  <p className="truncate text-xs font-bold text-stone-900">{chair.title}</p>
+                  <p className="truncate text-xs font-bold text-[#1c1917]">{chair.title}</p>
                   <p className={`truncate text-[11px] font-medium ${chair.stanceColor}`}>
                     {chair.tag}
                   </p>
@@ -263,27 +263,35 @@ export function StagePreviewCard({ kanshanMood }: { kanshanMood: KanshanMood }) 
       {/* Live interactive sample quote preview strip */}
       <div
         aria-live="polite"
-        className="mt-3.5 rounded-2xl border border-[#e3d4bc]/90 bg-white/95 px-3.5 py-2.5 shadow-2xs"
+        className="mt-3.5 rounded-2xl border border-[#ebe1d0] bg-[#faf7f2] px-3.5 py-3"
       >
         <div className="flex flex-wrap items-center justify-between gap-1.5">
-          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-stone-800">
-            <Mic className="h-3 w-3 shrink-0 text-amber-800" strokeWidth={1.9} aria-hidden="true" />
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#1c1917]">
+            <Mic className="h-3 w-3 shrink-0 text-[#8b5e2b]" strokeWidth={1.9} aria-hidden="true" />
             <span>{activeChair.title} · 示例发言</span>
           </span>
-          <span className="rounded-md border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-blue-800">
+          <span className="rounded-md border border-[#c6d8f8] bg-[#eaf2ff] px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-[#1763e8]">
             来源 · {activeChair.votes}
           </span>
         </div>
-        <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-stone-600">
-          {activeChair.sampleQuote}
-        </p>
+        <div className="mt-1.5 flex items-start gap-1.5">
+          <span
+            aria-hidden="true"
+            className="font-editorial select-none text-lg leading-none text-[#c89d66]"
+          >
+            “
+          </span>
+          <p className="line-clamp-2 text-xs leading-[1.6] text-[#3d3833]">
+            {activeChair.sampleQuote}
+          </p>
+        </div>
       </div>
 
       <div className="mt-3 flex justify-center">
-        <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-[#d6c2a2] bg-stone-900 px-3.5 py-1 text-[11px] font-semibold text-amber-100 shadow-2xs">
-          <Armchair className="h-3.5 w-3.5 shrink-0 text-amber-200" strokeWidth={1.85} aria-hidden="true" />
+        <p className="inline-flex items-center gap-1.5 whitespace-nowrap text-[11px] font-medium text-[#6c655d]">
+          <Armchair className="h-3.5 w-3.5 shrink-0 text-[#8b5e2b]" strokeWidth={1.85} aria-hidden="true" />
           <span>{t.yourSeatBadge}</span>
-        </span>
+        </p>
       </div>
     </div>
   );

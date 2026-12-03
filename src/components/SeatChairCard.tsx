@@ -23,7 +23,7 @@ const SHOCK_TAG_TONE: Record<SeatShockTag["tone"], string> = {
   shield: "border-emerald-300/90 bg-emerald-50 text-emerald-800",
   warn: "border-amber-300/90 bg-amber-50 text-amber-900",
   honest: "border-indigo-300/90 bg-indigo-50 text-indigo-800",
-  neutral: "border-stone-200 bg-stone-100 text-stone-700",
+  neutral: "border-[#dfd2be] bg-[#faf7f2] text-[#3d3833]",
 };
 
 function ShockTagIcon({ tone }: { tone: SeatShockTag["tone"] }) {
@@ -96,7 +96,7 @@ export function SeatChairCard({
       className={`relative rounded-2xl border p-3 backdrop-blur ${p.bg} ${p.border} ${
         isSpeaking || isTargeted
           ? p.ring
-          : "salon-hover-lift shadow-[0_4px_14px_-10px_rgba(72,46,18,0.28)] hover:shadow-[0_10px_24px_-14px_rgba(72,46,18,0.34)]"
+          : "salon-card-subtle salon-hover-lift hover:shadow-[0_10px_24px_-14px_rgba(84,53,21,0.32)]"
       }`}
     >
       {isSpeaking && (
@@ -126,7 +126,7 @@ export function SeatChairCard({
         <div className="min-w-0 flex-1">
           <div
             title={seat.label}
-            className="line-clamp-2 text-xs font-bold leading-snug text-stone-900"
+            className="line-clamp-2 text-xs font-bold leading-snug text-[#1c1917]"
           >
             {seat.label}
           </div>
@@ -137,7 +137,7 @@ export function SeatChairCard({
         <span className={`rounded border px-1.5 py-0.5 text-[11px] font-medium ${p.pill}`}>
           {seat.stanceTag}
         </span>
-        <span className="rounded bg-stone-100 px-1.5 py-0.5 text-[11px] text-stone-600">
+        <span className="rounded bg-[#f4ece0]/90 px-1.5 py-0.5 text-[11px] text-[#3d3833]">
           {seat.outcomeTag}
         </span>
         {shockTag && (
@@ -156,36 +156,36 @@ export function SeatChairCard({
           <span
             title="已在本场圆桌发言"
             aria-label="已在本场圆桌发言"
-            className="ml-auto inline-flex shrink-0 items-center text-emerald-600"
+            className="ml-auto inline-flex shrink-0 items-center text-emerald-700"
           >
             <Check className="h-3.5 w-3.5" strokeWidth={2.2} aria-hidden="true" />
           </span>
         ) : (
           <span
             title="待命接力发言"
-            className="ml-auto shrink-0 rounded-full bg-stone-100 px-1.5 py-0.5 text-[11px] font-medium text-stone-500"
+            className="ml-auto shrink-0 rounded-full bg-[#f4ece0]/85 px-1.5 py-0.5 text-[11px] font-medium text-[#6c655d]"
           >
             待命
           </span>
         )}
       </div>
 
-      <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-stone-600">
+      <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-[#6c655d]">
         {seat.personaSummary}
       </p>
 
       {isSpeaking && activeQuote && (
-        <div className="stage-fade-in mt-2 rounded-xl border border-blue-200/80 bg-blue-50/80 px-2.5 py-1.5 text-[11px] leading-snug text-blue-950 shadow-2xs">
+        <div className="stage-fade-in mt-2 rounded-xl border border-blue-200/80 bg-[#eaf2ff]/85 px-2.5 py-1.5 text-[11px] leading-snug text-[#1c1917] shadow-2xs">
           <p className="line-clamp-2">“{activeQuote}”</p>
         </div>
       )}
 
-      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-t border-[#eee4d4] pt-2">
+      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-t border-[#ebe1d0] pt-2">
         {firstSrc ? (
           <button
             type="button"
             onClick={() => onOpenSources?.(allSources, seat.label)}
-            className="inline-flex min-w-0 items-center gap-0.5 truncate text-xs font-medium text-blue-700 hover:underline"
+            className="inline-flex min-w-0 items-center gap-0.5 truncate text-xs font-medium tabular-nums text-[#1763e8] hover:text-[#1354c7] hover:underline"
           >
             <span className="truncate">
               {allSources.length > 1
@@ -213,8 +213,8 @@ export function SeatChairCard({
           onClick={() => onSelectSeat?.(seat.seatId)}
           className={`tactile-btn inline-flex min-h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl px-2.5 py-1 text-xs font-semibold disabled:opacity-40 ${
             isTargeted
-              ? "bg-stone-900 text-amber-100 shadow-2xs"
-              : "bg-[#f4ece0] text-stone-800 hover:bg-stone-900 hover:text-amber-50"
+              ? "bg-[#1c1917] text-[#fbf7ef] shadow-2xs"
+              : "border border-[#dfd2be]/85 bg-[#faf7f2] text-[#292524] hover:border-[#1c1917] hover:bg-[#1c1917] hover:text-[#fbf7ef]"
           }`}
         >
           {isTargeted && (
