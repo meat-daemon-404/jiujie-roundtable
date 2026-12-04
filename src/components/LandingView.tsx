@@ -137,7 +137,7 @@ export function LandingView({
       )}
 
       <section className="grid items-center gap-6 lg:grid-cols-12">
-        <div className="space-y-4 lg:col-span-7">
+        <div className="space-y-3.5 lg:col-span-7">
           <div>
             <h2 className="font-editorial text-[32px] font-bold leading-[1.16] tracking-[-0.02em] text-[#1c1917] sm:text-[42px]">
               {t.heroTitle1}
@@ -203,13 +203,24 @@ export function LandingView({
               placeholder={t.inputPlaceholder}
               className="mt-2.5 w-full resize-none rounded-2xl border border-[#dfd2be] bg-[#faf7f2] p-4 text-sm leading-[1.6] text-[#1c1917] placeholder:text-[#8c847a] transition-[border-color,background-color,box-shadow] focus:border-[#1763e8]/75 focus:bg-white focus:ring-2 focus:ring-[#1763e8]/15"
             />
+            <div className="mt-1.5 flex items-center justify-end text-[11px] tabular-nums text-[#8c847a]">
+              {loadingText ? (
+                <span role="status" className="font-medium text-[#1763e8]">
+                  {loadingText}
+                </span>
+              ) : (
+                <span>
+                  {t.shortcutHint} · {rawInput.length}/800
+                </span>
+              )}
+            </div>
             {detectedQuestionUrl && (
-              <div className="mt-2.5 flex items-center gap-1.5 rounded-xl border border-[#c6d8f8] bg-[#eaf2ff]/80 px-3 py-1.5 text-xs font-medium text-[#1763e8]">
+              <div className="mt-2 flex items-center gap-1.5 rounded-xl border border-[#c6d8f8] bg-[#eaf2ff]/80 px-3 py-1.5 text-xs font-medium text-[#1763e8]">
                 <Link2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
                 <span>{t.zhihuUrlDetected}</span>
               </div>
             )}
-            <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+            <div className="mt-3 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
@@ -219,7 +230,7 @@ export function LandingView({
                     onChangeRawInput(SAMPLE_ZHIHU_QUESTION_INPUT);
                     document.getElementById("dilemma-input")?.focus();
                   }}
-                  className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[#c6d8f8] bg-[#eaf2ff]/70 px-3 py-1 text-xs font-semibold text-[#1763e8] hover:bg-[#dce9ff] disabled:opacity-40"
+                  className="tactile-btn inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#c6d8f8] bg-[#eaf2ff]/70 px-3 py-1 text-xs font-semibold text-[#1763e8] hover:bg-[#dce9ff] disabled:opacity-40"
                 >
                   <Link2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
                   <span>试用真实知乎问题</span>
@@ -228,25 +239,17 @@ export function LandingView({
                   type="button"
                   disabled={isBusy}
                   onClick={onRandomStarter}
-                  className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[#dfd2be] bg-[#fffdf9] px-3 py-1 text-xs font-semibold text-[#292524] hover:border-[#c89d66] hover:bg-white disabled:opacity-40"
+                  className="tactile-btn inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#dfd2be] bg-[#fffdf9] px-3 py-1 text-xs font-semibold text-[#292524] hover:border-[#c89d66] hover:bg-white disabled:opacity-40"
                 >
                   <Shuffle className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
                   <span>随机秒开一桌</span>
                 </button>
-                <span className="hidden text-xs tabular-nums text-[#8c847a] sm:inline">
-                  {loadingText || `${t.shortcutHint} · ${rawInput.length}/800`}
-                </span>
               </div>
-              {loadingText && (
-                <p role="status" className="text-xs font-medium text-[#1763e8] sm:hidden">
-                  {loadingText}
-                </p>
-              )}
               <button
                 type="button"
                 disabled={isBusy}
                 onClick={() => onAnalyze()}
-                className="tactile-btn inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-[#1763e8] px-5 py-2.5 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_8px_20px_-8px_rgba(23,99,232,0.58)] hover:bg-[#1354c7] disabled:opacity-50 sm:w-auto"
+                className="tactile-btn inline-flex min-h-10 w-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#1763e8] px-5 py-2.5 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_8px_20px_-8px_rgba(23,99,232,0.58)] hover:bg-[#1354c7] disabled:opacity-50 sm:w-auto"
               >
                 <span>{loadingText ? t.analyzingCta : t.analyzeCta}</span>
                 {!loadingText && (

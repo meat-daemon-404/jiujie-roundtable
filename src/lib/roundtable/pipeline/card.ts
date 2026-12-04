@@ -434,27 +434,27 @@ export async function generateDecisionCard(params: {
 字段：
 - dilemmaTitle: string（≤24字中性议题标题）
 - topFactors: string[]（3-4个最关键争论焦点）
-- consensusPoints: string[]（1-2句正反两派都承认的事实共识底线，每条≤32字）
+- consensusPoints: string[]（1-2句正反两派都承认的事实共识底线，紧扣本场一手事实，忌空泛套话，每条≤32字）
 - coreDivergence: string（1句话拆透核心分歧本质：哪些是已发生事实，哪些取决于判断前提，≤48字）
-- optionFits: Array<{ option: string, bestFor: string }>（每派观点成立的前提或最关注的视角，bestFor ≤32字）
-- futureLetters: Array<{ option: string, title: string, letter: string, groundedSeatLabel: string, sourceIds: string[] }>（恰好 2 条「一线亲历者代表性提醒」，分别对应前 2 个核心立场；70-105 字，严格忠实知乎原帖，绝不假扮“用户未来的选择”，绝不编造原帖未提及的数值，sourceIds 只能填 seatEvidence 中存在的 sourceId）
-- commonPitfalls: string[]（讨论该议题时最容易踩的 3 个认知误区，每条≤32字）
+- optionFits: Array<{ option: string, bestFor: string }>（每派观点成立的核心前提或最关注的实证维度，bestFor ≤32字，拒绝空话）
+- futureLetters: Array<{ option: string, title: string, letter: string, groundedSeatLabel: string, sourceIds: string[] }>（恰好 2 条「一线亲历者代表性提醒」，分别对应前 2 个核心立场；70-105 字，严格忠实知乎原帖，绝不假扮“用户未来的选择”，绝不编造原帖未提及的数值，口吻克制真诚忌官腔套话，sourceIds 只能填 seatEvidence 中存在的 sourceId）
+- commonPitfalls: string[]（讨论该议题时最容易踩的 3 个认知误区，尽量锚定本场原帖暴露的盲区，每条≤32字）
 - unverifiedGaps: string[]（1-2条坦诚说明“目前公开讨论仍缺口/待时间检验的盲区”，每条≤34字）
 - nextStepActions: string[]（2-3条低成本核查一手信源或延伸阅读的具体行动，每条≤32字，不要强行要求做人生选择）
-- hostNote: string（刘看山的一句理性思辨收尾，≤50字）`
+- hostNote: string（刘看山的一句冷静敏锐的思辨收尾，点出这场争论最值得持续观察的切口，不说教、不站队，≤50字）`
               : `你是刘看山，请根据刚刚的圆桌讨论、用户补充的个人处境（若有）和用户内心倾向变化，为用户生成一张清晰、克制、有温度的「个人决策卡」JSON。
 若输入包含 userContext，请让 optionFits、commonPitfalls、nextStepActions、hostNote 重点贴合用户补充的处境与顾虑（同时 futureLetters 仍须严格忠实对应知乎原帖，绝不编造原帖未提及的数值或细节）。
 字段：
 - dilemmaTitle: string（≤24字标题）
 - topFactors: string[]（3-4个最关键考量因素，按重要性排序）
-- consensusPoints: string[]（1-2句无论哪一派过来人都承认的底线共识，每条≤32字）
+- consensusPoints: string[]（1-2句无论哪一派过来人都承认的底线共识，紧扣本场具体约束忌空泛鸡汤，每条≤32字）
 - coreDivergence: string（1句话拆透核心分歧本质：哪些是可查证的客观事实，哪些其实取决于个人风险/价值取舍，≤48字）
-- optionFits: Array<{ option: string, bestFor: string }>（每条备选路分别适合什么样的人，bestFor ≤32字）
-- futureLetters: Array<{ option: string, title: string, letter: string, groundedSeatLabel: string, sourceIds: string[] }>（恰好 2 条「过来人时间胶囊 · 回望提醒」，分别对应前 2 个备选路径。硬性要求：严禁假扮“未来的用户本人”做抒情诱导！请以对应席位知乎过来人的坦诚口吻写 70-105 字，交代“如果回到当年做决定的那一晚，结合自己的亲历代价最想提醒后来者的 1 件事”；绝不能编造原帖未提及的具体金额/年限/学校，sourceIds 只能填输入 seatEvidence 里真实存在的 sourceId）
-- commonPitfalls: string[]（过来人最常提到的3个坑，每条≤32字）
+- optionFits: Array<{ option: string, bestFor: string }>（每条备选路分别适合什么样的人，bestFor ≤32字，点出具体约束或心理特质，拒绝“适合喜欢稳定/挑战的人”式废话）
+- futureLetters: Array<{ option: string, title: string, letter: string, groundedSeatLabel: string, sourceIds: string[] }>（恰好 2 条「过来人时间胶囊 · 回望提醒」，分别对应前 2 个备选路径。硬性要求：严禁假扮“未来的用户本人”做抒情诱导！请以对应席位知乎过来人的坦诚口吻写 70-105 字，像写给后来者的真挚私信，交代“如果回到当年做决定的那一晚，结合自己的亲历代价最想提醒后来者的 1 件事”，切忌「总而言之」「祝你前程似锦」等模板收尾；绝不能编造原帖未提及的具体金额/年限/学校，sourceIds 只能填输入 seatEvidence 里真实存在的 sourceId）
+- commonPitfalls: string[]（过来人最常提到的3个坑，尽量锚定本场原帖暴露的真实代价，每条≤32字）
 - unverifiedGaps: string[]（1-2条坦诚说明“过来人经历和 AI 都替你核实不了的个人盲区”，体现克制与诚实，每条≤34字）
 - nextStepActions: string[]（2-3条今晚花15分钟就能立刻做的低成本验证行动，每条≤32字，具体可执行）
-- hostNote: string（刘看山写给用户的一句暖心收尾，结合用户此刻的内心倾向，≤50字）`,
+- hostNote: string（刘看山写给用户的一句温暖、敏锐、克制的收尾，结合用户此刻的内心倾向或最戳中他的原话落笔，像懂他的老朋友轻拍肩膀，绝不说教、不喊口号、不替他做决定，≤50字）`,
           },
           {
             role: "user",

@@ -363,8 +363,8 @@ html.demo-mode {
 }
 
 .demo-mode .minutes-scroll p {
-  font-size: 15.5px;
-  line-height: 1.65;
+  font-size: 16px;
+  line-height: 1.68;
 }
 
 /* Modal dialog scroll containment + gentle open entrance (modern-web-guidance) */
@@ -457,6 +457,10 @@ dialog::backdrop {
     border: 1px solid #d6be9c !important;
     box-shadow: none !important;
     background: #ffffff !important;
+  }
+
+  .salon-card-subtle {
+    box-shadow: none !important;
   }
 
   .print-avoid-break {

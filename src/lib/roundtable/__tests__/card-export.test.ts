@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { buildMinutesMarkdown, stackPosterBlocks, wrapCanvasText } from "../card-export";
+import {
+  computeSafePosterScale,
+  MAX_POSTER_CANVAS_AREA,
+  MAX_POSTER_CANVAS_DIM,
+  POSTER_THEME,
+} from "../card-poster";
 import type { DecisionCard, RoundtableTurn } from "../types";
 
 const SAMPLE_CARD: DecisionCard = {
@@ -303,5 +309,41 @@ describe("stackPosterBlocks", () => {
     const ellipsisLines = wrapCanvasText(fakeCtx, "一二三四……", 50);
     expect(ellipsisLines).toEqual(["一二三", "四……"]);
     expect(ellipsisLines.every((l) => !l.startsWith("…"))).toBe(true);
+  });
+
+  it("aligns POSTER_THEME tokens with DESIGN.md warm parchment/oak/dark-anchor palette and local offline fonts", () => {
+    expect(POSTER_THEME.canvas).toBe("#f6f2ea");
+    expect(POSTER_THEME.card).toBe("#fffdf9");
+    expect(POSTER_THEME.inset).toBe("#faf7f2");
+    expect(POSTER_THEME.hairlineStrong).toBe("#d4b88f");
+    expect(POSTER_THEME.hairline).toBe("#dfd2be");
+    expect(POSTER_THEME.hairlineSoft).toBe("#ebe1d0");
+    expect(POSTER_THEME.ink).toBe("#1c1917");
+    expect(POSTER_THEME.inkBody).toBe("#3d3833");
+    expect(POSTER_THEME.inkMuted).toBe("#6c655d");
+    expect(POSTER_THEME.trajectoryMidline).toBe("#d6c7b0");
+    expect(POSTER_THEME.darkAnchor).toBe("#1c1917");
+    expect(POSTER_THEME.brass).toBe("#c89d66");
+
+    const allThemeValues = Object.values(POSTER_THEME).join(" ").toLowerCase();
+    expect(allThemeValues).not.toContain("#cbd5e1");
+    expect(allThemeValues).not.toContain("#64748b");
+    expect(allThemeValues).not.toContain("http://");
+    expect(allThemeValues).not.toContain("https://");
+  });
+
+  it("preserves 2x retina scale for normal posters and enforces the iOS 16M-pixel / 16384px cap on tall posters", () => {
+    expect(computeSafePosterScale(900, 2200, 2)).toBe(2);
+
+    const tallHeight = 9000;
+    const cappedScale = computeSafePosterScale(900, tallHeight, 2);
+    expect(cappedScale).toBeLessThan(2);
+    expect(Math.ceil(900 * cappedScale) * Math.ceil(tallHeight * cappedScale)).toBeLessThanOrEqual(
+      MAX_POSTER_CANVAS_AREA + 10_000
+    );
+
+    const extremeHeight = 20_000;
+    const dimCappedScale = computeSafePosterScale(900, extremeHeight, 2);
+    expect(extremeHeight * dimCappedScale).toBeLessThanOrEqual(MAX_POSTER_CANVAS_DIM);
   });
 });

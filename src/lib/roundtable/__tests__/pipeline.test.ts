@@ -550,6 +550,59 @@ describe("streamRoundtableTurns broadcast-delay pipeline", () => {
       else delete process.env.LLM_API_KEY;
     }
   });
+
+  it("grounds 1v1 clash and shock prompts directly to opposing seat names and concrete shockTitle", async () => {
+    const prevLlm = process.env.LLM_API_KEY;
+    process.env.LLM_API_KEY = "test-llm-key";
+
+    const seats = FALLBACK_PRESET.seats.slice(0, 4);
+    const seatMap = new Map(seats.map((s) => [s.label, s.experiences[0].sourceId]));
+    const capturedSeatSystems: string[] = [];
+
+    vi.spyOn(LlmClient.prototype, "streamComplete").mockImplementation(async function* () {
+      yield "请两位直接交锋亮出各自底牌。";
+    });
+    vi.spyOn(LlmClient.prototype, "complete").mockImplementation(async (messages) => {
+      const sys = messages.find((m) => m.role === "system")?.content ?? "";
+      capturedSeatSystems.push(sys);
+      const speakingLabel = sys.match(/代表席位「([^」]+)」/)?.[1];
+      const sid = (speakingLabel ? seatMap.get(speakingLabel) : undefined) ?? seats[0].experiences[0].sourceId;
+      return `结合原帖亲历细节，我正面回应这一核心分歧 [来源:${sid}]`;
+    });
+
+    try {
+      const clashRes = await generateRoundtableTurns({
+        breakdown: FALLBACK_PRESET.breakdown,
+        seats,
+        history: [],
+        roundIndex: 1,
+        mode: "clash",
+      });
+      const clashTurns = clashRes.turns.filter((t) => t.speakerType === "seat");
+      expect(clashTurns).toHaveLength(2);
+      expect(capturedSeatSystems[0]).toContain("1v1 锋芒交锋");
+      expect(capturedSeatSystems[0]).toContain(`「${clashTurns[1].speakerName}」`);
+      expect(capturedSeatSystems[1]).toContain("1v1 锋芒交锋");
+      expect(capturedSeatSystems[1]).toContain(`「${clashTurns[0].speakerName}」`);
+
+      capturedSeatSystems.length = 0;
+      await generateRoundtableTurns({
+        breakdown: FALLBACK_PRESET.breakdown,
+        seats: seats.slice(0, 2),
+        history: [],
+        roundIndex: 2,
+        mode: "shock",
+        shockTitle: "行业突发裁员 30%",
+        userMessage: "【压力测试】假设遇到「行业突发裁员 30%」这个现实变数。",
+      });
+      expect(capturedSeatSystems).toHaveLength(2);
+      expect(capturedSeatSystems.every((s) => s.includes("行业突发裁员 30%"))).toBe(true);
+    } finally {
+      vi.restoreAllMocks();
+      if (prevLlm !== undefined) process.env.LLM_API_KEY = prevLlm;
+      else delete process.env.LLM_API_KEY;
+    }
+  });
 });
 
 describe("conveneRoundtable and generateDecisionCard edge hardening", () => {

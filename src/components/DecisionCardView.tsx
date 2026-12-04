@@ -386,8 +386,8 @@ export function DecisionCardView({
         <div className="mt-5 grid gap-3 sm:grid-cols-2">
           {card.consensusPoints && card.consensusPoints.length > 0 && (
             <div className="salon-card-subtle rounded-2xl border border-[#dfd2be] bg-[#faf7f2] p-4">
-              <h3 className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1c1917]">
-                <Handshake className="h-3.5 w-3.5 shrink-0 text-[#8b5e2b]" strokeWidth={1.85} aria-hidden="true" />
+              <h3 className="flex items-start gap-1.5 text-xs font-bold text-[#1c1917]">
+                <Handshake className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#8b5e2b]" strokeWidth={1.85} aria-hidden="true" />
                 <span>
                   {card.participatingSeatCount &&
                   card.totalSeatCount &&

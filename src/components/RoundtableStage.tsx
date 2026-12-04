@@ -250,7 +250,7 @@ export function RoundtableStage({
   const bestMatchSeatId = seats.find((s) => s.matchTier === "high")?.seatId ?? null;
 
   return (
-    <div className="roundtable-arena-wrap salon-desk-card relative overflow-hidden rounded-[28px] border border-[#d4b88f]/90 bg-gradient-to-b from-[#fffdf9] via-[#fbf7ef] to-[#f4ead9]/85 p-4 sm:p-5">
+    <div className="roundtable-arena-wrap salon-desk-card relative overflow-hidden rounded-[28px] border border-[#d4b88f]/90 bg-gradient-to-b from-[#fffdf9] via-[#fbf7ef] to-[#f4ead9]/85 p-4 sm:px-5 sm:py-4">
       <span
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-[#c89d66]/70 to-transparent"
@@ -438,7 +438,7 @@ export function RoundtableStage({
         <div id={spatialPanelId} role="tabpanel" aria-labelledby={spatialTabId}>
       {/* === SPATIAL CIRCULAR ROUNDTABLE (@container >= 620px) === */}
       <div className="roundtable-spatial">
-        <div className="flex flex-col items-center gap-3.5">
+        <div className="flex flex-col items-center gap-2.5">
           {/* 12 o'clock: Liu Kanshan Host Chair */}
           <div
             className={`flex items-center gap-3 rounded-2xl border px-4 py-2 transition-[border-color,background-color,box-shadow] ${
@@ -722,7 +722,7 @@ export function RoundtableStage({
           !shockScenarios.some((s) => s.title === trimmedShockTitle);
         const parsedCustomShock = buildCustomShockScenario(customShockInput, isDebate);
         return (
-          <div className="mt-3 rounded-2xl border border-[#dfd2be] bg-[#faf7f2]/95 px-3 py-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.75)]">
+          <div className="mt-2.5 rounded-2xl border border-[#dfd2be] bg-[#faf7f2]/95 px-3 py-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.75)]">
             <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
               <div className="flex flex-wrap items-center gap-1.5">
                 <h3 className="inline-flex items-center gap-1 text-[11px] font-bold text-[#1c1917]">
@@ -850,7 +850,7 @@ export function RoundtableStage({
       {/* === INTERACTIVE GUT-FEELING LEANING METER (supports optional 3rd midpoint path) === */}
       {leaning && onChangeLeaning && (
         <div
-          className={`mt-4 rounded-2xl border px-4 py-3 transition-colors ${
+          className={`mt-2.5 rounded-2xl border px-4 py-2.5 transition-colors ${
             showLeaningNudge
               ? "border-amber-300/90 bg-white"
               : "border-[#dfd2be] bg-[#fffdf9]/95"

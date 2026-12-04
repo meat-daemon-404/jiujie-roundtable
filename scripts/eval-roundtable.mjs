@@ -31,7 +31,8 @@ const args = Object.fromEntries(
   })
 );
 const BASE_URL = (args["base-url"] || "http://localhost:3000").replace(/\/+$/, "");
-const LIMIT = Number(args.limit || 20);
+const parsedLimit = Number(args.limit || 20);
+const LIMIT = Number.isFinite(parsedLimit) && parsedLimit > 0 ? Math.floor(parsedLimit) : 20;
 
 function percentile(sorted, p) {
   if (sorted.length === 0) return 0;
@@ -39,11 +40,12 @@ function percentile(sorted, p) {
   return sorted[idx];
 }
 
-async function postJson(endpoint, body) {
+async function postJson(endpoint, body, timeoutMs = 60_000) {
   const resp = await fetch(`${BASE_URL}${endpoint}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   if (!resp.ok) throw new Error(`${endpoint} HTTP ${resp.status}`);
   return resp.json();
@@ -273,6 +275,7 @@ async function main() {
     console.error("❌ 本次评测全部用例均失败，已保留历史报告不覆盖 devlog/eval-latest.json。");
     process.exit(1);
   }
+  fs.mkdirSync(path.dirname(OUT_PATH), { recursive: true });
   fs.writeFileSync(OUT_PATH, JSON.stringify({ summary, results }, null, 2), "utf8");
   console.log(`✅ 报告已保存：${path.relative(ROOT, OUT_PATH)}`);
 }

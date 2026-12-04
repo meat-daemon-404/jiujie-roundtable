@@ -67,10 +67,13 @@ for (const asset of [
 for (const doc of [
   "README.md",
   "ARCHITECTURE.md",
+  "DESIGN.md",
   "LICENSE",
   "docs/plan.md",
   "docs/roadmap.md",
   "docs/demo-and-pitch.md",
+  "docs/launch-day-kit.md",
+  "docs/pitch-deck.html",
   ".env.example",
   ".dockerignore",
 ]) {

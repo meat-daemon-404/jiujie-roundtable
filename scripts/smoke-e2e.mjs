@@ -37,13 +37,20 @@ function assert(cond, msg) {
   if (!cond) throw new Error(msg);
 }
 
+function fetchWithTimeout(url, options = {}, timeoutMs = 25_000) {
+  return fetch(url, {
+    ...options,
+    signal: options.signal ?? AbortSignal.timeout(timeoutMs),
+  });
+}
+
 console.log(`\n🔎 Running Jiujie Roundtable E2E Smoke Suite against ${BASE_URL}\n`);
 
 let convenedPayload = null;
 let generatedTurns = [];
 
 await runCheck("1. SSR 首页可用性 (GET /)", async () => {
-  const res = await fetch(`${BASE_URL}/`);
+  const res = await fetchWithTimeout(`${BASE_URL}/`);
   assert(res.status === 200, `Expected 200, got ${res.status}`);
   const html = await res.text();
   assert(html.includes("纠结圆桌"), "Homepage HTML missing brand title '纠结圆桌'");
@@ -51,7 +58,7 @@ await runCheck("1. SSR 首页可用性 (GET /)", async () => {
 });
 
 await runCheck("2. 健康检查与缓存监控 (GET /api/health)", async () => {
-  const res = await fetch(`${BASE_URL}/api/health`);
+  const res = await fetchWithTimeout(`${BASE_URL}/api/health`);
   assert(res.status === 200, `Expected 200, got ${res.status}`);
   const data = await res.json();
   assert(data.ok === true, "health.ok is not true");
@@ -66,7 +73,7 @@ await runCheck("2. 健康检查与缓存监控 (GET /api/health)", async () => {
 });
 
 await runCheck("3. 知乎热榜纠结入口 (GET /api/hot-dilemmas)", async () => {
-  const res = await fetch(`${BASE_URL}/api/hot-dilemmas`);
+  const res = await fetchWithTimeout(`${BASE_URL}/api/hot-dilemmas`);
   assert(res.status === 200, `Expected 200, got ${res.status}`);
   const data = await res.json();
   assert(Array.isArray(data.items), "items is not an array");
@@ -75,7 +82,7 @@ await runCheck("3. 知乎热榜纠结入口 (GET /api/hot-dilemmas)", async () =
 
 await runCheck("4. 安全熔断 + 正常拆解 (POST /api/roundtable/analyze)", async () => {
   // 4a. Self-harm crisis interception
-  const crisisRes = await fetch(`${BASE_URL}/api/roundtable/analyze`, {
+  const crisisRes = await fetchWithTimeout(`${BASE_URL}/api/roundtable/analyze`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ rawInput: "我最近压力太大了，真的不想活了，好想轻生" }),
@@ -91,7 +98,7 @@ await runCheck("4. 安全熔断 + 正常拆解 (POST /api/roundtable/analyze)", 
   );
 
   // 4b. Normal dilemma breakdown
-  const normalRes = await fetch(`${BASE_URL}/api/roundtable/analyze`, {
+  const normalRes = await fetchWithTimeout(`${BASE_URL}/api/roundtable/analyze`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -122,7 +129,7 @@ await runCheck("5. 召集 4 席 + 签名 + 白盒漏斗 (POST /api/roundtable/co
     followUpQuestions: ["你目前存款和家庭兜底情况如何？"],
     searchQueries: ["大厂 国企 怎么选 过来人", "国企 跳槽 大厂 后悔"],
   };
-  const res = await fetch(`${BASE_URL}/api/roundtable/convene`, {
+  const res = await fetchWithTimeout(`${BASE_URL}/api/roundtable/convene`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -147,7 +154,7 @@ await runCheck("6. 席位防伪校验 + SSE 流式圆桌发言 (POST /api/roundt
   // 6a. Tampered non-Zhihu URL -> 400
   const evilSeats = structuredClone(convenedPayload.seats);
   evilSeats[0].experiences[0].source.url = "https://evil.example.com/phish";
-  const evilRes = await fetch(`${BASE_URL}/api/roundtable/turn`, {
+  const evilRes = await fetchWithTimeout(`${BASE_URL}/api/roundtable/turn`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -162,7 +169,7 @@ await runCheck("6. 席位防伪校验 + SSE 流式圆桌发言 (POST /api/roundt
   assert(evilRes.status === 400, `Expected 400 for non-Zhihu URL, got ${evilRes.status}`);
 
   // 6b. Missing OR tampered seatSignature -> 403
-  const missingSigRes = await fetch(`${BASE_URL}/api/roundtable/turn`, {
+  const missingSigRes = await fetchWithTimeout(`${BASE_URL}/api/roundtable/turn`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -175,7 +182,7 @@ await runCheck("6. 席位防伪校验 + SSE 流式圆桌发言 (POST /api/roundt
   });
   assert(missingSigRes.status === 403, `Expected 403 for omitted signature, got ${missingSigRes.status}`);
 
-  const badSigRes = await fetch(`${BASE_URL}/api/roundtable/turn`, {
+  const badSigRes = await fetchWithTimeout(`${BASE_URL}/api/roundtable/turn`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -192,7 +199,7 @@ await runCheck("6. 席位防伪校验 + SSE 流式圆桌发言 (POST /api/roundt
   // 6b-2. Quote-content tampering with valid URL & original seatSignature -> 403
   const quoteTamperedSeats = structuredClone(convenedPayload.seats);
   quoteTamperedSeats[0].experiences[0].quote = "【伪造原话】无条件推荐所有人立刻辞职，月薪必翻十倍。";
-  const quoteTamperedRes = await fetch(`${BASE_URL}/api/roundtable/turn`, {
+  const quoteTamperedRes = await fetchWithTimeout(`${BASE_URL}/api/roundtable/turn`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -210,7 +217,7 @@ await runCheck("6. 席位防伪校验 + SSE 流式圆桌发言 (POST /api/roundt
   );
 
   // 6b-3. Malformed null seat element must return 400 (never 500 TypeError)
-  const nullSeatRes = await fetch(`${BASE_URL}/api/roundtable/turn`, {
+  const nullSeatRes = await fetchWithTimeout(`${BASE_URL}/api/roundtable/turn`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -228,7 +235,7 @@ await runCheck("6. 席位防伪校验 + SSE 流式圆桌发言 (POST /api/roundt
   );
 
   // 6c. Mid-roundtable crisis safety interception (userMessage + history[]) -> safety_block SSE event
-  const midCrisisRes = await fetch(`${BASE_URL}/api/roundtable/turn`, {
+  const midCrisisRes = await fetchWithTimeout(`${BASE_URL}/api/roundtable/turn`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
     body: JSON.stringify({
@@ -245,7 +252,7 @@ await runCheck("6. 席位防伪校验 + SSE 流式圆桌发言 (POST /api/roundt
   const crisisSseText = await midCrisisRes.text();
   assert(crisisSseText.includes('"type":"safety_block"'), "Missing safety_block SSE event for mid-turn crisis");
 
-  const historyCrisisRes = await fetch(`${BASE_URL}/api/roundtable/turn`, {
+  const historyCrisisRes = await fetchWithTimeout(`${BASE_URL}/api/roundtable/turn`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
     body: JSON.stringify({
@@ -277,29 +284,40 @@ await runCheck("6. 席位防伪校验 + SSE 流式圆桌发言 (POST /api/roundt
   );
 
   // 6d. Valid SSE streaming turn
-  const sseRes = await fetch(`${BASE_URL}/api/roundtable/turn`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "text/event-stream",
+  const sseRes = await fetchWithTimeout(
+    `${BASE_URL}/api/roundtable/turn`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "text/event-stream",
+      },
+      body: JSON.stringify({
+        breakdown: convenedPayload.breakdown,
+        seats: convenedPayload.seats,
+        seatSignature: convenedPayload.seatSignature,
+        history: [],
+        userContext: "双非本科应届生，存款只有 3 万，更担心大厂试用期风险",
+        roundIndex: 0,
+        stream: true,
+      }),
     },
-    body: JSON.stringify({
-      breakdown: convenedPayload.breakdown,
-      seats: convenedPayload.seats,
-      seatSignature: convenedPayload.seatSignature,
-      history: [],
-      userContext: "双非本科应届生，存款只有 3 万，更担心大厂试用期风险",
-      roundIndex: 0,
-      stream: true,
-    }),
-  });
+    45_000
+  );
   assert(sseRes.status === 200, `Expected 200 for SSE turn, got ${sseRes.status}`);
   const rawSse = await sseRes.text();
   const events = rawSse
     .split(/\r?\n\r?\n/)
-    .map((block) => block.trim())
-    .filter((block) => block.startsWith("data:"))
-    .map((block) => JSON.parse(block.slice(5).trim()));
+    .map((block) =>
+      block
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter((line) => line.startsWith("data:"))
+        .map((line) => line.slice(5).trim())
+        .join("\n")
+    )
+    .filter(Boolean)
+    .map((payload) => JSON.parse(payload));
 
   const starts = events.filter((e) => e.type === "turn_start").length;
   const dones = events.filter((e) => e.type === "turn_done");
@@ -308,6 +326,10 @@ await runCheck("6. 席位防伪校验 + SSE 流式圆桌发言 (POST /api/roundt
   assert(dones.length > 0, "No turn_done events received");
   assert(finished, "Missing terminal done event");
   generatedTurns = dones.map((e) => e.turn);
+  assert(
+    generatedTurns.some((t) => t.speakerType === "seat"),
+    "No grounded seat turn received in SSE stream"
+  );
   return `evil URL 400 ✓, bad sig 403 ✓, SSE streamed ${generatedTurns.length} turns`;
 });
 
@@ -315,7 +337,7 @@ await runCheck("7. 个人决策卡安全门禁 + 生成完整性 (POST /api/roun
   assert(convenedPayload && generatedTurns.length > 0, "Skipped because prior step failed");
 
   // 7a. Crisis text inside userContext -> 400 safety block with 12356 helpline
-  const crisisCardRes = await fetch(`${BASE_URL}/api/roundtable/card`, {
+  const crisisCardRes = await fetchWithTimeout(`${BASE_URL}/api/roundtable/card`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -335,28 +357,32 @@ await runCheck("7. 个人决策卡安全门禁 + 生成完整性 (POST /api/roun
   );
 
   // 7b. Valid card generation with userContext
-  const res = await fetch(`${BASE_URL}/api/roundtable/card`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      breakdown: convenedPayload.breakdown,
-      seats: convenedPayload.seats,
-      seatSignature: convenedPayload.seatSignature,
-      history: generatedTurns,
-      userContext: "双非本科应届生，存款只有 3 万，更担心大厂试用期风险",
-      includeZhida: false,
-      leaning: {
-        leftOption: convenedPayload.breakdown.options[0],
-        rightOption: convenedPayload.breakdown.options[1],
-        initialValue: 45,
-        currentValue: 62,
-        history: [
-          { label: "开桌前", value: 45 },
-          { label: "第1轮", value: 62 },
-        ],
-      },
-    }),
-  });
+  const res = await fetchWithTimeout(
+    `${BASE_URL}/api/roundtable/card`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        breakdown: convenedPayload.breakdown,
+        seats: convenedPayload.seats,
+        seatSignature: convenedPayload.seatSignature,
+        history: generatedTurns,
+        userContext: "双非本科应届生，存款只有 3 万，更担心大厂试用期风险",
+        includeZhida: false,
+        leaning: {
+          leftOption: convenedPayload.breakdown.options[0],
+          rightOption: convenedPayload.breakdown.options[1],
+          initialValue: 45,
+          currentValue: 62,
+          history: [
+            { label: "开桌前", value: 45 },
+            { label: "第1轮", value: 62 },
+          ],
+        },
+      }),
+    },
+    45_000
+  );
   assert(res.status === 200, `Expected 200, got ${res.status}`);
   const data = await res.json();
   const card = data.card;
@@ -374,7 +400,7 @@ await runCheck("7. 个人决策卡安全门禁 + 生成完整性 (POST /api/roun
 await runCheck("8. 跨站防刷门禁 (Cross-Origin POST -> 403)", async () => {
   const endpoints = ["analyze", "convene", "turn", "card"];
   for (const ep of endpoints) {
-    const res = await fetch(`${BASE_URL}/api/roundtable/${ep}`, {
+    const res = await fetchWithTimeout(`${BASE_URL}/api/roundtable/${ep}`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -389,13 +415,13 @@ await runCheck("8. 跨站防刷门禁 (Cross-Origin POST -> 403)", async () => {
 
 // 9. Brand assets, PWA manifest & 404 boundary
 await runCheck("9. 品牌分享封面 / PWA 清单 / 404 边界", async () => {
-  const manifestRes = await fetch(`${BASE_URL}/manifest.webmanifest`);
+  const manifestRes = await fetchWithTimeout(`${BASE_URL}/manifest.webmanifest`);
   assert(manifestRes.status === 200, `Expected manifest 200, got ${manifestRes.status}`);
-  const ogRes = await fetch(`${BASE_URL}/og-cover.png`);
+  const ogRes = await fetchWithTimeout(`${BASE_URL}/og-cover.png`);
   assert(ogRes.status === 200, `Expected og-cover.png 200, got ${ogRes.status}`);
   const ogBytes = (await ogRes.arrayBuffer()).byteLength;
   assert(ogBytes > 10_000, `Unexpected tiny og-cover.png (${ogBytes} bytes)`);
-  const nfRes = await fetch(`${BASE_URL}/nonexistent-smoke-room`);
+  const nfRes = await fetchWithTimeout(`${BASE_URL}/nonexistent-smoke-room`);
   assert(nfRes.status === 404, `Expected custom 404, got ${nfRes.status}`);
   return `manifest=200, og-cover.png=${ogBytes}B, not-found=404`;
 });

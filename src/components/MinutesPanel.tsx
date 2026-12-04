@@ -205,7 +205,7 @@ export function MinutesPanel({
   };
 
   return (
-    <div className="salon-desk-card relative flex flex-col overflow-hidden rounded-[28px] border border-[#d4b88f]/90 bg-[#fffdf9] min-[960px]:col-span-5 min-[960px]:max-h-[calc(100vh-140px)]">
+    <div className="salon-desk-card relative flex flex-col overflow-hidden rounded-[28px] border border-[#d4b88f]/90 bg-[#fffdf9] min-[960px]:col-span-5 min-[960px]:min-h-[500px] min-[960px]:max-h-[calc(100vh-204px)]">
       <span
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-8 top-0 z-10 h-px bg-gradient-to-r from-transparent via-[#c89d66]/65 to-transparent"
@@ -215,7 +215,7 @@ export function MinutesPanel({
         {latestDoneTurn ? `${latestDoneTurn.speakerName} 发言完毕。` : ""}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#ebe1d0] bg-[#faf7f2]/95 px-4 py-3 sm:px-5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#ebe1d0] bg-[#faf7f2]/95 px-4 py-2.5 sm:px-5">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <h2 className="text-sm font-bold text-[#1c1917]">{t.minutesTitle}</h2>
@@ -662,7 +662,7 @@ export function MinutesPanel({
       )}
       </div>
 
-      <div className="border-t border-[#ebe1d0] bg-[#faf7f2] p-4">
+      <div className="border-t border-[#ebe1d0] bg-[#faf7f2] p-3 sm:px-4 sm:py-3">
         {targetSeatId && (
           <div className="mb-2 flex items-center justify-between rounded-xl border border-[#1763e8]/20 bg-[#eaf2ff] px-3 py-1.5 text-xs text-[#1354c7]">
             <span>
@@ -679,7 +679,7 @@ export function MinutesPanel({
           </div>
         )}
 
-        <div className="minutes-scroll mb-2 flex gap-1.5 overflow-x-auto pb-1">
+        <div className="minutes-scroll mb-1.5 flex gap-1.5 overflow-x-auto pb-1">
           {activePromptChips.map((q) => {
             const shortLabel = q.length > 18 ? `${q.slice(0, 17)}…` : q;
             return (
@@ -730,7 +730,7 @@ export function MinutesPanel({
           </button>
         </div>
 
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#ebe1d0] pt-3">
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-1.5 border-t border-[#ebe1d0] pt-2.5">
           <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
@@ -739,7 +739,7 @@ export function MinutesPanel({
                 if (targetSeatId) onClearTargetSeat();
                 onNextTurn("", "normal", "");
               }}
-              className={`tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold disabled:opacity-40 ${
+              className={`tactile-btn inline-flex min-h-8 items-center gap-1 whitespace-nowrap rounded-lg border px-2 py-1 text-[11px] font-semibold disabled:opacity-40 sm:text-xs ${
                 unspokenCount > 0 && turns.length > 0
                   ? "border-amber-300 bg-amber-50 text-amber-950 hover:bg-amber-100"
                   : "border-[#dfd2be] bg-[#fffdf9] font-medium text-[#292524] hover:border-[#c89d66] hover:bg-white"
@@ -758,20 +758,20 @@ export function MinutesPanel({
               type="button"
               disabled={isBusy || seats.length < 2}
               onClick={() => onNextTurn("", "clash")}
-              className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50/75 px-2.5 py-1.5 text-xs font-semibold text-rose-900 hover:bg-rose-100 disabled:opacity-40"
+              className="tactile-btn inline-flex min-h-8 items-center gap-1 whitespace-nowrap rounded-lg border border-rose-200 bg-rose-50/75 px-2 py-1 text-[11px] font-semibold text-rose-900 hover:bg-rose-100 disabled:opacity-40 sm:text-xs"
             >
               <Swords className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
               <span>{t.clashBtn}</span>
             </button>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             <label
               title={
                 isDebate
                   ? "勾选后将在观点复盘卡中附带「知乎直答 · 理性补充视角」"
                   : "勾选后将在决策卡中附带「知乎直答 · 理性补充视角」"
               }
-              className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-1.5 py-1 text-[11px] text-[#6c655d] transition-colors hover:bg-[#f4ece0]/80 hover:text-[#1c1917]"
+              className="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-lg px-1 py-1 text-[11px] text-[#6c655d] transition-colors hover:bg-[#f4ece0]/80 hover:text-[#1c1917]"
             >
               <input
                 type="checkbox"
@@ -785,7 +785,7 @@ export function MinutesPanel({
               type="button"
               disabled={isBusy}
               onClick={onGenerateCard}
-              className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-[#1763e8] px-3.5 py-1.5 text-xs font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_8px_20px_-8px_rgba(23,99,232,0.58)] hover:bg-[#1354c7] disabled:opacity-50"
+              className="tactile-btn inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#1763e8] px-3 py-1.5 text-xs font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_8px_20px_-8px_rgba(23,99,232,0.58)] hover:bg-[#1354c7] disabled:opacity-50"
             >
               <FileCheck2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
               <span>{isDebate ? "生成观点复盘卡" : t.generateCardBtn}</span>
