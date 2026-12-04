@@ -22,20 +22,20 @@ export const POSTER_THEME = {
   brassDeep: "#8b5e2b",
   trajectoryMidline: "#d6c7b0",
 
-  // Warm Ink Hierarchy (Notion / Claude neutral ink ladder)
+  // Warm Ink Hierarchy (Notion / Claude neutral ink ladder — projector-safe AA contrast)
   ink: "#1c1917",
   inkBody: "#3d3833",
-  inkMuted: "#6c655d",
-  inkFaint: "#8c847a",
+  inkMuted: "#575049",
+  inkFaint: "#6f6860",
 
   // Brand & Interactive Primary
   zhihuBlue: "#1763e8",
   zhihuBlueDeep: "#1354c7",
   zhihuBlueSoft: "#eaf2ff",
 
-  // Offline Local Editorial Font Stacks
+  // Offline Local Editorial Font Stacks (avoid jagged Windows SimSun bitmap fallback)
   editorialFont:
-    "'Songti SC', 'Noto Serif SC', 'STSong', 'Source Han Serif CN', 'SimSun', Georgia, serif",
+    "'Noto Serif SC', 'Source Han Serif CN', 'Songti SC', 'STZhongsong', 'STSong', 'PingFang SC', 'Microsoft YaHei', Georgia, serif",
   sansFont:
     "-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif",
 } as const;

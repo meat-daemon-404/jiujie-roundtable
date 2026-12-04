@@ -247,8 +247,15 @@ describe("streamRoundtableTurns broadcast-delay pipeline", () => {
         doneTurn: Extract<RoundtableStreamEvent, { type: "turn_done" }>["turn"];
       }> = [];
 
+      const preparingEvents: Array<Extract<RoundtableStreamEvent, { type: "turn_preparing" }>> = [];
+
       for (const ev of turnEvents) {
-        if (ev.type === "turn_start") {
+        if (ev.type === "turn_preparing") {
+          expect(state).toBe("idle");
+          expect(ev.seatId).toBeTruthy();
+          expect(ev.speakerName).toBeTruthy();
+          preparingEvents.push(ev);
+        } else if (ev.type === "turn_start") {
           expect(state).toBe("idle");
           state = "started";
           currentTurnId = ev.turnId;
@@ -281,6 +288,10 @@ describe("streamRoundtableTurns broadcast-delay pipeline", () => {
 
       expect(state).toBe("idle");
       expect(completedTurns).toHaveLength(3);
+      expect(preparingEvents).toEqual([
+        { type: "turn_preparing", seatId: seats[0].seatId, speakerName: seats[0].label },
+        { type: "turn_preparing", seatId: seats[1].seatId, speakerName: seats[1].label },
+      ]);
 
       // 3. Every emitted turn's concatenated turn_delta is 100% identical to final verified turn_done.turn.content
       for (const item of completedTurns) {
@@ -1275,6 +1286,176 @@ describe("conveneRoundtable and generateDecisionCard edge hardening", () => {
       expect(cardRes.card.optionFits[1].bestFor).toBe(FALLBACK_PRESET.seats[2].personaSummary);
       expect(cardRes.card.optionFits[2].bestFor).toBe(FALLBACK_PRESET.seats[3].personaSummary);
     } finally {
+      if (prevLlm !== undefined) process.env.LLM_API_KEY = prevLlm;
+      else delete process.env.LLM_API_KEY;
+      if (prevZhihu !== undefined) process.env.ZHIHU_ACCESS_SECRET = prevZhihu;
+      else delete process.env.ZHIHU_ACCESS_SECRET;
+    }
+  });
+
+  it("retries broadened options query on 0 hits and flags fallbackTopicMismatch on unrelated preset fallback", async () => {
+    const prevZhihu = process.env.ZHIHU_ACCESS_SECRET;
+    const prevLlm = process.env.LLM_API_KEY;
+    process.env.ZHIHU_ACCESS_SECRET = "mock-zhihu";
+    delete process.env.LLM_API_KEY;
+
+    const customBreakdown = {
+      rawInput: "纠结第一辆车买纯电车还是混动车，平时通勤 40 公里",
+      summary: "纯电车 vs 混动车怎么选",
+      options: ["买纯电车", "买混动车"],
+      keyFactors: ["续航焦虑", "充电条件"],
+      userProfile: { stage: "购车决策" },
+      searchQueries: ["通勤40公里 纯电 混动 亲历", "第一辆车 新能源 体验"],
+      followUpQuestions: ["家里有固定车位吗？"],
+    };
+
+    try {
+      // 1. Initial 2 queries return 0 items -> 3rd broadened query ("买纯电车 买混动车") recovers live results
+      const searchSpy = vi
+        .spyOn(ZhihuClient.prototype, "zhihuSearch")
+        .mockResolvedValueOnce({ HasMore: false, Items: [] })
+        .mockResolvedValueOnce({ HasMore: false, Items: [] })
+        .mockResolvedValueOnce({
+          HasMore: false,
+          Items: [
+            {
+              ContentID: "ev1",
+              ContentType: "Answer",
+              Title: "纯电车开三年真实体验 - 知乎",
+              Url: "https://www.zhihu.com/question/777/answer/ev1",
+              AuthorName: "电车车主甲",
+              AuthorAvatar: "",
+              AuthorBadge: "",
+              AuthorBadgeText: "",
+              EditTime: 1730000000,
+              VoteUpCount: 180,
+              CommentCount: 12,
+              AuthorityLevel: "2",
+              ContentText:
+                "我自己买了纯电车通勤三年，有家充桩的话电费非常省，冬天高速需要提前规划充电，整体不后悔。",
+            },
+            {
+              ContentID: "ev2",
+              ContentType: "Answer",
+              Title: "混动车踩坑复盘 - 知乎",
+              Url: "https://www.zhihu.com/question/777/answer/ev2",
+              AuthorName: "混动车主乙",
+              AuthorAvatar: "",
+              AuthorBadge: "",
+              AuthorBadgeText: "",
+              EditTime: 1730000100,
+              VoteUpCount: 140,
+              CommentCount: 9,
+              AuthorityLevel: "2",
+              ContentText:
+                "我当年买了混动车，长途确实没焦虑但保养成本比纯电高，而且电池小天天充电有点烦，提醒大家先看充电条件。",
+            },
+          ],
+        });
+
+      const recovered = await conveneRoundtable(customBreakdown);
+      expect(searchSpy).toHaveBeenCalledTimes(3);
+      expect(searchSpy).toHaveBeenLastCalledWith("买纯电车 买混动车", 10);
+      expect(recovered.degraded).toBe(false);
+      expect(recovered.fallbackTopicMismatch).toBeUndefined();
+
+      // 2. When broadened retry also yields 0 hits -> preset_fallback with fallbackTopicMismatch: true
+      searchSpy.mockReset();
+      searchSpy.mockResolvedValue({ HasMore: false, Items: [] });
+      const mismatched = await conveneRoundtable(customBreakdown);
+      expect(mismatched.degraded).toBe(true);
+      expect(mismatched.mode).toBe("preset_fallback");
+      expect(mismatched.fallbackTopicMismatch).toBe(true);
+    } finally {
+      vi.restoreAllMocks();
+      if (prevZhihu !== undefined) process.env.ZHIHU_ACCESS_SECRET = prevZhihu;
+      else delete process.env.ZHIHU_ACCESS_SECRET;
+      if (prevLlm !== undefined) process.env.LLM_API_KEY = prevLlm;
+      else delete process.env.LLM_API_KEY;
+    }
+  });
+
+  it("returns clean Chinese guidance instead of raw URL when bare Zhihu URL yields 0 readable answers", async () => {
+    const prevZhihu = process.env.ZHIHU_ACCESS_SECRET;
+    const prevLlm = process.env.LLM_API_KEY;
+    process.env.ZHIHU_ACCESS_SECRET = "mock-zhihu";
+    process.env.LLM_API_KEY = "mock-llm";
+
+    vi.spyOn(ZhihuClient.prototype, "getQuestionAnswers").mockResolvedValueOnce({
+      Items: [],
+      Paging: { IsEnd: true },
+    });
+    const llmSpy = vi.spyOn(LlmClient.prototype, "completeJson");
+
+    try {
+      const res = await analyzeDilemma("https://www.zhihu.com/question/999999999");
+      expect(res.mode).toBe("heuristic");
+      expect(llmSpy).not.toHaveBeenCalled();
+      expect(res.breakdown.summary).not.toContain("https://");
+      expect(res.breakdown.summary).toContain("请补充");
+      expect(res.breakdown.searchQueries).toEqual([]);
+      expect(res.breakdown.sourceQuestionUrl).toBe("https://www.zhihu.com/question/999999999");
+    } finally {
+      vi.restoreAllMocks();
+      if (prevZhihu !== undefined) process.env.ZHIHU_ACCESS_SECRET = prevZhihu;
+      else delete process.env.ZHIHU_ACCESS_SECRET;
+      if (prevLlm !== undefined) process.env.LLM_API_KEY = prevLlm;
+      else delete process.env.LLM_API_KEY;
+    }
+  });
+
+  it("forwards testedShocks into generateDecisionCard LLM prompt with 1150 maxTokens and caps slow optional Zhihu enrichments", async () => {
+    const prevLlm = process.env.LLM_API_KEY;
+    const prevZhihu = process.env.ZHIHU_ACCESS_SECRET;
+    process.env.LLM_API_KEY = "mock-llm";
+    process.env.ZHIHU_ACCESS_SECRET = "mock-zhihu";
+
+    vi.useFakeTimers();
+    let capturedUserPrompt = "";
+    let capturedMaxTokens: number | undefined;
+    vi.spyOn(LlmClient.prototype, "completeJson").mockImplementationOnce(async (messages, opts) => {
+      capturedUserPrompt = messages.find((m) => m.role === "user")?.content ?? "";
+      capturedMaxTokens = opts?.maxTokens;
+      return {
+        dilemmaTitle: "考研还是工作",
+        topFactors: ["现金流"],
+        optionFits: [{ option: "考研", bestFor: "能承受备考周期的人" }],
+        commonPitfalls: ["忽视备考突发变数"],
+        nextStepActions: ["先写下备考失利后的兜底方案"],
+        hostNote: "连最坏情况都推演过了，把决定权握在手里。",
+      };
+    });
+    // Simulate hung optional Zhihu calls (never resolve) -> must resolve cleanly via timeout race!
+    vi.spyOn(ZhihuClient.prototype, "recommendQuestions").mockReturnValueOnce(new Promise(() => {}));
+    vi.spyOn(ZhihuClient.prototype, "askZhida").mockReturnValueOnce(new Promise(() => {}));
+
+    try {
+      const cardPromise = generateDecisionCard({
+        breakdown: FALLBACK_PRESET.breakdown,
+        seats: FALLBACK_PRESET.seats.slice(0, 2),
+        history: [],
+        includeZhida: true,
+        testedShocks: [
+          {
+            title: "试用期第 5 个月业务裁撤",
+            reactions: [
+              { seatLabel: FALLBACK_PRESET.seats[0].label, badge: "原帖有缓冲退路", tone: "shield" },
+            ],
+          },
+        ],
+      });
+
+      await vi.advanceTimersByTimeAsync(4_600);
+      const res = await cardPromise;
+
+      expect(capturedMaxTokens).toBe(1150);
+      expect(capturedUserPrompt).toContain("试用期第 5 个月业务裁撤");
+      expect(res.card.relatedQuestions).toEqual([]);
+      expect(res.card.zhidaPerspective).toBeUndefined();
+      expect(res.card.testedShocks?.[0]?.title).toBe("试用期第 5 个月业务裁撤");
+    } finally {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
       if (prevLlm !== undefined) process.env.LLM_API_KEY = prevLlm;
       else delete process.env.LLM_API_KEY;
       if (prevZhihu !== undefined) process.env.ZHIHU_ACCESS_SECRET = prevZhihu;

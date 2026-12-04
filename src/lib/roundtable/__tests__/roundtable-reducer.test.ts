@@ -351,4 +351,92 @@ describe("roundtableReducer FSM atomic transitions", () => {
     });
     expectIdleFlags(openedStarter);
   });
+
+  it("handles STREAM_TURN_PREPARING, UPSERT_SEAT_SHOCK_TAG, local-first START_CARD_DRAFTING, and fallbackTopicMismatch", () => {
+    const convened = roundtableReducer(INITIAL_ROUNDTABLE_STATE, {
+      type: "SEATS_READY",
+      seats: FALLBACK_PRESET.seats,
+      fallbackTopicMismatch: true,
+    });
+    expect(convened.fallbackTopicMismatch).toBe(true);
+
+    const preparing = roundtableReducer(convened, {
+      type: "STREAM_TURN_PREPARING",
+      seatId: "seat_1",
+      speakerName: "过来人A",
+    });
+    expect(preparing.preparingSpeaker).toEqual({ seatId: "seat_1", speakerName: "过来人A" });
+    expect(preparing.speakingSpeakerType).toBe("seat");
+    expect(preparing.speakingSeatId).toBe("seat_1");
+
+    const started = roundtableReducer(preparing, {
+      type: "STREAM_TURN_START",
+      turn: {
+        turnId: "t_1",
+        speakerType: "seat",
+        seatId: "seat_1",
+        speakerName: "过来人A",
+        content: "",
+        citedSourceIds: [],
+      },
+      turns: [],
+    });
+    expect(started.preparingSpeaker).toBeNull();
+    expect(started.speakingSeatId).toBe("seat_1");
+
+    const domino1 = roundtableReducer(started, {
+      type: "UPSERT_SEAT_SHOCK_TAG",
+      seatId: "seat_1",
+      tag: { badge: "原帖提及应对退路", tone: "shield" },
+    });
+    const domino2 = roundtableReducer(domino1, {
+      type: "UPSERT_SEAT_SHOCK_TAG",
+      seatId: "seat_2",
+      tag: { badge: "暴露隐性代价", tone: "warn" },
+    });
+    expect(Object.keys(domino2.seatShockTags)).toEqual(["seat_1", "seat_2"]);
+
+    const drafting = roundtableReducer(domino2, {
+      type: "START_CARD_DRAFTING",
+      draftCard: {
+        dilemmaTitle: "草稿标题",
+        topFactors: ["成本"],
+        optionFits: [],
+        commonPitfalls: [],
+        hostNote: "",
+        sources: [],
+        generatedAt: "2026-12-04T00:00:00.000Z",
+      },
+    });
+    expect(drafting.stage).toBe("card");
+    expect(drafting.isCardDrafting).toBe(true);
+    expect(drafting.card?.dilemmaTitle).toBe("草稿标题");
+
+    const failed = roundtableReducer(drafting, {
+      type: "CARD_DRAFT_FAILED",
+      error: "超时",
+    });
+    expect(failed.stage).toBe("roundtable");
+    expect(failed.isCardDrafting).toBe(false);
+    expect(failed.card).toBeNull();
+    expect(failed.errorMsg).toBe("超时");
+
+    const ready = roundtableReducer(drafting, {
+      type: "CARD_READY",
+      card: {
+        dilemmaTitle: "最终标题",
+        topFactors: ["成本"],
+        optionFits: [{ option: "A", bestFor: "A" }],
+        commonPitfalls: ["坑"],
+        hostNote: "收尾",
+        sources: [],
+        generatedAt: "2026-12-04T00:00:05.000Z",
+      },
+      savedRecordId: "rec_1",
+    });
+    expect(ready.stage).toBe("card");
+    expect(ready.isCardDrafting).toBe(false);
+    expect(ready.card?.dilemmaTitle).toBe("最终标题");
+    expect(ready.activeSavedRecordId).toBe("rec_1");
+  });
 });

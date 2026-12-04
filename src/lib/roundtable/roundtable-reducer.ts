@@ -41,12 +41,14 @@ export interface RoundtableState {
   sources: SourceReference[];
   evidenceAudit: EvidenceAudit | null;
   degradedReason: string | null;
+  fallbackTopicMismatch: boolean;
   runtimeMode: string;
 
   // Conversation & streaming state
   turns: RoundtableTurn[];
   resonatedMap: Record<string, ResonatedPoint>;
   streamingTurnId: string | null;
+  preparingSpeaker: { seatId: string; speakerName: string } | null;
   speakingSpeakerType: "host" | "seat" | null;
   speakingSeatId: string | null;
   roundIndex: number;
@@ -58,6 +60,7 @@ export interface RoundtableState {
   leaning?: UserLeaningSnapshot;
   leaningTouched: boolean;
   card: DecisionCard | null;
+  isCardDrafting: boolean;
 
   // Transient UI states
   sourceModal: SourceModalPayload | null;
@@ -97,11 +100,13 @@ export const INITIAL_ROUNDTABLE_STATE: RoundtableState = {
   sources: [],
   evidenceAudit: null,
   degradedReason: null,
+  fallbackTopicMismatch: false,
   runtimeMode: "",
 
   turns: [],
   resonatedMap: {},
   streamingTurnId: null,
+  preparingSpeaker: null,
   speakingSpeakerType: null,
   speakingSeatId: null,
   roundIndex: 0,
@@ -112,6 +117,7 @@ export const INITIAL_ROUNDTABLE_STATE: RoundtableState = {
   leaning: undefined,
   leaningTouched: false,
   card: null,
+  isCardDrafting: false,
 
   sourceModal: null,
   loadingText: null,
@@ -166,11 +172,17 @@ export type RoundtableAction =
       sources?: SourceReference[];
       evidenceAudit?: EvidenceAudit | null;
       degradedReason?: string | null;
+      fallbackTopicMismatch?: boolean;
       runtimeMode?: string;
     }
   | { type: "UPDATE_SEATS_LIVE"; seats: RoundtableSeat[] }
   | { type: "CONVENE_FAILED"; error: string }
   | { type: "SET_TURNS"; turns: RoundtableTurn[]; clearFollowUp?: boolean }
+  | {
+      type: "STREAM_TURN_PREPARING";
+      seatId: string;
+      speakerName: string;
+    }
   | {
       type: "STREAM_TURN_START";
       turn: RoundtableTurn;
@@ -185,6 +197,11 @@ export type RoundtableAction =
   | { type: "SET_LIVE_LEANING"; value: number }
   | { type: "TOGGLE_SELECT_SEAT"; seatId: string }
   | {
+      type: "UPSERT_SEAT_SHOCK_TAG";
+      seatId: string;
+      tag: { badge: string; tone: "shield" | "warn" | "honest" | "neutral" };
+    }
+  | {
       type: "RECORD_SHOCK_RESULT";
       title: string;
       seatShockTags: Record<string, { badge: string; tone: "shield" | "warn" | "honest" | "neutral" }>;
@@ -195,6 +212,8 @@ export type RoundtableAction =
       }>;
     }
   | { type: "DISMISS_BIAS_NUDGE"; key: string }
+  | { type: "START_CARD_DRAFTING"; draftCard: DecisionCard }
+  | { type: "CARD_DRAFT_FAILED"; error: string }
   | { type: "CARD_READY"; card: DecisionCard; savedRecordId?: string | null }
   | { type: "OPEN_SAVED_CARD"; card: DecisionCard; savedRecordId?: string | null }
   | { type: "RESUME_SESSION"; session: ActiveRoundtableSession }
@@ -251,8 +270,11 @@ export function roundtableReducer(
         isConvening: false,
         pendingStream: false,
         streamingTurnId: null,
+        preparingSpeaker: null,
         speakingSpeakerType: null,
         speakingSeatId: null,
+        fallbackTopicMismatch: false,
+        isCardDrafting: false,
         breakdown: action.breakdown,
         leaning: action.leaning,
         stage: "breakdown",
@@ -276,6 +298,7 @@ export function roundtableReducer(
         sources: action.sources,
         evidenceAudit: action.evidenceAudit,
         degradedReason: null,
+        fallbackTopicMismatch: false,
         runtimeMode: "preset_instant",
         turns: [],
         roundIndex: 0,
@@ -285,8 +308,10 @@ export function roundtableReducer(
         isConvening: false,
         pendingStream: false,
         streamingTurnId: null,
+        preparingSpeaker: null,
         speakingSpeakerType: null,
         speakingSeatId: null,
+        isCardDrafting: false,
         activeSavedRecordId: null,
         activeShockTitle: null,
         clashPair: null,
@@ -307,6 +332,7 @@ export function roundtableReducer(
         sources: [],
         evidenceAudit: null,
         degradedReason: null,
+        fallbackTopicMismatch: false,
         turns: [],
         roundIndex: 0,
         targetSeatId: "",
@@ -318,6 +344,8 @@ export function roundtableReducer(
         testedShocks: [],
         isConvening: true,
         pendingStream: false,
+        preparingSpeaker: null,
+        isCardDrafting: false,
         activeSavedRecordId: null,
         stage: "roundtable",
         loadingText: null,
@@ -333,6 +361,7 @@ export function roundtableReducer(
         sources: action.sources ?? state.sources,
         evidenceAudit: action.evidenceAudit !== undefined ? action.evidenceAudit : state.evidenceAudit,
         degradedReason: action.degradedReason !== undefined ? action.degradedReason : state.degradedReason,
+        fallbackTopicMismatch: Boolean(action.fallbackTopicMismatch),
         runtimeMode: action.runtimeMode ?? state.runtimeMode,
         isConvening: false,
       };
@@ -356,10 +385,20 @@ export function roundtableReducer(
         ...(action.clearFollowUp ? { userFollowUp: "" } : {}),
       };
 
+    case "STREAM_TURN_PREPARING":
+      return {
+        ...state,
+        pendingStream: true,
+        preparingSpeaker: { seatId: action.seatId, speakerName: action.speakerName },
+        speakingSpeakerType: "seat",
+        speakingSeatId: action.seatId,
+      };
+
     case "STREAM_TURN_START":
       return {
         ...state,
         pendingStream: false,
+        preparingSpeaker: null,
         streamingTurnId: action.turn.turnId,
         speakingSpeakerType:
           action.turn.speakerType === "user" ? null : action.turn.speakerType,
@@ -375,6 +414,7 @@ export function roundtableReducer(
         ...state,
         safetyBlock: action.safety,
         pendingStream: false,
+        preparingSpeaker: null,
         streamingTurnId: null,
         speakingSpeakerType: null,
         speakingSeatId: null,
@@ -384,6 +424,7 @@ export function roundtableReducer(
       return {
         ...state,
         pendingStream: false,
+        preparingSpeaker: null,
         streamingTurnId: null,
         speakingSpeakerType: null,
         speakingSeatId: null,
@@ -458,6 +499,15 @@ export function roundtableReducer(
         targetSeatId: state.targetSeatId === action.seatId ? "" : action.seatId,
       };
 
+    case "UPSERT_SEAT_SHOCK_TAG":
+      return {
+        ...state,
+        seatShockTags: {
+          ...state.seatShockTags,
+          [action.seatId]: action.tag,
+        },
+      };
+
     case "RECORD_SHOCK_RESULT": {
       const nextTestedShocks = [
         ...state.testedShocks.filter((item) => item.title !== action.title),
@@ -477,10 +527,33 @@ export function roundtableReducer(
         dismissedBiasKeys: [...state.dismissedBiasKeys, action.key],
       };
 
+    case "START_CARD_DRAFTING":
+      return {
+        ...state,
+        card: action.draftCard,
+        isCardDrafting: true,
+        activeSavedRecordId: null,
+        stage: "card",
+        errorMsg: null,
+        loadingText: null,
+        preparingSpeaker: null,
+      };
+
+    case "CARD_DRAFT_FAILED":
+      return {
+        ...state,
+        card: null,
+        isCardDrafting: false,
+        loadingText: null,
+        errorMsg: action.error,
+        stage: state.seats.length > 0 ? "roundtable" : "input",
+      };
+
     case "CARD_READY":
       return {
         ...state,
         card: action.card,
+        isCardDrafting: false,
         activeSavedRecordId: action.savedRecordId ?? null,
         stage: "card",
         loadingText: null,
@@ -497,6 +570,7 @@ export function roundtableReducer(
         sources: [],
         evidenceAudit: null,
         degradedReason: null,
+        fallbackTopicMismatch: false,
         turns: [],
         resonatedMap: {},
         activeShockTitle: null,
@@ -507,9 +581,11 @@ export function roundtableReducer(
         loadingText: null,
         isConvening: false,
         pendingStream: false,
+        preparingSpeaker: null,
         streamingTurnId: null,
         speakingSpeakerType: null,
         speakingSeatId: null,
+        isCardDrafting: false,
         card: action.card,
         activeSavedRecordId: action.savedRecordId ?? null,
         stage: "card",

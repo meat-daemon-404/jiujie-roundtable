@@ -19,6 +19,7 @@ const POSITIVE_SIGNAL =
   /(值得|庆幸|不后悔|上岸|涨薪|满意|幸运|真香|体验卡|成长|看好|利好|突破|红利|认可|受益)/;
 
 export type RoundtableStreamEvent =
+  | { type: "turn_preparing"; seatId: string; speakerName: string }
   | {
       type: "turn_start";
       turnId: string;

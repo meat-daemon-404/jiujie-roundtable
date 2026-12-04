@@ -45,6 +45,7 @@ export interface ConsumeTurnStreamDeps {
   }) => void;
   voiceStop: () => void;
   onAssistantTurn?: () => void;
+  onSeatTurnDone?: (turn: RoundtableTurn) => void;
 }
 
 /**
@@ -123,7 +124,13 @@ export async function executeRoundtableTurnStream(
       return true;
     }
 
-    if (event.type === "turn_start") {
+    if (event.type === "turn_preparing") {
+      dispatch({
+        type: "STREAM_TURN_PREPARING",
+        seatId: event.seatId,
+        speakerName: event.speakerName,
+      });
+    } else if (event.type === "turn_start") {
       deps.onAssistantTurn?.();
       const placeholder: RoundtableTurn = {
         turnId: event.turnId,
@@ -149,11 +156,15 @@ export async function executeRoundtableTurnStream(
         patch: {
           turns: workingTurns,
           streamingTurnId: null,
+          preparingSpeaker: null,
           pendingStream: true,
           speakingSpeakerType: null,
           speakingSeatId: null,
         },
       });
+      if (event.turn.seatId || event.turn.originSeatId) {
+        deps.onSeatTurnDone?.(event.turn);
+      }
       if (voiceModeRef.current && event.turn.speakerType !== "user") {
         const sIdx = event.turn.seatId
           ? payload.seats.findIndex((s) => s.seatId === event.turn.seatId)

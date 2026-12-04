@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   cleanTextForSpeech,
+  computeChunkWatchdogMs,
   pickVoiceForSpeaker,
   selectChineseVoicePool,
   splitSpeechChunks,
@@ -68,5 +69,12 @@ describe("useRoundtableVoice helpers", () => {
     const hardChunks = splitSpeechChunks(unpunctuated, 10);
     expect(hardChunks).toEqual(["甲".repeat(10), "甲".repeat(10), "甲".repeat(5)]);
     expect(hardChunks.every((c) => c.length <= 10)).toBe(true);
+  });
+
+  it("computes bounded per-chunk TTS watchdog timeouts scaling cleanly with playback rate", () => {
+    expect(computeChunkWatchdogMs(10, 1)).toBe(10_000);
+    expect(computeChunkWatchdogMs(40, 1)).toBe(16_800);
+    expect(computeChunkWatchdogMs(40, 1.5)).toBe(11_200);
+    expect(computeChunkWatchdogMs(80, 1.25)).toBe(26_880);
   });
 });

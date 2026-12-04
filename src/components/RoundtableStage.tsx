@@ -69,6 +69,7 @@ interface RoundtableStageProps {
   kanshanMood: KanshanMood;
   speakingSpeakerType?: "host" | "seat" | null;
   speakingSeatId?: string | null;
+  preparingSpeaker?: { seatId: string; speakerName: string } | null;
   targetSeatId?: string;
   activeQuote?: string;
   modeLabel?: string;
@@ -151,6 +152,7 @@ export function RoundtableStage({
   kanshanMood,
   speakingSpeakerType = null,
   speakingSeatId = null,
+  preparingSpeaker = null,
   targetSeatId = "",
   activeQuote,
   modeLabel,
@@ -466,9 +468,11 @@ export function RoundtableStage({
               <p className="mt-0.5 text-xs text-[#6c655d]">
                 {isHostSpeaking
                   ? "正在主持串场…"
-                  : speakingSeat
-                    ? `正在倾听「${speakingSeat.label}」发言`
-                    : "点击四周席位可点名追问"}
+                  : preparingSpeaker
+                    ? `正在请「${preparingSpeaker.speakerName}」核校原帖回应…`
+                    : speakingSeat
+                      ? `正在倾听「${speakingSeat.label}」发言`
+                      : "点击四周席位可点名追问"}
               </p>
             </div>
           </div>
@@ -554,12 +558,17 @@ export function RoundtableStage({
               {leftSeats.map((seat) => {
                 const realIdx = seats.findIndex((s) => s.seatId === seat.seatId);
                 const seatSpeaking = speakingSeatId === seat.seatId;
+                const seatPreparing = Boolean(
+                  preparingSpeaker && preparingSpeaker.seatId === seat.seatId
+                );
                 return (
                   <SeatChairCard
                     key={seat.seatId}
                     seat={seat}
                     idx={realIdx}
                     isSpeaking={seatSpeaking}
+                    isPreparing={seatPreparing}
+                    hasActiveSpeaker={Boolean(speakingSeatId)}
                     hasSpoken={Boolean(spokenSeatIds?.has(seat.seatId))}
                     isTargeted={targetSeatId === seat.seatId}
                     isBestMatch={bestMatchSeatId === seat.seatId}
@@ -583,7 +592,9 @@ export function RoundtableStage({
               )}
               <TabletopArt
                 topicSummary={topicSummary}
-                activeQuote={activeQuote}
+                activeQuote={
+                  preparingSpeaker && !isHostSpeaking ? "核校知乎原帖中…" : activeQuote
+                }
                 speakingSeatLabel={speakingSeat?.label}
                 isHostSpeaking={isHostSpeaking}
                 spotlightAngle={spotlightAngle}
@@ -599,12 +610,17 @@ export function RoundtableStage({
               {rightSeats.map((seat) => {
                 const realIdx = seats.findIndex((s) => s.seatId === seat.seatId);
                 const seatSpeaking = speakingSeatId === seat.seatId;
+                const seatPreparing = Boolean(
+                  preparingSpeaker && preparingSpeaker.seatId === seat.seatId
+                );
                 return (
                   <SeatChairCard
                     key={seat.seatId}
                     seat={seat}
                     idx={realIdx}
                     isSpeaking={seatSpeaking}
+                    isPreparing={seatPreparing}
+                    hasActiveSpeaker={Boolean(speakingSeatId)}
                     hasSpoken={Boolean(spokenSeatIds?.has(seat.seatId))}
                     isTargeted={targetSeatId === seat.seatId}
                     isBestMatch={bestMatchSeatId === seat.seatId}
@@ -694,18 +710,25 @@ export function RoundtableStage({
         <div className="grid grid-cols-1 gap-2.5 min-[420px]:grid-cols-2">
           {seats.map((seat, idx) => {
             const seatSpeaking = speakingSeatId === seat.seatId;
+            const seatPreparing = Boolean(
+              preparingSpeaker && preparingSpeaker.seatId === seat.seatId
+            );
             return (
               <SeatChairCard
                 key={seat.seatId}
                 seat={seat}
                 idx={idx}
                 isSpeaking={seatSpeaking}
+                isPreparing={seatPreparing}
+                hasActiveSpeaker={Boolean(speakingSeatId)}
                 hasSpoken={Boolean(spokenSeatIds?.has(seat.seatId))}
                 isTargeted={targetSeatId === seat.seatId}
                 isBestMatch={bestMatchSeatId === seat.seatId}
                 isBusy={isBusy}
                 topicKind={breakdown?.topicKind}
-                activeQuote={seatSpeaking ? activeQuote : undefined}
+                activeQuote={
+                  seatPreparing ? "核校知乎原帖中…" : seatSpeaking ? activeQuote : undefined
+                }
                 shockTag={seatShockTags?.[seat.seatId]}
                 onSelectSeat={onSelectSeat}
                 onOpenSources={onOpenSources}

@@ -99,7 +99,7 @@ export function LandingView({
 }: LandingViewProps) {
   const t = MESSAGES;
   return (
-    <div className="stage-fade-in space-y-7">
+    <div className="stage-fade-in space-y-5">
       {activeSession && activeSession.seats.length > 0 && (
         <div className="salon-card-subtle flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#c6d8f8] bg-gradient-to-r from-[#eaf2ff]/85 via-[#fffdf9] to-[#faf7f2] px-4 py-3">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -111,7 +111,7 @@ export function LandingView({
                 发现上次未散场的圆桌 · 已聊{" "}
                 <span className="tabular-nums text-[#1763e8]">{activeSession.turns.length}</span> 条
               </p>
-              <p className="truncate text-xs text-[#6c655d]">
+              <p className="truncate text-xs text-[#575049]">
                 「{activeSession.breakdown.summary}」
               </p>
             </div>
@@ -128,7 +128,7 @@ export function LandingView({
             <button
               type="button"
               onClick={onClearActiveSession}
-              className="tactile-btn min-h-8 rounded-lg border border-[#dfd2be] bg-[#fffdf9] px-2.5 py-1.5 text-xs font-medium text-[#6c655d] hover:border-[#c89d66] hover:bg-white"
+              className="tactile-btn min-h-8 rounded-lg border border-[#dfd2be] bg-[#fffdf9] px-2.5 py-1.5 text-xs font-medium text-[#575049] hover:border-[#c89d66] hover:bg-white"
             >
               忽略
             </button>
@@ -137,13 +137,13 @@ export function LandingView({
       )}
 
       <section className="grid items-center gap-6 lg:grid-cols-12">
-        <div className="space-y-4 lg:col-span-7">
+        <div className="space-y-3.5 lg:col-span-7">
           <div>
-            <h2 className="font-editorial text-[32px] font-semibold leading-[1.16] tracking-[-0.025em] text-[#1c1917] sm:text-[42px]">
+            <h2 className="font-editorial text-[32px] font-bold leading-[1.16] tracking-[-0.025em] text-[#1c1917] sm:text-[42px]">
               {t.heroTitle1}
               <span className="text-[#1763e8]">{t.heroTitle2}</span>
             </h2>
-            <p className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-medium text-[#8b5e2b]">
+            <p className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-medium text-[#8b5e2b]">
               <span className="inline-flex items-center gap-1.5">
                 <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-emerald-600" />
                 知乎真实经历
@@ -173,11 +173,11 @@ export function LandingView({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label
                 htmlFor="dilemma-input"
-                className="block text-xs font-semibold tracking-[0.02em] text-[#6c655d]"
+                className="block text-xs font-semibold tracking-[0.02em] text-[#575049]"
               >
                 {t.inputLabel}
               </label>
-              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#8c847a]">
+              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#6f6860]">
                 <Link2 className="h-3 w-3 shrink-0 text-[#1763e8]" strokeWidth={1.9} aria-hidden="true" />
                 <span>{t.zhihuUrlHint}</span>
               </span>
@@ -195,9 +195,9 @@ export function LandingView({
                 }
               }}
               placeholder={t.inputPlaceholder}
-              className="mt-2 w-full resize-none border-0 bg-transparent px-0 py-1 text-[15px] leading-[1.65] text-[#1c1917] placeholder:text-[#9a9186] focus:outline-none"
+              className="mt-2 w-full resize-none border-0 bg-transparent px-0 py-1 text-[15px] leading-[1.65] text-[#1c1917] placeholder:text-[#7a7269] focus:outline-none"
             />
-            <div className="mt-1 flex items-center justify-end text-[11px] tabular-nums text-[#8c847a]">
+            <div className="mt-1 flex items-center justify-end text-[11px] tabular-nums text-[#6f6860]">
               {loadingText ? (
                 <span role="status" className="font-medium text-[#1763e8]">
                   {loadingText}
@@ -259,14 +259,7 @@ export function LandingView({
         </div>
       </section>
 
-      <SalonAmbientHero
-        disabled={isBusy}
-        onTryZhihuUrl={() => {
-          onChangeRawInput(SAMPLE_ZHIHU_QUESTION_INPUT);
-          document.getElementById("dilemma-input")?.focus();
-        }}
-        onTryRandom={onRandomStarter}
-      />
+      <SalonAmbientHero />
 
       <ArchiveSection
         items={savedHistory}
@@ -280,7 +273,7 @@ export function LandingView({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#c89d66]" />
-            <h3 className="text-[11px] font-semibold tracking-[0.06em] text-[#6c655d]">
+            <h3 className="text-[11px] font-semibold tracking-[0.06em] text-[#575049]">
               {t.startersTitle}
             </h3>
           </div>
@@ -294,7 +287,7 @@ export function LandingView({
                 className={`tactile-btn min-h-8 rounded-full px-3 py-1 text-xs font-medium tabular-nums ${
                   categoryFilter === cat.key
                     ? "bg-[#1c1917] text-[#fbf7ef]"
-                    : "border border-[#dfd2be] bg-[#fffdf9] text-[#6c655d] hover:border-[#c89d66] hover:bg-white hover:text-[#1c1917]"
+                    : "border border-[#dfd2be] bg-[#fffdf9] text-[#575049] hover:border-[#c89d66] hover:bg-white hover:text-[#1c1917]"
                 }`}
               >
                 {cat.label}
@@ -303,7 +296,7 @@ export function LandingView({
           </div>
         </div>
 
-        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-2.5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {filteredStarters.map((item) => (
             <article
               key={item.id}
@@ -312,7 +305,7 @@ export function LandingView({
               <div>
                 <span
                   className={`inline-block rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
-                    CATEGORY_TAG_TONE[item.category] ?? "border-[#dfd2be] bg-[#faf7f2] text-[#6c655d]"
+                    CATEGORY_TAG_TONE[item.category] ?? "border-[#dfd2be] bg-[#faf7f2] text-[#575049]"
                   }`}
                 >
                   {item.tag}
@@ -320,7 +313,7 @@ export function LandingView({
                 <p className="mt-2.5 text-sm font-bold leading-[1.38] tracking-[-0.01em] text-[#1c1917]">
                   {item.title}
                 </p>
-                <p className="mt-1.5 line-clamp-2 text-xs leading-[1.55] text-[#6c655d]">
+                <p className="mt-1.5 line-clamp-2 text-xs leading-[1.55] text-[#575049]">
                   {item.prompt}
                 </p>
               </div>
@@ -338,7 +331,7 @@ export function LandingView({
                   type="button"
                   disabled={isBusy}
                   onClick={() => onOpenStarter(item.id, false)}
-                  className="tactile-btn min-h-9 rounded-xl px-2.5 py-1.5 text-xs font-medium text-[#6c655d] hover:bg-[#f4ece0]/80 hover:text-[#1c1917] disabled:opacity-40"
+                  className="tactile-btn min-h-9 rounded-xl px-2.5 py-1.5 text-xs font-medium text-[#575049] hover:bg-[#f4ece0]/80 hover:text-[#1c1917] disabled:opacity-40"
                 >
                   {t.viewAgenda}
                 </button>
@@ -353,11 +346,11 @@ export function LandingView({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#1763e8]" />
-              <h3 className="text-[11px] font-semibold tracking-[0.06em] text-[#6c655d]">
+              <h3 className="text-[11px] font-semibold tracking-[0.06em] text-[#575049]">
                 今日知乎热榜 · 直连原问题答主入座
               </h3>
             </div>
-            <span className="text-[11px] text-[#8c847a]">
+            <span className="text-[11px] text-[#6f6860]">
               自动区分个人抉择与公共观点交锋
             </span>
           </div>

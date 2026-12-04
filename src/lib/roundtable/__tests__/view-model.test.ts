@@ -70,6 +70,17 @@ describe("roundtable-view-model, clipboard deep links & leaning sampling", () =>
       })
     ).toBe("laptop");
 
+    expect(
+      deriveKanshanMood({
+        loadingText: null,
+        isConvening: false,
+        streamingTurnId: null,
+        speakingSeatId: null,
+        stage: "card",
+        isCardDrafting: true,
+      })
+    ).toBe("dribble");
+
     const spoken = deriveSpokenSeatIds(
       [
         {

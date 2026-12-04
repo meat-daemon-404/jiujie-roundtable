@@ -17,6 +17,7 @@ import {
   ThumbsUp,
   Volume2,
   VolumeX,
+  Zap,
 } from "lucide-react";
 import { MESSAGES } from "@/lib/i18n/messages";
 import { CITATION_ID, CITATION_SPLIT, SEAT_PALETTE } from "@/lib/roundtable/constants";
@@ -53,6 +54,7 @@ interface MinutesPanelProps {
   resonatedMap: Record<string, ResonatedPoint>;
   resonatedCount: number;
   streamingTurnId: string | null;
+  preparingSpeaker?: { seatId: string; speakerName: string } | null;
   isStreaming?: boolean;
   roundIndex: number;
   isBusy: boolean;
@@ -86,6 +88,7 @@ export function MinutesPanel({
   resonatedMap,
   resonatedCount,
   streamingTurnId,
+  preparingSpeaker = null,
   isStreaming,
   roundIndex,
   isBusy,
@@ -124,11 +127,11 @@ export function MinutesPanel({
 
   useEffect(() => {
     const el = scrollContainerRef.current;
-    if (!el || turns.length === 0) return;
+    if (!el || (turns.length === 0 && !preparingSpeaker)) return;
     if (stickToBottomRef.current) {
       el.scrollTop = el.scrollHeight;
     }
-  }, [turns]);
+  }, [turns, preparingSpeaker]);
 
   const lastHostTurnId = [...turns].reverse().find((item) => item.speakerType === "host")?.turnId;
 
@@ -457,6 +460,18 @@ export function MinutesPanel({
             (isStreamingThis || voice.speakingTurnId === turn.turnId || turn.turnId === lastHostTurnId);
           const seatStyle = sIdx >= 0 ? SEAT_PALETTE[sIdx % SEAT_PALETTE.length] : null;
 
+          const isUserShockTurn =
+            turn.speakerType === "user" &&
+            (turn.speakerName.includes("现实变数") || /^(?:💥\s*)?现实变数推演：/u.test(turn.content));
+          const isUserClashTurn =
+            turn.speakerType === "user" &&
+            !isUserShockTurn &&
+            (turn.speakerName.includes("点名追问") || /^(?:⚡\s*)?针对「/u.test(turn.content));
+          const displayTurnContent =
+            turn.speakerType === "user"
+              ? turn.content.replace(/^(?:⚡|💥)\s*/u, "")
+              : turn.content;
+
           return (
             <article
               key={turn.turnId}
@@ -466,7 +481,7 @@ export function MinutesPanel({
                   : turn.downgradedToSpeculation
                     ? "rounded-2xl border border-dashed border-amber-300/80 bg-amber-50/55 p-3.5 text-[#3d3833]"
                     : turn.speakerType === "host"
-                      ? "border-b border-[#ebe1d0]/85 pb-3.5 text-[#1c1917] last:border-b-0"
+                      ? "rounded-xl border border-[#ebe1d0]/80 bg-[#faf7f2]/90 px-3.5 py-2.5 text-[#1c1917]"
                       : isResonated
                         ? "rounded-2xl border border-emerald-200/85 bg-emerald-50/40 p-3.5 text-[#1c1917]"
                         : "border-b border-[#ebe1d0]/85 pb-3.5 text-[#1c1917] last:border-b-0"
@@ -475,6 +490,12 @@ export function MinutesPanel({
               <div className="mb-1.5 flex items-center justify-between gap-2 text-xs font-semibold">
                 <span className="flex min-w-0 items-center gap-2">
                   {sIdx >= 0 && <SeatAvatar index={sIdx} size={22} />}
+                  {isUserShockTurn && (
+                    <Zap className="h-3.5 w-3.5 shrink-0 text-amber-300" strokeWidth={2} aria-hidden="true" />
+                  )}
+                  {isUserClashTurn && (
+                    <Swords className="h-3.5 w-3.5 shrink-0 text-amber-300" strokeWidth={2} aria-hidden="true" />
+                  )}
                   {turn.speakerType === "host" &&
                     (isAnimatedHost ? (
                       // eslint-disable-next-line @next/next/no-img-element
@@ -534,7 +555,7 @@ export function MinutesPanel({
                   turn.speakerType === "user" ? "text-[#fbf7ef]" : "text-[#292524]"
                 }`}
               >
-                {renderTurnContent(turn.content)}
+                {renderTurnContent(displayTurnContent)}
                 {isStreamingThis && (
                   <span
                     aria-hidden="true"
@@ -617,6 +638,23 @@ export function MinutesPanel({
             </article>
           );
         })}
+
+        {preparingSpeaker && !streamingTurnId && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="stage-fade-in flex items-center gap-2 rounded-xl border border-[#ebe1d0] bg-[#faf7f2]/85 px-3 py-2 text-xs text-[#575049]"
+          >
+            <span
+              aria-hidden="true"
+              className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-[#1763e8] motion-reduce:animate-none"
+            />
+            <span className="truncate">
+              「<strong className="font-semibold text-[#1c1917]">{preparingSpeaker.speakerName}</strong>
+              」正在核校知乎原帖准备回应…
+            </span>
+          </div>
+        )}
       </div>
       {showJumpLatest && (
         <button

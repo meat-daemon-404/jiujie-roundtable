@@ -9,12 +9,32 @@ import type {
   ResonatedPoint,
   RoundtableSeat,
   RoundtableTurn,
+  ShockTestSummary,
   UserLeaningSnapshot,
 } from "../types";
 import {
   extractCompleteSentenceExcerpt,
   sanitizeContextForEvidenceWhitelist,
 } from "./shared";
+
+const RELATED_QUESTIONS_TIMEOUT_MS = 3_500;
+const ZHIDA_PERSPECTIVE_TIMEOUT_MS = 4_500;
+
+async function withTimeoutFallback<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  fallbackValue: T
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeoutPromise = new Promise<T>((resolve) => {
+    timer = setTimeout(() => resolve(fallbackValue), timeoutMs);
+  });
+  try {
+    return await Promise.race([promise, timeoutPromise]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
 
 function dedupeStrings(items: unknown, limit: number): string[] {
   if (!Array.isArray(items)) return [];
@@ -140,6 +160,7 @@ export async function generateDecisionCard(params: {
   includeZhida?: boolean;
   leaning?: UserLeaningSnapshot;
   resonatedPoints?: ResonatedPoint[];
+  testedShocks?: ShockTestSummary[];
   userContext?: string;
   signal?: AbortSignal;
 }): Promise<{ card: DecisionCard; mode: "llm" | "heuristic" }> {
@@ -150,10 +171,25 @@ export async function generateDecisionCard(params: {
     includeZhida,
     leaning,
     resonatedPoints = [],
+    testedShocks = [],
     userContext,
     signal,
   } = params;
   const cleanUserContext = userContext?.trim() || undefined;
+  const cleanTestedShocks = testedShocks
+    .filter((s) => s && typeof s.title === "string" && s.title.trim().length > 0)
+    .slice(0, 3)
+    .map((s) => ({
+      title: s.title.trim().slice(0, 60),
+      reactions: (Array.isArray(s.reactions) ? s.reactions : [])
+        .filter((r) => r && typeof r.seatLabel === "string" && typeof r.badge === "string")
+        .slice(0, 4)
+        .map((r) => ({
+          seatLabel: r.seatLabel.trim().slice(0, 32),
+          badge: r.badge.trim().slice(0, 40),
+          tone: r.tone,
+        })),
+    }));
   const sources = Array.from(
     new Map(seats.flatMap((s) => s.experiences.map((e) => [e.sourceId, e.source]))).values()
   );
@@ -181,37 +217,45 @@ export async function generateDecisionCard(params: {
   const llm = createLlmClient();
 
   const relatedPromise: Promise<Array<{ title: string; url: string }>> = zhihu.isConfigured
-    ? (async () => {
-        try {
-          const recQuery = breakdown.options.slice(0, 2).join(" ") || breakdown.summary.slice(0, 16);
-          const rec = await zhihu.recommendQuestions(recQuery, 3);
-          return (rec.Items || [])
-            .filter((it) => it.Title && it.Url && isAllowedZhihuUrl(it.Url))
-            .slice(0, 3)
-            .map((it) => ({ title: it.Title, url: it.Url }));
-        } catch {
-          return [];
-        }
-      })()
+    ? withTimeoutFallback(
+        (async () => {
+          try {
+            const recQuery = breakdown.options.slice(0, 2).join(" ") || breakdown.summary.slice(0, 16);
+            const rec = await zhihu.recommendQuestions(recQuery, 3);
+            return (rec.Items || [])
+              .filter((it) => it.Title && it.Url && isAllowedZhihuUrl(it.Url))
+              .slice(0, 3)
+              .map((it) => ({ title: it.Title, url: it.Url }));
+          } catch {
+            return [];
+          }
+        })(),
+        RELATED_QUESTIONS_TIMEOUT_MS,
+        []
+      )
     : Promise.resolve([]);
 
   const zhidaPromise: Promise<string | undefined> =
     includeZhida && zhihu.isConfigured
-      ? (async () => {
-          try {
-            const resp = await zhihu.askZhida("zhida-fast-1p5", [
-              {
-                role: "user",
-                content: isDebate
-                  ? `请用 100 字以内客观概括这个公共热议议题最核心的多方争议焦点与判断依据：${breakdown.summary}`
-                  : `请用 100 字以内客观概括这个纠结最关键的权衡点：${breakdown.summary}`,
-              },
-            ]);
-            return resp.choices?.[0]?.message?.content?.trim();
-          } catch {
-            return undefined;
-          }
-        })()
+      ? withTimeoutFallback(
+          (async () => {
+            try {
+              const resp = await zhihu.askZhida("zhida-fast-1p5", [
+                {
+                  role: "user",
+                  content: isDebate
+                    ? `请用 100 字以内客观概括这个公共热议议题最核心的多方争议焦点与判断依据：${breakdown.summary}`
+                    : `请用 100 字以内客观概括这个纠结最关键的权衡点：${breakdown.summary}`,
+                },
+              ]);
+              return resp.choices?.[0]?.message?.content?.trim();
+            } catch {
+              return undefined;
+            }
+          })(),
+          ZHIDA_PERSPECTIVE_TIMEOUT_MS,
+          undefined
+        )
       : Promise.resolve(undefined);
 
   const safeContextWhitelist = sanitizeContextForEvidenceWhitelist(cleanUserContext);
@@ -387,22 +431,31 @@ export async function generateDecisionCard(params: {
         ],
     nextStepActions: isDebate
       ? [
+          ...(cleanTestedShocks.length > 0
+            ? [`对照核查「${cleanTestedShocks[0].title}」这一变数在各派原帖中的真实边界`]
+            : []),
           `点开上方 1–2 篇高赞原帖，对照核验「${breakdown.options[0] ?? "主派观点"}」的一手论据`,
           `再深读一篇反方席位原帖，标出最让你意外的 1 个盲区事实`,
           "用 7 天时间观察后续一手进展，不被单一热搜情绪带节奏",
-        ]
+        ].slice(0, 3)
       : [
+          ...(cleanTestedShocks.length > 0
+            ? [`围绕刚压测的「${cleanTestedShocks[0].title}」，写下你的最低止损退路`]
+            : []),
           `今晚花 15 分钟写下选「${breakdown.options[0] ?? "方案 A"}」最坏情况的兜底方案`,
           `找一位真实走过「${breakdown.options[1] ?? "方案 B"}」的前辈或知乎高赞答主深读其复盘`,
           "给自己定一个明确的 7 天决策截止日，避免无限期精神内耗",
-        ],
+        ].slice(0, 3),
     hostNote: isDebate
       ? "热点讨论越喧嚣，越值得把正反两派一线亲历摆在同一张桌上对照看清。"
-      : "没有完美无缺的路，只有你愿意承担其代价、也享受其收获的路。把决定权握在自己手里。",
+      : cleanTestedShocks.length > 0
+        ? `连「${cleanTestedShocks[0].title}」都提前放到桌上推演过了，把兜底线写清楚，决定权稳稳握在你自己手里。`
+        : "没有完美无缺的路，只有你愿意承担其代价、也享受其收获的路。把决定权握在自己手里。",
     zhidaPerspective,
     leaningShiftSummary,
     leaning,
     resonatedPoints,
+    ...(cleanTestedShocks.length > 0 ? { testedShocks: cleanTestedShocks } : {}),
     relatedQuestions,
     participatingSeatCount,
     totalSeatCount,
@@ -431,6 +484,7 @@ export async function generateDecisionCard(params: {
             content: isDebate
               ? `你是刘看山，请根据刚刚围绕知乎热议议题的多视角圆桌讨论、用户关注视角（若有）与立场变化，生成一张清晰、克制、中立的「多方观点复盘卡」JSON（沿用决策卡字段结构）。
 若输入包含 userContext，请优先回应用户关心的视角（严禁把传闻写进原帖引用）。
+若输入包含 testedShocks（本场压力测试变数与各席抗压边界），请在 commonPitfalls、nextStepActions 或 hostNote 中自然呼应用户刚压测过的关键变数，让复盘与现场推演闭环。
 字段：
 - dilemmaTitle: string（≤24字中性议题标题）
 - topFactors: string[]（3-4个最关键争论焦点）
@@ -444,6 +498,7 @@ export async function generateDecisionCard(params: {
 - hostNote: string（刘看山的一句冷静敏锐的思辨收尾，点出这场争论最值得持续观察的切口，不说教、不站队，≤50字）`
               : `你是刘看山，请根据刚刚的圆桌讨论、用户补充的个人处境（若有）和用户内心倾向变化，为用户生成一张清晰、克制、有温度的「个人决策卡」JSON。
 若输入包含 userContext，请让 optionFits、commonPitfalls、nextStepActions、hostNote 重点贴合用户补充的处境与顾虑（同时 futureLetters 仍须严格忠实对应知乎原帖，绝不编造原帖未提及的数值或细节）。
+若输入包含 testedShocks（本场压力测试变数与各席抗压边界），请在 commonPitfalls、nextStepActions 或 hostNote 中自然呼应用户刚压测过的关键变数，让复盘与现场推演闭环。
 字段：
 - dilemmaTitle: string（≤24字标题）
 - topFactors: string[]（3-4个最关键考量因素，按重要性排序）
@@ -465,6 +520,14 @@ export async function generateDecisionCard(params: {
               ...(cleanUserContext ? { userContext: cleanUserContext } : {}),
               leaningShiftSummary,
               resonatedPoints: resonatedPoints.map((r) => `${r.speakerName}: ${r.excerpt}`),
+              ...(cleanTestedShocks.length > 0
+                ? {
+                    testedShocks: cleanTestedShocks.map((s) => ({
+                      title: s.title,
+                      reactions: s.reactions.map((r) => `${r.seatLabel}: ${r.badge}`),
+                    })),
+                  }
+                : {}),
               seatEvidence: seats.map((s) => ({
                 label: s.label,
                 stanceTag: s.stanceTag,
@@ -479,7 +542,7 @@ export async function generateDecisionCard(params: {
             }),
           },
         ],
-        { tier: "main", temperature: 0.55, maxTokens: 1450, timeoutMs: 22_000, signal }
+        { tier: "main", temperature: 0.55, maxTokens: 1150, timeoutMs: 22_000, signal }
       ),
       relatedPromise,
       zhidaPromise,
@@ -566,6 +629,7 @@ export async function generateDecisionCard(params: {
         leaningShiftSummary,
         leaning,
         resonatedPoints,
+        ...(cleanTestedShocks.length > 0 ? { testedShocks: cleanTestedShocks } : {}),
         relatedQuestions,
         participatingSeatCount,
         totalSeatCount,

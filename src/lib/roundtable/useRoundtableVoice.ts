@@ -131,6 +131,12 @@ export function pickVoiceForSpeaker<T extends Pick<SpeechSynthesisVoice, "name" 
   return pool[idx];
 }
 
+export function computeChunkWatchdogMs(chunkLength: number, playbackRate = 1): number {
+  const safeLen = Math.max(0, Number.isFinite(chunkLength) ? chunkLength : 0);
+  const safeRate = Number.isFinite(playbackRate) && playbackRate > 0 ? playbackRate : 1;
+  return Math.max(10_000, Math.round((safeLen * 420) / safeRate));
+}
+
 const noopSubscribe = () => () => {};
 const getSpeechSupported = () => typeof window !== "undefined" && "speechSynthesis" in window;
 const getServerSpeechSupported = () => false;
@@ -179,6 +185,7 @@ export function useRoundtableVoice() {
   const playGenRef = useRef(0);
   const activeUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
   const cancelResumeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const chunkWatchdogTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const speechErrorToastedRef = useRef(false);
   const pumpQueueRef = useRef<() => void>(() => {});
 
@@ -186,6 +193,13 @@ export function useRoundtableVoice() {
     if (cancelResumeTimerRef.current !== null) {
       clearTimeout(cancelResumeTimerRef.current);
       cancelResumeTimerRef.current = null;
+    }
+  }, []);
+
+  const clearChunkWatchdog = useCallback(() => {
+    if (chunkWatchdogTimerRef.current !== null) {
+      clearTimeout(chunkWatchdogTimerRef.current);
+      chunkWatchdogTimerRef.current = null;
     }
   }, []);
 
@@ -246,6 +260,7 @@ export function useRoundtableVoice() {
       setSpeakingTurnId(next.turnId);
 
       const speakChunkAt = (chunkIdx: number) => {
+        clearChunkWatchdog();
         if (gen !== playGenRef.current) return;
         if (chunkIdx >= chunks.length) {
           currentItemRef.current = null;
@@ -256,7 +271,8 @@ export function useRoundtableVoice() {
           return;
         }
 
-        const utterance = new SpeechSynthesisUtterance(chunks[chunkIdx]);
+        const chunkText = chunks[chunkIdx];
+        const utterance = new SpeechSynthesisUtterance(chunkText);
         utterance.lang = "zh-CN";
         if (voice) utterance.voice = voice;
         utterance.pitch = pitch;
@@ -267,6 +283,7 @@ export function useRoundtableVoice() {
         const advance = () => {
           if (settled || gen !== playGenRef.current) return;
           settled = true;
+          clearChunkWatchdog();
           speakChunkAt(chunkIdx + 1);
         };
         utterance.onend = advance;
@@ -284,15 +301,22 @@ export function useRoundtableVoice() {
         if (synth.paused) {
           synth.resume();
         }
+        // Per-chunk watchdog prevents silent Chrome/Edge utterance drops from freezing playback
+        chunkWatchdogTimerRef.current = setTimeout(() => {
+          if (settled || gen !== playGenRef.current) return;
+          synth.cancel();
+          advance();
+        }, computeChunkWatchdogMs(chunkText.length, rate));
         synth.speak(utterance);
       };
 
       speakChunkAt(0);
     };
-  }, []);
+  }, [clearChunkWatchdog]);
 
   const stop = useCallback(() => {
     clearCancelResumeTimer();
+    clearChunkWatchdog();
     playGenRef.current += 1;
     currentItemRef.current = null;
     activeUtteranceRef.current = null;
@@ -303,7 +327,7 @@ export function useRoundtableVoice() {
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
     }
-  }, [clearCancelResumeTimer]);
+  }, [clearCancelResumeTimer, clearChunkWatchdog]);
 
   const enqueue = useCallback((item: VoiceQueueItem) => {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
@@ -341,13 +365,14 @@ export function useRoundtableVoice() {
   const skipNext = useCallback(() => {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
     clearCancelResumeTimer();
+    clearChunkWatchdog();
     const gen = ++playGenRef.current;
     currentItemRef.current = null;
     activeUtteranceRef.current = null;
     isPlayingRef.current = false;
     window.speechSynthesis.cancel();
     schedulePumpAfterCancel(gen);
-  }, [clearCancelResumeTimer, schedulePumpAfterCancel]);
+  }, [clearCancelResumeTimer, clearChunkWatchdog, schedulePumpAfterCancel]);
 
   const cyclePlaybackRate = useCallback(() => {
     const nextRate: PlaybackSpeed =
@@ -362,6 +387,7 @@ export function useRoundtableVoice() {
       "speechSynthesis" in window
     ) {
       clearCancelResumeTimer();
+      clearChunkWatchdog();
       const activeItem = currentItemRef.current;
       queueRef.current.unshift(activeItem);
       const gen = ++playGenRef.current;
@@ -371,7 +397,7 @@ export function useRoundtableVoice() {
       window.speechSynthesis.cancel();
       schedulePumpAfterCancel(gen);
     }
-  }, [clearCancelResumeTimer, schedulePumpAfterCancel]);
+  }, [clearCancelResumeTimer, clearChunkWatchdog, schedulePumpAfterCancel]);
 
   const toggleVoiceMode = useCallback(() => {
     const next = !voiceModeRef.current;
@@ -385,6 +411,7 @@ export function useRoundtableVoice() {
   useEffect(() => {
     return () => {
       clearCancelResumeTimer();
+      clearChunkWatchdog();
       playGenRef.current += 1;
       currentItemRef.current = null;
       activeUtteranceRef.current = null;
@@ -394,7 +421,7 @@ export function useRoundtableVoice() {
         window.speechSynthesis.cancel();
       }
     };
-  }, [clearCancelResumeTimer]);
+  }, [clearCancelResumeTimer, clearChunkWatchdog]);
 
   return {
     supported: supported && hasChineseVoice,

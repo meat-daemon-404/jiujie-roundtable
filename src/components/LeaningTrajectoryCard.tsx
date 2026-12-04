@@ -21,12 +21,15 @@ export function LeaningTrajectoryCard({
   const [checkInVal, setCheckInVal] = useState(leaning.currentValue);
   const t = MESSAGES;
 
-  const milestones = leaning.history && leaning.history.length >= 3
-    ? sampleLeaningMilestones(leaning.history)
-    : null;
+  const hasCurve = Boolean(
+    leaning.history &&
+      leaning.history.length >= 2 &&
+      (leaning.history.length >= 3 || leaning.initialValue !== leaning.currentValue)
+  );
+  const milestones = hasCurve && leaning.history ? sampleLeaningMilestones(leaning.history) : null;
 
   return (
-    <div className="print-avoid-break mt-4 rounded-2xl border border-[#dfd2be] bg-[#faf7f2] px-4 py-3.5">
+    <div className="print-avoid-break mt-3 rounded-2xl border border-[#dfd2be] bg-[#faf7f2] px-4 py-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <span className="inline-flex items-center gap-1.5 font-semibold text-[#1c1917]">
           {isDebate ? (
@@ -134,10 +137,10 @@ export function LeaningTrajectoryCard({
       </div>
 
       {milestones && (
-        <div className="mt-3 rounded-xl border border-[#ebe1d0] bg-[#fffdf9] px-3 py-2">
+        <div className="mt-2 rounded-xl border border-[#ebe1d0] bg-[#fffdf9] px-3 py-1.5">
           <svg
             viewBox="0 0 360 80"
-            className="h-[74px] w-full overflow-visible"
+            className="h-[64px] w-full overflow-visible"
             role="img"
             aria-label={isDebate ? "观点认同度变化折线图" : "内心倾向变化折线图"}
           >

@@ -1,7 +1,7 @@
 import { createLlmClient } from "@/lib/llm/client";
 import { createZhihuClient, ZhihuApiError } from "@/lib/zhihu/client";
 import type { ZhihuSearchItem } from "@/lib/zhihu/types";
-import { findMatchingPreset } from "../presets";
+import { findMatchingPreset, type PresetDilemma } from "../presets";
 import { isAllowedZhihuUrl, signRoundtableSeats } from "../seat-token";
 import { saveServerRoundtableSession } from "../session-store";
 import { enrichSeatSimilarity } from "../similarity";
@@ -44,6 +44,24 @@ function normalizeRecordUrl(record: ExperienceRecord): ExperienceRecord {
   };
 }
 
+function isPresetTopicRelevant(preset: PresetDilemma, breakdown: DilemmaBreakdown): boolean {
+  const queryText = `${breakdown.rawInput} ${breakdown.summary} ${breakdown.options.join(" ")}`.toLowerCase();
+  if (preset.rawInput.trim() === breakdown.rawInput.trim()) return true;
+  const tagTokens = preset.tag
+    .toLowerCase()
+    .split(/[\s/·与、，,]+/)
+    .map((t) => t.trim())
+    .filter((t) => t.length >= 2);
+  if (tagTokens.some((tok) => queryText.includes(tok))) return true;
+  const titleTerms = [preset.title, ...preset.breakdown.options]
+    .join(" ")
+    .toLowerCase()
+    .split(/[\s/：:？?、，,vs]+/)
+    .map((t) => t.trim())
+    .filter((t) => t.length >= 2);
+  return titleTerms.some((term) => queryText.includes(term));
+}
+
 export async function conveneRoundtable(
   breakdown: DilemmaBreakdown,
   followUpNote?: string,
@@ -56,6 +74,7 @@ export async function conveneRoundtable(
   sessionId: string;
   degraded: boolean;
   degradedReason?: string;
+  fallbackTopicMismatch?: boolean;
   mode:
     | "live_question_url"
     | "live_question_hybrid"
@@ -134,6 +153,7 @@ export async function conveneRoundtable(
     const usedDirectQuestionUrl = directRecords.length >= 4;
     const allItems: ZhihuSearchItem[] = [];
     let lastSearchError: unknown = null;
+    const triedQueries = new Set<string>();
     if (directRecords.length < 8) {
       // 2 high-signal search queries yield ~20 real Zhihu posts — overlap network RTT while global pacer protects QPS
       const rawQueries = breakdown.searchQueries.filter((q) => typeof q === "string" && q.trim());
@@ -142,6 +162,7 @@ export async function conveneRoundtable(
         0,
         usedDirectQuestionUrl ? 1 : 2
       );
+      queries.forEach((q) => triedQueries.add(q.trim()));
       const settled = await Promise.allSettled(queries.map((q) => zhihu.zhihuSearch(q, 10)));
       settled.forEach((outcome, idx) => {
         if (outcome.status === "fulfilled") {
@@ -156,27 +177,57 @@ export async function conveneRoundtable(
       });
     }
 
-    const rawFetched = directRawCount + allItems.length;
-    const searchRecords = scoreAndClassifyHeuristic(allItems, breakdown.options);
-    const mergedMap = new Map<string, ExperienceRecord>();
-    const seenCanonicalUrls = new Set<string>();
-    const questionUrlKey = breakdown.sourceQuestionUrl
-      ? canonicalUrlKey(normalizeHttpsUrl(breakdown.sourceQuestionUrl))
-      : null;
-    for (const rawRecord of [...directRecords, ...searchRecords]) {
-      const r = normalizeRecordUrl(rawRecord);
-      if (!isAllowedZhihuUrl(r.source.url)) continue;
-      if (mergedMap.has(r.sourceId)) continue;
-      const urlKey = canonicalUrlKey(r.source.url);
-      const isBareQuestionFallback =
-        r.source.origin === "direct_question" && questionUrlKey !== null && urlKey === questionUrlKey;
-      if (urlKey && !isBareQuestionFallback) {
-        if (seenCanonicalUrls.has(urlKey)) continue;
-        seenCanonicalUrls.add(urlKey);
+    const collectValidCandidates = (items: ZhihuSearchItem[]): ExperienceRecord[] => {
+      const searchRecords = scoreAndClassifyHeuristic(items, breakdown.options);
+      const mergedMap = new Map<string, ExperienceRecord>();
+      const seenCanonicalUrls = new Set<string>();
+      const questionUrlKey = breakdown.sourceQuestionUrl
+        ? canonicalUrlKey(normalizeHttpsUrl(breakdown.sourceQuestionUrl))
+        : null;
+      for (const rawRecord of [...directRecords, ...searchRecords]) {
+        const r = normalizeRecordUrl(rawRecord);
+        if (!isAllowedZhihuUrl(r.source.url)) continue;
+        if (mergedMap.has(r.sourceId)) continue;
+        const urlKey = canonicalUrlKey(r.source.url);
+        const isBareQuestionFallback =
+          r.source.origin === "direct_question" && questionUrlKey !== null && urlKey === questionUrlKey;
+        if (urlKey && !isBareQuestionFallback) {
+          if (seenCanonicalUrls.has(urlKey)) continue;
+          seenCanonicalUrls.add(urlKey);
+        }
+        mergedMap.set(r.sourceId, r);
       }
-      mergedMap.set(r.sourceId, r);
+      return Array.from(mergedMap.values());
+    };
+
+    let validCandidates = collectValidCandidates(allItems);
+    const hitRateLimit = lastSearchError instanceof ZhihuApiError && lastSearchError.isRateLimited;
+    if (validCandidates.length === 0 && !hitRateLimit) {
+      const broadenedQuery = breakdown.options
+        .map((opt) => opt.trim())
+        .filter(Boolean)
+        .join(" ")
+        .slice(0, 40)
+        .trim();
+      if (broadenedQuery && !triedQueries.has(broadenedQuery)) {
+        triedQueries.add(broadenedQuery);
+        try {
+          const broadened = await zhihu.zhihuSearch(broadenedQuery, 10);
+          if (Array.isArray(broadened?.Items) && broadened.Items.length > 0) {
+            allItems.push(...broadened.Items);
+            validCandidates = collectValidCandidates(allItems);
+          }
+        } catch (retryErr) {
+          lastSearchError = retryErr;
+          console.warn(
+            `[conveneRoundtable] broadened zhihuSearch failed for "${broadenedQuery}":`,
+            retryErr instanceof Error ? retryErr.message : retryErr
+          );
+        }
+      }
     }
-    const validCandidates = Array.from(mergedMap.values());
+
+    const rawFetched = directRawCount + allItems.length;
     if (validCandidates.length === 0 && lastSearchError) {
       throw lastSearchError;
     }
@@ -185,6 +236,7 @@ export async function conveneRoundtable(
 
     if (ranked.length === 0) {
       const fallback = findMatchingPreset(undefined, breakdown.rawInput);
+      const topicMismatch = !isPresetTopicRelevant(fallback, breakdown);
       const enriched = enrichSeatSimilarity(fallback.seats, breakdown, {
         followUpNote,
         hasUserBackground: false,
@@ -199,6 +251,7 @@ export async function conveneRoundtable(
         ...attachAuth(enriched),
         degraded: true,
         degradedReason: "当前检索词未命中足够的知乎回答，已切换预置真实示例供体验，建议换个更具体的说法再试。",
+        ...(topicMismatch ? { fallbackTopicMismatch: true } : {}),
         mode: "preset_fallback",
       };
     }
@@ -384,6 +437,7 @@ export async function conveneRoundtable(
     if (options?.signal?.aborted) throw err;
     const isRateLimit = err instanceof ZhihuApiError && err.isRateLimited;
     const fallback = findMatchingPreset(undefined, breakdown.rawInput);
+    const topicMismatch = !isPresetTopicRelevant(fallback, breakdown);
     const enriched = enrichSeatSimilarity(fallback.seats, breakdown, {
       followUpNote,
       hasUserBackground: false,
@@ -400,6 +454,7 @@ export async function conveneRoundtable(
       degradedReason: isRateLimit
         ? "知乎开放平台当前触发限流或额度上限（30001），已切换预置真实示例供继续体验。"
         : "知乎接口暂时超时或不可用，已切换预置示例，稍后可重试实时召集。",
+      ...(topicMismatch ? { fallbackTopicMismatch: true } : {}),
       mode: "preset_fallback",
     };
   }

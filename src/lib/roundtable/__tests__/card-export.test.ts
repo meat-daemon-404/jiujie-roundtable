@@ -320,7 +320,8 @@ describe("stackPosterBlocks", () => {
     expect(POSTER_THEME.hairlineSoft).toBe("#ebe1d0");
     expect(POSTER_THEME.ink).toBe("#1c1917");
     expect(POSTER_THEME.inkBody).toBe("#3d3833");
-    expect(POSTER_THEME.inkMuted).toBe("#6c655d");
+    expect(POSTER_THEME.inkMuted).toBe("#575049");
+    expect(POSTER_THEME.inkFaint).toBe("#6f6860");
     expect(POSTER_THEME.trajectoryMidline).toBe("#d6c7b0");
     expect(POSTER_THEME.darkAnchor).toBe("#1c1917");
     expect(POSTER_THEME.brass).toBe("#c89d66");
@@ -328,6 +329,7 @@ describe("stackPosterBlocks", () => {
     const allThemeValues = Object.values(POSTER_THEME).join(" ").toLowerCase();
     expect(allThemeValues).not.toContain("#cbd5e1");
     expect(allThemeValues).not.toContain("#64748b");
+    expect(allThemeValues).not.toContain("simsun");
     expect(allThemeValues).not.toContain("http://");
     expect(allThemeValues).not.toContain("https://");
   });

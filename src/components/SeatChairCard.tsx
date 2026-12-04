@@ -62,6 +62,8 @@ export function SeatChairCard({
   seat,
   idx,
   isSpeaking,
+  isPreparing = false,
+  hasActiveSpeaker = false,
   hasSpoken,
   isTargeted,
   isBestMatch,
@@ -75,6 +77,8 @@ export function SeatChairCard({
   seat: RoundtableSeat;
   idx: number;
   isSpeaking: boolean;
+  isPreparing?: boolean;
+  hasActiveSpeaker?: boolean;
   hasSpoken: boolean;
   isTargeted: boolean;
   isBestMatch: boolean;
@@ -90,13 +94,18 @@ export function SeatChairCard({
   const isDebate = topicKind === "public_debate";
   const allSources = seat.experiences.map((e) => e.source);
   const firstSrc = allSources[0];
+  const isDimmed = hasActiveSpeaker && !isSpeaking && !isTargeted;
 
   return (
     <div
-      className={`relative rounded-2xl border p-3 backdrop-blur transition-[border-color,background-color,box-shadow] ${
-        isSpeaking || isTargeted
-          ? `${p.bg} ${p.border} ${p.ring}`
-          : "salon-card-subtle salon-hover-lift border-[#e4d7c2] bg-[#fffdf9]/95 hover:border-[#c89d66] hover:bg-white hover:shadow-[0_10px_24px_-14px_rgba(84,53,21,0.28)]"
+      className={`relative rounded-2xl border p-3 backdrop-blur transition-[border-color,background-color,box-shadow,opacity,transform] duration-200 ${
+        isSpeaking
+          ? `${p.bg} ${p.border} ${p.ring} scale-[1.015] motion-reduce:scale-100`
+          : isTargeted
+            ? `${p.bg} ${p.border} ${p.ring}`
+            : `salon-card-subtle salon-hover-lift border-[#e4d7c2] bg-[#fffdf9]/95 hover:border-[#c89d66] hover:bg-white hover:shadow-[0_10px_24px_-14px_rgba(84,53,21,0.28)] ${
+                isDimmed ? "opacity-[0.82]" : ""
+              }`
       }`}
     >
       {isSpeaking && (
@@ -149,7 +158,10 @@ export function SeatChairCard({
           </span>
         )}
         {isSpeaking ? (
-          <span className="ml-auto inline-flex items-center">
+          <span className="ml-auto inline-flex shrink-0 items-center gap-1.5">
+            <span className="text-[11px] font-semibold text-[#1763e8]">
+              {isPreparing ? "核校中" : "发言中"}
+            </span>
             <VoiceBars colorClass={p.dot} />
           </span>
         ) : hasSpoken ? (

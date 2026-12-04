@@ -20,11 +20,11 @@
   --salon-brass: #c89d66;
   --salon-brass-deep: #8b5e2b;
 
-  /* === Warm Ink Hierarchy === */
+  /* === Warm Ink Hierarchy (projector-safe AA contrast on warm parchment) === */
   --foreground: #1c1917;
   --ink-body: #3d3833;
-  --ink-muted: #6c655d;
-  --ink-faint: #8c847a;
+  --ink-muted: #575049;
+  --ink-faint: #6f6860;
 
   /* === Brand & Interactive Primary === */
   --zhihu-blue: #1763e8;
@@ -373,18 +373,33 @@ body {
   scrollbar-color: rgba(180, 146, 102, 0.42) transparent;
 }
 
-/* Projection / 1080p Demo Mode (?demo=1): scales Tailwind rem typography +12.5% while preserving Hero hierarchy */
+/* Projection / 1080p Demo Mode (?demo=1): scales Tailwind rem typography +12.5% while preserving Hero & Tabletop geometry */
 html.demo-mode {
   font-size: 18px;
+}
+
+html.demo-mode .max-w-7xl {
+  max-width: 1440px;
 }
 
 .demo-mode [class*="text-[11px]"] {
   font-size: 13px;
 }
 
+/* Shield fixed 208x208 oak tabletop interior from 11px -> 13px bump so nameplate/summary never clip */
+.demo-mode .salon-tabletop [class*="text-[11px]"] {
+  font-size: 11px;
+}
+
 .demo-mode .minutes-scroll p {
   font-size: 16px;
   line-height: 1.68;
+}
+
+.demo-mode .decision-card-printable p,
+.demo-mode .decision-card-printable li {
+  font-size: 15.5px;
+  line-height: 1.66;
 }
 
 /* Modal dialog scroll containment + gentle open entrance (modern-web-guidance) */

@@ -48,8 +48,11 @@ export function deriveKanshanMood(params: {
   streamingTurnId: string | null;
   speakingSeatId: string | null;
   stage: RoundtableStageKey;
+  isCardDrafting?: boolean;
 }): KanshanMood {
-  const { loadingText, isConvening, streamingTurnId, speakingSeatId, stage } = params;
+  const { loadingText, isConvening, streamingTurnId, speakingSeatId, stage, isCardDrafting } =
+    params;
+  if (isCardDrafting) return "dribble";
   if (loadingText || isConvening) return "laptop";
   if (streamingTurnId) return speakingSeatId ? "idle" : "sway";
   if (stage === "input") return "wave";

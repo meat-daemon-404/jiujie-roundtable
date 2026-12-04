@@ -9,6 +9,31 @@ import {
   normalizeShockScenarios,
 } from "./shared";
 
+function buildBareUrlGuidanceBreakdown(
+  rawInput: string,
+  detectedUrl: string,
+  preferredTopicKind?: "personal_choice" | "public_debate"
+): DilemmaBreakdown {
+  const topicKind = preferredTopicKind ?? "personal_choice";
+  const keyFactors = ["补充两个纠结选项", "补充当下背景约束", "直接换一个公开热门问题"];
+  return {
+    rawInput: rawInput.trim(),
+    summary: "暂未读到该知乎链接的公开回答，请补充一句话说明你的纠结",
+    options: ["补充具体纠结再开桌", "先体验相关高频圆桌"],
+    keyFactors,
+    userProfile: {
+      stage: "待补充议题",
+    },
+    searchQueries: [],
+    followUpQuestions: [
+      "未能直接读取到这条知乎链接的公开回答，请用一句话补充你最纠结的两个选项（例如“大厂还是国企”），刘看山立刻为你召集亲历者！",
+    ],
+    sourceQuestionUrl: detectedUrl,
+    topicKind,
+    quickContextChips: normalizeQuickContextChips([], keyFactors, topicKind),
+  };
+}
+
 export async function analyzeDilemma(
   rawInput: string,
   explicitQuestionUrl?: string,
@@ -23,11 +48,14 @@ export async function analyzeDilemma(
     (explicitQuestionUrl ? extractZhihuQuestionUrl(explicitQuestionUrl) : null) ??
     extractZhihuQuestionUrl(rawInput);
   const noteWithoutUrl = stripZhihuUrls(rawInput);
+  const isBareUrlInput = Boolean(detectedUrl && noteWithoutUrl.length < 4);
 
   let questionAnswerSnippets: string[] = [];
+  let zhihuAttempted = false;
   if (detectedUrl) {
     const zhihu = createZhihuClient();
     if (zhihu.isConfigured) {
+      zhihuAttempted = true;
       try {
         // Align limit=20 with conveneRoundtable so URL-direct flows hit the 30-min LRU cache in 0ms
         const qa = await zhihu.getQuestionAnswers(detectedUrl, 0, 20);
@@ -42,9 +70,23 @@ export async function analyzeDilemma(
     }
   }
 
+  // Bare Zhihu URL yielded 0 readable answers via Open Platform: never feed raw URL into LLM/heuristic as topic
+  if (isBareUrlInput && detectedUrl && zhihuAttempted && questionAnswerSnippets.length === 0) {
+    return {
+      breakdown: buildBareUrlGuidanceBreakdown(rawInput, detectedUrl, preferredTopicKind),
+      mode: "heuristic",
+    };
+  }
+
   const llm = createLlmClient();
   const baseTextForFallback = noteWithoutUrl.length >= 4 ? noteWithoutUrl : rawInput;
   if (!llm.isConfigured) {
+    if (isBareUrlInput && detectedUrl && questionAnswerSnippets.length === 0) {
+      return {
+        breakdown: buildBareUrlGuidanceBreakdown(rawInput, detectedUrl, preferredTopicKind),
+        mode: "heuristic",
+      };
+    }
     const fb = heuristicBreakdown(baseTextForFallback);
     const finalKind = preferredTopicKind ?? fb.topicKind ?? "personal_choice";
     return {
@@ -162,6 +204,12 @@ export async function analyzeDilemma(
       "[analyzeDilemma] LLM breakdown fell back to heuristic:",
       err instanceof Error ? err.message : err
     );
+    if (isBareUrlInput && detectedUrl && questionAnswerSnippets.length === 0) {
+      return {
+        breakdown: buildBareUrlGuidanceBreakdown(rawInput, detectedUrl, preferredTopicKind),
+        mode: "heuristic",
+      };
+    }
     const fb = heuristicBreakdown(baseTextForFallback);
     const finalKind = preferredTopicKind ?? fb.topicKind ?? "personal_choice";
     return {

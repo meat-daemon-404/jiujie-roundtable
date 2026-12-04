@@ -59,10 +59,20 @@ export class LlmClient {
     } else {
       const fbKey = (process.env.LLM_FALLBACK_API_KEY || "").trim();
       const fbBase = (process.env.LLM_FALLBACK_BASE_URL || "").replace(/\/+$/, "").trim();
-      const fbModel = (process.env.LLM_FALLBACK_MODEL || this.primary.mainModel).trim();
+      const fbLegacyModel = (process.env.LLM_FALLBACK_MODEL || "").trim();
+      const fbMainModel = (
+        process.env.LLM_FALLBACK_MODEL_MAIN ||
+        fbLegacyModel ||
+        this.primary.mainModel
+      ).trim();
+      const fbFastModel = (
+        process.env.LLM_FALLBACK_MODEL_FAST ||
+        fbLegacyModel ||
+        fbMainModel
+      ).trim();
       this.fallback =
         fbKey && fbBase
-          ? { baseUrl: fbBase, apiKey: fbKey, mainModel: fbModel, fastModel: fbModel }
+          ? { baseUrl: fbBase, apiKey: fbKey, mainModel: fbMainModel, fastModel: fbFastModel }
           : null;
     }
   }

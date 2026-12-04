@@ -68,7 +68,7 @@
   - **20 题全量 78 条被审席位发言实测事实忠实率 96.2%（75/78，17/20 题达到 100% 忠实，审计覆盖率 100% / 0 失败）**，对极少数越界草稿触发自动硬降级提醒绝不带来源徽章上屏；
   - 结合 **Broadcast-Delay 广播延迟发射重叠流水线** + **跨单位中/阿数字防洗白守门员**，用户屏幕物理实现 **0 幻觉先行暴露、0 撤回闪烁**。
 - **响应速度**：全量 20 题实时知乎入座 **P50 = 5.31s、P90 = 5.73s**（8 场真实知乎原帖预置包走 `presetId` 真 **0ms 跳过 `/convene`** 秒开）；全 4 席首轮并发吐字 **P50 = 8.12s**（常规 2 席闪击开场仅 **~3.4–4s**，4 席并行现实变数压测仅 **~5.6s**）。
-- **工程门禁**：**27 测试集 / 222 项自动化单元测试全绿**（覆盖全部 10 条 API 路由集成测试：OAuth 64 位无损 `uid` 与 CSRF 登出、健康额度缓存与热榜冷却、`/analyze` 无条件后置安全与全链路 `history`/URL 危机护栏、跨单位中文薪资 `20k`/`2万`/`20000元` 防洗白、跨站 `isSameOriginRequest` 抗伪造 `X-Forwarded-Host`、知乎客户端有界节流防自锁与混合 TTL LRU、LLM 流式 HTTP-200 内联错误容灾、三层验席 `session-store`、预置 + `+ 自定义变数` `mode: "shock"` 4 席并行压测、iOS 1600 万像素画布保护与 CJK 避头标点、Chromium 语音分句防 15 秒卡死、RFC 5545 75 字节日历折行与防撞 UID、归档删除 Undo 恢复与多跳反代 IP 限流）+ TypeScript 严格检查 + `0` 警告 ESLint + `pnpm check:submit`（含 `DESIGN.md` / `docs/pitch-deck.html` / `docs/launch-day-kit.md` 资产核验与全仓库静态密钥零泄漏扫描）+ **9/9 `pnpm smoke:e2e` 零额度生产契约全绿** + Next.js `standalone` 离线生产构建与 `1440×900` / `375×812` 双端实机视觉验收全绿。
+- **工程门禁**：**27 测试集 / 229 项自动化单元测试全绿**（覆盖全部 10 条 API 路由集成测试：OAuth 64 位无损 `uid` 与 CSRF 登出、健康额度缓存与热榜冷却、`/analyze` 无条件后置安全与全链路 `history`/URL 危机护栏、跨单位中文薪资 `20k`/`2万`/`20000元` 防洗白、跨站 `isSameOriginRequest` 抗伪造 `X-Forwarded-Host`、知乎客户端有界节流防自锁与混合 TTL LRU、LLM 流式 HTTP-200 内联错误容灾、三层验席 `session-store`、预置 + `+ 自定义变数` `mode: "shock"` 4 席并行压测、iOS 1600 万像素画布保护与 CJK 避头标点、Chromium 语音分句防 15 秒卡死、RFC 5545 75 字节日历折行与防撞 UID、归档删除 Undo 恢复与多跳反代 IP 限流）+ TypeScript 严格检查 + `0` 警告 ESLint + `pnpm check:submit`（含 `DESIGN.md` / `docs/pitch-deck.html` / `docs/launch-day-kit.md` 资产核验与全仓库静态密钥零泄漏扫描）+ **9/9 `pnpm smoke:e2e` 零额度生产契约全绿** + Next.js `standalone` 离线生产构建与 `1440×900` / `375×812` 双端实机视觉验收全绿。
 
 ---
 

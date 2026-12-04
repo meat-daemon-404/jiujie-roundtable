@@ -11,6 +11,7 @@ import {
   Link2,
   MonitorPlay,
   Plus,
+  RefreshCw,
   Search,
   Sparkles,
   Target,
@@ -305,12 +306,45 @@ export function RoundtableWorkspace() {
       {/* === STAGE 2 (DIRECT): SPATIAL ROUNDTABLE STUDIO & WARM-UP LOBBY === */}
       {ctrl.stage === "roundtable" && (
         <section className="stage-fade-in space-y-4">
-          {ctrl.degradedReason && (
+          {ctrl.fallbackTopicMismatch ? (
+            <div
+              role="status"
+              className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-amber-300/90 bg-amber-50/90 px-4 py-2.5 text-xs text-amber-950"
+            >
+              <div className="flex min-w-0 flex-1 items-start gap-2">
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" strokeWidth={2} aria-hidden="true" />
+                <span className="leading-relaxed">
+                  当前议题在知乎实时检索未命中或暂时限流，以下为示范参考席位。
+                  {ctrl.degradedReason ? `（${ctrl.degradedReason}）` : ""}
+                </span>
+              </div>
+              <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={ctrl.isBusy}
+                  onClick={() => void ctrl.handleConvene(true)}
+                  className="tactile-btn inline-flex min-h-8 items-center gap-1 rounded-xl bg-[#1c1917] px-3 py-1 text-xs font-semibold text-[#fbf7ef] hover:bg-[#1763e8] hover:text-white disabled:opacity-50"
+                >
+                  <RefreshCw className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden="true" />
+                  <span>重试实时检索</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={ctrl.isBusy}
+                  onClick={ctrl.handleEditDilemma}
+                  className="tactile-btn inline-flex min-h-8 items-center gap-1 rounded-xl border border-amber-300/90 bg-[#fffdf9] px-3 py-1 text-xs font-semibold text-amber-950 hover:bg-white disabled:opacity-50"
+                >
+                  <ArrowLeft className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden="true" />
+                  <span>返回换题 / 选相关预置</span>
+                </button>
+              </div>
+            </div>
+          ) : ctrl.degradedReason ? (
             <div className="flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
               <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" strokeWidth={2} aria-hidden="true" />
               <span>{ctrl.degradedReason}</span>
             </div>
-          )}
+          ) : null}
 
           {/* Non-blocking 4-second Warm-Up Lobby while real Zhihu veterans take their seats */}
           {ctrl.isConvening && ctrl.seats.length === 0 && warmupProps && (
@@ -477,6 +511,7 @@ export function RoundtableWorkspace() {
                     kanshanMood={ctrl.kanshanMood}
                     speakingSpeakerType={ctrl.effectiveSpeakingSpeakerType}
                     speakingSeatId={ctrl.effectiveSpeakingSeatId}
+                    preparingSpeaker={ctrl.preparingSpeaker}
                     targetSeatId={ctrl.targetSeatId}
                     activeQuote={ctrl.activeQuote}
                     modeLabel={ctrl.modeLabel}
@@ -511,6 +546,7 @@ export function RoundtableWorkspace() {
                   resonatedMap={ctrl.resonatedMap}
                   resonatedCount={ctrl.resonatedCount}
                   streamingTurnId={ctrl.streamingTurnId}
+                  preparingSpeaker={ctrl.preparingSpeaker}
                   isStreaming={ctrl.pendingStream || Boolean(ctrl.streamingTurnId)}
                   roundIndex={ctrl.roundIndex}
                   isBusy={ctrl.isBusy}
@@ -540,16 +576,17 @@ export function RoundtableWorkspace() {
       {ctrl.stage === "card" && ctrl.card && (
         <div className="stage-fade-in mx-auto w-full max-w-3xl">
           <DecisionCardView
-            key={ctrl.card.generatedAt}
+            key={ctrl.activeSavedRecordId ?? (ctrl.seats.length > 0 ? sessionInstanceKey : ctrl.card.generatedAt)}
             card={ctrl.card}
             turns={ctrl.turns}
+            isDrafting={ctrl.isCardDrafting}
             shareDeepLink={ctrl.shareDeepLink}
             initialCompletedActions={ctrl.initialCompletedActions}
             onToggleAction={ctrl.handleToggleCardAction}
             onRecordReturnCheckIn={ctrl.handleRecordReturnCheckIn}
             onRestart={ctrl.handleRestart}
             onReopenTopic={ctrl.handleReopenTopic}
-            onBackToRoundtable={ctrl.seats.length > 0 ? () => ctrl.setStage("roundtable") : undefined}
+            onBackToRoundtable={ctrl.seats.length > 0 ? ctrl.handleBackToRoundtable : undefined}
           />
         </div>
       )}

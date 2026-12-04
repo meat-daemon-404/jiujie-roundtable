@@ -350,4 +350,62 @@ describe("Roundtable API Route Handler HTTP boundaries", () => {
     expect(frames[0].safety?.category).toBe("mental_health_crisis");
     expect(frames[1]).toEqual({ type: "done", mode: "heuristic" });
   });
+
+  it("sanitizes testedShocks on /card and blocks unsafe shock titles via safety gate", async () => {
+    const prevLlm = process.env.LLM_API_KEY;
+    const prevZhihu = process.env.ZHIHU_ACCESS_SECRET;
+    delete process.env.LLM_API_KEY;
+    delete process.env.ZHIHU_ACCESS_SECRET;
+
+    try {
+      const safeReq = new Request("http://localhost:3000/api/roundtable/card", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          breakdown: FALLBACK_PRESET.breakdown,
+          presetId: FALLBACK_PRESET.id,
+          history: [],
+          testedShocks: [
+            {
+              title: "入职半年遭遇部门裁撤",
+              reactions: [
+                { seatLabel: "大厂冲刺派", badge: "原帖有缓冲退路", tone: "shield" },
+                { seatLabel: "无效tone测试", badge: "边界提示", tone: "bad-tone" },
+              ],
+            },
+          ],
+        }),
+      });
+      const safeResp = await cardPost(safeReq);
+      expect(safeResp.status).toBe(200);
+      const safeData = (await safeResp.json()) as {
+        card: { testedShocks?: Array<{ title: string; reactions: Array<{ tone: string }> }>; hostNote: string };
+      };
+      expect(safeData.card.testedShocks).toHaveLength(1);
+      expect(safeData.card.testedShocks?.[0]?.title).toBe("入职半年遭遇部门裁撤");
+      expect(safeData.card.testedShocks?.[0]?.reactions[1]?.tone).toBe("neutral");
+      expect(safeData.card.hostNote).toContain("入职半年遭遇部门裁撤");
+
+      const unsafeReq = new Request("http://localhost:3000/api/roundtable/card", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          breakdown: FALLBACK_PRESET.breakdown,
+          presetId: FALLBACK_PRESET.id,
+          history: [],
+          testedShocks: [{ title: "压力太大实在不想活了想轻生", reactions: [] }],
+        }),
+      });
+      const unsafeResp = await cardPost(unsafeReq);
+      expect(unsafeResp.status).toBe(400);
+      const unsafeData = (await unsafeResp.json()) as { safe?: boolean; safety?: { category?: string } };
+      expect(unsafeData.safe).toBe(false);
+      expect(unsafeData.safety?.category).toBe("mental_health_crisis");
+    } finally {
+      if (prevLlm !== undefined) process.env.LLM_API_KEY = prevLlm;
+      else delete process.env.LLM_API_KEY;
+      if (prevZhihu !== undefined) process.env.ZHIHU_ACCESS_SECRET = prevZhihu;
+      else delete process.env.ZHIHU_ACCESS_SECRET;
+    }
+  });
 });

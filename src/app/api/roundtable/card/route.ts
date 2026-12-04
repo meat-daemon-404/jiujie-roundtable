@@ -10,7 +10,39 @@ import {
 import { generateDecisionCard } from "@/lib/roundtable/pipeline";
 import { checkDilemmaSafetyFields } from "@/lib/roundtable/safety";
 import { resolveVerifiedRoundtableSeats } from "@/lib/roundtable/session-store";
-import type { ResonatedPoint, RoundtableSeat } from "@/lib/roundtable/types";
+import type { ResonatedPoint, RoundtableSeat, ShockTestSummary } from "@/lib/roundtable/types";
+
+const VALID_SHOCK_TONES = new Set(["shield", "warn", "honest", "neutral"]);
+
+function sanitizeTestedShocks(raw: unknown): ShockTestSummary[] {
+  if (!Array.isArray(raw)) return [];
+  const shocks: ShockTestSummary[] = [];
+  for (let idx = 0; idx < Math.min(raw.length, 3); idx += 1) {
+    const item = raw[idx];
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const record = item as Record<string, unknown>;
+    const title = typeof record.title === "string" ? record.title.trim().slice(0, 60) : "";
+    if (!title) continue;
+    const rawReactions = Array.isArray(record.reactions) ? record.reactions : [];
+    const reactions: ShockTestSummary["reactions"] = [];
+    for (let rIdx = 0; rIdx < Math.min(rawReactions.length, 4); rIdx += 1) {
+      const rItem = rawReactions[rIdx];
+      if (!rItem || typeof rItem !== "object" || Array.isArray(rItem)) continue;
+      const rRec = rItem as Record<string, unknown>;
+      const seatLabel =
+        typeof rRec.seatLabel === "string" ? rRec.seatLabel.trim().slice(0, 32) : "";
+      const badge = typeof rRec.badge === "string" ? rRec.badge.trim().slice(0, 40) : "";
+      if (!seatLabel || !badge) continue;
+      const tone =
+        typeof rRec.tone === "string" && VALID_SHOCK_TONES.has(rRec.tone)
+          ? (rRec.tone as ShockTestSummary["reactions"][number]["tone"])
+          : "neutral";
+      reactions.push({ seatLabel, badge, tone });
+    }
+    shocks.push({ title, reactions });
+  }
+  return shocks;
+}
 
 function sanitizeResonatedPoints(raw: unknown): ResonatedPoint[] {
   if (!Array.isArray(raw)) return [];
@@ -56,6 +88,7 @@ export async function POST(request: Request) {
     includeZhida?: unknown;
     leaning?: unknown;
     resonatedPoints?: unknown;
+    testedShocks?: unknown;
     userContext?: unknown;
     seatSignature?: unknown;
   }>(request, 96 * 1024);
@@ -98,6 +131,7 @@ export async function POST(request: Request) {
         : undefined;
     const sanitizedLeaning = sanitizeLeaningInput(body.leaning);
     const cleanResonatedPoints = sanitizeResonatedPoints(body.resonatedPoints);
+    const cleanTestedShocks = sanitizeTestedShocks(body.testedShocks);
 
     const safety = checkDilemmaSafetyFields([
       effectiveBreakdown.rawInput,
@@ -107,6 +141,7 @@ export async function POST(request: Request) {
       sanitizedLeaning?.leftOption,
       sanitizedLeaning?.rightOption,
       ...cleanResonatedPoints.map((p) => p.excerpt),
+      ...cleanTestedShocks.map((s) => s.title),
       ...sanitizedHistory.history.map((h) => h.content),
     ]);
     if (!safety.safe) {
@@ -127,6 +162,7 @@ export async function POST(request: Request) {
       includeZhida: Boolean(body.includeZhida),
       leaning: sanitizedLeaning,
       resonatedPoints: cleanResonatedPoints,
+      testedShocks: cleanTestedShocks,
       userContext: cleanUserContext,
       signal: request.signal,
     });

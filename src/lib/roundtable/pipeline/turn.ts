@@ -14,8 +14,8 @@ import type {
 } from "../types";
 import { type RoundtableStreamEvent, sanitizeContextForEvidenceWhitelist } from "./shared";
 
-const VERIFIED_DELTA_CHUNK_SIZE = 18;
-const VERIFIED_DELTA_DELAY_MS = 10;
+const VERIFIED_DELTA_CHUNK_SIZE = 7;
+const VERIFIED_DELTA_DELAY_MS = 26;
 const HOST_HISTORY_EXCERPT_MAX_CHARS = 65;
 
 function truncateByCodePoints(text: string, maxChars: number): string {
@@ -596,12 +596,26 @@ export async function* streamRoundtableTurns(params: {
   // 2. Seat turns — Broadcast-Delay Pipeline Parallelism:
   // Each seat turn is verified, self-repaired (if needed), and grounding-enforced
   // BEFORE emitting turn_start -> paced turn_delta -> turn_done.
-  // - During full-table reality shocks (4 seats): runs in 2 staggered waves of 2 seats in parallel
-  //   (Wave A while Host streams, Wave B while Wave A emits), delivering all 4 reactions in ~5-6s.
+  // - During full-table reality shocks (4 seats): Wave A starts alongside Host, and Wave B
+  //   launches immediately after Host completes (before awaiting Seat 0) for faster 4-seat reveal.
+  // - Before awaiting each seat, emit a lightweight `turn_preparing` spotlight cue (zero unverified text).
   // - During normal 2-seat rounds: overlaps Seat 1 generation with Seat 0's paced emission.
-  let shockWaveBStarted = false;
+  if (isStressTestRound && targetSeats.length > 2) {
+    for (let nextIdx = 2; nextIdx < targetSeats.length; nextIdx += 1) {
+      if (!prefetchedTasks.has(nextIdx)) {
+        prefetchedTasks.set(nextIdx, launchSeatTask(targetSeats[nextIdx], nextIdx, []));
+      }
+    }
+  }
+
   for (const [idx, seat] of targetSeats.entries()) {
     if (signal?.aborted) return;
+
+    yield {
+      type: "turn_preparing",
+      seatId: seat.seatId,
+      speakerName: seat.label,
+    };
 
     let verifiedTurn: RoundtableTurn;
     const prefetchedTask = prefetchedTasks.get(idx);
@@ -643,14 +657,7 @@ export async function* streamRoundtableTurns(params: {
     emittedTurns.push(verifiedTurn);
 
     // Overlap upcoming seat generation with current seat's paced emission
-    if (isStressTestRound && !shockWaveBStarted && targetSeats.length > 2) {
-      shockWaveBStarted = true;
-      for (let nextIdx = 2; nextIdx < targetSeats.length; nextIdx += 1) {
-        if (!prefetchedTasks.has(nextIdx)) {
-          prefetchedTasks.set(nextIdx, launchSeatTask(targetSeats[nextIdx], nextIdx, []));
-        }
-      }
-    } else if (!isStressTestRound && idx + 1 < targetSeats.length && !prefetchedTasks.has(idx + 1)) {
+    if (!isStressTestRound && idx + 1 < targetSeats.length && !prefetchedTasks.has(idx + 1)) {
       prefetchedTasks.set(
         idx + 1,
         launchSeatTask(targetSeats[idx + 1], idx + 1, [...emittedTurns])

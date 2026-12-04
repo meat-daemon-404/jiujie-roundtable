@@ -47,11 +47,11 @@
   --salon-brass: #c89d66;         /* 橡木黄铜高光与装饰线 */
   --salon-brass-deep: #8b5e2b;    /* 高对比度黄铜深文字（满足 WCAG AA） */
 
-  /* === Warm Ink Hierarchy (Notion / Claude neutral ink ladder) === */
+  /* === Warm Ink Hierarchy (projector-safe AA contrast on warm parchment) === */
   --foreground: #1c1917;          /* Ink — 标题与主内容 */
   --ink-body: #3d3833;            /* Body — 长对话与正文阅读 */
-  --ink-muted: #6c655d;           /* Muted — 副标题、辅助说明 */
-  --ink-faint: #8c847a;           /* Faint — 计数、页脚、占位符 */
+  --ink-muted: #575049;           /* Muted — 副标题、辅助说明 (~7.2:1 on canvas) */
+  --ink-faint: #6f6860;           /* Faint — 计数、页脚、元信息 (~4.8:1+ on canvas) */
 
   /* === Brand & Interactive Primary === */
   --zhihu-blue: #1763e8;          /* Zhihu Cobalt — 唯一主行动色 */
@@ -62,8 +62,8 @@
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
 
-  /* === Offline Local Editorial Font Stacks === */
-  --font-editorial: "Songti SC", "Noto Serif SC", "STSong", "Source Han Serif CN", "SimSun", Georgia, serif;
+  /* === Offline Local Editorial Font Stacks (zero Windows SimSun jagged fallback) === */
+  --font-editorial: "Noto Serif SC", "Source Han Serif CN", "Songti SC", "STZhongsong", "STSong", "PingFang SC", "Microsoft YaHei", Georgia, serif;
   --font-geist-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   --font-geist-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
 }
@@ -140,7 +140,7 @@
 1. **Primary Action（唯一主推进）**：`bg-[#1763e8] hover:bg-[#1354c7] text-white`（带顶部微亮内高光 `shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_8px_20px_-8px_rgba(23,99,232,0.58)]`）— 仅用于「请过来人入座」「生成决策卡」「保存复盘」「重新加载圆桌」。
 2. **Dark Editorial Anchor（高权重收口/直达）**：`bg-[#1c1917] text-[#fbf7ef] hover:bg-[#1763e8] hover:text-white` — 用于预设卡「秒开入座」、决策卡「保存高清海报」、纪要「插话发言」。
 3. **Warm Secondary（暖纸次级）**：`border border-[#dfd2be] bg-[#fffdf9] text-[#292524] hover:border-[#c89d66] hover:bg-white` — 用于「随机秒开一桌」「修改议题」「导出选项」。
-4. **Ghost / Quiet Inline（低调内联）**：`text-[#6c655d] hover:bg-[#f4ece0]/80 hover:text-[#1c1917]` — 用于「先看议程」「关闭」「清空」。
+4. **Ghost / Quiet Inline（低调内联）**：`text-[#575049] hover:bg-[#f4ece0]/80 hover:text-[#1c1917]` — 用于「先看议程」「关闭」「清空」。
 
 ### 5.2 动效与交互硬红线（Emil Kowalski Craft Floor）
 
@@ -150,6 +150,13 @@
 - **无障碍焦点环**：全局 `:focus-visible` 保持 `2px solid var(--zhihu-blue); outline-offset: 2px;`，最小点击热区 `min-h-8`（主要按钮 `min-h-9` / `min-h-10`）。
 - **零原始 Emoji 充当 UI 图标**：所有 UI 图标必须使用 `lucide-react`（统一 `strokeWidth={1.85–2}`）或自定义内联 SVG；动态字符串正则清洗必须带 `/u` 标志。
 
+### 5.3 投影 / 1080p 演示模式缩放纪律（`?demo=1`）
+
+- 根节点 `html.demo-mode { font-size: 18px; }` 全局放大 `+12.5%`，同时放宽 Stage 2 容器 `html.demo-mode .max-w-7xl { max-width: 1440px; }` 以确保 `MinutesPanel` 底栏 CTA 单行不折行。
+- 全局 `.demo-mode [class*="text-[11px]"] { font-size: 13px; }` 必须排除固定尺寸的 `208×208` 橡木圆桌内部（`.demo-mode .salon-tabletop [class*="text-[11px]"] { font-size: 11px; }`），防止中央铭牌与摘要截断。
+- 长文阅读区同步缩放：`.demo-mode .minutes-scroll p { font-size: 16px; line-height: 1.68; }` 与 `.demo-mode .decision-card-printable p, .demo-mode .decision-card-printable li { font-size: 15.5px; line-height: 1.66; }`。
+- 输入框占位符统一不浅于 `#7a7269`，辅文不浅于 `#575049` / `#6f6860`，保证强光投影仪下后排清晰可读；Windows 端展示标题保持 `font-bold`（700）并禁用 `SimSun` 锯齿点阵回退。
+
 ---
 
 ## 6. Stage-by-Stage "First-3-Seconds Judge Wow" Blueprint
@@ -157,10 +164,10 @@
 ### Stage 1：暖橡木沙龙首页（`@ui-salon` 负责）
 1. **顶部报头（`RoundtableWorkspace.tsx`）**：暖橡木底边 `border-[#dfd2be]/85`；将 `trackBadge` 调柔为暖纸蓝字微徽章，避免与下方主按钮抢眼；Stage 2/3 步骤条用暖纸底 + 深墨当前步 + `transition-colors`（清理裸 `transition`）。
 2. **首屏 3 拍节奏（`LandingView.tsx` + `KanshanHost.tsx`）**：
-   - **第 1 拍**：`font-editorial` 主标题 + 精致蓝色底部笔刷强调线 + 静谧的 3 项特性元信息（无上方 kicker 胶囊）。
-   - **第 2 拍**：将 `KanshanHost` 精简为安静的暖纸主持引言条（`bg-[#faf7f2]/95 border-[#e4d6c0]`，去掉过亮的蓝色大胶囊压迫感），让视线瞬间落到下方的**旗舰输入书桌卡**（双层暖影 + 清晰的聚焦蓝环 + 醒目 Cobalt 主按钮）。
-   - **第 3 拍（`StagePreviewCard.tsx`）**：削减卡片内相互竞争的 3 枚厚重胶囊，将顶部「跨席观点交锋」改为克制的细字引导眉标，突出 4 张可悬停/点击的真实席位卡、中央发光橡木圆桌与底部带编辑引号的原帖发言摘录条。
-3. **四重能力条（`SalonAmbientHero.tsx`）**：统一使用 `.salon-card-subtle` 与 `#fffdf9` 暖纸底（去繁杂渐变），`01–04` 编号采用 `font-mono tabular-nums text-[#9e743c]`，清晰区分可点击体验卡（01/04）与静态可信底座（02/03）。
+   - **第 1 拍**：`font-editorial font-bold` 主标题（`32px → 42px`）+ 静谧的 3 项特性元信息（无上方 kicker 胶囊）。
+   - **第 2 拍**：无框 `KanshanHost` 主持引言行 + **一体化旗舰输入书桌卡**（双层暖影、无框无缝 textarea、清晰的聚焦蓝环、单一逻辑入口的「试用真实知乎问题」「随机秒开一桌」与醒目 Cobalt 主按钮）。
+   - **第 3 拍（`StagePreviewCard.tsx`）**：削减卡片内相互竞争的胶囊，保留克制的细字引导眉标，突出 4 张可悬停/点击的真实席位卡、中央发光橡木圆桌与底部带编辑引号的原帖发言摘录条。
+3. **四重能力条（`SalonAmbientHero.tsx`）**：紧凑型无框 4 栏发丝分割带（`border-y border-[#dfd2be]/85 lg:divide-x`），`01–04` 编号采用 `font-mono tabular-nums text-[#8b5e2b]`，去重掉与上方输入书桌重复的快捷按钮，让首行 8 张预设议题卡在 `1440×900` 与 `1920×1080` 首屏即可露头。
 4. **预设议题卡 & 今日知乎热榜（`LandingView.tsx`）**：热榜条目改用统一的 `#fffdf9` 暖纸卡 + 行首内联语义小标签 chip（保留现有 `观点圆桌/热门抉择` 圆角标签，**不是** `border-l-*` 单侧色条；取代发灰的 `bg-blue-50/40` / `bg-amber-50/50` 整块淡色铺底），大幅提升可读性与杂志感。
 5. **归档区 & 议程预热（`ArchiveSection.tsx` + `AgendaWarmupPanel.tsx`）**：统一 `#dfd2be` / `#ebe1d0` 暖边界，`AgendaWarmupPanel` 标题改用 `font-editorial`，保证进入圆桌前的过渡连贯。
 

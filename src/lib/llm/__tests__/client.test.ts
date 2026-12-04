@@ -437,4 +437,57 @@ describe("LLM client", () => {
     ).rejects.toThrow();
     expect(mockFetch).toHaveBeenCalledTimes(1);
   });
+
+  it("supports LLM_FALLBACK_MODEL_MAIN / LLM_FALLBACK_MODEL_FAST and legacy LLM_FALLBACK_MODEL env vars", async () => {
+    try {
+      vi.stubEnv("LLM_API_KEY", "pk");
+      vi.stubEnv("LLM_BASE_URL", "https://primary.example/v1");
+      vi.stubEnv("LLM_MODEL_MAIN", "primary-main");
+      vi.stubEnv("LLM_MODEL_FAST", "primary-fast");
+      vi.stubEnv("LLM_FALLBACK_API_KEY", "fk");
+      vi.stubEnv("LLM_FALLBACK_BASE_URL", "https://fallback.example/v1");
+
+      // 1. Split LLM_FALLBACK_MODEL_MAIN & LLM_FALLBACK_MODEL_FAST take precedence over legacy LLM_FALLBACK_MODEL
+      vi.stubEnv("LLM_FALLBACK_MODEL", "legacy-fb");
+      vi.stubEnv("LLM_FALLBACK_MODEL_MAIN", "fb-main-model");
+      vi.stubEnv("LLM_FALLBACK_MODEL_FAST", "fb-fast-model");
+
+      const seenModels: string[] = [];
+      const mockFetch = vi.fn<typeof fetch>(async (url, init) => {
+        const body = JSON.parse(String(init?.body ?? "{}")) as { model?: string };
+        if (String(url).includes("primary.example")) {
+          return new Response("primary down", { status: 503 });
+        }
+        seenModels.push(String(body.model ?? ""));
+        return new Response(
+          JSON.stringify({ choices: [{ message: { content: "ok" } }] }),
+          { status: 200 }
+        );
+      });
+
+      const splitClient = new LlmClient({ fetchImpl: mockFetch });
+      await splitClient.complete([{ role: "user", content: "a" }], { tier: "main" });
+      await splitClient.complete([{ role: "user", content: "b" }], { tier: "fast" });
+      expect(seenModels).toEqual(["fb-main-model", "fb-fast-model"]);
+
+      // 2. Legacy singular LLM_FALLBACK_MODEL applies to both tiers when split vars are unset
+      vi.stubEnv("LLM_FALLBACK_MODEL_MAIN", "");
+      vi.stubEnv("LLM_FALLBACK_MODEL_FAST", "");
+      seenModels.length = 0;
+      const legacyClient = new LlmClient({ fetchImpl: mockFetch });
+      await legacyClient.complete([{ role: "user", content: "a" }], { tier: "main" });
+      await legacyClient.complete([{ role: "user", content: "b" }], { tier: "fast" });
+      expect(seenModels).toEqual(["legacy-fb", "legacy-fb"]);
+
+      // 3. Only LLM_FALLBACK_MODEL_MAIN set -> fast tier inherits fbMainModel
+      vi.stubEnv("LLM_FALLBACK_MODEL", "");
+      vi.stubEnv("LLM_FALLBACK_MODEL_MAIN", "fb-only-main");
+      seenModels.length = 0;
+      const mainOnlyClient = new LlmClient({ fetchImpl: mockFetch });
+      await mainOnlyClient.complete([{ role: "user", content: "b" }], { tier: "fast" });
+      expect(seenModels).toEqual(["fb-only-main"]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 });
