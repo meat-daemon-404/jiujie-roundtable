@@ -96,7 +96,7 @@ export function StagePreviewCard({ kanshanMood }: { kanshanMood: KanshanMood }) 
             <span>跨席观点交锋 · 悬停或点击切换席位</span>
           </p>
         </div>
-        <div className="relative grid grid-cols-[minmax(0,1fr)_108px_minmax(0,1fr)] items-center gap-2 py-1">
+        <div className="relative grid grid-cols-[minmax(0,1fr)_122px_minmax(0,1fr)] items-center gap-2.5 py-1.5">
           {/* Ambient radial sight-lines & rose-to-cobalt clash arc */}
           <svg
             aria-hidden="true"
@@ -167,7 +167,7 @@ export function StagePreviewCard({ kanshanMood }: { kanshanMood: KanshanMood }) 
             })}
           </div>
 
-          <div className="salon-tabletop relative z-10 mx-auto flex h-[108px] w-[108px] flex-col items-center justify-center rounded-full border-4 border-[#d1b285] p-1.5 text-center shadow-[0_14px_28px_-14px_rgba(92,58,20,0.45)]">
+          <div className="salon-tabletop relative z-10 mx-auto flex h-[118px] w-[118px] flex-col items-center justify-center rounded-full border-4 border-[#d1b285] p-1.5 text-center shadow-[0_16px_32px_-14px_rgba(92,58,20,0.45)]">
             <div className="pointer-events-none absolute inset-1 rounded-full border border-white/55" />
             <div className="pointer-events-none absolute inset-2.5 rounded-full border border-dashed border-[#a47c48]/45" />
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -260,17 +260,17 @@ export function StagePreviewCard({ kanshanMood }: { kanshanMood: KanshanMood }) 
         </div>
       </div>
 
-      {/* Live interactive sample quote preview strip */}
+      {/* Borderless editorial pull-quote preview strip */}
       <div
         aria-live="polite"
-        className="mt-3.5 rounded-2xl border border-[#ebe1d0] bg-[#faf7f2] px-3.5 py-3"
+        className="mt-3.5 border-t border-[#ebe1d0] pt-3"
       >
         <div className="flex flex-wrap items-center justify-between gap-1.5">
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#1c1917]">
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#1c1917]">
             <Mic className="h-3 w-3 shrink-0 text-[#8b5e2b]" strokeWidth={1.9} aria-hidden="true" />
-            <span>{activeChair.title} · 示例发言</span>
+            <span>{activeChair.title} · 原帖发言示例</span>
           </span>
-          <span className="rounded-md border border-[#c6d8f8] bg-[#eaf2ff] px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-[#1763e8]">
+          <span className="font-mono text-[11px] font-medium tabular-nums text-[#1763e8]">
             来源 · {activeChair.votes}
           </span>
         </div>
@@ -281,7 +281,7 @@ export function StagePreviewCard({ kanshanMood }: { kanshanMood: KanshanMood }) 
           >
             “
           </span>
-          <p className="line-clamp-2 text-xs leading-[1.6] text-[#3d3833]">
+          <p className="line-clamp-2 text-[13px] leading-[1.6] text-[#3d3833]">
             {activeChair.sampleQuote}
           </p>
         </div>

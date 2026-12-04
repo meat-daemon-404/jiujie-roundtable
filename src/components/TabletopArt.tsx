@@ -489,9 +489,9 @@ export function TabletopArt({
           </div>
         )}
 
-        {/* Live Quote Card */}
-        {activeQuote ? (
-          <div className="mt-1.5 w-full rounded-xl border border-[#dfd2be]/90 bg-[#fffdf9]/95 px-2.5 py-1 shadow-[0_2px_6px_-2px_rgba(84,53,21,0.14)] backdrop-blur-[2px]">
+        {/* Live Quote Whisper (only while actively speaking, letting oak grain breathe at rest) */}
+        {isLiveHighlight && activeQuote ? (
+          <div className="mt-1.5 w-full rounded-xl border border-[#dfd2be]/85 bg-[#fffdf9]/92 px-2.5 py-1 shadow-[0_2px_6px_-2px_rgba(84,53,21,0.14)] backdrop-blur-[2px]">
             <p className="line-clamp-2 text-[11px] leading-[1.38] text-[#3d3833]">
               “{activeQuote}”
             </p>

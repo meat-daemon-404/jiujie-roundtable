@@ -152,134 +152,139 @@ export function DecisionExportBar({
   };
 
   return (
-    <div className="print-hide flex max-w-full flex-wrap items-center gap-2">
-      <button
-        type="button"
-        onClick={onSavePng}
-        className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-[#1c1917] px-3.5 py-2 text-xs font-semibold text-[#fbf7ef] hover:bg-[#1763e8] hover:text-white sm:px-4"
-      >
-        <Download className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
-        <span>{isDebate ? "保存高清复盘卡" : t.savePng}</span>
-      </button>
-      <button
-        type="button"
-        onClick={onCopyShare}
-        className={`tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold sm:px-3.5 ${
-          copied
-            ? "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100/80"
-            : "border-[#dfd2be] bg-[#fffdf9] text-[#292524] hover:border-[#c89d66] hover:bg-white"
-        }`}
-      >
-        {copied ? (
-          <Check className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
-        ) : (
-          <Share2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
-        )}
-        <span>{copied ? t.copiedIdea : t.copyIdea}</span>
-      </button>
-      <div ref={exportMenuRef} className="relative">
-        <button
-          ref={exportButtonRef}
-          type="button"
-          aria-haspopup="menu"
-          aria-expanded={showExportMenu}
-          onClick={toggleExportMenu}
-          onKeyDown={handleExportButtonKeyDown}
-          className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[#dfd2be] bg-[#fffdf9] px-3 py-2 text-xs font-semibold text-[#292524] hover:border-[#c89d66] hover:bg-white"
-        >
-          <span>更多导出</span>
-          <ChevronDown
-            className={`h-3.5 w-3.5 shrink-0 transition-transform duration-150 ${
-              showExportMenu ? "rotate-180" : ""
-            }`}
-            strokeWidth={1.85}
-            aria-hidden="true"
-          />
-        </button>
-        {showExportMenu && (
-          <div
-            role="menu"
-            onKeyDown={handleExportMenuKeyDown}
-            className={`popover-enter absolute z-20 mt-1.5 flex w-44 max-w-[calc(100vw-2rem)] flex-col gap-1 rounded-2xl border border-[#dfd2be] bg-[#fffdf9] p-1.5 shadow-lg ${
-              menuAlign === "left" ? "left-0 origin-top-left" : "right-0 origin-top-right"
-            }`}
+    <div className="print-hide flex w-full flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        {onBackToRoundtable && (
+          <button
+            type="button"
+            onClick={onBackToRoundtable}
+            className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[#dfd2be] bg-[#fffdf9] px-3 py-1.5 text-xs font-medium text-[#3d3833] hover:border-[#c89d66] hover:bg-white hover:text-[#1c1917]"
           >
-            <button
-              ref={(el) => {
-                exportMenuItemRefs.current[0] = el;
-              }}
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                onExportMarkdown();
-                closeMenuAndRestoreFocus();
-              }}
-              className="flex items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-medium text-[#292524] transition-colors hover:bg-[#faf7f2]"
-            >
-              <FileText className="h-3.5 w-3.5 shrink-0 text-[#6c655d]" strokeWidth={1.75} aria-hidden="true" />
-              <span>{t.exportMd}</span>
-            </button>
-            <button
-              ref={(el) => {
-                exportMenuItemRefs.current[1] = el;
-              }}
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                onExportIcs();
-                closeMenuAndRestoreFocus();
-              }}
-              className="flex items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-medium text-[#292524] transition-colors hover:bg-[#faf7f2]"
-            >
-              <Calendar className="h-3.5 w-3.5 shrink-0 text-[#6c655d]" strokeWidth={1.75} aria-hidden="true" />
-              <span>{t.exportIcs}</span>
-            </button>
-            <button
-              ref={(el) => {
-                exportMenuItemRefs.current[2] = el;
-              }}
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                closeMenuAndRestoreFocus();
-                requestAnimationFrame(() => onPrint());
-              }}
-              className="flex items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-medium text-[#292524] transition-colors hover:bg-[#faf7f2]"
-            >
-              <Printer className="h-3.5 w-3.5 shrink-0 text-[#6c655d]" strokeWidth={1.75} aria-hidden="true" />
-              <span>打印 / 存 PDF</span>
-            </button>
-          </div>
+            <ArrowLeft className="h-3.5 w-3.5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
+            <span>{t.backToTable}</span>
+          </button>
+        )}
+        {!onBackToRoundtable && onReopenTopic && (
+          <button
+            type="button"
+            onClick={() => onReopenTopic(dilemmaTitle)}
+            className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[#dfd2be] bg-[#fffdf9] px-3 py-1.5 text-xs font-semibold text-[#8b5e2b] hover:border-[#c89d66] hover:bg-white"
+          >
+            <RefreshCw className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
+            <span>以此议题新开一桌</span>
+          </button>
         )}
       </div>
-      {onBackToRoundtable && (
+
+      <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
-          onClick={onBackToRoundtable}
-          className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-medium text-[#6c655d] hover:bg-[#f4ece0]/80 hover:text-[#1c1917]"
+          onClick={onSavePng}
+          className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-[#1c1917] px-3.5 py-2 text-xs font-semibold text-[#fbf7ef] hover:bg-[#1763e8] hover:text-white sm:px-4"
         >
-          <ArrowLeft className="h-3.5 w-3.5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
-          <span>{t.backToTable}</span>
+          <Download className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
+          <span>{isDebate ? "保存高清复盘卡" : t.savePng}</span>
         </button>
-      )}
-      {!onBackToRoundtable && onReopenTopic && (
         <button
           type="button"
-          onClick={() => onReopenTopic(dilemmaTitle)}
-          className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-amber-300/90 bg-amber-50/90 px-3 py-2 text-xs font-semibold text-amber-950 hover:bg-amber-100 sm:px-3.5"
+          onClick={onCopyShare}
+          className={`tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold sm:px-3.5 ${
+            copied
+              ? "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100/80"
+              : "border-[#dfd2be] bg-[#fffdf9] text-[#292524] hover:border-[#c89d66] hover:bg-white"
+          }`}
         >
-          <RefreshCw className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
-          <span>以此议题新开一桌</span>
+          {copied ? (
+            <Check className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+          ) : (
+            <Share2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
+          )}
+          <span>{copied ? t.copiedIdea : t.copyIdea}</span>
         </button>
-      )}
-      <button
-        type="button"
-        onClick={onRestart}
-        className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[#1763e8]/25 bg-[#eaf2ff] px-3 py-2 text-xs font-semibold text-[#1354c7] hover:bg-blue-100 sm:px-3.5"
-      >
-        <Plus className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
-        <span>{isDebate ? "新开一桌讨论" : t.newDilemma}</span>
-      </button>
+        <div ref={exportMenuRef} className="relative">
+          <button
+            ref={exportButtonRef}
+            type="button"
+            aria-haspopup="menu"
+            aria-expanded={showExportMenu}
+            onClick={toggleExportMenu}
+            onKeyDown={handleExportButtonKeyDown}
+            className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[#dfd2be] bg-[#fffdf9] px-3 py-2 text-xs font-semibold text-[#292524] hover:border-[#c89d66] hover:bg-white"
+          >
+            <span>更多导出</span>
+            <ChevronDown
+              className={`h-3.5 w-3.5 shrink-0 transition-transform duration-150 ${
+                showExportMenu ? "rotate-180" : ""
+              }`}
+              strokeWidth={1.85}
+              aria-hidden="true"
+            />
+          </button>
+          {showExportMenu && (
+            <div
+              role="menu"
+              onKeyDown={handleExportMenuKeyDown}
+              className={`popover-enter absolute z-20 mt-1.5 flex w-44 max-w-[calc(100vw-2rem)] flex-col gap-1 rounded-2xl border border-[#dfd2be] bg-[#fffdf9] p-1.5 shadow-lg ${
+                menuAlign === "left" ? "left-0 origin-top-left" : "right-0 origin-top-right"
+              }`}
+            >
+              <button
+                ref={(el) => {
+                  exportMenuItemRefs.current[0] = el;
+                }}
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  onExportMarkdown();
+                  closeMenuAndRestoreFocus();
+                }}
+                className="flex items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-medium text-[#292524] transition-colors hover:bg-[#faf7f2]"
+              >
+                <FileText className="h-3.5 w-3.5 shrink-0 text-[#6c655d]" strokeWidth={1.75} aria-hidden="true" />
+                <span>{t.exportMd}</span>
+              </button>
+              <button
+                ref={(el) => {
+                  exportMenuItemRefs.current[1] = el;
+                }}
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  onExportIcs();
+                  closeMenuAndRestoreFocus();
+                }}
+                className="flex items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-medium text-[#292524] transition-colors hover:bg-[#faf7f2]"
+              >
+                <Calendar className="h-3.5 w-3.5 shrink-0 text-[#6c655d]" strokeWidth={1.75} aria-hidden="true" />
+                <span>{t.exportIcs}</span>
+              </button>
+              <button
+                ref={(el) => {
+                  exportMenuItemRefs.current[2] = el;
+                }}
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  closeMenuAndRestoreFocus();
+                  requestAnimationFrame(() => onPrint());
+                }}
+                className="flex items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-medium text-[#292524] transition-colors hover:bg-[#faf7f2]"
+              >
+                <Printer className="h-3.5 w-3.5 shrink-0 text-[#6c655d]" strokeWidth={1.75} aria-hidden="true" />
+                <span>打印 / 存 PDF</span>
+              </button>
+            </div>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={onRestart}
+          className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[#1763e8]/25 bg-[#eaf2ff] px-3 py-2 text-xs font-semibold text-[#1354c7] hover:bg-blue-100 sm:px-3.5"
+        >
+          <Plus className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+          <span>{isDebate ? "新开一桌讨论" : t.newDilemma}</span>
+        </button>
+      </div>
     </div>
   );
 }

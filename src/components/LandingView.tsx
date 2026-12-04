@@ -137,17 +137,11 @@ export function LandingView({
       )}
 
       <section className="grid items-center gap-6 lg:grid-cols-12">
-        <div className="space-y-3.5 lg:col-span-7">
+        <div className="space-y-4 lg:col-span-7">
           <div>
-            <h2 className="font-editorial text-[32px] font-bold leading-[1.16] tracking-[-0.02em] text-[#1c1917] sm:text-[42px]">
+            <h2 className="font-editorial text-[32px] font-semibold leading-[1.16] tracking-[-0.025em] text-[#1c1917] sm:text-[42px]">
               {t.heroTitle1}
-              <span className="relative inline-block text-[#1763e8]">
-                {t.heroTitle2}
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-0 bottom-0.5 -z-10 h-2.5 rounded-full bg-[#1763e8]/15"
-                />
-              </span>
+              <span className="text-[#1763e8]">{t.heroTitle2}</span>
             </h2>
             <p className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-medium text-[#8b5e2b]">
               <span className="inline-flex items-center gap-1.5">
@@ -167,11 +161,11 @@ export function LandingView({
 
           <KanshanHost
             mood={kanshanMood}
-            compact
-            message="说出你的纠结，或直接贴一条知乎问题链接。我会把真正走过每条路的过来人请到圆桌前，陪你交锋权衡，最后还能拆开附带真实知乎原话的「过来人时间胶囊」。"
+            borderless
+            message="说出你的纠结，或直接贴一条知乎问题链接。我会请走过不同路的知乎过来人围坐一桌当面聊，并附带真实原话时间胶囊。"
           />
 
-          <div className="salon-desk-card relative overflow-hidden rounded-3xl border border-[#d4b88f]/90 bg-[#fffdf9] p-5 transition-[border-color,box-shadow] focus-within:border-[#1763e8]/65 focus-within:shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_18px_48px_-24px_rgba(23,99,232,0.22)]">
+          <div className="salon-desk-card relative overflow-hidden rounded-[26px] border border-[#d4b88f]/90 bg-[#fffdf9] px-5 pt-4 pb-4 transition-[border-color,box-shadow] focus-within:border-[#1763e8]/65 focus-within:ring-2 focus-within:ring-[#1763e8]/14 focus-within:shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_18px_48px_-24px_rgba(23,99,232,0.2)]">
             <span
               aria-hidden="true"
               className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-[#c89d66]/65 to-transparent"
@@ -179,12 +173,12 @@ export function LandingView({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label
                 htmlFor="dilemma-input"
-                className="block text-sm font-bold text-[#1c1917]"
+                className="block text-xs font-semibold tracking-[0.02em] text-[#6c655d]"
               >
                 {t.inputLabel}
               </label>
-              <span className="inline-flex items-center gap-1 rounded-full border border-[#c6d8f8]/85 bg-[#eaf2ff]/70 px-2.5 py-0.5 text-[11px] font-semibold text-[#1763e8]">
-                <Link2 className="h-3 w-3 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#8c847a]">
+                <Link2 className="h-3 w-3 shrink-0 text-[#1763e8]" strokeWidth={1.9} aria-hidden="true" />
                 <span>{t.zhihuUrlHint}</span>
               </span>
             </div>
@@ -201,9 +195,9 @@ export function LandingView({
                 }
               }}
               placeholder={t.inputPlaceholder}
-              className="mt-2.5 w-full resize-none rounded-2xl border border-[#dfd2be] bg-[#faf7f2] p-4 text-sm leading-[1.6] text-[#1c1917] placeholder:text-[#8c847a] transition-[border-color,background-color,box-shadow] focus:border-[#1763e8]/75 focus:bg-white focus:ring-2 focus:ring-[#1763e8]/15"
+              className="mt-2 w-full resize-none border-0 bg-transparent px-0 py-1 text-[15px] leading-[1.65] text-[#1c1917] placeholder:text-[#9a9186] focus:outline-none"
             />
-            <div className="mt-1.5 flex items-center justify-end text-[11px] tabular-nums text-[#8c847a]">
+            <div className="mt-1 flex items-center justify-end text-[11px] tabular-nums text-[#8c847a]">
               {loadingText ? (
                 <span role="status" className="font-medium text-[#1763e8]">
                   {loadingText}
@@ -220,7 +214,7 @@ export function LandingView({
                 <span>{t.zhihuUrlDetected}</span>
               </div>
             )}
-            <div className="mt-3 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="mt-3 flex flex-col gap-2.5 border-t border-[#ebe1d0] pt-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"

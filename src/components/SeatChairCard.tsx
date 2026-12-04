@@ -93,10 +93,10 @@ export function SeatChairCard({
 
   return (
     <div
-      className={`relative rounded-2xl border p-3 backdrop-blur ${p.bg} ${p.border} ${
+      className={`relative rounded-2xl border p-3 backdrop-blur transition-[border-color,background-color,box-shadow] ${
         isSpeaking || isTargeted
-          ? p.ring
-          : "salon-card-subtle salon-hover-lift hover:shadow-[0_10px_24px_-14px_rgba(84,53,21,0.32)]"
+          ? `${p.bg} ${p.border} ${p.ring}`
+          : "salon-card-subtle salon-hover-lift border-[#e4d7c2] bg-[#fffdf9]/95 hover:border-[#c89d66] hover:bg-white hover:shadow-[0_10px_24px_-14px_rgba(84,53,21,0.28)]"
       }`}
     >
       {isSpeaking && (
@@ -133,13 +133,13 @@ export function SeatChairCard({
         </div>
       </div>
 
-      <div className="mt-1.5 flex flex-wrap items-center gap-1">
-        <span className={`rounded border px-1.5 py-0.5 text-[11px] font-medium ${p.pill}`}>
-          {seat.stanceTag}
+      <div className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px]">
+        <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${p.dot}`} />
+        <span className="font-medium text-[#3d3833]">{seat.stanceTag}</span>
+        <span aria-hidden="true" className="text-[#c89d66]">
+          ·
         </span>
-        <span className="rounded bg-[#f4ece0]/90 px-1.5 py-0.5 text-[11px] text-[#3d3833]">
-          {seat.outcomeTag}
-        </span>
+        <span className="text-[#6c655d]">{seat.outcomeTag}</span>
         {shockTag && (
           <span
             className={`stage-fade-in inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] font-semibold ${SHOCK_TAG_TONE[shockTag.tone]}`}
@@ -163,7 +163,7 @@ export function SeatChairCard({
         ) : (
           <span
             title="待命接力发言"
-            className="ml-auto shrink-0 rounded-full bg-[#f4ece0]/85 px-1.5 py-0.5 text-[11px] font-medium text-[#6c655d]"
+            className="ml-auto shrink-0 text-[11px] font-medium text-[#8c847a]"
           >
             待命
           </span>
@@ -214,7 +214,7 @@ export function SeatChairCard({
           className={`tactile-btn inline-flex min-h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl px-2.5 py-1 text-xs font-semibold disabled:opacity-40 ${
             isTargeted
               ? "bg-[#1c1917] text-[#fbf7ef] shadow-2xs"
-              : "border border-[#dfd2be]/85 bg-[#faf7f2] text-[#292524] hover:border-[#1c1917] hover:bg-[#1c1917] hover:text-[#fbf7ef]"
+              : "bg-[#f4ece0]/75 text-[#3d3833] hover:bg-[#1c1917] hover:text-[#fbf7ef]"
           }`}
         >
           {isTargeted && (

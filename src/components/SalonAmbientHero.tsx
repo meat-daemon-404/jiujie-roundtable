@@ -201,18 +201,9 @@ export function SalonAmbientHero({
 }: SalonAmbientHeroProps) {
   const uid = useId();
 
-  const staticCardClass =
-    "salon-card-subtle relative flex h-full min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-[#dfd2be]/90 bg-[#fffdf9] p-3.5 text-left sm:p-4";
-
-  const interactiveCardClass = `${staticCardClass} transition-[border-color,background-color,box-shadow] duration-200 motion-reduce:transition-none has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[#1763e8]/60 has-[:focus-visible]:ring-offset-1 ${
-    disabled
-      ? "opacity-55"
-      : "salon-hover-lift group hover:border-[#c89d66] hover:bg-white hover:shadow-[0_12px_24px_-16px_rgba(120,82,36,0.28)]"
-  }`;
-
   return (
-    <section aria-label="圆桌沙龙特色能力" className="w-full min-w-0">
-      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+    <section aria-label="圆桌沙龙特色能力" className="w-full min-w-0 border-y border-[#dfd2be]/85 py-4">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#c89d66]" />
           <h3 className="text-[11px] font-semibold tracking-[0.06em] text-[#6c655d]">
@@ -224,37 +215,33 @@ export function SalonAmbientHero({
         </span>
       </div>
 
-      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:gap-0 lg:divide-x lg:divide-[#e5d8c3]">
         {/* 01: Interactive — Try Zhihu URL */}
-        <article className={interactiveCardClass}>
+        <article className={`group relative flex min-w-0 flex-col justify-between lg:pr-5 ${disabled ? "opacity-55" : ""}`}>
           <div className="min-w-0">
-            <div className="flex items-start justify-between gap-2">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#ebe1d0] bg-[#faf7f2]">
-                <ZhihuLinkBadgeIcon uid={uid} />
-              </div>
+            <div className="flex items-center justify-between gap-2">
               <span className="font-mono text-[11px] font-semibold tabular-nums text-[#9e743c]">
                 01
               </span>
+              <ZhihuLinkBadgeIcon uid={uid} />
             </div>
-            <h4 className="mt-2.5 text-[13px] font-bold leading-[1.38] tracking-[-0.01em] text-[#1c1917] sm:text-sm">
+            <h4 className="mt-2 text-[14px] font-semibold leading-[1.35] tracking-[-0.01em] text-[#1c1917]">
               知乎原帖直连
             </h4>
-            <p className="mt-1 break-words text-[11px] leading-[1.55] text-[#6c655d] sm:text-xs">
+            <p className="mt-1 break-words text-xs leading-[1.6] text-[#6c655d]">
               贴任意 zhihu.com/question/ 链接，直请原题答主入座
             </p>
           </div>
-          <div className="mt-3 border-t border-[#ebe1d0] pt-2">
+          <div className="mt-2.5">
             <button
               type="button"
               disabled={disabled}
               onClick={onTryZhihuUrl}
-              className="flex w-full cursor-pointer items-center justify-between gap-1 text-left after:absolute after:inset-0 focus-visible:outline-none disabled:cursor-not-allowed"
+              className="inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-[#1763e8] transition-colors after:absolute after:inset-0 hover:text-[#1354c7] group-hover:underline focus-visible:outline-none disabled:cursor-not-allowed"
             >
-              <span className="truncate text-[11px] font-semibold text-[#1763e8] group-hover:text-[#1354c7]">
-                试贴原帖链接
-              </span>
+              <span>试贴原帖链接</span>
               <ArrowUpRight
-                className="h-3.5 w-3.5 shrink-0 text-[#1763e8] transition-transform duration-200 motion-reduce:transition-none motion-safe:group-hover:translate-x-0.5 group-hover:text-[#1354c7]"
+                className="h-3.5 w-3.5 shrink-0 transition-transform duration-200 motion-reduce:transition-none motion-safe:group-hover:translate-x-0.5"
                 strokeWidth={2}
                 aria-hidden="true"
               />
@@ -263,83 +250,69 @@ export function SalonAmbientHero({
         </article>
 
         {/* 02: Static Trust Pillar — Anti-Hallucination Fact Guard */}
-        <article className={staticCardClass}>
+        <article className="flex min-w-0 flex-col justify-between lg:px-5">
           <div className="min-w-0">
-            <div className="flex items-start justify-between gap-2">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#ebe1d0] bg-[#faf7f2]">
-                <FactGuardBadgeIcon uid={uid} />
-              </div>
+            <div className="flex items-center justify-between gap-2">
               <span className="font-mono text-[11px] font-semibold tabular-nums text-[#9e743c]">
                 02
               </span>
+              <FactGuardBadgeIcon uid={uid} />
             </div>
-            <h4 className="mt-2.5 text-[13px] font-bold leading-[1.38] tracking-[-0.01em] text-[#1c1917] sm:text-sm">
+            <h4 className="mt-2 text-[14px] font-semibold leading-[1.35] tracking-[-0.01em] text-[#1c1917]">
               零幻觉防洗白
             </h4>
-            <p className="mt-1 break-words text-[11px] leading-[1.55] text-[#6c655d] sm:text-xs">
+            <p className="mt-1 break-words text-xs leading-[1.6] text-[#6c655d]">
               先核校后吐字，中阿数字防编造守门员实时守护原帖出处
             </p>
           </div>
-          <div className="mt-3 flex items-center justify-between gap-1 border-t border-[#ebe1d0] pt-2">
-            <span className="truncate text-[11px] font-medium text-[#6c655d]">逐句可点原帖</span>
-            <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#1763e8]/80" />
-          </div>
+          <p className="mt-2.5 text-[11px] font-medium text-[#8c847a]">逐句可点原帖</p>
         </article>
 
         {/* 03: Static Trust Pillar — Anti-Bias Mirror & Reality Shock Sandbox */}
-        <article className={staticCardClass}>
+        <article className="flex min-w-0 flex-col justify-between lg:px-5">
           <div className="min-w-0">
-            <div className="flex items-start justify-between gap-2">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#ebe1d0] bg-[#faf7f2]">
-                <BlindspotLensBadgeIcon uid={uid} />
-              </div>
+            <div className="flex items-center justify-between gap-2">
               <span className="font-mono text-[11px] font-semibold tabular-nums text-[#9e743c]">
                 03
               </span>
+              <BlindspotLensBadgeIcon uid={uid} />
             </div>
-            <h4 className="mt-2.5 text-[13px] font-bold leading-[1.38] tracking-[-0.01em] text-[#1c1917] sm:text-sm">
+            <h4 className="mt-2 text-[14px] font-semibold leading-[1.35] tracking-[-0.01em] text-[#1c1917]">
               防偏听 &amp; 压力沙盘
             </h4>
-            <p className="mt-1 break-words text-[11px] leading-[1.55] text-[#6c655d] sm:text-xs">
+            <p className="mt-1 break-words text-xs leading-[1.6] text-[#6c655d]">
               单边共鸣主动拉偏听，一键砸入现实黑天鹅测抗压底线
             </p>
           </div>
-          <div className="mt-3 flex items-center justify-between gap-1 border-t border-[#ebe1d0] pt-2">
-            <span className="truncate text-[11px] font-medium text-[#6c655d]">盲区与抗压双照</span>
-            <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#c89d66]" />
-          </div>
+          <p className="mt-2.5 text-[11px] font-medium text-[#8c847a]">盲区与抗压双照</p>
         </article>
 
         {/* 04: Interactive — Veteran Time Capsule / Random Starter */}
-        <article className={interactiveCardClass}>
+        <article className={`group relative flex min-w-0 flex-col justify-between lg:pl-5 ${disabled ? "opacity-55" : ""}`}>
           <div className="min-w-0">
-            <div className="flex items-start justify-between gap-2">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#ebe1d0] bg-[#faf7f2]">
-                <TimeCapsuleBadgeIcon uid={uid} />
-              </div>
+            <div className="flex items-center justify-between gap-2">
               <span className="font-mono text-[11px] font-semibold tabular-nums text-[#9e743c]">
                 04
               </span>
+              <TimeCapsuleBadgeIcon uid={uid} />
             </div>
-            <h4 className="mt-2.5 text-[13px] font-bold leading-[1.38] tracking-[-0.01em] text-[#1c1917] sm:text-sm">
+            <h4 className="mt-2 text-[14px] font-semibold leading-[1.35] tracking-[-0.01em] text-[#1c1917]">
               过来人时间胶囊
             </h4>
-            <p className="mt-1 break-words text-[11px] leading-[1.55] text-[#6c655d] sm:text-xs">
+            <p className="mt-1 break-words text-xs leading-[1.6] text-[#6c655d]">
               保留原帖真实原话、7 日复盘日历与回访心路曲线
             </p>
           </div>
-          <div className="mt-3 border-t border-[#ebe1d0] pt-2">
+          <div className="mt-2.5">
             <button
               type="button"
               disabled={disabled}
               onClick={onTryRandom}
-              className="flex w-full cursor-pointer items-center justify-between gap-1 text-left after:absolute after:inset-0 focus-visible:outline-none disabled:cursor-not-allowed"
+              className="inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-[#8b5e2b] transition-colors after:absolute after:inset-0 hover:text-[#1763e8] group-hover:underline focus-visible:outline-none disabled:cursor-not-allowed"
             >
-              <span className="truncate text-[11px] font-semibold text-[#8b5e2b] group-hover:text-[#1763e8]">
-                立即随机体验
-              </span>
+              <span>立即随机体验</span>
               <ArrowUpRight
-                className="h-3.5 w-3.5 shrink-0 text-[#8b5e2b] transition-transform duration-200 motion-reduce:transition-none motion-safe:group-hover:translate-x-0.5 group-hover:text-[#1763e8]"
+                className="h-3.5 w-3.5 shrink-0 transition-transform duration-200 motion-reduce:transition-none motion-safe:group-hover:translate-x-0.5"
                 strokeWidth={2}
                 aria-hidden="true"
               />

@@ -29,12 +29,14 @@ export function KanshanHost({
   mood,
   message,
   compact = false,
+  borderless = false,
   topicKind,
   live = false,
 }: {
   mood: KanshanMood;
   message: string;
   compact?: boolean;
+  borderless?: boolean;
   topicKind?: "personal_choice" | "public_debate";
   live?: boolean;
 }) {
@@ -46,6 +48,29 @@ export function KanshanHost({
       : isDebate && mood === "dribble"
         ? "刘看山 · 整理观点复盘卡"
         : meta.badge;
+
+  if (borderless) {
+    return (
+      <div
+        role={live ? "status" : undefined}
+        aria-live={live ? "polite" : undefined}
+        className="flex items-start gap-3 py-0.5 sm:items-center"
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={meta.src}
+          alt=""
+          width={40}
+          height={40}
+          className="h-10 w-10 shrink-0 rounded-full border border-[#dfd2be] bg-[#fffdf9] object-contain p-0.5 shadow-2xs"
+        />
+        <p className="min-w-0 flex-1 text-[13px] leading-[1.6] text-[#575049]">
+          <span className="mr-1.5 font-semibold text-[#1c1917]">刘看山：</span>
+          {message}
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div

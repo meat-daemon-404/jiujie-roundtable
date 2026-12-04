@@ -191,7 +191,29 @@ export function DecisionCardView({
   };
 
   return (
-    <section className="decision-card-printable salon-desk-card relative rounded-[28px] border-2 border-[#d4b88f]/90 bg-gradient-to-br from-[#fffdf9] via-[#fdfbf6] to-[#f4ead9] p-4 sm:p-8">
+    <div className="space-y-3">
+      {/* Lifted single-row utility bar outside the collectible magazine artifact */}
+      <DecisionExportBar
+        dilemmaTitle={card.dilemmaTitle}
+        isDebate={isDebate}
+        copied={copied}
+        onSavePng={() => void handleSavePng()}
+        onCopyShare={handleCopyShare}
+        onExportMarkdown={() => {
+          downloadMinutesMarkdown(card, turns, completedIndices);
+          toast.success("Markdown 纪要已导出");
+        }}
+        onExportIcs={() => {
+          downloadReviewIcs(card);
+          toast.success("7 日复盘日历已导出");
+        }}
+        onPrint={() => window.print()}
+        onBackToRoundtable={onBackToRoundtable}
+        onReopenTopic={onReopenTopic}
+        onRestart={onRestart}
+      />
+
+      <section className="decision-card-printable salon-desk-card relative rounded-[28px] border-2 border-[#d4b88f]/90 bg-gradient-to-br from-[#fffdf9] via-[#fdfbf6] to-[#f4ead9] p-5 sm:p-8">
       <span
         aria-hidden="true"
         className="print-hide pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-[#c89d66]/65 to-transparent"
@@ -214,66 +236,23 @@ export function DecisionCardView({
         className="pointer-events-none absolute right-3 bottom-3 h-3.5 w-3.5 rounded-br-md border-r border-b border-[#c8a675]/75"
       />
 
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#1763e8] px-3 py-1 text-xs font-semibold text-white shadow-2xs">
-            <Sparkles className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
-            <span>{isDebate ? "多方观点复盘卡" : t.cardBadge}</span>
+      {/* Pure Editorial Magazine Masthead */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#dfd2be] pb-3">
+        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.08em] text-[#1763e8] uppercase">
+          <Sparkles className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+          <span>ROUNDTABLE BRIEF · {isDebate ? "多方观点复盘卡" : t.cardBadge}</span>
+        </span>
+        <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-medium tabular-nums text-[#8b5e2b]">
+          <span>{formattedDate}</span>
+          <span aria-hidden="true" className="text-[#c89d66]">
+            ·
           </span>
-          <span className="inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-full border border-[#d4b88f]/90 bg-[#faf7f2] px-2.5 py-1 text-[11px] font-medium text-[#8b5e2b]">
-            <svg
-              width="13"
-              height="13"
-              viewBox="0 0 16 16"
-              fill="none"
-              aria-hidden="true"
-              className="shrink-0"
-            >
-              <circle cx="8" cy="8" r="6.75" stroke="#b3884d" strokeWidth="1.2" />
-              <circle
-                cx="8"
-                cy="8"
-                r="4.2"
-                stroke="#cfa96e"
-                strokeWidth="0.9"
-                strokeDasharray="1.8 1.4"
-              />
-              <circle cx="8" cy="8" r="1.3" fill="#9c7138" />
-            </svg>
-            <span className="tabular-nums">{formattedDate}</span>
-            <span aria-hidden="true" className="text-[#c89d66]">
-              ·
-            </span>
-            <span>
-              溯源 <strong className="font-semibold tabular-nums">{card.sources.length}</strong>{" "}
-              篇原帖
-            </span>
-          </span>
-        </div>
-
-        <DecisionExportBar
-          dilemmaTitle={card.dilemmaTitle}
-          isDebate={isDebate}
-          copied={copied}
-          onSavePng={() => void handleSavePng()}
-          onCopyShare={handleCopyShare}
-          onExportMarkdown={() => {
-            downloadMinutesMarkdown(card, turns, completedIndices);
-            toast.success("Markdown 纪要已导出");
-          }}
-          onExportIcs={() => {
-            downloadReviewIcs(card);
-            toast.success("7 日复盘日历已导出");
-          }}
-          onPrint={() => window.print()}
-          onBackToRoundtable={onBackToRoundtable}
-          onReopenTopic={onReopenTopic}
-          onRestart={onRestart}
-        />
+          <span>溯源 {card.sources.length} 篇知乎原帖</span>
+        </span>
       </div>
 
-      <div className="mt-4 border-t border-[#ebe1d0] pt-4">
-        <h2 className="font-editorial break-words text-[22px] font-bold leading-[1.24] tracking-[-0.015em] text-[#1c1917] sm:text-[28px]">
+      <div className="pt-5 pb-1">
+        <h2 className="font-editorial break-words text-[26px] font-semibold leading-[1.2] tracking-[-0.025em] text-[#1c1917] sm:text-[34px]">
           {card.dilemmaTitle}
         </h2>
       </div>
@@ -288,30 +267,24 @@ export function DecisionCardView({
 
       {listeningMirror && (
         <div
-          className={`mt-3 rounded-2xl border px-3.5 py-2.5 ${
+          className={`mt-3 rounded-xl border px-3.5 py-2 ${
             listeningMirror.balanced
-              ? "border-emerald-200/85 bg-emerald-50/60 text-emerald-950"
-              : "border-amber-200/90 bg-amber-50/70 text-amber-950"
+              ? "border-emerald-200/80 bg-emerald-50/50 text-emerald-950"
+              : "border-[#e4cfab] bg-[#faf4e8]/90 text-[#5c3d14]"
           }`}
         >
           <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-            <span className="inline-flex min-w-0 items-center gap-1.5 break-words text-xs font-bold leading-snug">
+            <span className="inline-flex min-w-0 items-center gap-1.5 break-words text-xs font-semibold leading-snug">
               <Eye className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
               <span>{listeningMirror.headline}</span>
             </span>
             {mirrorSentimentParts.length > 0 && (
-              <span
-                className={`max-w-full break-words rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums ${
-                  listeningMirror.balanced
-                    ? "bg-white/80 text-emerald-900 ring-1 ring-emerald-200/80"
-                    : "bg-white/80 text-amber-900 ring-1 ring-amber-200/85"
-                }`}
-              >
+              <span className="font-mono text-[11px] font-medium tabular-nums opacity-85">
                 {mirrorSentimentParts.join(" · ")}
               </span>
             )}
           </div>
-          <p className="mt-1 break-words text-[11px] leading-relaxed opacity-90">
+          <p className="mt-0.5 break-words text-[11px] leading-relaxed opacity-85">
             {listeningMirror.note}
           </p>
         </div>
@@ -371,14 +344,17 @@ export function DecisionCardView({
         </div>
       )}
 
-      <div className="mt-5 flex flex-wrap gap-2">
+      <div className="mt-5 grid gap-x-6 gap-y-2.5 sm:grid-cols-2">
         {card.topFactors.map((factor, i) => (
-          <span
+          <div
             key={`${factor}_${i}`}
-            className="rounded-lg border border-[#dfd2be] bg-[#fffdf9] px-3 py-1 text-xs font-semibold tabular-nums text-[#1c1917]"
+            className="flex items-baseline gap-2.5 border-b border-[#ebe1d0] pb-2 text-xs"
           >
-            #{i + 1} {factor}
-          </span>
+            <span className="font-mono text-[11px] font-semibold tabular-nums text-[#9e743c]">
+              {String(i + 1).padStart(2, "0")}
+            </span>
+            <span className="font-semibold text-[#1c1917]">{factor}</span>
+          </div>
         ))}
       </div>
 
@@ -404,12 +380,12 @@ export function DecisionCardView({
             </div>
           )}
           {card.coreDivergence && (
-            <div className="salon-card-subtle rounded-2xl border border-violet-200/80 bg-violet-50/50 p-4">
-              <h3 className="inline-flex items-center gap-1.5 text-xs font-bold text-violet-900">
-                <Zap className="h-3.5 w-3.5 shrink-0 text-violet-700" strokeWidth={1.9} aria-hidden="true" />
+            <div className="salon-card-subtle rounded-2xl border border-[#dfd2be] bg-[#fffdf9] p-4">
+              <h3 className="flex items-start gap-1.5 text-xs font-bold text-[#1c1917]">
+                <Zap className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#1763e8]" strokeWidth={1.9} aria-hidden="true" />
                 <span>真正吵在哪一层（事实 vs 取舍）</span>
               </h3>
-              <p className="mt-2 text-xs leading-relaxed text-violet-950/90">
+              <p className="mt-2 text-xs leading-relaxed text-[#3d3833]">
                 {card.coreDivergence}
               </p>
             </div>
@@ -736,5 +712,6 @@ export function DecisionCardView({
         </div>
       </div>
     </section>
+    </div>
   );
 }

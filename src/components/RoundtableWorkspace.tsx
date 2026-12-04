@@ -21,7 +21,6 @@ import { MESSAGES } from "@/lib/i18n/messages";
 import { useRoundtableController } from "@/lib/roundtable/useRoundtableController";
 import { AgendaWarmupPanel } from "./AgendaWarmupPanel";
 import { DecisionCardView } from "./DecisionCardView";
-import { KanshanHost } from "./KanshanHost";
 import { LandingView } from "./LandingView";
 import { MinutesPanel } from "./MinutesPanel";
 import { RoundtableStage } from "./RoundtableStage";
@@ -55,23 +54,77 @@ export function RoundtableWorkspace() {
       }
     : null;
 
+  const renderStepper = (className: string) =>
+    ctrl.stage !== "input" ? (
+      <nav aria-label="圆桌进度" className={className}>
+        {ctrl.stageKeys.map((key, idx) => {
+          const isCurrent = idx === ctrl.currentStepIdx;
+          const isDone = idx < ctrl.currentStepIdx;
+          const canClickBack =
+            (key === "roundtable" && ctrl.seats.length > 0 && ctrl.stage === "card") ||
+            (key === "input" && !ctrl.isBusy);
+
+          const stepLabel =
+            idx === 0 && isPublicDebate
+              ? "抛出议题"
+              : idx === 2 && isPublicDebate
+                ? "观点复盘卡"
+                : t.steps[idx];
+          const stepTone = isCurrent
+            ? "border border-[#1c1917] bg-[#1c1917] text-[#fbf7ef]"
+            : isDone
+              ? "border border-emerald-200/80 bg-emerald-50/90 text-emerald-800"
+              : "border border-[#ebe1d0] bg-[#faf7f2] text-[#8c847a]";
+
+          return (
+            <div key={key} className="flex items-center gap-1.5">
+              {canClickBack ? (
+                <button
+                  type="button"
+                  aria-current={isCurrent ? "step" : undefined}
+                  onClick={() => ctrl.handleStepClick(key)}
+                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-0.5 font-medium transition-colors hover:border-[#c89d66] hover:bg-white hover:text-[#1c1917] ${stepTone}`}
+                >
+                  <span className="tabular-nums">{isDone ? "✓" : idx + 1}</span>
+                  <span>{stepLabel}</span>
+                </button>
+              ) : (
+                <span
+                  aria-current={isCurrent ? "step" : undefined}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-medium ${stepTone}`}
+                >
+                  <span className="tabular-nums">{isDone ? "✓" : idx + 1}</span>
+                  <span>{stepLabel}</span>
+                </span>
+              )}
+              {idx < ctrl.stageKeys.length - 1 && (
+                <span className="text-[#c89d66]/75" aria-hidden="true">
+                  →
+                </span>
+              )}
+            </div>
+          );
+        })}
+      </nav>
+    ) : null;
+
   return (
-    <div className={`mx-auto flex w-full ${ctrl.containerWidth} ${ctrl.demoMode ? "demo-mode" : ""} flex-1 flex-col gap-5 px-4 py-5 sm:px-6`}>
+    <div className={`mx-auto flex w-full ${ctrl.containerWidth} ${ctrl.demoMode ? "demo-mode" : ""} flex-1 flex-col gap-4 px-4 py-4 sm:px-6`}>
       <a
         href="#main-content"
         className="print-hide sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-xl focus:bg-stone-900 focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-white focus:shadow-lg"
       >
         跳至主内容
       </a>
-      {/* Salon Top Bar + Meeting Progress Stepper */}
-      <header className="flex flex-col gap-3 border-b border-[#dfd2be]/85 pb-4">
+      {/* Single-Row Editorial Masthead + Inline Desktop Stepper */}
+      <header className="flex flex-col gap-2.5 border-b border-[#dfd2be]/85 pb-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
             <div
               aria-hidden="true"
-              className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-[#c89d66]/45 bg-gradient-to-br from-[#231d17] via-[#1c1917] to-[#2e241a] shadow-[0_6px_16px_-6px_rgba(62,40,16,0.55)]"
+              className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#c89d66]/45 bg-gradient-to-br from-[#231d17] via-[#1c1917] to-[#2e241a] shadow-[0_6px_16px_-6px_rgba(62,40,16,0.55)]"
             >
-              <svg viewBox="0 0 36 36" width={26} height={26} fill="none">
+              <svg viewBox="0 0 36 36" width={24} height={24} fill="none">
                 <circle cx="18" cy="18" r="12.5" stroke="#d9b27c" strokeWidth="1.2" strokeOpacity="0.45" strokeDasharray="2.5 2.5" />
                 <circle cx="18" cy="18" r="7.5" fill="url(#brandOak)" stroke="#e7c694" strokeWidth="1.4" />
                 <circle cx="18" cy="4.8" r="2.2" fill="#60a5fa" />
@@ -86,14 +139,17 @@ export function RoundtableWorkspace() {
                 </defs>
               </svg>
             </div>
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="font-editorial text-xl font-bold leading-[1.24] tracking-[-0.015em] text-[#1c1917] sm:text-2xl">{t.brand}</h1>
-                <span className="rounded-full border border-[#dfd2be] bg-[#faf7f2] px-2.5 py-0.5 text-[11px] font-medium text-[#1763e8]">{t.trackBadge}</span>
-              </div>
-              <p className="text-xs text-[#6c655d]">{t.tagline}</p>
+            <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+              <h1 className="font-editorial text-lg font-semibold leading-[1.2] tracking-[-0.02em] text-[#1c1917] sm:text-[22px]">
+                {t.brand}
+              </h1>
+              <span className="hidden text-xs font-medium text-[#8c847a] sm:inline">
+                · {t.trackBadge}
+              </span>
             </div>
           </div>
+
+          {renderStepper("hidden lg:flex items-center gap-1.5 text-[11px]")}
 
           <div className="flex flex-wrap items-center gap-2">
             {ctrl.demoMode && (
@@ -119,12 +175,12 @@ export function RoundtableWorkspace() {
                     }
                   });
                 }}
-                className="tactile-btn inline-flex items-center gap-1.5 rounded-xl border border-[#c6d8f8] bg-[#eaf2ff]/70 px-3 py-1.5 text-xs font-medium text-[#1763e8] hover:bg-[#dce9ff]"
+                className="tactile-btn inline-flex items-center gap-1.5 rounded-xl border border-[#dfd2be] bg-[#fffdf9] px-3 py-1.5 text-xs font-medium text-[#292524] hover:border-[#c89d66] hover:bg-white"
               >
                 {ctrl.linkCopied ? (
-                  <Check className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+                  <Check className="h-3.5 w-3.5 shrink-0 text-emerald-700" strokeWidth={2} aria-hidden="true" />
                 ) : (
-                  <Link2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
+                  <Link2 className="h-3.5 w-3.5 shrink-0 text-[#1763e8]" strokeWidth={1.85} aria-hidden="true" />
                 )}
                 <span>{ctrl.linkCopied ? "已复制链接" : "分享本场"}</span>
               </button>
@@ -133,7 +189,7 @@ export function RoundtableWorkspace() {
               <button
                 type="button"
                 onClick={ctrl.stage === "card" ? ctrl.handleRestart : ctrl.handleEditDilemma}
-                className="tactile-btn inline-flex items-center gap-1.5 rounded-xl border border-[#dfd2be] bg-[#fffdf9] px-3.5 py-1.5 text-xs font-medium text-[#292524] hover:border-[#c89d66] hover:bg-white"
+                className="tactile-btn inline-flex items-center gap-1.5 rounded-xl border border-[#dfd2be] bg-[#fffdf9] px-3 py-1.5 text-xs font-medium text-[#292524] hover:border-[#c89d66] hover:bg-white"
               >
                 <ArrowLeft className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
                 <span>
@@ -148,55 +204,7 @@ export function RoundtableWorkspace() {
           </div>
         </div>
 
-        {/* 3-Step Meeting Stepper — revealed once user enters the roundtable flow */}
-        {ctrl.stage !== "input" && (
-          <nav aria-label="圆桌进度" className="flex flex-wrap items-center gap-1.5 text-[11px]">
-            {ctrl.stageKeys.map((key, idx) => {
-              const isCurrent = idx === ctrl.currentStepIdx;
-              const isDone = idx < ctrl.currentStepIdx;
-              const canClickBack =
-                (key === "roundtable" && ctrl.seats.length > 0 && ctrl.stage === "card") ||
-                (key === "input" && !ctrl.isBusy);
-
-              const stepLabel =
-                idx === 0 && isPublicDebate
-                  ? "抛出议题"
-                  : idx === 2 && isPublicDebate
-                    ? "观点复盘卡"
-                    : t.steps[idx];
-              const stepTone = isCurrent
-                ? "border border-[#1c1917] bg-[#1c1917] text-[#fbf7ef]"
-                : isDone
-                  ? "border border-emerald-200/80 bg-emerald-50/90 text-emerald-800"
-                  : "border border-[#ebe1d0] bg-[#faf7f2] text-[#8c847a]";
-
-              return (
-                <div key={key} className="flex items-center gap-1.5">
-                  {canClickBack ? (
-                    <button
-                      type="button"
-                      aria-current={isCurrent ? "step" : undefined}
-                      onClick={() => ctrl.handleStepClick(key)}
-                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-0.5 font-medium transition-colors hover:border-[#c89d66] hover:bg-white hover:text-[#1c1917] ${stepTone}`}
-                    >
-                      <span className="tabular-nums">{isDone ? "✓" : idx + 1}</span>
-                      <span>{stepLabel}</span>
-                    </button>
-                  ) : (
-                    <span
-                      aria-current={isCurrent ? "step" : undefined}
-                      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-medium ${stepTone}`}
-                    >
-                      <span className="tabular-nums">{isDone ? "✓" : idx + 1}</span>
-                      <span>{stepLabel}</span>
-                    </span>
-                  )}
-                  {idx < ctrl.stageKeys.length - 1 && <span className="text-[#c89d66]/75" aria-hidden="true">→</span>}
-                </div>
-              );
-            })}
-          </nav>
-        )}
+        {renderStepper("flex flex-wrap items-center gap-1.5 text-[11px] lg:hidden")}
       </header>
 
       <main id="main-content" className="flex flex-1 flex-col gap-5">
@@ -530,19 +538,7 @@ export function RoundtableWorkspace() {
 
       {/* === STAGE 3: DECISION CARD === */}
       {ctrl.stage === "card" && ctrl.card && (
-        <div className="stage-fade-in mx-auto w-full max-w-3xl space-y-4">
-          <div className="print-hide">
-            <KanshanHost
-              mood="dribble"
-              topicKind={ctrl.card.topicKind}
-              message={
-                ctrl.card.topicKind === "public_debate"
-                  ? "本场圆桌已为你整理成一张多方观点复盘卡，并自动收进本地圆桌档案。你可以保存高清海报、导出文字纪要、顺着原帖深读一手信源，或回到圆桌继续追问。"
-                  : "本场圆桌已经帮你浓缩成一张个人决策卡，并自动收进了你的本地圆桌档案。你可以保存高清图片、导出文字纪要、加入 7 日复盘日历，或回到圆桌继续追问。"
-              }
-              compact
-            />
-          </div>
+        <div className="stage-fade-in mx-auto w-full max-w-3xl">
           <DecisionCardView
             key={ctrl.card.generatedAt}
             card={ctrl.card}
