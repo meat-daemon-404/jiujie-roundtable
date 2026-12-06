@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { ArrowRight, Dices, Flame, Link2, RotateCcw, UserCheck, UserRound } from "lucide-react";
+import { ArrowRight, Dices, Flame, Link2, RotateCcw } from "lucide-react";
 import { MESSAGES } from "@/lib/i18n/messages";
 import { getPresetById, type StarterDilemmaMeta } from "@/lib/roundtable/presets";
 import type { ActiveRoundtableSession } from "@/lib/roundtable/session";
@@ -245,7 +245,6 @@ export function LandingView({
   const [showAllStarters, setShowAllStarters] = useState(false);
   const [activeTopicIdx, setActiveTopicIdx] = useState(0);
   const [activeSeatIdx, setActiveSeatIdx] = useState(0);
-  const [selectedLeaning, setSelectedLeaning] = useState<number>(50);
   const [isAutoPlaying, setIsAutoPlaying] = useState(true);
   const [isRoundtableHovered, setIsRoundtableHovered] = useState(false);
   const prefersReducedMotion = useSyncExternalStore(
@@ -284,7 +283,6 @@ export function LandingView({
     setIsAutoPlaying(false);
     setActiveTopicIdx(idx);
     setActiveSeatIdx(0);
-    setSelectedLeaning(50);
   };
 
   // Deduplicate: when viewing "全部精选", prioritize the 5 non-hero dilemmas first so the 4 visible rows never repeat Zone 2.
@@ -442,27 +440,8 @@ export function LandingView({
                 className="tactile-btn inline-flex min-h-8 items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-[#646A73] hover:bg-[#EBEFF5] hover:text-[#0066FF] disabled:opacity-40"
               >
                 <Dices className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
-                <span>手气不错 · 随机开一桌</span>
+                <span>随机开一桌</span>
               </button>
-              {onOpenUserProfile && (
-                <button
-                  type="button"
-                  disabled={isBusy}
-                  onClick={onOpenUserProfile}
-                  className={`tactile-btn inline-flex min-h-8 items-center gap-1 rounded-md px-2 py-1 text-xs font-medium disabled:opacity-40 ${
-                    userProfileSummary
-                      ? "bg-[#0066FF]/[0.08] text-[#0066FF] hover:bg-[#0066FF]/[0.14]"
-                      : "text-[#646A73] hover:bg-[#EBEFF5] hover:text-[#0066FF]"
-                  }`}
-                >
-                  {userProfileSummary ? (
-                    <UserCheck className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
-                  ) : (
-                    <UserRound className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
-                  )}
-                  <span>{userProfileSummary ? "已记住我的基本情况" : "设置我的基本情况"}</span>
-                </button>
-              )}
               {loadingText ? (
                 <span role="status" className="text-xs font-medium text-[#0066FF]">
                   {loadingText}
@@ -553,28 +532,15 @@ export function LandingView({
                 );
               })}
             </div>
-            {isAmbientActive ? (
-              <button
-                type="button"
-                onClick={() => setIsAutoPlaying(false)}
-                title="点击暂停自动试听"
-                className="tactile-btn inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-full bg-[#0066FF]/[0.07] px-2.5 py-1 text-[11px] font-medium text-[#0066FF] transition-colors hover:bg-[#0066FF]/[0.14]"
-              >
-                <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#0066FF]" />
-                <span className="hidden sm:inline">自动试听中 · 点击席位接管</span>
-                <span className="sm:hidden">自动试听</span>
-              </button>
-            ) : (
-              <span className="hidden shrink-0 text-xs text-[#646A73] sm:inline">
-                点击桌边任意席位切换
-              </span>
-            )}
+            <span className="hidden shrink-0 text-xs text-[#8590A6] sm:inline">
+              点席位先听一句
+            </span>
           </div>
 
-          {/* Main 12-Col Interactive Roundtable Body */}
-          <div className="grid grid-cols-1 items-center gap-5 p-4 sm:p-5 lg:grid-cols-12">
+          {/* Main 12-Col Interactive Roundtable Body — flat, airy, zero nested boxes */}
+          <div className="grid grid-cols-1 items-center gap-5 p-4 sm:p-5 lg:grid-cols-12 lg:gap-6">
             {/* Left 5 cols: Pure-White 4-Seat Zhihu Mini Roundtable Stage */}
-            <div className="min-w-0 rounded-xl border border-[#EEF2F8] bg-[#FAFBFD] p-2.5 sm:p-4 lg:col-span-5">
+            <div className="min-w-0 lg:col-span-5">
               {/* Top 2 seats (Seat 0 & Seat 1) */}
               <div className="grid grid-cols-2 gap-2 sm:gap-2.5">
                 {renderSeatButton(0)}
@@ -638,38 +604,26 @@ export function LandingView({
               </div>
             </div>
 
-            {/* Right 7 cols: Veteran Voice Card + Real Stance Picker + Real Dual Launch */}
-            <div className="min-w-0 lg:col-span-7">
-              {/* 1) Authentic Zhihu Veteran Voice Card */}
-              <div
-                key={`${activeTopic.id}_${activeSeat.seatId}`}
-                className="clash-switch-fade rounded-lg border border-[#EBEBEB] bg-white p-4 shadow-[0_1px_2px_rgba(18,18,18,0.04)]"
-              >
+            {/* Right 7 cols: Clean Editorial Veteran Voice + Light Dual Launch */}
+            <div className="min-w-0 border-t border-[#F0F2F7] pt-4 lg:col-span-7 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6">
+              <div key={`${activeTopic.id}_${activeSeat.seatId}`} className="clash-switch-fade">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-2.5">
                     <SeatAvatar
                       index={safeSeatIdx}
                       name={activeSeat.label}
-                      size={34}
+                      size={32}
                       speaking
                     />
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-sm font-bold text-[#191B1F]">
-                          {activeSeat.label}
-                        </span>
-                        <span
-                          className={`rounded-[4px] px-1.5 py-0.5 text-[11px] font-medium ${activeSentiment.badgeClass}`}
-                        >
-                          {activeSentiment.label}
-                        </span>
-                        <span className="rounded-[4px] bg-[#F6F7F9] px-1.5 py-0.5 text-[11px] font-medium text-[#646A73]">
-                          {activeSeat.stanceTag}
-                        </span>
-                      </div>
-                      <p className="mt-0.5 line-clamp-1 text-xs text-[#646A73]">
-                        {activeSeat.personaSummary}
-                      </p>
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                      <span className="text-[15px] font-bold text-[#191B1F]">
+                        {activeSeat.label}
+                      </span>
+                      <span
+                        className={`rounded-[4px] px-1.5 py-0.5 text-[11px] font-medium ${activeSentiment.badgeClass}`}
+                      >
+                        {activeSentiment.label}
+                      </span>
                     </div>
                   </div>
                   <span className="inline-flex shrink-0 items-center gap-1 rounded-[4px] bg-[#0066FF]/[0.08] px-2.5 py-1 text-xs font-medium tabular-nums text-[#0066FF]">
@@ -680,68 +634,23 @@ export function LandingView({
                   </span>
                 </div>
 
-                <p className="mt-3 line-clamp-3 text-[14px] leading-[1.7] text-[#373A40]">
+                <p className="mt-3 line-clamp-2 text-[14.5px] leading-[1.72] text-[#373A40]">
                   “{activeExcerpt}”
                 </p>
 
-                <p className="mt-2.5 truncate border-t border-[#F0F2F7] pt-2 text-[11px] text-[#646A73]">
-                  源自知乎原帖：《{activeSourceTitle}》 · 入座后可一键核对全文
+                <p className="mt-2 truncate text-xs text-[#8590A6]">
+                  源自知乎原帖：《{activeSourceTitle}》
                 </p>
               </div>
 
-              {/* 2) REAL 3-Way Pre-Table Stance Picker */}
-              <div className="mt-3.5">
-                <p className="text-xs font-medium text-[#646A73]">
-                  入座前，你此刻心里更偏哪边？
-                </p>
-                <div
-                  role="group"
-                  aria-label="选择入座前倾向"
-                  className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3"
-                >
-                  {[
-                    { value: 22, label: `偏「${activeTopic.shortOptA}」` },
-                    { value: 50, label: "还在中间摇摆" },
-                    { value: 78, label: `偏「${activeTopic.shortOptB}」` },
-                  ].map((choice) => {
-                    const isPicked = selectedLeaning === choice.value;
-                    return (
-                      <button
-                        key={choice.value}
-                        type="button"
-                        aria-pressed={isPicked}
-                        onClick={() => {
-                          setIsAutoPlaying(false);
-                          setSelectedLeaning(choice.value);
-                        }}
-                        className={`tactile-btn min-h-9 rounded-md border px-3 py-1.5 text-center text-xs transition-colors ${
-                          isPicked
-                            ? "border-[#0066FF] bg-[#0066FF]/[0.08] font-semibold text-[#0066FF]"
-                            : "border-[#EBEBEB] bg-white font-medium text-[#373A40] hover:border-[#0066FF]/45 hover:text-[#0066FF]"
-                        }`}
-                      >
-                        {choice.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* 3) REAL Dual Launch Buttons */}
-              <div className="mt-3.5 flex flex-wrap items-center gap-2.5">
+              <div className="mt-5 flex flex-wrap items-center gap-2.5">
                 <button
                   type="button"
                   disabled={isBusy}
-                  onClick={() =>
-                    onOpenStarter(activeTopic.id, true, {
-                      initialLeaningValue: selectedLeaning,
-                    })
-                  }
-                  className="tactile-btn inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-md bg-[#0066FF] px-4 py-2 text-sm font-semibold text-white hover:bg-[#005CE6] disabled:opacity-50 sm:flex-none"
+                  onClick={() => onOpenStarter(activeTopic.id, true)}
+                  className="tactile-btn inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-md bg-[#0066FF]/[0.10] px-4 py-2 text-sm font-semibold text-[#0066FF] hover:bg-[#0066FF] hover:text-white disabled:opacity-50 sm:flex-none"
                 >
-                  <span>
-                    {selectedLeaning === 50 ? "0ms 入桌一起聊" : "带这个立场入桌聊（0ms）"}
-                  </span>
+                  <span>进入这场圆桌</span>
                   <ArrowRight className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden="true" />
                 </button>
                 <button
@@ -749,7 +658,6 @@ export function LandingView({
                   disabled={isBusy}
                   onClick={() =>
                     onOpenStarter(activeTopic.id, true, {
-                      initialLeaningValue: selectedLeaning,
                       initialShock: {
                         id: activeTopic.shock.id,
                         title: activeTopic.shock.title,
@@ -757,7 +665,7 @@ export function LandingView({
                       },
                     })
                   }
-                  className="tactile-btn inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-[#FFD6BF] bg-[#FFF6F0] px-3.5 py-2 text-xs font-semibold text-[#D94E00] hover:bg-[#FFECE0] disabled:opacity-50 sm:flex-none"
+                  className="tactile-btn inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3 py-2 text-xs font-medium text-[#D94E00] hover:bg-[#FFF6F0] disabled:opacity-50 sm:flex-none"
                 >
                   <Flame className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
                   <span>砸黑天鹅：{activeTopic.shock.shortTitle}</span>
@@ -837,7 +745,7 @@ export function LandingView({
                       </span>
                       <span>进入圆桌</span>
                     </span>
-                    <span className="text-xs text-[#646A73]">4 位真实过来人 · 0ms 秒开</span>
+                    <span className="text-xs text-[#646A73]">4 席真实亲历</span>
                     <span aria-hidden="true" className="text-xs text-[#DCDFE6]">
                       ·
                     </span>
