@@ -87,31 +87,6 @@
   display: none;
 }
 
-/* Wave 29 Light-Mode Native Zhihu Hero Corner Wash */
-.zhihu-hero-wash {
-  background:
-    radial-gradient(ellipse 60% 70% at 96% 4%, rgba(0, 102, 255, 0.048), transparent 65%),
-    #ffffff;
-}
-
-@keyframes heroLivePulse {
-  0%,
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.45;
-    transform: scale(0.82);
-  }
-}
-
-.hero-live-dot {
-  @media (prefers-reduced-motion: no-preference) {
-    animation: heroLivePulse 2s ease-in-out infinite;
-  }
-}
-
 @keyframes clashSwitchFade {
   from {
     opacity: 0;
@@ -125,7 +100,7 @@
 
 .clash-switch-fade {
   @media (prefers-reduced-motion: no-preference) {
-    animation: clashSwitchFade 200ms var(--ease-out) both;
+    animation: clashSwitchFade 180ms var(--ease-out) both;
   }
 }
 

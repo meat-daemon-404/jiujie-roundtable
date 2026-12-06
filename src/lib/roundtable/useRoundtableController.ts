@@ -64,6 +64,16 @@ import { useRoundtableVoice } from "@/lib/roundtable/useRoundtableVoice";
 
 export type { RoundtableStageKey };
 
+export interface OpenStarterOptions {
+  preserveContext?: boolean;
+  initialLeaningValue?: number;
+  initialShock?: {
+    id: string;
+    title: string;
+    prompt: string;
+  };
+}
+
 const ANALYZE_TIMEOUT_MS = 20_000;
 const CONVENE_TIMEOUT_MS = 25_000;
 const CARD_TIMEOUT_MS = 30_000;
@@ -662,7 +672,7 @@ export function useRoundtableController() {
   const handleOpenStarter = async (
     starterId: string,
     directConvene: boolean,
-    opts?: { preserveContext?: boolean }
+    opts?: OpenStarterOptions
   ) => {
     const pack = getPresetById(starterId);
     const starter = STARTER_DILEMMAS.find((s) => s.id === starterId);
@@ -677,15 +687,22 @@ export function useRoundtableController() {
     if (!keepContext) {
       userContextRef.current = "";
     }
+    const hasExplicitLeaning =
+      typeof opts?.initialLeaningValue === "number" && Number.isFinite(opts.initialLeaningValue);
+    const clampedLeaningValue = hasExplicitLeaning
+      ? Math.round(Math.min(100, Math.max(0, opts.initialLeaningValue as number)))
+      : 50;
     const defaultLeaning: UserLeaningSnapshot = {
-      initialValue: 50,
-      currentValue: 50,
+      initialValue: clampedLeaningValue,
+      currentValue: clampedLeaningValue,
       leftOption: pack.breakdown.options[0] || "路径 A",
       rightOption: pack.breakdown.options[1] || "路径 B",
-      history: [{ label: "开桌前", value: 50 }],
+      history: [{ label: "开桌前", value: clampedLeaningValue }],
     };
     const initialLeaning: UserLeaningSnapshot =
-      keepContext && leaningRef.current ? leaningRef.current : defaultLeaning;
+      keepContext && leaningRef.current && !hasExplicitLeaning
+        ? leaningRef.current
+        : defaultLeaning;
     leaningRef.current = initialLeaning;
 
     if (!directConvene) {
@@ -729,26 +746,109 @@ export function useRoundtableController() {
       },
     });
 
+    const initialShock = opts?.initialShock;
+    const shockUserTurn: RoundtableTurn | null = initialShock
+      ? {
+          turnId: `user_${(userTurnSeqRef.current += 1)}`,
+          speakerType: "user",
+          speakerName: `你（砸入现实变数：${initialShock.title}）`,
+          content: `现实变数推演：如果遇到「${initialShock.title}」？`,
+          citedSourceIds: [],
+        }
+      : null;
+    const initialTurns: RoundtableTurn[] = shockUserTurn ? [shockUserTurn] : [];
+    const markLeaningTouched = hasExplicitLeaning && clampedLeaningValue !== 50;
+
+    if (initialShock && shockUserTurn) {
+      dispatch({
+        type: "PATCH",
+        patch: {
+          activeShockTitle: initialShock.title,
+          seatShockTags: {},
+          pendingStream: true,
+          ...(markLeaningTouched ? { leaningTouched: true } : {}),
+        },
+      });
+      dispatch({ type: "SET_TURNS", turns: initialTurns });
+    } else if (markLeaningTouched) {
+      dispatch({ type: "PATCH", patch: { leaningTouched: true } });
+    }
+
     try {
       const streamRes = await consumeTurnStream(
         {
           breakdown: pack.breakdown,
           seats: enrichedSeats,
           presetId: starterId,
-          history: [],
+          history: initialTurns,
+          userMessage: initialShock ? initialShock.prompt : undefined,
           roundIndex: 0,
+          mode: initialShock ? "shock" : "normal",
+          shockTitle: initialShock ? initialShock.title : undefined,
           leaning: initialLeaning,
         },
-        [],
-        epoch
+        initialTurns,
+        epoch,
+        initialShock
+          ? {
+              onSeatTurnDone: (completedTurn) => {
+                if (epoch !== sessionEpochRef.current) return;
+                const attributedSeatId = completedTurn.seatId ?? completedTurn.originSeatId;
+                if (!attributedSeatId) return;
+                const classified = classifyShockReaction(
+                  completedTurn.content,
+                  completedTurn.downgradedToSpeculation
+                );
+                dispatch({
+                  type: "UPSERT_SEAT_SHOCK_TAG",
+                  seatId: attributedSeatId,
+                  tag: classified,
+                });
+              },
+            }
+          : undefined
       );
       if (
         !streamRes.aborted &&
         !streamRes.safetyBlocked &&
-        streamRes.turns.length > 0 &&
         epoch === sessionEpochRef.current
       ) {
-        dispatch({ type: "INCREMENT_ROUND" });
+        if (initialShock) {
+          const newlyAddedSeatTurns = streamRes.turns
+            .slice(initialTurns.length)
+            .filter((t) => Boolean(t.seatId || t.originSeatId));
+          if (newlyAddedSeatTurns.length > 0) {
+            const nextTags: Record<string, SeatShockTag> = {};
+            const reactions: Array<{
+              seatLabel: string;
+              badge: string;
+              tone: "shield" | "warn" | "honest" | "neutral";
+            }> = [];
+            for (const st of newlyAddedSeatTurns) {
+              const attributedSeatId = st.seatId ?? st.originSeatId;
+              if (attributedSeatId) {
+                const seatLabel =
+                  enrichedSeats.find((s) => s.seatId === attributedSeatId)?.label ?? st.speakerName;
+                const classified = classifyShockReaction(st.content, st.downgradedToSpeculation);
+                nextTags[attributedSeatId] = classified;
+                reactions.push({
+                  seatLabel,
+                  badge: classified.badge,
+                  tone: classified.tone,
+                });
+              }
+            }
+            dispatch({
+              type: "RECORD_SHOCK_RESULT",
+              title: initialShock.title,
+              seatShockTags: nextTags,
+              reactions,
+            });
+          }
+        }
+        if (streamRes.turns.length > initialTurns.length) {
+          dispatch({ type: "INCREMENT_ROUND" });
+        }
       }
     } catch (err) {
       if (
