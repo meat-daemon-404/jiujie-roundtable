@@ -323,7 +323,7 @@ export function LandingView({
             {/* Signature Zhihu Blue Top Accent Band */}
             <div className="bg-gradient-to-r from-[#0066FF] to-[#1D7AFF] px-4 py-3 text-white">
               <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-white/90">
-                <span>知乎圆桌 · 正在交锋</span>
+                <span>圆桌实录 · 正在交锋</span>
                 <span className="inline-flex items-center gap-0.5 group-hover:underline">
                   <span>点击 0ms 围观</span>
                   <ArrowRight className="h-3 w-3 transition-transform duration-150 group-hover:translate-x-0.5" strokeWidth={2} aria-hidden="true" />

@@ -75,7 +75,7 @@ export function TabletopArt({
       ? "刘看山主持"
       : isShockMode
         ? "变数压测"
-        : topicBadge || "知乎圆桌";
+        : topicBadge || "本场议题";
 
   const isLiveHighlight = Boolean(speakingSeatLabel) || isHostSpeaking;
 

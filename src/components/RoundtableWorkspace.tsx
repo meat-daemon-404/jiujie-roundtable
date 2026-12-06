@@ -159,7 +159,7 @@ export function RoundtableWorkspace() {
                 </svg>
               </div>
               <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                <h1 className="font-editorial text-lg font-bold leading-[1.2] tracking-[-0.02em] text-[#0066FF] sm:text-[20px]">
+                <h1 className="font-editorial text-lg font-bold leading-[1.2] tracking-[-0.02em] text-[#191B1F] sm:text-[20px]">
                   {t.brand}
                 </h1>
                 {ctrl.stage === "input" && (
