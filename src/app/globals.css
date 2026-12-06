@@ -87,6 +87,49 @@
   display: none;
 }
 
+/* Wave 28 Deep-Sapphire Zhihu Night Roundtable Hero Stage */
+.hero-stage-surface {
+  background:
+    radial-gradient(ellipse 65% 80% at 88% 12%, rgba(56, 189, 248, 0.22), transparent 62%),
+    radial-gradient(ellipse 55% 65% at 12% 100%, rgba(0, 102, 255, 0.28), transparent 64%),
+    linear-gradient(135deg, #07142e 0%, #0c2559 52%, #0052d9 100%);
+}
+
+@keyframes heroLivePulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.82);
+  }
+}
+
+.hero-live-dot {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: heroLivePulse 2s ease-in-out infinite;
+  }
+}
+
+@keyframes clashSwitchFade {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.clash-switch-fade {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: clashSwitchFade 200ms var(--ease-out) both;
+  }
+}
+
 /* Emil Kowalski tactile button press: explicit properties, 160ms strong ease-out, subtle 0.97 scale */
 .tactile-btn {
   transition:
