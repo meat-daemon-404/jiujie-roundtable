@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, Copy, Sparkles, Trash2, UserRound, X } from "lucide-react";
+import { Check, Copy, LogIn, Sparkles, Trash2, UserRound, X } from "lucide-react";
 import { toast } from "sonner";
 import { copyTextToClipboard } from "@/lib/roundtable/clipboard";
 import {
@@ -16,6 +16,7 @@ interface UserProfileModalProps {
   open: boolean;
   initialProfile: UserBasicProfile;
   zhihuHeadline?: string | null;
+  isZhihuLoggedIn?: boolean;
   onSave: (profile: Omit<UserBasicProfile, "updatedAt">) => void;
   onClear: () => void;
   onClose: () => void;
@@ -25,6 +26,7 @@ export function UserProfileModal({
   open,
   initialProfile,
   zhihuHeadline = null,
+  isZhihuLoggedIn = false,
   onSave,
   onClear,
   onClose,
@@ -208,7 +210,7 @@ export function UserProfileModal({
                 补充背景，或粘贴你常用 AI 对你的总结（选填）
               </label>
               <div className="flex flex-wrap items-center gap-1.5">
-                {trimmedHeadline && (
+                {trimmedHeadline ? (
                   <button
                     type="button"
                     onClick={handleImportZhihuHeadline}
@@ -217,7 +219,15 @@ export function UserProfileModal({
                     <Sparkles className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden="true" />
                     <span>带入知乎简介</span>
                   </button>
-                )}
+                ) : !isZhihuLoggedIn ? (
+                  <a
+                    href="/api/auth/zhihu/login"
+                    className="tactile-btn inline-flex items-center gap-1 rounded-[4px] bg-[#0066FF]/[0.08] px-2 py-0.5 text-[11px] font-medium text-[#0066FF] hover:bg-[#0066FF]/[0.14]"
+                  >
+                    <LogIn className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden="true" />
+                    <span>登录知乎自动带入简介</span>
+                  </a>
+                ) : null}
                 <button
                   type="button"
                   onClick={() => void handleCopyPrompt()}

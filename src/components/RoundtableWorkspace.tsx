@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -50,6 +50,25 @@ export function RoundtableWorkspace() {
     getServerUserProfileSnapshot
   );
   const userProfileSummary = formatUserProfileSummary(userProfile);
+  const zhihuHeadlineSyncedRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const headline = ctrl.zhihuUser?.headline?.trim();
+    if (!headline || zhihuHeadlineSyncedRef.current === headline) {
+      return;
+    }
+    zhihuHeadlineSyncedRef.current = headline;
+    const current = getUserProfileSnapshot();
+    if (!formatUserProfileSummary(current)) {
+      saveUserProfile({
+        stageTag: "",
+        budgetTag: "",
+        priorityTag: "",
+        customBio: headline.slice(0, 240),
+      });
+      toast.success("已自动同步你的知乎个人简介到基本情况");
+    }
+  }, [ctrl.zhihuUser?.headline]);
 
   useEffect(() => {
     if (
@@ -148,7 +167,7 @@ export function RoundtableWorkspace() {
       </nav>
     ) : null;
 
-  const shellWidth = ctrl.stage === "input" ? "max-w-[1080px]" : ctrl.containerWidth;
+  const shellWidth = ctrl.stage === "input" ? "max-w-[1000px]" : ctrl.containerWidth;
 
   return (
     <div className={`flex min-h-screen w-full flex-col ${ctrl.demoMode ? "demo-mode" : ""}`}>
@@ -347,6 +366,9 @@ export function RoundtableWorkspace() {
           onOpenStarter={ctrl.handleOpenStarter}
           userProfileSummary={userProfileSummary}
           onOpenUserProfile={() => setShowProfileModal(true)}
+          isZhihuLoggedIn={Boolean(ctrl.zhihuUser)}
+          zhihuUserName={ctrl.zhihuUser?.fullname || null}
+          zhihuHeadline={ctrl.zhihuUser?.headline || null}
         />
       )}
 
@@ -668,6 +690,7 @@ export function RoundtableWorkspace() {
           open={showProfileModal}
           initialProfile={userProfile}
           zhihuHeadline={ctrl.zhihuUser?.headline || null}
+          isZhihuLoggedIn={Boolean(ctrl.zhihuUser)}
           onSave={(next) => {
             const saved = saveUserProfile(next);
             const summary = formatUserProfileSummary(saved);
