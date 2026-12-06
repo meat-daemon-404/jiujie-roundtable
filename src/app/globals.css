@@ -1,49 +1,49 @@
 @import "tailwindcss";
 
 :root {
-  /* === Core Surfaces (Claude 4-tier warm paper ladder) === */
-  --background: #f6f2ea;
-  --surface-oak-wash: #f4ead9;
-  --surface-inset: #faf7f2;
-  --salon-paper: #fbf9f5;
-  --surface-card: #fffdf9;
+  /* === Core Surfaces (Crisp Gallery Alabaster) === */
+  --background: #fafafa;
+  --surface-oak-wash: #f4f4f2;
+  --surface-inset: #f4f4f2;
+  --salon-paper: #f7f7f5;
+  --surface-card: #ffffff;
   --surface-elevated: #ffffff;
-  --surface-dark: #1c1917;
-  --surface-dark-elevated: #26201a;
+  --surface-dark: #111111;
+  --surface-dark-elevated: #1f1f22;
 
-  /* === Warm Hairlines & Oak Accents === */
-  --hairline-soft: #ebe1d0;
-  --hairline: #dfd2be;
-  --hairline-strong: #d4b88f;
-  --salon-wood-1: #efe4d2;
-  --salon-wood-2: #e2cfb3;
-  --salon-brass: #c89d66;
-  --salon-brass-deep: #8b5e2b;
+  /* === Neutral Gallery Hairlines === */
+  --hairline-soft: #efefec;
+  --hairline: #e5e5e2;
+  --hairline-strong: #d4d4cf;
+  --salon-wood-1: #f4f4f2;
+  --salon-wood-2: #e5e5e2;
+  --salon-brass: #71717a;
+  --salon-brass-deep: #52525b;
 
-  /* === Warm Ink Hierarchy (projector-safe AA contrast on warm parchment) === */
-  --foreground: #1c1917;
-  --ink-body: #3d3833;
-  --ink-muted: #575049;
-  --ink-faint: #6f6860;
+  /* === Neutral Ink Hierarchy (projector-safe AA contrast) === */
+  --foreground: #111111;
+  --ink-body: #27272a;
+  --ink-muted: #52525b;
+  --ink-faint: #71717a;
 
   /* === Brand & Interactive Primary === */
   --zhihu-blue: #1763e8;
   --zhihu-blue-hover: #1354c7;
-  --zhihu-blue-soft: #eaf2ff;
+  --zhihu-blue-soft: #eff6ff;
 
   /* === Motion Curves === */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
 
-  /* === Offline Local Editorial Font Stacks (avoid jagged Windows SimSun faux-bold) === */
-  --font-editorial: "Noto Serif SC", "Source Han Serif CN", "Songti SC", "STZhongsong", "STSong", "PingFang SC", "Microsoft YaHei", Georgia, serif;
+  /* === Razor-Sharp Offline CJK Sans Stack (no blurry Windows serif) === */
+  --font-editorial: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
   --font-geist-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   --font-geist-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
 }
 
 ::selection {
-  background-color: rgba(23, 99, 232, 0.16);
-  color: #1c1917;
+  background-color: rgba(23, 99, 232, 0.14);
+  color: #111111;
 }
 
 .font-editorial {
@@ -72,14 +72,23 @@
 
 .salon-desk-card {
   box-shadow:
-    0 1px 2px rgba(28, 25, 23, 0.04),
-    0 8px 24px -16px rgba(28, 25, 23, 0.1);
+    0 1px 2px rgba(0, 0, 0, 0.04),
+    0 8px 24px -12px rgba(0, 0, 0, 0.08);
 }
 
 .salon-card-subtle {
   box-shadow:
-    0 1px 2px rgba(28, 25, 23, 0.03),
-    0 4px 12px -10px rgba(28, 25, 23, 0.08);
+    0 1px 2px rgba(0, 0, 0, 0.03),
+    0 4px 12px -10px rgba(0, 0, 0, 0.06);
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 /* Emil Kowalski tactile button press: explicit properties, 160ms strong ease-out, subtle 0.97 scale */
@@ -223,15 +232,12 @@ body {
   }
 }
 
-/* Layered 3D warm oak + linen roundtable tabletop surface */
+/* Architectural monochrome gallery tabletop disc */
 .salon-tabletop {
-  background:
-    radial-gradient(circle at 46% 38%, #fffdf8 0%, #f4ead9 46%, #e3cea9 84%, #cba97d 100%);
+  background: #ffffff;
   box-shadow:
-    0 26px 52px -18px rgba(84, 53, 21, 0.34),
-    0 8px 20px -8px rgba(84, 53, 21, 0.2),
-    inset 0 3px 8px rgba(255, 255, 255, 0.9),
-    inset 0 -12px 24px rgba(126, 84, 38, 0.22);
+    0 16px 36px -16px rgba(0, 0, 0, 0.12),
+    0 2px 6px -2px rgba(0, 0, 0, 0.05);
 }
 
 /* Smooth directional spotlight beam (compositor-only transform + opacity) */
@@ -355,17 +361,17 @@ body {
 }
 
 .skeleton-shimmer {
-  background: linear-gradient(90deg, #f2eadc 25%, #faf6ee 50%, #f2eadc 75%);
+  background: linear-gradient(90deg, #f0f0ee 25%, #f9f9f8 50%, #f0f0ee 75%);
   background-size: 200% 100%;
   @media (prefers-reduced-motion: no-preference) {
     animation: warmShimmer 1.6s ease-in-out infinite;
   }
 }
 
-/* Warm subtle scrollbar for live minutes pane */
+/* Subtle neutral scrollbar for live minutes pane */
 .minutes-scroll {
   scrollbar-width: thin;
-  scrollbar-color: rgba(180, 146, 102, 0.42) transparent;
+  scrollbar-color: rgba(113, 113, 122, 0.28) transparent;
 }
 
 /* Projection / 1080p Demo Mode (?demo=1): scales Tailwind rem typography +12.5% while preserving Hero & Tabletop geometry */
@@ -446,12 +452,12 @@ dialog::backdrop {
 
 /* High-contrast warm-charcoal Sonner toast typography & primary action button */
 [data-sonner-toast] [data-title] {
-  color: #fbf7ef !important;
+  color: #fafafa !important;
   font-weight: 600 !important;
 }
 
 [data-sonner-toast] [data-description] {
-  color: #e4d8c4 !important;
+  color: #d4d4d8 !important;
 }
 
 [data-sonner-toast] [data-button] {
@@ -485,7 +491,7 @@ dialog::backdrop {
   }
 
   .decision-card-printable {
-    border: 1px solid #d6be9c !important;
+    border: 1px solid #e5e5e2 !important;
     box-shadow: none !important;
     background: #ffffff !important;
   }

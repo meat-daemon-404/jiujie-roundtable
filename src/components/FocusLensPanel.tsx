@@ -86,19 +86,19 @@ export function FocusLensPanel({
   return (
     <div className="stage-fade-in space-y-3.5">
       {/* Honest Focus Lens: Factor Coverage + Blind-Spot Detector (ZERO pseudo-percentage gauges) */}
-      <div className="salon-card-subtle rounded-2xl border border-[#dfd2be] bg-[#fffdf9] p-4">
+      <div className="rounded-xl border border-[#E5E5E2] bg-white p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1c1917]">
+            <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#111111]">
               <Search className="h-3.5 w-3.5 shrink-0 text-[#1763e8]" strokeWidth={1.9} aria-hidden="true" />
               <span>维度覆盖与盲区透视</span>
             </h3>
             {evaluation.blindSpotFactors.length === 0 ? (
-              <p className="mt-0.5 text-xs leading-relaxed text-[#6c655d]">
+              <p className="mt-0.5 text-xs leading-relaxed text-[#52525B]">
                 {evaluation.summaryText}
               </p>
             ) : (
-              <p className="mt-0.5 text-xs leading-relaxed text-[#6c655d]">
+              <p className="mt-0.5 text-xs leading-relaxed text-[#52525B]">
                 已按你最看重的维度实时重排下方 {seats.length} 位{isDebate ? "知乎答主" : "知乎过来人"}，并标出样本覆盖盲区。
               </p>
             )}
@@ -108,10 +108,10 @@ export function FocusLensPanel({
               type="button"
               aria-expanded={showSliders}
               onClick={() => setShowSliders((prev) => !prev)}
-              className={`tactile-btn inline-flex min-h-8 items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold ${
+              className={`tactile-btn inline-flex min-h-8 items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium ${
                 showSliders || hasCustomWeights
-                  ? "border-[#1763e8]/35 bg-[#eaf2ff] text-[#1354c7]"
-                  : "border-[#dfd2be] bg-[#faf7f2] text-[#3d3833] hover:border-[#c89d66] hover:bg-white"
+                  ? "border-[#1763e8]/35 bg-[#EFF6FF] text-[#1354c7]"
+                  : "border-[#E5E5E2] bg-[#FAFAFA] text-[#27272A] hover:bg-[#F4F4F2]"
               }`}
             >
               {showSliders ? (
@@ -137,7 +137,7 @@ export function FocusLensPanel({
                     : "";
                 onAskWithWeights(evaluation.suggestedPrompt, targetId);
               }}
-              className="tactile-btn inline-flex min-h-8 items-center gap-1 rounded-lg bg-[#1763e8] px-3 py-1 text-xs font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_6px_16px_-8px_rgba(23,99,232,0.55)] hover:bg-[#1354c7] disabled:opacity-50"
+              className="tactile-btn inline-flex min-h-8 items-center gap-1 rounded-lg bg-[#1763e8] px-3 py-1 text-xs font-medium text-white hover:bg-[#1354c7] disabled:opacity-50"
             >
               <Target className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
               <span>针对重点发问</span>
@@ -156,7 +156,7 @@ export function FocusLensPanel({
                   ? "border-amber-300 bg-amber-50 text-amber-950"
                   : fc.coveredSeatIds.length >= 2
                     ? "border-emerald-200 bg-emerald-50/80 text-emerald-900"
-                    : "border-[#dfd2be] bg-[#faf7f2] text-[#6c655d]"
+                    : "border-[#E5E5E2] bg-[#FAFAFA] text-[#52525B]"
               }`}
             >
               <span>{fc.factor}</span>
@@ -173,7 +173,7 @@ export function FocusLensPanel({
           <div
             role="status"
             aria-live="polite"
-            className="mt-2.5 flex items-start gap-2 rounded-xl border border-amber-300/90 bg-amber-50/80 px-3 py-2 text-xs leading-relaxed text-amber-950"
+            className="mt-2.5 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs leading-relaxed text-amber-950"
           >
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" strokeWidth={2} aria-hidden="true" />
             <span>
@@ -186,14 +186,14 @@ export function FocusLensPanel({
 
         {/* Collapsible 1–5 Weight Sliders */}
         {showSliders && (
-          <div className="stage-fade-in mt-3 space-y-2 border-t border-[#ebe1d0] pt-3">
-            <div className="flex items-center justify-between text-[11px] text-[#6c655d]">
+          <div className="stage-fade-in mt-3 space-y-2 border-t border-[#EFEFEC] pt-3">
+            <div className="flex items-center justify-between text-[11px] text-[#52525B]">
               <span>调高你最在乎的维度（4–5 档），下方 {seats.length} 张对照卡将实时重排并检测盲区</span>
               {hasCustomWeights && (
                 <button
                   type="button"
                   onClick={() => setWeightMap(Object.fromEntries(factors.map((f) => [f, 3])))}
-                  className="tactile-btn min-h-8 rounded-lg px-2 font-medium text-[#1763e8] hover:bg-[#eaf2ff] hover:underline"
+                  className="tactile-btn min-h-8 rounded-lg px-2 font-medium text-[#1763e8] hover:bg-[#EFF6FF] hover:underline"
                 >
                   重置默认
                 </button>
@@ -207,13 +207,13 @@ export function FocusLensPanel({
                 return (
                   <div
                     key={factor}
-                    className="rounded-xl border border-[#dfd2be] bg-[#faf7f2] px-3 py-2"
+                    className="rounded-xl border border-[#EFEFEC] bg-[#FAFAFA] px-3 py-2"
                   >
                     <div className="flex items-center justify-between gap-2 text-xs">
-                      <label htmlFor={weightInputId} className="font-semibold text-[#1c1917]">
+                      <label htmlFor={weightInputId} className="font-semibold text-[#111111]">
                         {factor}
                       </label>
-                      <span className="shrink-0 rounded-full border border-[#ebe1d0] bg-white px-2 py-0.5 text-[11px] font-semibold tabular-nums text-[#1763e8] shadow-2xs">
+                      <span className="shrink-0 rounded-full border border-[#E5E5E2] bg-white px-2 py-0.5 text-[11px] font-semibold tabular-nums text-[#1763e8]">
                         {val}/5 · {WEIGHT_LABELS[val]}
                       </span>
                     </div>
@@ -259,8 +259,8 @@ export function FocusLensPanel({
           return (
             <div
               key={seat.seatId}
-              className={`salon-card-subtle flex flex-col justify-between rounded-2xl border bg-[#fffdf9] p-3.5 transition-[border-color,box-shadow] ${p.border} ${
-                isTargeted ? p.ring : "salon-hover-lift"
+              className={`flex flex-col justify-between rounded-xl border bg-white p-3.5 transition-[border-color,box-shadow] ${
+                isTargeted ? `${p.border} ${p.ring}` : "border-[#E5E5E2] hover:border-[#D4D4CF]"
               }`}
             >
               <div>
@@ -268,14 +268,14 @@ export function FocusLensPanel({
                   <div className="flex items-center gap-2">
                     <SeatAvatar index={idx} size={30} />
                     <div className="min-w-0">
-                      <p title={seat.label} className="line-clamp-2 text-xs font-bold leading-snug text-[#1c1917]">
+                      <p title={seat.label} className="line-clamp-2 text-xs font-semibold leading-snug text-[#111111]">
                         {seat.label}
                       </p>
                       <div className="mt-1 flex flex-wrap gap-1">
                         <span className={`rounded border px-1.5 py-0.5 text-[11px] font-medium ${p.pill}`}>
                           {seat.stanceTag}
                         </span>
-                        <span className="rounded bg-[#f4ece0]/85 px-1.5 py-0.5 text-[11px] text-[#3d3833]">
+                        <span className="rounded bg-[#F4F4F2] px-1.5 py-0.5 text-[11px] text-[#52525B]">
                           {seat.outcomeTag}
                         </span>
                       </div>
@@ -291,7 +291,7 @@ export function FocusLensPanel({
                       className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
                         seat.matchTier === "high"
                           ? "bg-rose-100 text-rose-800"
-                          : "bg-[#f4ece0] text-[#3d3833]"
+                          : "bg-[#F4F4F2] text-[#52525B]"
                       }`}
                     >
                       {seat.matchTier === "high" ? (
@@ -319,45 +319,45 @@ export function FocusLensPanel({
                         audit.verdict === "亲历扎实"
                           ? "bg-emerald-50 text-emerald-800"
                           : audit.verdict === "亲历参考 · 留意前提"
-                            ? "bg-[#eaf2ff] text-[#1354c7]"
+                            ? "bg-[#EFF6FF] text-[#1354c7]"
                             : "bg-amber-50 text-amber-900"
                       }`}
                     >
                       {audit.verdict}
                     </span>
-                    <span className="rounded-full bg-[#faf7f2] px-2 py-0.5 text-[#6c655d]">
+                    <span className="rounded-full bg-[#F4F4F2] px-2 py-0.5 text-[#52525B]">
                       {audit.toneLabel}
                     </span>
                     {audit.hasConcreteData && (
-                      <span className="inline-flex items-center gap-0.5 rounded-full bg-[#faf7f2] px-2 py-0.5 text-[#6c655d]">
+                      <span className="inline-flex items-center gap-0.5 rounded-full bg-[#F4F4F2] px-2 py-0.5 text-[#52525B]">
                         <span>含数据/时间线</span>
                         <Check className="h-3 w-3 shrink-0 text-emerald-700" strokeWidth={2.2} aria-hidden="true" />
                       </span>
                     )}
                     {firstExp?.source.mentionedYear && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-[#faf7f2] px-2 py-0.5 tabular-nums text-[#6c655d]">
-                        <Calendar className="h-3 w-3 shrink-0 text-[#6f6860]" strokeWidth={1.9} aria-hidden="true" />
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[#F4F4F2] px-2 py-0.5 tabular-nums text-[#52525B]">
+                        <Calendar className="h-3 w-3 shrink-0 text-[#71717A]" strokeWidth={1.9} aria-hidden="true" />
                         <span>{firstExp.source.mentionedYear}</span>
                       </span>
                     )}
                   </div>
                 )}
 
-                <p className="mt-2 text-xs leading-relaxed text-[#3d3833]">
+                <p className="mt-2 text-xs leading-relaxed text-[#27272A]">
                   {seat.personaSummary}
                 </p>
                 {firstExp && (
-                  <blockquote className="mt-2 rounded-xl border border-[#ebe1d0] bg-[#faf7f2] px-2.5 py-2 text-xs leading-relaxed text-[#3d3833]">
+                  <blockquote className="mt-2 rounded-lg border border-[#EFEFEC] bg-[#FAFAFA] px-2.5 py-2 text-xs leading-relaxed text-[#27272A]">
                     <p className="line-clamp-3">“{firstExp.quote}”</p>
                   </blockquote>
                 )}
               </div>
 
-              <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-[#ebe1d0] pt-2">
+              <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-[#EFEFEC] pt-2">
                 <button
                   type="button"
                   onClick={() => onOpenSources?.(allSources, seat.label)}
-                  className="tactile-btn inline-flex min-h-8 items-center gap-0.5 truncate rounded-lg px-1.5 text-xs font-medium tabular-nums text-[#1763e8] hover:bg-[#eaf2ff]/70 hover:underline"
+                  className="tactile-btn inline-flex min-h-8 items-center gap-0.5 truncate rounded-lg px-1.5 text-xs font-medium tabular-nums text-[#52525B] hover:bg-[#F4F4F2] hover:text-[#111111]"
                 >
                   <span>{allSources.length} 篇原帖核对</span>
                   <ArrowUpRight className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
@@ -366,10 +366,10 @@ export function FocusLensPanel({
                   type="button"
                   disabled={isBusy}
                   onClick={() => onSelectSeat?.(seat.seatId)}
-                  className={`tactile-btn inline-flex min-h-8 items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold ${
+                  className={`tactile-btn inline-flex min-h-8 items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium ${
                     isTargeted
-                      ? "bg-[#1c1917] text-[#fbf7ef]"
-                      : "border border-[#dfd2be] bg-[#faf7f2] text-[#292524] hover:border-[#1c1917] hover:bg-[#1c1917] hover:text-[#fbf7ef]"
+                      ? "bg-[#111111] text-white"
+                      : "bg-[#F4F4F2] text-[#111111] hover:bg-[#111111] hover:text-white"
                   }`}
                 >
                   {isTargeted && (

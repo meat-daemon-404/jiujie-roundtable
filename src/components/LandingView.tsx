@@ -57,9 +57,9 @@ interface LandingViewProps {
 }
 
 /**
- * Stage 1 homepage landing view: calm centered editorial composer,
- * 4 curated one-click starter cards (expandable to 8), saved archive,
- * and a flat hairline-divided Zhihu hot-topic list.
+ * Stage 1 homepage landing view: crisp gallery alabaster centered composer,
+ * 4 borderless hover starter tiles (expandable to 8), saved archive,
+ * and monochrome hairline-divided Zhihu hot-topic rows.
  */
 export function LandingView({
   rawInput,
@@ -89,36 +89,34 @@ export function LandingView({
     canCollapseStarters && !showAllStarters ? filteredStarters.slice(0, 4) : filteredStarters;
 
   return (
-    <div className="stage-fade-in mx-auto w-full max-w-3xl space-y-10 pt-3 pb-4 sm:pt-7">
+    <div className="stage-fade-in mx-auto w-full max-w-[740px] space-y-7 pt-3 pb-4 sm:pt-7">
       {activeSession && activeSession.seats.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#dfd2be] bg-[#fffdf9] px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#F4F4F2] px-4 py-2.5">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#faf7f2] text-[#1c1917] ring-1 ring-[#ebe1d0]">
-              <RotateCcw className="h-4 w-4" strokeWidth={1.85} aria-hidden="true" />
-            </span>
+            <RotateCcw className="h-4 w-4 shrink-0 text-[#52525B]" strokeWidth={1.85} aria-hidden="true" />
             <div className="min-w-0">
-              <p className="text-xs font-semibold text-[#1c1917]">
+              <p className="text-xs font-semibold text-[#111111]">
                 上次未散场的圆桌 · 已聊{" "}
-                <span className="tabular-nums text-[#1763e8]">{activeSession.turns.length}</span> 条
+                <span className="tabular-nums">{activeSession.turns.length}</span> 条
               </p>
-              <p className="truncate text-xs text-[#575049]">
+              <p className="truncate text-xs text-[#52525B]">
                 「{activeSession.breakdown.summary}」
               </p>
             </div>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5">
             <button
               type="button"
               disabled={isBusy}
               onClick={onResumeActiveSession}
-              className="tactile-btn min-h-8 rounded-lg bg-[#1c1917] px-3 py-1.5 text-xs font-semibold text-[#fbf7ef] hover:bg-[#1763e8] hover:text-white disabled:opacity-40"
+              className="tactile-btn min-h-8 rounded-lg bg-[#111111] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#27272A] disabled:opacity-40"
             >
               继续本场
             </button>
             <button
               type="button"
               onClick={onClearActiveSession}
-              className="tactile-btn min-h-8 rounded-lg px-2.5 py-1.5 text-xs font-medium text-[#575049] hover:bg-[#f4ece0]/80 hover:text-[#1c1917]"
+              className="tactile-btn min-h-8 rounded-lg px-2.5 py-1.5 text-xs font-medium text-[#52525B] hover:bg-[#E5E5E2]/70 hover:text-[#111111]"
             >
               忽略
             </button>
@@ -126,19 +124,19 @@ export function LandingView({
         </div>
       )}
 
-      {/* Centered Editorial Composer Hero */}
-      <section className="space-y-6">
+      {/* Centered Gallery Editorial Composer Hero */}
+      <section className="space-y-5">
         <div className="text-center">
-          <h2 className="font-editorial text-[30px] font-bold leading-[1.18] tracking-[-0.025em] text-[#1c1917] sm:text-[40px]">
+          <h2 className="font-editorial text-balance text-[28px] font-semibold leading-[1.22] tracking-[-0.03em] text-[#111111] sm:text-[36px]">
             {t.heroTitle1}
             {t.heroTitle2}
           </h2>
-          <p className="mt-3 text-sm leading-relaxed text-[#575049]">
+          <p className="mt-2.5 text-sm leading-relaxed text-[#52525B]">
             基于知乎真实经历，4 席对立交锋，逐句可溯源原帖。
           </p>
         </div>
 
-        <div className="salon-desk-card rounded-2xl border border-[#dfd2be] bg-white px-5 pt-4 pb-3.5 transition-[border-color,box-shadow] focus-within:border-[#1763e8]/65 focus-within:ring-2 focus-within:ring-[#1763e8]/12">
+        <div className="rounded-2xl bg-white px-5 pt-4 pb-3.5 shadow-[0_2px_16px_-4px_rgba(0,0,0,0.08)] ring-1 ring-black/[0.08] transition-[box-shadow,ring-color] focus-within:shadow-[0_4px_24px_-6px_rgba(23,99,232,0.16)] focus-within:ring-2 focus-within:ring-[#1763e8]/30">
           <label htmlFor="dilemma-input" className="sr-only">
             {t.inputLabel}
           </label>
@@ -155,17 +153,17 @@ export function LandingView({
               }
             }}
             placeholder={t.inputPlaceholder}
-            className="w-full resize-none border-0 bg-transparent px-0 py-1 text-[15px] leading-[1.65] text-[#1c1917] placeholder:text-[#756d64] focus:outline-none"
+            className="w-full resize-none border-0 bg-transparent px-0 py-1 text-[15px] leading-[1.65] text-[#111111] placeholder:text-[#71717A] focus:outline-none"
           />
 
           {detectedQuestionUrl && (
-            <div className="mt-2 flex items-center gap-1.5 rounded-xl border border-[#c6d8f8] bg-[#eaf2ff]/70 px-3 py-1.5 text-xs font-medium text-[#1763e8]">
+            <div className="mt-2 flex items-center gap-1.5 rounded-xl bg-[#EFF6FF] px-3 py-1.5 text-xs font-medium text-[#1763e8]">
               <Link2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
               <span>{t.zhihuUrlDetected}</span>
             </div>
           )}
 
-          <div className="mt-3 flex flex-col gap-2.5 border-t border-[#ebe1d0] pt-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="mt-2.5 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex flex-wrap items-center gap-3">
               <button
                 type="button"
@@ -175,7 +173,7 @@ export function LandingView({
                   onChangeRawInput(SAMPLE_ZHIHU_QUESTION_INPUT);
                   document.getElementById("dilemma-input")?.focus();
                 }}
-                className="tactile-btn inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-[#575049] hover:bg-[#faf7f2] hover:text-[#1763e8] disabled:opacity-40"
+                className="tactile-btn inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-[#52525B] hover:bg-[#F4F4F2] hover:text-[#111111] disabled:opacity-40"
               >
                 <Link2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
                 <span>试试粘贴真实知乎问题</span>
@@ -185,7 +183,7 @@ export function LandingView({
                   {loadingText}
                 </span>
               ) : rawInput.length > 0 ? (
-                <span className="text-[11px] tabular-nums text-[#6f6860]">
+                <span className="text-[11px] tabular-nums text-[#71717A]">
                   {rawInput.length}/800
                 </span>
               ) : null}
@@ -195,7 +193,7 @@ export function LandingView({
               type="button"
               disabled={isBusy}
               onClick={() => onAnalyze()}
-              className="tactile-btn inline-flex min-h-10 w-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#1763e8] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#1354c7] disabled:opacity-50 sm:w-auto"
+              className="tactile-btn inline-flex min-h-10 w-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#1763e8] px-4 py-2 text-sm font-medium text-white hover:bg-[#1354c7] disabled:opacity-50 sm:w-auto"
             >
               <span>{loadingText ? t.analyzingCta : t.analyzeCta}</span>
               {!loadingText && (
@@ -214,23 +212,21 @@ export function LandingView({
         onCheckIn={onCheckInSavedCard}
       />
 
-      {/* Curated One-Click Starter Topics (4 by default, expandable to 8) */}
-      <section className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <h3 className="text-xs font-semibold tracking-[0.04em] text-[#575049]">
-            {t.startersTitle}
-          </h3>
-          <div className="flex flex-wrap gap-1.5">
+      {/* Curated One-Click Starter Tiles (borderless flat #F4F4F2 hover tiles) */}
+      <section className="space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-xs font-medium text-[#71717A]">{t.startersTitle}</h3>
+          <div className="flex flex-wrap gap-1">
             {CATEGORIES.map((cat) => (
               <button
                 key={cat.key}
                 type="button"
                 aria-pressed={categoryFilter === cat.key}
                 onClick={() => onChangeCategoryFilter(cat.key)}
-                className={`tactile-btn min-h-8 rounded-full px-3 py-1 text-xs font-medium ${
+                className={`tactile-btn min-h-8 rounded-lg px-2.5 py-1 text-xs font-medium ${
                   categoryFilter === cat.key
-                    ? "bg-[#1c1917] text-[#fbf7ef]"
-                    : "border border-[#dfd2be] bg-transparent text-[#575049] hover:border-[#c89d66] hover:bg-[#fffdf9] hover:text-[#1c1917]"
+                    ? "bg-[#111111] text-white"
+                    : "text-[#52525B] hover:bg-[#F4F4F2] hover:text-[#111111]"
                 }`}
               >
                 {cat.label}
@@ -239,42 +235,32 @@ export function LandingView({
           </div>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-2.5 sm:grid-cols-2">
           {visibleStarters.map((item) => (
             <button
               key={item.id}
               type="button"
               disabled={isBusy}
               onClick={() => onOpenStarter(item.id, true)}
-              className="tactile-btn group flex flex-col justify-between rounded-2xl border border-[#dfd2be] bg-[#fffdf9] p-4 text-left transition-[border-color,background-color] hover:border-[#c89d66] hover:bg-white disabled:opacity-40"
+              className="tactile-btn group rounded-xl bg-[#F4F4F2]/85 px-4 py-3 text-left transition-colors hover:bg-[#ECECE8] disabled:opacity-40"
             >
-              <div className="w-full">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-medium text-[#6f6860]">{item.tag}</span>
-                  <ArrowRight
-                    className="h-3.5 w-3.5 shrink-0 text-[#6f6860] transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-[#1763e8]"
-                    strokeWidth={1.9}
-                    aria-hidden="true"
-                  />
-                </div>
-                <p className="mt-1.5 text-sm font-bold leading-[1.4] tracking-[-0.01em] text-[#1c1917] group-hover:text-[#1763e8]">
-                  {item.title}
-                </p>
-                <p className="mt-1 line-clamp-2 text-xs leading-[1.55] text-[#575049]">
-                  {item.prompt}
-                </p>
-              </div>
+              <p className="line-clamp-1 text-[13.5px] font-semibold tracking-[-0.01em] text-[#111111]">
+                {item.title}
+              </p>
+              <p className="mt-1 line-clamp-1 text-xs leading-relaxed text-[#52525B]">
+                {item.prompt}
+              </p>
             </button>
           ))}
         </div>
 
         {canCollapseStarters && (
-          <div className="flex justify-center pt-1">
+          <div className="flex justify-center pt-0.5">
             <button
               type="button"
               aria-expanded={showAllStarters}
               onClick={() => setShowAllStarters((prev) => !prev)}
-              className="tactile-btn min-h-8 rounded-lg px-3 py-1 text-xs font-medium text-[#575049] hover:bg-[#efe7d8]/70 hover:text-[#1c1917]"
+              className="tactile-btn min-h-8 rounded-lg px-3 py-1 text-xs font-medium text-[#52525B] hover:bg-[#F4F4F2] hover:text-[#111111]"
             >
               {showAllStarters
                 ? "收起部分议题"
@@ -284,16 +270,14 @@ export function LandingView({
         )}
       </section>
 
-      {/* Hairline-Divided Zhihu Hot Topics List */}
+      {/* Ultra-Clean Monochrome Typographic Zhihu Hot Topics */}
       {hotDilemmas.length > 0 && (
-        <section className="space-y-2.5">
+        <section className="space-y-1.5">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h3 className="text-xs font-semibold tracking-[0.04em] text-[#575049]">
-              今日知乎热榜
-            </h3>
-            <span className="text-[11px] text-[#6f6860]">点击直连原问题答主入座</span>
+            <h3 className="text-xs font-medium text-[#71717A]">今日知乎热榜</h3>
+            <span className="text-[11px] text-[#71717A]">直连原问题答主入座</span>
           </div>
-          <div className="divide-y divide-[#ebe1d0] border-y border-[#ebe1d0]">
+          <div className="divide-y divide-[#EFEFEC] border-t border-[#EFEFEC]">
             {hotDilemmas.map((h, idx) => {
               const isDebateHot = h.kind === "debate";
               return (
@@ -311,18 +295,18 @@ export function LandingView({
                       isDebateHot ? "public_debate" : "personal_choice"
                     )
                   }
-                  className="tactile-btn group flex min-h-10 w-full items-center justify-between gap-3 rounded-lg px-2 py-2.5 text-left transition-colors hover:bg-[#fffdf9]/90 disabled:opacity-40"
+                  className="tactile-btn group flex min-h-9 w-full items-center justify-between gap-3 rounded-lg px-2 py-2 text-left transition-colors hover:bg-[#F4F4F2]/80 disabled:opacity-40"
                 >
                   <div className="flex min-w-0 items-baseline gap-2.5">
-                    <span className="shrink-0 font-mono text-[11px] font-medium text-[#6f6860]">
+                    <span className="shrink-0 font-mono text-[11px] font-medium text-[#71717A]">
                       {isDebateHot ? "观点" : "抉择"}
                     </span>
-                    <span className="line-clamp-1 text-[13px] font-medium leading-snug text-[#1c1917] group-hover:text-[#1763e8]">
+                    <span className="line-clamp-1 text-[13px] font-medium leading-snug text-[#27272A] group-hover:text-[#111111]">
                       {h.title}
                     </span>
                   </div>
                   <ArrowUpRight
-                    className="h-3.5 w-3.5 shrink-0 text-[#6f6860] transition-colors group-hover:text-[#1763e8]"
+                    className="h-3.5 w-3.5 shrink-0 text-[#71717A] transition-colors group-hover:text-[#111111]"
                     strokeWidth={1.85}
                     aria-hidden="true"
                   />

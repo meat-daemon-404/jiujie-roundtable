@@ -93,7 +93,7 @@ export function ZhihuAuthBadge({
     return (
       <span
         aria-hidden="true"
-        className="inline-block h-8 w-[108px] rounded-xl border border-[#ebe1d0] bg-[#faf7f2]/80"
+        className="inline-block h-7 w-[76px] rounded-lg bg-[#F4F4F2]"
       />
     );
   }
@@ -102,7 +102,7 @@ export function ZhihuAuthBadge({
     const showAvatar =
       Boolean(auth.user.avatarPath) && avatarFailedPath !== auth.user.avatarPath;
     return (
-      <div className="flex min-h-8 min-w-0 max-w-full items-center gap-2 rounded-xl border border-[#dfd2be] bg-[#fffdf9] px-2.5 py-1 text-xs shadow-2xs">
+      <div className="flex min-h-8 min-w-0 max-w-full items-center gap-2 text-xs">
         {showAvatar && auth.user.avatarPath && (
           // eslint-disable-next-line @next/next/no-img-element
           <img
@@ -112,11 +112,11 @@ export function ZhihuAuthBadge({
             height={20}
             referrerPolicy="no-referrer"
             onError={() => setAvatarFailedPath(auth.user?.avatarPath ?? null)}
-            className="h-5 w-5 shrink-0 rounded-full object-cover"
+            className="h-5 w-5 shrink-0 rounded-full object-cover ring-1 ring-black/10"
           />
         )}
         <span
-          className="min-w-0 max-w-[120px] truncate font-medium text-[#292524]"
+          className="min-w-0 max-w-[120px] truncate font-medium text-[#111111]"
           title={auth.user.headline?.trim() ? auth.user.headline : auth.user.fullname}
         >
           {auth.user.fullname}
@@ -128,11 +128,11 @@ export function ZhihuAuthBadge({
           className={`tactile-btn inline-flex min-h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1 disabled:opacity-40 ${
             logoutError
               ? "font-medium text-rose-700 hover:bg-rose-50 hover:text-rose-800"
-              : "text-[#575049] hover:bg-[#f4ece0]/80 hover:text-[#1c1917]"
+              : "text-[#52525B] hover:bg-[#F4F4F2] hover:text-[#111111]"
           }`}
         >
           <LogOut className="h-3 w-3 shrink-0" strokeWidth={1.85} aria-hidden="true" />
-          <span>{loggingOut ? "退出中…" : logoutError ? "退出失败·重试" : "退出"}</span>
+          <span>{loggingOut ? "退出中…" : logoutError ? "重试" : "退出"}</span>
         </button>
       </div>
     );
@@ -143,10 +143,10 @@ export function ZhihuAuthBadge({
       <a
         href="/api/auth/zhihu/login"
         title="登录知乎账号：自动带入个人简介匹配过来人，并署名你的专属决策卡"
-        className="tactile-btn inline-flex min-h-8 items-center gap-1.5 rounded-xl border border-[#1c1917]/20 bg-white px-3 py-1.5 text-xs font-semibold text-[#1c1917] hover:border-[#1763e8] hover:text-[#1763e8]"
+        className="tactile-btn inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-[#52525B] hover:bg-[#F4F4F2] hover:text-[#111111]"
       >
-        <LogIn className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
-        <span>知乎账号登录</span>
+        <LogIn className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
+        <span>知乎登录</span>
       </a>
     );
   }
@@ -154,9 +154,9 @@ export function ZhihuAuthBadge({
   return (
     <span
       title="当前无需登录即可完整体验圆桌与本地档案，接入知乎 OAuth 凭证后将自动开启账号同步"
-      className="hidden min-h-8 items-center rounded-xl border border-[#dfd2be]/90 bg-[#faf7f2] px-3 py-1.5 text-[11px] font-medium text-[#6f6860] sm:inline-flex"
+      className="hidden items-center px-2 py-1 text-[11px] font-medium text-[#71717A] sm:inline-flex"
     >
-      免登录体验中
+      免登录体验
     </span>
   );
 }

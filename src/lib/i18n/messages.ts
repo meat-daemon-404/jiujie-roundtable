@@ -4,7 +4,7 @@ export const MESSAGES = {
   tagline: "不是冷冰冰的 AI 摘要，而是请知乎上走过每条路的“过来人”围坐一桌陪你聊",
   switchDilemma: "换个纠结",
   steps: ["抛出纠结", "圆桌交锋", "个人决策卡"] as readonly [string, string, string],
-  heroTitle1: "把你的纠结放到圆桌中央，",
+  heroTitle1: "把纠结摆上桌，",
   heroTitle2: "听 4 位过来人当面聊",
   inputLabel: "说说你正在权衡的决定",
   inputPlaceholder:

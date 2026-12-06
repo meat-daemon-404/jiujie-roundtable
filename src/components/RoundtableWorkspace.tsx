@@ -98,10 +98,10 @@ export function RoundtableWorkspace() {
                 ? "观点复盘卡"
                 : t.steps[idx];
           const stepTone = isCurrent
-            ? "border border-[#1c1917] bg-[#1c1917] text-[#fbf7ef]"
+            ? "font-semibold text-[#111111]"
             : isDone
-              ? "border border-emerald-200/80 bg-emerald-50/90 text-emerald-800"
-              : "border border-[#ebe1d0] bg-[#faf7f2] text-[#6f6860]";
+              ? "font-medium text-[#52525B]"
+              : "font-normal text-[#A1A1AA]";
 
           return (
             <div key={key} className="flex items-center gap-1.5">
@@ -110,23 +110,23 @@ export function RoundtableWorkspace() {
                   type="button"
                   aria-current={isCurrent ? "step" : undefined}
                   onClick={() => ctrl.handleStepClick(key)}
-                  className={`inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-0.5 font-medium transition-colors hover:border-[#c89d66] hover:bg-white hover:text-[#1c1917] ${stepTone}`}
+                  className={`inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 transition-colors hover:bg-[#F4F4F2] hover:text-[#111111] ${stepTone}`}
                 >
-                  <span className="tabular-nums">{isDone ? "✓" : idx + 1}</span>
+                  <span className="tabular-nums">{idx + 1}</span>
                   <span>{stepLabel}</span>
                 </button>
               ) : (
                 <span
                   aria-current={isCurrent ? "step" : undefined}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-medium ${stepTone}`}
+                  className={`inline-flex items-center gap-1 px-1 py-0.5 ${stepTone}`}
                 >
-                  <span className="tabular-nums">{isDone ? "✓" : idx + 1}</span>
+                  <span className="tabular-nums">{idx + 1}</span>
                   <span>{stepLabel}</span>
                 </span>
               )}
               {idx < ctrl.stageKeys.length - 1 && (
-                <span className="text-[#c89d66]/75" aria-hidden="true">
-                  →
+                <span className="text-[#D4D4CF]" aria-hidden="true">
+                  /
                 </span>
               )}
             </div>
@@ -139,56 +139,50 @@ export function RoundtableWorkspace() {
     <div className={`mx-auto flex w-full ${ctrl.containerWidth} ${ctrl.demoMode ? "demo-mode" : ""} flex-1 flex-col gap-4 px-4 py-4 sm:px-6`}>
       <a
         href="#main-content"
-        className="print-hide sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-xl focus:bg-[#1c1917] focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-white focus:shadow-lg"
+        className="print-hide sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-xl focus:bg-[#111111] focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-white focus:shadow-lg"
       >
         跳至主内容
       </a>
-      {/* Single-Row Editorial Masthead + Inline Desktop Stepper */}
-      <header className="flex flex-col gap-2.5 border-b border-[#dfd2be]/85 pb-3">
+      {/* Single-Row Minimal Editorial Masthead */}
+      <header className="flex flex-col gap-2 border-b border-[#EFEFEC] pb-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div
               aria-hidden="true"
-              className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#c89d66]/45 bg-gradient-to-br from-[#231d17] via-[#1c1917] to-[#2e241a] shadow-[0_6px_16px_-6px_rgba(62,40,16,0.55)]"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#111111]"
             >
-              <svg viewBox="0 0 36 36" width={24} height={24} fill="none">
-                <circle cx="18" cy="18" r="12.5" stroke="#d9b27c" strokeWidth="1.2" strokeOpacity="0.45" strokeDasharray="2.5 2.5" />
-                <circle cx="18" cy="18" r="7.5" fill="url(#brandOak)" stroke="#e7c694" strokeWidth="1.4" />
-                <circle cx="18" cy="4.8" r="2.2" fill="#60a5fa" />
-                <circle cx="31.2" cy="18" r="2.1" fill="#e9c793" />
-                <circle cx="18" cy="31.2" r="2.1" fill="#34d399" />
-                <circle cx="4.8" cy="18" r="2.1" fill="#fb7185" />
-                <defs>
-                  <radialGradient id="brandOak" cx="40%" cy="35%" r="65%">
-                    <stop offset="0%" stopColor="#f3d8ad" />
-                    <stop offset="100%" stopColor="#a8763e" />
-                  </radialGradient>
-                </defs>
+              <svg viewBox="0 0 32 32" width={20} height={20} fill="none">
+                <circle cx="16" cy="16" r="10.5" stroke="#FFFFFF" strokeOpacity="0.28" strokeWidth="1.2" />
+                <circle cx="16" cy="16" r="5" stroke="#FFFFFF" strokeWidth="1.5" />
+                <circle cx="16" cy="4.2" r="1.7" fill="#FFFFFF" />
+                <circle cx="27.8" cy="16" r="1.7" fill="#FFFFFF" />
+                <circle cx="16" cy="27.8" r="1.7" fill="#FFFFFF" />
+                <circle cx="4.2" cy="16" r="1.7" fill="#FFFFFF" />
               </svg>
             </div>
             <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-              <h1 className="font-editorial text-lg font-semibold leading-[1.2] tracking-[-0.02em] text-[#1c1917] sm:text-[22px]">
+              <h1 className="font-editorial text-lg font-semibold leading-[1.2] tracking-[-0.02em] text-[#111111] sm:text-[20px]">
                 {t.brand}
               </h1>
               {ctrl.stage === "input" && (
-                <span className="hidden text-xs font-medium text-[#6f6860] sm:inline">
+                <span className="hidden text-xs font-normal text-[#71717A] sm:inline">
                   · {t.trackBadge}
                 </span>
               )}
             </div>
           </div>
 
-          {renderStepper("hidden lg:flex items-center gap-1.5 text-[11px]")}
+          {renderStepper("hidden lg:flex items-center gap-1.5 text-xs")}
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1">
             {ctrl.demoMode && (
               <button
                 type="button"
                 onClick={() => ctrl.setDemoMode(false)}
-                className="tactile-btn inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+                className="tactile-btn inline-flex min-h-8 items-center gap-1.5 rounded-lg bg-[#F4F4F2] px-2.5 py-1.5 text-xs font-medium text-[#111111] hover:bg-[#ECECE8]"
               >
                 <MonitorPlay className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
-                <span>演示模式 · 退出</span>
+                <span>退出演示</span>
               </button>
             )}
             <ZhihuAuthBadge onAuthChange={ctrl.handleAuthChange} />
@@ -204,12 +198,12 @@ export function RoundtableWorkspace() {
                     }
                   });
                 }}
-                className="tactile-btn inline-flex items-center gap-1.5 rounded-xl border border-[#dfd2be] bg-[#fffdf9] px-3 py-1.5 text-xs font-medium text-[#292524] hover:border-[#c89d66] hover:bg-white"
+                className="tactile-btn inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-[#52525B] hover:bg-[#F4F4F2] hover:text-[#111111]"
               >
                 {ctrl.linkCopied ? (
                   <Check className="h-3.5 w-3.5 shrink-0 text-emerald-700" strokeWidth={2} aria-hidden="true" />
                 ) : (
-                  <Link2 className="h-3.5 w-3.5 shrink-0 text-[#1763e8]" strokeWidth={1.85} aria-hidden="true" />
+                  <Link2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
                 )}
                 <span>{ctrl.linkCopied ? "已复制链接" : "分享本场"}</span>
               </button>
@@ -218,7 +212,7 @@ export function RoundtableWorkspace() {
               <button
                 type="button"
                 onClick={ctrl.stage === "card" ? ctrl.handleRestart : ctrl.handleEditDilemma}
-                className="tactile-btn inline-flex items-center gap-1.5 rounded-xl border border-[#dfd2be] bg-[#fffdf9] px-3 py-1.5 text-xs font-medium text-[#292524] hover:border-[#c89d66] hover:bg-white"
+                className="tactile-btn inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-[#52525B] hover:bg-[#F4F4F2] hover:text-[#111111]"
               >
                 <ArrowLeft className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
                 <span>
@@ -233,7 +227,7 @@ export function RoundtableWorkspace() {
           </div>
         </div>
 
-        {renderStepper("flex flex-wrap items-center gap-1.5 text-[11px] lg:hidden")}
+        {renderStepper("flex flex-wrap items-center gap-1.5 text-xs lg:hidden")}
       </header>
 
       <main id="main-content" className="flex flex-1 flex-col gap-5">
@@ -337,10 +331,10 @@ export function RoundtableWorkspace() {
           {ctrl.fallbackTopicMismatch ? (
             <div
               role="status"
-              className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-amber-300/90 bg-amber-50/90 px-4 py-2.5 text-xs text-amber-950"
+              className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-[#E5E5E2] bg-[#F4F4F2] px-4 py-2.5 text-xs text-[#27272A]"
             >
               <div className="flex min-w-0 flex-1 items-start gap-2">
-                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" strokeWidth={2} aria-hidden="true" />
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#52525B]" strokeWidth={2} aria-hidden="true" />
                 <span className="leading-relaxed">
                   当前议题在知乎实时检索未命中或暂时限流，以下为示范参考席位。
                   {ctrl.degradedReason ? `（${ctrl.degradedReason}）` : ""}
@@ -351,7 +345,7 @@ export function RoundtableWorkspace() {
                   type="button"
                   disabled={ctrl.isBusy}
                   onClick={() => void ctrl.handleConvene(true)}
-                  className="tactile-btn inline-flex min-h-8 items-center gap-1 rounded-xl bg-[#1c1917] px-3 py-1 text-xs font-semibold text-[#fbf7ef] hover:bg-[#1763e8] hover:text-white disabled:opacity-50"
+                  className="tactile-btn inline-flex min-h-8 items-center gap-1 rounded-lg bg-[#111111] px-3 py-1 text-xs font-medium text-white hover:bg-[#1763e8] disabled:opacity-50"
                 >
                   <RefreshCw className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden="true" />
                   <span>重试实时检索</span>
@@ -360,7 +354,7 @@ export function RoundtableWorkspace() {
                   type="button"
                   disabled={ctrl.isBusy}
                   onClick={ctrl.handleEditDilemma}
-                  className="tactile-btn inline-flex min-h-8 items-center gap-1 rounded-xl border border-amber-300/90 bg-[#fffdf9] px-3 py-1 text-xs font-semibold text-amber-950 hover:bg-white disabled:opacity-50"
+                  className="tactile-btn inline-flex min-h-8 items-center gap-1 rounded-lg border border-[#E5E5E2] bg-white px-3 py-1 text-xs font-medium text-[#27272A] hover:border-[#D4D4CF] hover:text-[#111111] disabled:opacity-50"
                 >
                   <ArrowLeft className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden="true" />
                   <span>返回换题 / 选相关预置</span>
@@ -368,8 +362,8 @@ export function RoundtableWorkspace() {
               </div>
             </div>
           ) : ctrl.degradedReason ? (
-            <div className="flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
-              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" strokeWidth={2} aria-hidden="true" />
+            <div className="flex items-start gap-2 rounded-xl border border-[#EFEFEC] bg-[#F4F4F2] px-4 py-2 text-xs text-[#52525B]">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#71717A]" strokeWidth={2} aria-hidden="true" />
               <span>{ctrl.degradedReason}</span>
             </div>
           ) : null}
@@ -386,151 +380,7 @@ export function RoundtableWorkspace() {
 
           {ctrl.seats.length > 0 && (
             <>
-              {/* Live 0ms Personal Context Bar — refine similarity anytime inside the roundtable */}
-              {ctrl.breakdown && (
-                <div className="salon-card-subtle rounded-2xl border border-[#dfd2be]/90 bg-[#fffdf9] px-3.5 py-2.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <button
-                      type="button"
-                      aria-expanded={ctrl.showContextDrawer}
-                      onClick={ctrl.handleToggleContextDrawer}
-                      className="inline-flex min-h-8 items-center gap-1.5 text-xs font-semibold text-[#3d3833] transition-colors hover:text-[#1763e8]"
-                    >
-                      {ctrl.breakdown.topicKind === "public_debate" ? (
-                        <Search className="h-3.5 w-3.5 shrink-0 text-[#1763e8]" strokeWidth={1.85} aria-hidden="true" />
-                      ) : (
-                        <Target className="h-3.5 w-3.5 shrink-0 text-[#1763e8]" strokeWidth={1.85} aria-hidden="true" />
-                      )}
-                      <span className="text-left">
-                        {ctrl.breakdown.topicKind === "public_debate"
-                          ? "补充我最关心的视角"
-                          : "补充我的处境"}
-                      </span>
-                      {ctrl.selectedContextParts.length > 0 && (
-                        <span className="shrink-0 whitespace-nowrap rounded-full bg-[#eaf2ff] px-2 py-0.5 text-[11px] font-semibold tabular-nums text-[#1763e8]">
-                          已选 {ctrl.selectedContextParts.length} 项
-                        </span>
-                      )}
-                      {ctrl.showContextDrawer ? (
-                        <ChevronUp className="h-3.5 w-3.5 shrink-0 text-[#6c655d]" strokeWidth={1.85} aria-hidden="true" />
-                      ) : (
-                        <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#6c655d]" strokeWidth={1.85} aria-hidden="true" />
-                      )}
-                    </button>
-                    {ctrl.breakdown.sourceQuestionUrl && (
-                      <a
-                        href={ctrl.breakdown.sourceQuestionUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 rounded-full border border-[#c6d8f8]/80 bg-[#eaf2ff]/80 px-2.5 py-0.5 text-[11px] font-medium text-[#1763e8] transition-colors hover:bg-[#dce9ff]"
-                      >
-                        <Link2 className="h-3 w-3 shrink-0" strokeWidth={1.85} aria-hidden="true" />
-                        <span>直连原知乎问题</span>
-                        <ArrowUpRight className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden="true" />
-                      </a>
-                    )}
-                  </div>
-
-                  {ctrl.showContextDrawer && (
-                    <div className="mt-2.5 border-t border-[#ebe1d0] pt-2.5">
-                      {oauthConfigured && !ctrl.zhihuUser && (
-                        <div className="mb-2">
-                          <a
-                            href="/api/auth/zhihu/login"
-                            className="inline-flex min-h-8 items-center gap-1 text-xs font-medium text-[#1763e8] transition-colors hover:text-[#1354c7] hover:underline"
-                          >
-                            <span>登录知乎一键带入简介 →</span>
-                          </a>
-                        </div>
-                      )}
-                      <div className="flex flex-wrap gap-1.5">
-                        {ctrl.zhihuUser?.headline?.trim() && (() => {
-                          const headlineChip = ctrl.zhihuUser.headline.trim().slice(0, 32);
-                          const active = ctrl.selectedContextParts.includes(headlineChip);
-                          return (
-                            <button
-                              type="button"
-                              aria-pressed={active}
-                              onClick={() => ctrl.toggleContextChip(headlineChip)}
-                              className={`tactile-btn inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold ${
-                                active
-                                  ? "border-[#1763e8] bg-[#1763e8] text-white"
-                                  : "border-[#c6d8f8] bg-[#eaf2ff]/80 text-[#1763e8] hover:bg-[#dce9ff]"
-                              }`}
-                            >
-                              {active ? (
-                                <Check className="h-3 w-3 shrink-0" strokeWidth={2.2} aria-hidden="true" />
-                              ) : (
-                                <Sparkles className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden="true" />
-                              )}
-                              <span>
-                                {active ? "" : "带入知乎简介："}
-                                {headlineChip}
-                              </span>
-                            </button>
-                          );
-                        })()}
-                        {ctrl.contextChips.map((chip) => {
-                          const active = ctrl.selectedContextParts.includes(chip);
-                          return (
-                            <button
-                              key={chip}
-                              type="button"
-                              aria-pressed={active}
-                              onClick={() => ctrl.toggleContextChip(chip)}
-                              className={`tactile-btn inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium ${
-                                active
-                                  ? "border-[#1763e8] bg-[#1763e8] text-white"
-                                  : "border-[#dfd2be] bg-[#faf7f2] text-[#3d3833] hover:border-[#1763e8]/60 hover:bg-[#eaf2ff]/55"
-                              }`}
-                            >
-                              {active ? (
-                                <Check className="h-3 w-3 shrink-0" strokeWidth={2.2} aria-hidden="true" />
-                              ) : (
-                                <Plus className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden="true" />
-                              )}
-                              <span>{chip}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                      <div className="mt-2 flex flex-wrap items-center gap-2">
-                        <input
-                          type="text"
-                          aria-label={
-                            ctrl.breakdown.topicKind === "public_debate"
-                              ? "补充我最关心的切入视角或争议点"
-                              : "补充我的个人处境"
-                          }
-                          value={ctrl.userContext}
-                          onChange={(e) => ctrl.applyUserContext(e.target.value)}
-                          placeholder={
-                            ctrl.breakdown.topicKind === "public_debate"
-                              ? "输入你最关心的切入视角或争议点，立即实时高亮最契合的一线答主…"
-                              : "输入你的具体处境（如存款、城市、年级或顾虑），立即实时更新席位匹配…"
-                          }
-                          className="min-w-[200px] flex-1 rounded-xl border border-[#dfd2be] bg-[#faf7f2] px-3 py-1.5 text-xs text-[#1c1917] placeholder:text-[#756d64] transition-[border-color,background-color] focus:border-[#1763e8]/75 focus:bg-white"
-                        />
-                        {ctrl.userContext.trim() && (
-                          <button
-                            type="button"
-                            onClick={() => ctrl.applyUserContext("")}
-                            className="tactile-btn min-h-8 rounded-lg border border-[#dfd2be] bg-[#fffdf9] px-2.5 py-1.5 text-xs text-[#6c655d] hover:border-[#c89d66] hover:bg-white hover:text-[#1c1917]"
-                          >
-                            清空
-                          </button>
-                        )}
-                        <span className="inline-flex items-center gap-1 text-[11px] text-emerald-700">
-                          <Check className="h-3 w-3 shrink-0" strokeWidth={2.2} aria-hidden="true" />
-                          <span>本地 0ms 实时更新匹配，不中断圆桌</span>
-                        </span>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              <div className="grid items-start gap-5 min-[1140px]:grid-cols-12">
+              <div className="grid items-start gap-4 min-[1140px]:grid-cols-12">
                 {/* LEFT: Sticky Spatial Circular Roundtable */}
                 <div className="min-[1140px]:sticky min-[1140px]:top-4 min-[1140px]:col-span-7">
                   <RoundtableStage
@@ -563,6 +413,151 @@ export function RoundtableWorkspace() {
                     onSelectSeat={ctrl.handleSelectSeat}
                     onOpenSources={(list, label) => ctrl.setSourceModal({ sources: list, seatLabel: label })}
                     onAskWithWeights={ctrl.handleAskWithWeights}
+                    contextTrigger={
+                      ctrl.breakdown ? (
+                        <button
+                          type="button"
+                          aria-expanded={ctrl.showContextDrawer}
+                          onClick={ctrl.handleToggleContextDrawer}
+                          className={`tactile-btn inline-flex min-h-8 items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition-colors ${
+                            ctrl.showContextDrawer || ctrl.selectedContextParts.length > 0
+                              ? "bg-[#F4F4F2] text-[#111111]"
+                              : "text-[#52525B] hover:bg-[#F4F4F2] hover:text-[#111111]"
+                          }`}
+                        >
+                          {ctrl.breakdown.topicKind === "public_debate" ? (
+                            <Search className="h-3 w-3 shrink-0" strokeWidth={1.85} aria-hidden="true" />
+                          ) : (
+                            <Target className="h-3 w-3 shrink-0" strokeWidth={1.85} aria-hidden="true" />
+                          )}
+                          <span>
+                            {ctrl.breakdown.topicKind === "public_debate" ? "关注视角" : "补充处境"}
+                          </span>
+                          {ctrl.selectedContextParts.length > 0 && (
+                            <span className="font-mono tabular-nums text-[#1763e8]">
+                              ({ctrl.selectedContextParts.length})
+                            </span>
+                          )}
+                          {ctrl.showContextDrawer ? (
+                            <ChevronUp className="h-3 w-3 shrink-0 text-[#71717A]" strokeWidth={1.85} aria-hidden="true" />
+                          ) : (
+                            <ChevronDown className="h-3 w-3 shrink-0 text-[#71717A]" strokeWidth={1.85} aria-hidden="true" />
+                          )}
+                        </button>
+                      ) : null
+                    }
+                    contextDrawer={
+                      ctrl.breakdown && ctrl.showContextDrawer ? (
+                        <div className="stage-fade-in mb-3 rounded-xl border border-[#EFEFEC] bg-[#FAFAFA] px-3 py-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            {oauthConfigured && !ctrl.zhihuUser ? (
+                              <a
+                                href="/api/auth/zhihu/login"
+                                className="inline-flex min-h-8 items-center gap-1 text-xs font-medium text-[#1763e8] transition-colors hover:text-[#1354c7] hover:underline"
+                              >
+                                <span>登录知乎一键带入简介 →</span>
+                              </a>
+                            ) : (
+                              <span className="text-[11px] text-[#71717A]">
+                                {ctrl.breakdown.topicKind === "public_debate"
+                                  ? "点选关注视角，0ms 实时匹配答主"
+                                  : "点选或输入个人处境，0ms 实时匹配过来人"}
+                              </span>
+                            )}
+                            {ctrl.breakdown.sourceQuestionUrl && (
+                              <a
+                                href={ctrl.breakdown.sourceQuestionUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-[11px] font-medium text-[#52525B] transition-colors hover:text-[#1763e8]"
+                              >
+                                <Link2 className="h-3 w-3 shrink-0" strokeWidth={1.85} aria-hidden="true" />
+                                <span>原知乎问题</span>
+                                <ArrowUpRight className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden="true" />
+                              </a>
+                            )}
+                          </div>
+                          <div className="mt-2 flex flex-wrap gap-1.5">
+                            {ctrl.zhihuUser?.headline?.trim() && (() => {
+                              const headlineChip = ctrl.zhihuUser.headline.trim().slice(0, 32);
+                              const active = ctrl.selectedContextParts.includes(headlineChip);
+                              return (
+                                <button
+                                  type="button"
+                                  aria-pressed={active}
+                                  onClick={() => ctrl.toggleContextChip(headlineChip)}
+                                  className={`tactile-btn inline-flex min-h-8 items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium ${
+                                    active
+                                      ? "bg-[#111111] text-white"
+                                      : "bg-[#EFF6FF] text-[#1763e8] hover:bg-[#DBEAFE]"
+                                  }`}
+                                >
+                                  {active ? (
+                                    <Check className="h-3 w-3 shrink-0" strokeWidth={2.2} aria-hidden="true" />
+                                  ) : (
+                                    <Sparkles className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden="true" />
+                                  )}
+                                  <span>
+                                    {active ? "" : "带入简介："}
+                                    {headlineChip}
+                                  </span>
+                                </button>
+                              );
+                            })()}
+                            {ctrl.contextChips.map((chip) => {
+                              const active = ctrl.selectedContextParts.includes(chip);
+                              return (
+                                <button
+                                  key={chip}
+                                  type="button"
+                                  aria-pressed={active}
+                                  onClick={() => ctrl.toggleContextChip(chip)}
+                                  className={`tactile-btn inline-flex min-h-8 items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium ${
+                                    active
+                                      ? "bg-[#111111] text-white"
+                                      : "bg-[#F4F4F2] text-[#27272A] hover:bg-[#ECECE8]"
+                                  }`}
+                                >
+                                  {active ? (
+                                    <Check className="h-3 w-3 shrink-0" strokeWidth={2.2} aria-hidden="true" />
+                                  ) : (
+                                    <Plus className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden="true" />
+                                  )}
+                                  <span>{chip}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                          <div className="mt-2 flex flex-wrap items-center gap-2">
+                            <input
+                              type="text"
+                              aria-label={
+                                ctrl.breakdown.topicKind === "public_debate"
+                                  ? "补充我最关心的切入视角或争议点"
+                                  : "补充我的个人处境"
+                              }
+                              value={ctrl.userContext}
+                              onChange={(e) => ctrl.applyUserContext(e.target.value)}
+                              placeholder={
+                                ctrl.breakdown.topicKind === "public_debate"
+                                  ? "输入你最关心的切入视角或争议点…"
+                                  : "输入具体处境（如存款、城市、年级或顾虑）…"
+                              }
+                              className="min-w-[180px] flex-1 rounded-lg border border-[#E5E5E2] bg-white px-2.5 py-1.5 text-xs text-[#111111] placeholder:text-[#71717A] transition-colors focus:border-[#111111]/40"
+                            />
+                            {ctrl.userContext.trim() && (
+                              <button
+                                type="button"
+                                onClick={() => ctrl.applyUserContext("")}
+                                className="tactile-btn min-h-8 rounded-lg px-2 py-1 text-xs text-[#52525B] hover:bg-[#F4F4F2] hover:text-[#111111]"
+                              >
+                                清空
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ) : null
+                    }
                   />
                 </div>
 
@@ -624,7 +619,7 @@ export function RoundtableWorkspace() {
       )}
       </main>
 
-      <footer className="mt-auto border-t border-[#dfd2be]/80 pt-4 pb-2 text-center text-[11px] leading-relaxed text-[#6f6860]">
+      <footer className="mt-auto border-t border-[#EFEFEC] pt-4 pb-2 text-center text-[11px] leading-relaxed text-[#71717A]">
         2026 知乎黑客松 S3 · 纠结圆桌 · 内容基于知乎开放能力整理，仅供参考 · 刘看山形象版权归知乎所有
       </footer>
 
