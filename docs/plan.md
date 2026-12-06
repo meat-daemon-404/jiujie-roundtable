@@ -8,7 +8,7 @@
 
 ## 评委 30 秒速览
 
-- **公网在线体验**：[https://jiujie-roundtable.yexiangongfang.workers.dev](https://jiujie-roundtable.yexiangongfang.workers.dev)（支持知乎账号 OAuth 一键登录，加 `?demo=1` 开启投屏大字模式）
+- **公网在线体验**：[https://jiujie.scholarmatrix.cc.cd](https://jiujie.scholarmatrix.cc.cd)（国内直连秒开，支持知乎账号 OAuth 一键登录，加 `?demo=1` 开启投屏大字模式）
 - **知乎 AI Works 作品页**：[https://www.zhihu.com/project/detail/60742](https://www.zhihu.com/project/detail/60742)
 - **开源代码仓库**：[https://github.com/meat-daemon-404/jiujie-roundtable](https://github.com/meat-daemon-404/jiujie-roundtable)
 - **3 步直接体验**：
@@ -75,7 +75,7 @@
   - **事实忠实度**：**96.2%**（75/78 条被审发言通过严格原帖核验，17/20 题达到 100% 忠实）；
   - **4 席聚类覆盖率**：**100%**（20/20 题全部聚齐 4 席，平均每题呈现 **3.85 种**独立对立立场）；
   - **速度体验**：8 场内置真实知乎原帖包 **0ms 秒开入座**；任意新题实时检索知乎并入座 **P50 5.31s**，首轮 2 席闪击开口仅需 **~4s**。
-- **全链路安全与工程门禁**：覆盖 4 个入口的心理/医疗/法律风险熔断（遇到危机倾诉立即停止圆桌并给出 12356 心理援助热线）；所有席位数据均带服务端防篡改签名；全仓库通过 **27 组 / 231 项单元测试**、TypeScript 严格检查、0 警告 ESLint、静态密钥零泄漏扫描与 **9/9 公网端到端合约验收**。
+- **全链路安全与工程门禁**：覆盖 4 个入口的心理/医疗/法律风险熔断（遇到危机倾诉立即停止圆桌并给出 12356 心理援助热线）；所有席位数据均带服务端防篡改签名；全仓库通过 **27 组 / 237 项单元测试**、TypeScript 严格检查、0 警告 ESLint、静态密钥零泄漏扫描与 **9/9 公网端到端合约验收**。
 - **运行与部署**：基于 Next.js 16 + React 19 + Tailwind CSS 4，零外部字体与 CDN 依赖，100% 国内网络秒开；现已正式部署于 Cloudflare Workers 边缘网络（桌面端 `1440×900` 与移动端 `375×812` 全适配），同时提供离线 Docker 镜像部署方案。
 
 ---

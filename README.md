@@ -8,7 +8,7 @@
 
 ## 评委 30 秒速览（30-Second Judge Scan）
 
-- **公网在线体验**：[https://jiujie-roundtable.yexiangongfang.workers.dev](https://jiujie-roundtable.yexiangongfang.workers.dev)（支持 `?demo=1` 投屏模式与知乎 OAuth 登录）
+- **公网在线体验**：[https://jiujie.scholarmatrix.cc.cd](https://jiujie.scholarmatrix.cc.cd)（国内直连秒开，支持 `?demo=1` 投屏模式与知乎 OAuth 登录）
 - **知乎 AI Works 作品页**：[https://www.zhihu.com/project/detail/60742](https://www.zhihu.com/project/detail/60742)
 - **开源代码仓库**：[https://github.com/meat-daemon-404/jiujie-roundtable](https://github.com/meat-daemon-404/jiujie-roundtable)
 - **核心价值**：面对「考研还是工作 / 大厂还是国企 / 留湾区还是回省会」等没有标准答案的人生抉择，通用 AI 只会给四平八稳的端水清单或顺着用户哄；**「纠结圆桌」100% 基于知乎真实亲历回答**，用「**抛出纠结 → 空间圆桌交锋 → 30 秒个人决策卡**」极简 3 步，让真实过来人同桌交锋、可随时点名与压力测试，并把最终选择权体面交回给人。
@@ -40,7 +40,7 @@
 | **实时知乎 4 席位覆盖 / 立场分化** | **100%**（20/20 实网题全聚满 4 席，均值 **3.85 独立立场/题**） |
 | **双指标事实忠实度** | **96.2%**（75/78 条被审发言忠实，审计覆盖率 **100%**，Broadcast-Delay 物理 **0 撤回闪烁**） |
 | **响应速度** | 8 场真原帖预置包 **0ms** 秒入座；实时知乎入座 **P50 = 5.31s / P90 = 5.73s**；4 席并行压测 **~5.6s** |
-| **自动化单测与边界覆盖** | **27 测试集 / 231 项单测全绿**（覆盖全部 **10 条 API 路由**：4 路由跨站 `403`、OAuth 64 位无损 `uid`、全链路无条件后置安全熔断、跨单位中/阿数字防洗白、`+ 自定义变数` 4 席并行压测、LLM 流式 200 内联错容灾、iOS 16M 画布面积保护、RFC 5545 日历折行与防撞 UID、热榜严格分诊与 Cloudflare IP 识别） |
+| **自动化单测与边界覆盖** | **27 测试集 / 237 项单测全绿**（覆盖全部 **10 条 API 路由**：4 路由跨站 `403`、OAuth 64 位无损 `uid`、全链路无条件后置安全熔断、跨单位中/阿数字防洗白、`+ 自定义变数` 4 席并行压测、LLM 流式 200 内联错容灾、iOS 16M 画布面积保护、RFC 5545 日历折行与防撞 UID、热榜严格分诊与 Cloudflare IP 识别） |
 | **端到端生产冒烟 (`smoke:e2e`)** | **9/9 零额度契约全绿**（含防伪签名 `403`、跨站 `403`、危机熔断、PWA 清单、1200×630 OG 封面与 404 边界） |
 | **部署、视觉与合规门禁** | Next.js 16 `standalone` **国内零外网字体构建** + 非 root Docker `HEALTHCHECK` + `0` ESLint 警告 + `1440×900` & `375×812` 双端零横向溢出 + `pnpm check:submit` 全仓库静态密钥零泄漏 |
 
@@ -73,7 +73,7 @@ cp .env.example .env.local
 
 ```bash
 pnpm dev                # 启动本地开发服务器 (http://localhost:3000)
-pnpm test               # 运行全部 27 测试集 / 231 项 Vitest 单元测试
+pnpm test               # 运行全部 27 测试集 / 237 项 Vitest 单元测试
 pnpm typecheck          # Next.js 路由类型生成 + TypeScript 严格检查
 pnpm lint               # ESLint 零警告检查
 pnpm build              # 国内离线零外网字体生产构建
@@ -88,7 +88,7 @@ pnpm eval:roundtable    # 20 题端到端双指标自动化评测（支持 --lim
 
 ## 部署指引
 
-- **线上部署与推荐拓扑**：当前公网演示部署于 **Cloudflare Workers**（[https://jiujie-roundtable.yexiangongfang.workers.dev](https://jiujie-roundtable.yexiangongfang.workers.dev)，启用无状态 HMAC Cookie / 席位签名兜底、`cf-ray` 自动识别 `cf-connecting-ip` 限流与 `/api/hot-dilemmas` `s-maxage=3600` 边缘缓存）；自托管场景推荐部署为**单常驻 Node 实例（`replicas=1`）**以最大化进程内 650ms 节流与 30–60 分钟 LRU 命中率。
+- **线上部署与推荐拓扑**：当前公网演示部署于 **Cloudflare Workers**（[https://jiujie.scholarmatrix.cc.cd](https://jiujie.scholarmatrix.cc.cd)，启用自定义域名国内直连、无状态 HMAC Cookie / 席位签名兜底、`cf-ray` 自动识别 `cf-connecting-ip` 限流与 `/api/hot-dilemmas` `s-maxage=3600` 边缘缓存）；自托管场景推荐部署为**单常驻 Node 实例（`replicas=1`）**以最大化进程内 650ms 节流与 30–60 分钟 LRU 命中率。
 - **容器构建**：根目录提供多阶段非 root `Dockerfile`（启用 `output: "standalone"` 与动态 `PORT` `HEALTHCHECK`），配置 `.env.example` 中的环境变量即可一键运行。
 
 ---

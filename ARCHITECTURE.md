@@ -71,7 +71,7 @@
 ## 四、改完代码后的标准验收口令
 
 ```bash
-pnpm test          # 27 组 / 231 项单元测试（覆盖全部 10 条 API 路由与核心引擎）
+pnpm test          # 27 组 / 237 项单元测试（覆盖全部 10 条 API 路由与核心引擎）
 pnpm typecheck     # next typegen + tsc --noEmit
 pnpm lint          # ESLint 0 错误 / 0 警告
 pnpm check:submit  # 全仓库 Git 跟踪文件静态密钥零泄漏 + DESIGN/Pitch/LaunchKit/预置包合规门禁
