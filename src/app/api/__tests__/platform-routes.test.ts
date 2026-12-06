@@ -261,16 +261,22 @@ describe("Platform API routes (OAuth, Health, Hot Dilemmas)", () => {
     expect(hotSpy).toHaveBeenCalledTimes(2);
   });
 
-  it("/api/hot-dilemmas never mislabels trivia/weather items as choice even if summary contains 还是", async () => {
+  it("/api/hot-dilemmas filters out trivia, weather, and military news while keeping genuine dilemmas and value debates", async () => {
     process.env.ZHIHU_ACCESS_SECRET = ["unit", "test", "zhihu"].join("-");
     vi.spyOn(ZhihuClient.prototype, "getHotList").mockResolvedValueOnce({
-      Total: 3,
+      Total: 5,
       Items: [
         {
           Title: "为什么英语“black tea”会被中国人翻译为“红茶”？",
           Url: "https://www.zhihu.com/question/2043466686905447828",
           ThumbnailUrl: "",
           Summary: "翻译者是色盲吗？还是说这个人不知道英语的红色是什么？",
+        },
+        {
+          Title: "新一代智能化枪械亮相珠海航展，实现自动锁敌、自动击发、自动毁伤，实战价值有多大？",
+          Url: "https://www.zhihu.com/question/2111981991000274495",
+          ThumbnailUrl: "",
+          Summary: "军事装备展示报道",
         },
         {
           Title: "手机天气预报显示12月多地出现31℃反常高温，是真的吗？",
@@ -283,6 +289,12 @@ describe("Platform API routes (OAuth, Health, Hot Dilemmas)", () => {
           Url: "https://www.zhihu.com/question/987654321",
           ThumbnailUrl: "",
           Summary: "纠结待遇与稳定性",
+        },
+        {
+          Title: "南京「零元面馆」殷巷店暂停营业，从免费到经营模式调整，停业是其必然结局吗？",
+          Url: "https://www.zhihu.com/question/2111909321026151920",
+          ThumbnailUrl: "",
+          Summary: "公益商业可持续性讨论",
         },
       ],
     });
@@ -297,7 +309,9 @@ describe("Platform API routes (OAuth, Health, Hot Dilemmas)", () => {
       (json.items as Array<{ url: string; kind: string }>).map((item) => [item.url, item.kind])
     );
     expect(byUrl.get("https://www.zhihu.com/question/987654321")).toBe("choice");
-    expect(byUrl.get("https://www.zhihu.com/question/2043466686905447828")).not.toBe("choice");
-    expect(byUrl.get("https://www.zhihu.com/question/2111675083508937299")).not.toBe("choice");
+    expect(byUrl.get("https://www.zhihu.com/question/2111909321026151920")).toBe("debate");
+    expect(byUrl.has("https://www.zhihu.com/question/2043466686905447828")).toBe(false);
+    expect(byUrl.has("https://www.zhihu.com/question/2111981991000274495")).toBe(false);
+    expect(byUrl.has("https://www.zhihu.com/question/2111675083508937299")).toBe(false);
   });
 });

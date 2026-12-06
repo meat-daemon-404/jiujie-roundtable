@@ -6,10 +6,14 @@ import { createZhihuClient } from "@/lib/zhihu/client";
 const DECISION_HOT_HINT =
   /(要不要|该不该|值不值得|怎么选|二选一|考研|读博|考公|辞职|裸辞|大厂|国企|买房|留学|跳槽|转行|offer)/i;
 
-const TRIVIA_EXCLUDE = /(为什么|是真的吗|怎么回事|啥意思)/i;
+const TRIVIA_AND_NEWS_EXCLUDE =
+  /(为什么|是真的吗|怎么回事|啥意思|航展|枪械|武器|导弹|战机|军演|地震|天气预报|气温|高温|降温|台风|首飞|火箭|去世|遇难|通报|辟谣|被查|落马|进球|夺冠|比分|票房|上映|官宣|预告)/i;
 
 const GOSSIP_EXCLUDE =
-  /(明星|综艺|演唱会|票房|官宣恋情|离婚瓜|出轨|绯闻|NBA|CBA|欧冠|英超|国足|乒乓球|金牌|电竞战队|LOL|王者荣耀|剧透|大结局|首映|红毯)/i;
+  /(明星|综艺|演唱会|官宣恋情|离婚瓜|出轨|绯闻|NBA|CBA|欧冠|英超|国足|乒乓球|金牌|电竞战队|LOL|王者荣耀|剧透|大结局|首映|红毯)/i;
+
+const DEBATE_PRIORITY_HINT =
+  /(如何看待|怎么看|必然|选择|职场|工作|就业|教育|生活|经营|模式|年轻人|父母|婚|房|行业|AI|人工智能)/i;
 
 const NO_STORE_HEADERS = {
   "Cache-Control": "no-store",
@@ -60,13 +64,12 @@ export async function GET(request: Request) {
         isAllowedZhihuUrl(item.Url)
     );
 
+    const isEligibleHotTopic = (item: { Title: string; Summary?: string }) =>
+      !TRIVIA_AND_NEWS_EXCLUDE.test(item.Title) &&
+      !GOSSIP_EXCLUDE.test(`${item.Title} ${item.Summary ?? ""}`);
+
     const choiceItems = allItems
-      .filter(
-        (item) =>
-          DECISION_HOT_HINT.test(item.Title) &&
-          !TRIVIA_EXCLUDE.test(item.Title) &&
-          !GOSSIP_EXCLUDE.test(`${item.Title} ${item.Summary ?? ""}`)
-      )
+      .filter((item) => DECISION_HOT_HINT.test(item.Title) && isEligibleHotTopic(item))
       .slice(0, 2)
       .map((item) => ({
         title: item.Title,
@@ -76,13 +79,13 @@ export async function GET(request: Request) {
       }));
 
     const seenUrls = new Set(choiceItems.map((i) => i.url));
-    const debateItems = allItems
-      .filter(
-        (item) =>
-          !seenUrls.has(item.Url) &&
-          !GOSSIP_EXCLUDE.test(`${item.Title} ${item.Summary ?? ""}`) &&
-          item.Title.length >= 8
-      )
+    const debateCandidates = allItems.filter(
+      (item) => !seenUrls.has(item.Url) && isEligibleHotTopic(item) && item.Title.length >= 8
+    );
+    debateCandidates.sort(
+      (a, b) => Number(DEBATE_PRIORITY_HINT.test(b.Title)) - Number(DEBATE_PRIORITY_HINT.test(a.Title))
+    );
+    const debateItems = debateCandidates
       .slice(0, Math.max(0, 4 - choiceItems.length))
       .map((item) => ({
         title: item.Title,

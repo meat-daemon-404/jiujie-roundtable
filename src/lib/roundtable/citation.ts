@@ -38,7 +38,9 @@ export function verifyCitations(
 /**
  * Enforces the project's anti-fabrication rule:
  * - Seat utterances with invalid/missing citations OR surviving unsupported quantitative claims
- *   are downgraded to host speculation so unverified figures never wear a grounded badge.
+ *   are downgraded to unverified seat speculation (`downgradedToSpeculation: true`, `citedSourceIds: []`)
+ *   while preserving the seat's real `speakerName` and `speakerType: "seat"` so first-person text
+ *   is never misattributed to Liu Kanshan.
  */
 export function enforceTurnGrounding(
   turn: RoundtableTurn,
@@ -66,12 +68,12 @@ export function enforceTurnGrounding(
       : "（注：以下内容未匹配到对应知乎原帖出处，仅供参考）";
   return {
     ...turn,
-    speakerType: "host",
-    seatId: undefined,
+    speakerType: "seat",
+    seatId: turn.seatId,
     originSeatId: turn.seatId,
-    speakerName: "刘看山（补充提示）",
+    speakerName: turn.speakerName,
     content: `${reasonPrefix}${cleanedContent}`,
-    citedSourceIds: check.validSourceIds,
+    citedSourceIds: [],
     downgradedToSpeculation: true,
   };
 }
@@ -252,16 +254,19 @@ function isClaimSupportedInCorpus(canonicalClaim: string, normalizedCorpus: stri
 /**
  * Deterministic zero-latency gatekeeper that detects concrete quantitative or
  * threshold claims (money, percentages, durations/ages, pay months/multipliers/scores, 985/211/C9)
- * appearing in generated content that are NOT backed by retrieved source quotes or user context.
+ * appearing in generated content that are NOT backed by retrieved source quotes, user context,
+ * or verified peer-seat sources/turns in the same roundtable session.
  */
 export function findUnsupportedQuantitativeClaims(
   content: string,
   sourceQuotes: string[],
-  userContext?: string
+  userContext?: string,
+  peerVerifiedTexts?: string[]
 ): string[] {
   const cleanedContent = content.replace(STRIP_CITATION_REGEX, " ");
+  const peerCorpus = Array.isArray(peerVerifiedTexts) ? peerVerifiedTexts.join(" ") : "";
   const evidenceCorpus = normalizeQuantitativeCorpus(
-    `${sourceQuotes.join(" ")} ${userContext ?? ""}`
+    `${sourceQuotes.join(" ")} ${userContext ?? ""} ${peerCorpus}`
   );
 
   const unsupported: string[] = [];

@@ -477,6 +477,13 @@ export function MinutesPanel({
               : turn.content;
 
           const hasActiveTurnAction = isResonated || voice.speakingTurnId === turn.turnId;
+          const matchedSeat = turn.seatId ? seats.find((s) => s.seatId === turn.seatId) : undefined;
+          const isDowngradedSeat = Boolean(turn.downgradedToSpeculation && matchedSeat);
+          const resolvedSpeakerName =
+            isDowngradedSeat && turn.speakerName.includes("刘看山")
+              ? matchedSeat!.label
+              : turn.speakerName;
+          const showHostAvatar = turn.speakerType === "host" && !isDowngradedSeat;
 
           return (
             <article
@@ -484,7 +491,7 @@ export function MinutesPanel({
               className={`group stage-fade-in transition-colors ${
                 turn.speakerType === "user"
                   ? "ml-6 rounded-lg bg-[#191B1F] p-3.5 text-white"
-                  : turn.speakerType === "host"
+                  : showHostAvatar
                     ? "rounded-lg bg-[#F6F7F9] px-3.5 py-2.5 text-[#191B1F]"
                     : isResonated
                       ? "rounded-lg border border-[#0066FF]/20 bg-[#F8FBFF] p-3 text-[#191B1F]"
@@ -499,7 +506,7 @@ export function MinutesPanel({
                   {isUserClashTurn && (
                     <Swords className="h-3.5 w-3.5 shrink-0 text-[#8590A6]" strokeWidth={2} aria-hidden="true" />
                   )}
-                  {turn.speakerType === "host" &&
+                  {showHostAvatar &&
                     (isAnimatedHost ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
@@ -523,10 +530,10 @@ export function MinutesPanel({
                       className={`h-2 w-2 shrink-0 rounded-full ${seatStyle.dot}`}
                     />
                   )}
-                  <span className="truncate">{turn.speakerName}</span>
+                  <span className="truncate">{resolvedSpeakerName}</span>
                 </span>
                 {turn.downgradedToSpeculation ? (
-                  <span className="text-[11px] font-normal text-[#8590A6]">
+                  <span className="rounded-[4px] bg-[#F6F7F9] px-1.5 py-0.5 text-[11px] font-normal text-[#8590A6]">
                     推演参考
                   </span>
                 ) : isStreamingThis ? (

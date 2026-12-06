@@ -16,7 +16,7 @@ describe("citation verification", () => {
     expect(res.invalidSourceIds).toEqual([]);
   });
 
-  it("flags fabricated source IDs and downgrades seat turn to host speculation", () => {
+  it("flags fabricated source IDs and downgrades seat turn while preserving seat persona and clearing citations", () => {
     const turn: RoundtableTurn = {
       turnId: "t1",
       speakerType: "seat",
@@ -27,12 +27,16 @@ describe("citation verification", () => {
     };
 
     const guarded = enforceTurnGrounding(turn, allowed);
-    expect(guarded.speakerType).toBe("host");
+    expect(guarded.speakerType).toBe("seat");
+    expect(guarded.seatId).toBe("seat_a");
+    expect(guarded.originSeatId).toBe("seat_a");
+    expect(guarded.speakerName).toBe("直接工作·不后悔");
+    expect(guarded.citedSourceIds).toEqual([]);
     expect(guarded.downgradedToSpeculation).toBe(true);
     expect(guarded.content).not.toContain("fake_999");
   });
 
-  it("downgrades seat turn with zero citations", () => {
+  it("downgrades seat turn with zero citations without overwriting speakerName to Liu Kanshan", () => {
     const turn: RoundtableTurn = {
       turnId: "t2",
       speakerType: "seat",
@@ -43,7 +47,9 @@ describe("citation verification", () => {
     };
 
     const guarded = enforceTurnGrounding(turn, allowed);
-    expect(guarded.speakerType).toBe("host");
+    expect(guarded.speakerType).toBe("seat");
+    expect(guarded.speakerName).toBe("考研上岸");
+    expect(guarded.citedSourceIds).toEqual([]);
     expect(guarded.downgradedToSpeculation).toBe(true);
   });
 });
@@ -123,7 +129,9 @@ describe("findUnsupportedQuantitativeClaims", () => {
     );
 
     expect(downgraded.downgradedToSpeculation).toBe(true);
-    expect(downgraded.speakerType).toBe("host");
+    expect(downgraded.speakerType).toBe("seat");
+    expect(downgraded.speakerName).toBe("大厂席");
+    expect(downgraded.citedSourceIds).toEqual([]);
     expect(downgraded.content).toContain("未提及的量化细节");
   });
 
@@ -274,5 +282,45 @@ describe("findUnsupportedQuantitativeClaims", () => {
         "我现在月薪2万，每天准点下班。",
       ])
     ).toEqual(["25k"]);
+  });
+
+  it("allows rebutting verified peer-seat figures via peerVerifiedTexts while still catching fabricated numbers", () => {
+    const ownQuotes = ["我表妹毕业后考公三年还没上岸，应届生身份过期后岗位选择少了很多。"];
+    const peerVerifiedTexts = ["我二战失利后社招进了大厂，目前总包50万左右。"];
+
+    // Quoting opponent's verified 50万 in a rebuttal passes cleanly without false downgrade
+    const rebuttal =
+      "你那50万总包听着爽，但我表妹考公三年没上岸才最现实，应届身份一过路就窄了 [来源:ans_101]。";
+    expect(
+      findUnsupportedQuantitativeClaims(rebuttal, ownQuotes, undefined, peerVerifiedTexts)
+    ).toEqual([]);
+
+    // Inventing 88万 (present in neither own sources nor peer verified texts) is still caught and downgraded
+    const fabricated =
+      "你那50万不算高，听说有人靠内推直接拿了88万，我表妹考公三年真扛不住 [来源:ans_101]。";
+    const unsupported = findUnsupportedQuantitativeClaims(
+      fabricated,
+      ownQuotes,
+      undefined,
+      peerVerifiedTexts
+    );
+    expect(unsupported).toEqual(["88万"]);
+
+    const downgraded = enforceTurnGrounding(
+      {
+        turnId: "t_rebuttal_fab",
+        speakerType: "seat",
+        seatId: "seat_kaogong",
+        speakerName: "考公三年未果",
+        content: fabricated,
+        citedSourceIds: [],
+      },
+      new Set(["ans_101"]),
+      { unsupportedClaims: unsupported }
+    );
+    expect(downgraded.downgradedToSpeculation).toBe(true);
+    expect(downgraded.speakerType).toBe("seat");
+    expect(downgraded.speakerName).toBe("考公三年未果");
+    expect(downgraded.citedSourceIds).toEqual([]);
   });
 });

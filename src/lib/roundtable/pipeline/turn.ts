@@ -124,6 +124,7 @@ interface GenerateAndVerifySeatTurnParams {
   llm: LlmClient;
   seat: RoundtableSeat;
   idx: number;
+  allSeats?: RoundtableSeat[];
   targetSeats: RoundtableSeat[];
   breakdown: DilemmaBreakdown;
   history: RoundtableTurn[];
@@ -151,6 +152,7 @@ async function generateAndVerifySeatTurn(
     llm,
     seat,
     idx,
+    allSeats,
     targetSeats,
     breakdown,
     history,
@@ -260,10 +262,25 @@ ${sourceContext}`,
   ]
     .filter(Boolean)
     .join(" ");
+  const peerVerifiedTexts = [
+    ...(allSeats ?? targetSeats)
+      .filter((s) => s.seatId !== seat.seatId)
+      .flatMap((s) => s.experiences.map((e) => `${e.source.title} ${e.quote}`)),
+    ...[...history, ...priorTurns]
+      .filter(
+        (t) =>
+          t.speakerType === "seat" &&
+          t.seatId !== seat.seatId &&
+          !t.downgradedToSpeculation &&
+          t.citedSourceIds.length > 0
+      )
+      .map((t) => t.content),
+  ];
   const unsupportedClaims = findUnsupportedQuantitativeClaims(
     finalSeatContent,
     seatEvidenceQuotes,
-    userEvidenceContext
+    userEvidenceContext,
+    peerVerifiedTexts
   );
   let remainingUnsupported = unsupportedClaims;
   let repairedFromDraft = false;
@@ -293,7 +310,8 @@ ${sourceContext}`,
       const repairedUnsupported = findUnsupportedQuantitativeClaims(
         repairedTrimmed,
         seatEvidenceQuotes,
-        userEvidenceContext
+        userEvidenceContext,
+        peerVerifiedTexts
       );
       if (
         repairedCheck.isGrounded &&
@@ -502,6 +520,7 @@ export async function* streamRoundtableTurns(params: {
       llm,
       seat,
       idx,
+      allSeats: seats,
       targetSeats,
       breakdown,
       history,
@@ -637,6 +656,7 @@ export async function* streamRoundtableTurns(params: {
         llm,
         seat,
         idx,
+        allSeats: seats,
         targetSeats,
         breakdown,
         history,

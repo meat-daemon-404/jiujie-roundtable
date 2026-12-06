@@ -317,6 +317,103 @@ describe("streamRoundtableTurns broadcast-delay pipeline", () => {
     }
   });
 
+  it("allows cross-seat rebuttal of verified peer figures without downgrade, while downgrading invented numbers without breaking seat persona", async () => {
+    const prevLlm = process.env.LLM_API_KEY;
+    process.env.LLM_API_KEY = "test-llm-key";
+
+    const seat0 = {
+      ...FALLBACK_PRESET.seats[0],
+      seatId: "seat_bigtech",
+      label: "二战逆袭大厂",
+      experiences: [
+        {
+          ...FALLBACK_PRESET.seats[0].experiences[0],
+          sourceId: "src_bigtech_50w",
+          quote: "我二战没上岸，社招跳槽进了大厂，目前总包50万左右。",
+        },
+      ],
+    };
+    const seat1 = {
+      ...FALLBACK_PRESET.seats[1],
+      seatId: "seat_kaogong",
+      label: "考公三年未果",
+      experiences: [
+        {
+          ...FALLBACK_PRESET.seats[1].experiences[0],
+          sourceId: "src_kaogong_3y",
+          quote: "我表妹2024年毕业考公三年未果，应届身份过期后岗位选择变窄。",
+        },
+      ],
+    };
+
+    try {
+      // Case A: seat 1 rebuts seat 0's verified 50万 -> passes without false downgrade
+      vi.spyOn(LlmClient.prototype, "streamComplete").mockImplementationOnce(async function* () {
+        yield "请两位直接交锋。";
+      });
+      vi.spyOn(LlmClient.prototype, "complete")
+        .mockResolvedValueOnce("我二战后靠社招进了大厂，现在总包50万左右 [来源:src_bigtech_50w]。")
+        .mockResolvedValueOnce(
+          "你那50万总包听着爽，但我表妹考公三年没上岸，应届身份一过才是真痛 [来源:src_kaogong_3y]。"
+        );
+
+      const okTurns: Array<Extract<RoundtableStreamEvent, { type: "turn_done" }>["turn"]> = [];
+      for await (const ev of streamRoundtableTurns({
+        breakdown: FALLBACK_PRESET.breakdown,
+        seats: [seat0, seat1],
+        history: [],
+        roundIndex: 0,
+      })) {
+        if (ev.type === "turn_done") okTurns.push(ev.turn);
+      }
+
+      expect(okTurns).toHaveLength(3);
+      expect(okTurns[2].speakerType).toBe("seat");
+      expect(okTurns[2].speakerName).toBe("考公三年未果");
+      expect(okTurns[2].downgradedToSpeculation).toBe(false);
+      expect(okTurns[2].citedSourceIds).toEqual(["src_kaogong_3y"]);
+
+      // Case B: seat 1 invents 88万 (in neither seat's sources) and repair still leaves 88万 ->
+      // downgraded with empty citedSourceIds while preserving real seat speakerName
+      vi.restoreAllMocks();
+      vi.spyOn(LlmClient.prototype, "streamComplete").mockImplementationOnce(async function* () {
+        yield "继续听考公席回应。";
+      });
+      vi.spyOn(LlmClient.prototype, "complete")
+        .mockResolvedValueOnce(
+          "我表妹考公三年没上岸，听说别人直接拿88万年薪 [来源:src_kaogong_3y]。"
+        )
+        .mockResolvedValueOnce(
+          "我表妹考公三年确实难熬，88万这种高薪太少见 [来源:src_kaogong_3y]。"
+        );
+
+      const fabTurns: Array<Extract<RoundtableStreamEvent, { type: "turn_done" }>["turn"]> = [];
+      for await (const ev of streamRoundtableTurns({
+        breakdown: FALLBACK_PRESET.breakdown,
+        seats: [seat0, seat1],
+        history: [],
+        targetSeatId: seat1.seatId,
+        roundIndex: 1,
+      })) {
+        if (ev.type === "turn_done") fabTurns.push(ev.turn);
+      }
+
+      expect(fabTurns).toHaveLength(2);
+      expect(fabTurns[1].downgradedToSpeculation).toBe(true);
+      expect(fabTurns[1].speakerType).toBe("seat");
+      expect(fabTurns[1].speakerName).toBe("考公三年未果");
+      expect(fabTurns[1].citedSourceIds).toEqual([]);
+      expect(fabTurns[1].content).toContain("88万");
+    } finally {
+      vi.restoreAllMocks();
+      if (prevLlm !== undefined) {
+        process.env.LLM_API_KEY = prevLlm;
+      } else {
+        delete process.env.LLM_API_KEY;
+      }
+    }
+  });
+
   it("falls back to normal seat selection on invalid targetSeatId and injects targetSeats + condensed history into host prompt", async () => {
     const prevLlm = process.env.LLM_API_KEY;
     process.env.LLM_API_KEY = "test-llm-key";
