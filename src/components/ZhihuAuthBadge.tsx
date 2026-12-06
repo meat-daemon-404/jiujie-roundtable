@@ -93,7 +93,7 @@ export function ZhihuAuthBadge({
     return (
       <span
         aria-hidden="true"
-        className="inline-block h-7 w-[76px] rounded-lg bg-[#F4F4F2]"
+        className="inline-block h-8 w-[88px] rounded-md bg-[#F6F7F9]"
       />
     );
   }
@@ -108,15 +108,15 @@ export function ZhihuAuthBadge({
           <img
             src={auth.user.avatarPath}
             alt=""
-            width={20}
-            height={20}
+            width={22}
+            height={22}
             referrerPolicy="no-referrer"
             onError={() => setAvatarFailedPath(auth.user?.avatarPath ?? null)}
-            className="h-5 w-5 shrink-0 rounded-full object-cover ring-1 ring-black/10"
+            className="h-[22px] w-[22px] shrink-0 rounded-full object-cover ring-1 ring-[#EBEBEB]"
           />
         )}
         <span
-          className="min-w-0 max-w-[120px] truncate font-medium text-[#111111]"
+          className="min-w-0 max-w-[120px] truncate font-medium text-[#191B1F]"
           title={auth.user.headline?.trim() ? auth.user.headline : auth.user.fullname}
         >
           {auth.user.fullname}
@@ -125,10 +125,10 @@ export function ZhihuAuthBadge({
           type="button"
           disabled={loggingOut}
           onClick={handleLogout}
-          className={`tactile-btn inline-flex min-h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1 disabled:opacity-40 ${
+          className={`tactile-btn inline-flex min-h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2 py-1 disabled:opacity-40 ${
             logoutError
               ? "font-medium text-rose-700 hover:bg-rose-50 hover:text-rose-800"
-              : "text-[#52525B] hover:bg-[#F4F4F2] hover:text-[#111111]"
+              : "text-[#8590A6] hover:bg-[#F6F7F9] hover:text-[#0066FF]"
           }`}
         >
           <LogOut className="h-3 w-3 shrink-0" strokeWidth={1.85} aria-hidden="true" />
@@ -143,7 +143,7 @@ export function ZhihuAuthBadge({
       <a
         href="/api/auth/zhihu/login"
         title="登录知乎账号：自动带入个人简介匹配过来人，并署名你的专属决策卡"
-        className="tactile-btn inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-[#52525B] hover:bg-[#F4F4F2] hover:text-[#111111]"
+        className="tactile-btn inline-flex min-h-8 items-center gap-1.5 rounded-md border border-[#0066FF] bg-white px-3 py-1.5 text-xs font-medium text-[#0066FF] hover:bg-[#0066FF]/[0.06]"
       >
         <LogIn className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
         <span>知乎登录</span>
@@ -154,7 +154,7 @@ export function ZhihuAuthBadge({
   return (
     <span
       title="当前无需登录即可完整体验圆桌与本地档案，接入知乎 OAuth 凭证后将自动开启账号同步"
-      className="hidden items-center px-2 py-1 text-[11px] font-medium text-[#71717A] sm:inline-flex"
+      className="hidden items-center px-2 py-1 text-[11px] font-medium text-[#8590A6] sm:inline-flex"
     >
       免登录体验
     </span>

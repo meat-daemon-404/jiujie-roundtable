@@ -1,49 +1,49 @@
 @import "tailwindcss";
 
 :root {
-  /* === Core Surfaces (Crisp Gallery Alabaster) === */
-  --background: #fafafa;
-  --surface-oak-wash: #f4f4f2;
-  --surface-inset: #f4f4f2;
-  --salon-paper: #f7f7f5;
+  /* === Core Surfaces (Authentic Zhihu Native Community) === */
+  --background: #f6f6f6;
+  --surface-oak-wash: #f6f7f9;
+  --surface-inset: #f6f7f9;
+  --salon-paper: #fafbfd;
   --surface-card: #ffffff;
   --surface-elevated: #ffffff;
-  --surface-dark: #111111;
-  --surface-dark-elevated: #1f1f22;
+  --surface-dark: #191b1f;
+  --surface-dark-elevated: #262930;
 
-  /* === Neutral Gallery Hairlines === */
-  --hairline-soft: #efefec;
-  --hairline: #e5e5e2;
-  --hairline-strong: #d4d4cf;
-  --salon-wood-1: #f4f4f2;
-  --salon-wood-2: #e5e5e2;
-  --salon-brass: #71717a;
-  --salon-brass-deep: #52525b;
+  /* === Zhihu Hairlines === */
+  --hairline-soft: #f0f2f7;
+  --hairline: #ebebeb;
+  --hairline-strong: #dcdfe6;
+  --salon-wood-1: #f6f7f9;
+  --salon-wood-2: #ebebeb;
+  --salon-brass: #8590a6;
+  --salon-brass-deep: #646a73;
 
-  /* === Neutral Ink Hierarchy (projector-safe AA contrast) === */
-  --foreground: #111111;
-  --ink-body: #27272a;
-  --ink-muted: #52525b;
-  --ink-faint: #71717a;
+  /* === Zhihu Native Ink Hierarchy === */
+  --foreground: #191b1f;
+  --ink-body: #373a40;
+  --ink-muted: #646a73;
+  --ink-faint: #8590a6;
 
-  /* === Brand & Interactive Primary === */
-  --zhihu-blue: #1763e8;
-  --zhihu-blue-hover: #1354c7;
-  --zhihu-blue-soft: #eff6ff;
+  /* === Iconic Zhihu Blue === */
+  --zhihu-blue: #0066ff;
+  --zhihu-blue-hover: #005ce6;
+  --zhihu-blue-soft: rgba(0, 102, 255, 0.08);
 
   /* === Motion Curves === */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
 
-  /* === Razor-Sharp Offline CJK Sans Stack (no blurry Windows serif) === */
+  /* === Razor-Sharp Offline CJK Sans Stack === */
   --font-editorial: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
   --font-geist-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   --font-geist-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
 }
 
 ::selection {
-  background-color: rgba(23, 99, 232, 0.14);
-  color: #111111;
+  background-color: rgba(0, 102, 255, 0.14);
+  color: #191b1f;
 }
 
 .font-editorial {
@@ -71,15 +71,11 @@
 }
 
 .salon-desk-card {
-  box-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.04),
-    0 8px 24px -12px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 1px 3px rgba(18, 18, 18, 0.08);
 }
 
 .salon-card-subtle {
-  box-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.03),
-    0 4px 12px -10px rgba(0, 0, 0, 0.06);
+  box-shadow: 0 1px 2px rgba(18, 18, 18, 0.06);
 }
 
 .no-scrollbar {
@@ -232,12 +228,12 @@ body {
   }
 }
 
-/* Architectural monochrome gallery tabletop disc */
+/* Zhihu native roundtable centerpiece disc */
 .salon-tabletop {
   background: #ffffff;
   box-shadow:
-    0 16px 36px -16px rgba(0, 0, 0, 0.12),
-    0 2px 6px -2px rgba(0, 0, 0, 0.05);
+    0 10px 28px -12px rgba(0, 102, 255, 0.16),
+    0 1px 3px rgba(18, 18, 18, 0.08);
 }
 
 /* Smooth directional spotlight beam (compositor-only transform + opacity) */
@@ -361,7 +357,7 @@ body {
 }
 
 .skeleton-shimmer {
-  background: linear-gradient(90deg, #f0f0ee 25%, #f9f9f8 50%, #f0f0ee 75%);
+  background: linear-gradient(90deg, #f0f2f7 25%, #f8f9fc 50%, #f0f2f7 75%);
   background-size: 200% 100%;
   @media (prefers-reduced-motion: no-preference) {
     animation: warmShimmer 1.6s ease-in-out infinite;
@@ -371,7 +367,7 @@ body {
 /* Subtle neutral scrollbar for live minutes pane */
 .minutes-scroll {
   scrollbar-width: thin;
-  scrollbar-color: rgba(113, 113, 122, 0.28) transparent;
+  scrollbar-color: rgba(133, 144, 166, 0.32) transparent;
 }
 
 /* Projection / 1080p Demo Mode (?demo=1): scales Tailwind rem typography +12.5% while preserving Hero & Tabletop geometry */
@@ -461,10 +457,10 @@ dialog::backdrop {
 }
 
 [data-sonner-toast] [data-button] {
-  background: #1763e8 !important;
+  background: #0066ff !important;
   color: #ffffff !important;
   font-weight: 600 !important;
-  border-radius: 10px !important;
+  border-radius: 6px !important;
 }
 
 [data-sonner-toast] [data-button]:hover {

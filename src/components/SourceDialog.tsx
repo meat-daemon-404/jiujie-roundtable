@@ -26,7 +26,7 @@ const SEGMENT_STYLE: Record<CredibilitySegment["kind"], string> = {
   plain: "",
   first_person: "rounded bg-emerald-100/90 px-1 py-0.5 font-medium text-emerald-950",
   data: "rounded bg-blue-100/90 px-1 py-0.5 font-medium text-blue-950",
-  hedge: "rounded bg-[#F4F4F2] px-1 py-0.5 font-medium text-[#27272A]",
+  hedge: "rounded bg-[#F6F7F9] px-1 py-0.5 font-medium text-[#373A40]",
   absolute: "rounded bg-amber-200/85 px-1 py-0.5 font-medium text-amber-950",
 };
 
@@ -120,35 +120,35 @@ export function SourceDialog({
       {...({ closedby: "any" } as Record<string, string>)}
       aria-labelledby={titleId}
       onClose={handleClose}
-      className="m-auto max-h-[85dvh] w-[min(94vw,600px)] overflow-y-auto rounded-2xl border border-[#E5E5E2] bg-white p-0 text-[#111111] shadow-2xl"
+      className="m-auto max-h-[85dvh] w-[min(94vw,600px)] overflow-y-auto rounded-lg border border-[#EBEBEB] bg-white p-0 text-[#191B1F] shadow-2xl"
     >
       {current && (
         <div>
-          <div className="border-b border-[#EFEFEC] bg-[#FAFAFA] px-4 py-4 sm:px-6 sm:py-5">
+          <div className="border-b border-[#F0F2F7] bg-[#FAFBFD] px-4 py-4 sm:px-6 sm:py-5">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="inline-flex items-center rounded-full bg-[#EFF6FF] px-2.5 py-0.5 text-xs font-semibold text-[#1354c7]">
+                  <span className="inline-flex items-center rounded-[4px] bg-[#0066FF]/[0.08] px-2 py-0.5 text-xs font-semibold text-[#0066FF]">
                     知乎原帖溯源
                   </span>
                   {current.origin === "direct_question" && (
-                    <span className="inline-flex items-center gap-1 rounded-full border border-[#1763e8]/25 bg-blue-50 px-2.5 py-0.5 text-[11px] font-semibold text-[#1354c7]">
+                    <span className="inline-flex items-center gap-1 rounded-[4px] bg-[#0066FF]/[0.08] px-2 py-0.5 text-[11px] font-medium text-[#0066FF]">
                       <Link2 className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden="true" />
                       <span>原问题答主</span>
                     </span>
                   )}
                   {current.origin === "search_supplement" && (
-                    <span className="inline-flex items-center gap-1 rounded-full border border-[#E5E5E2] bg-white px-2.5 py-0.5 text-[11px] font-medium text-[#27272A]">
+                    <span className="inline-flex items-center gap-1 rounded-[4px] border border-[#EBEBEB] bg-white px-2 py-0.5 text-[11px] font-medium text-[#373A40]">
                       <Search className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden="true" />
                       <span>站内延伸补充</span>
                     </span>
                   )}
                   {resolvedMentionedYear !== undefined && (
                     <span
-                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium tabular-nums ${
+                      className={`inline-flex items-center gap-1 rounded-[4px] px-2 py-0.5 text-[11px] font-medium tabular-nums ${
                         resolvedMentionedYear <= OLDER_CYCLE_MAX_YEAR
                           ? "border border-amber-300/80 bg-amber-50 text-amber-900"
-                          : "border border-[#E5E5E2] bg-white text-[#52525B]"
+                          : "border border-[#EBEBEB] bg-white text-[#646A73]"
                       }`}
                     >
                       <Clock className="h-3 w-3 shrink-0" strokeWidth={1.9} aria-hidden="true" />
@@ -156,17 +156,17 @@ export function SourceDialog({
                     </span>
                   )}
                   {payload?.seatLabel && (
-                    <span className="rounded-full border border-[#E5E5E2] bg-white px-2.5 py-0.5 text-xs font-medium text-[#27272A]">
+                    <span className="rounded-[4px] border border-[#EBEBEB] bg-white px-2 py-0.5 text-xs font-medium text-[#373A40]">
                       席位：{payload.seatLabel}
                     </span>
                   )}
                   {AUTHORITY_LABEL[current.authorityLevel] && (
-                    <span className="rounded-full bg-[#F4F4F2] px-2 py-0.5 text-[11px] font-medium text-[#52525B]">
+                    <span className="rounded-[4px] bg-[#F6F7F9] px-2 py-0.5 text-[11px] font-medium text-[#646A73]">
                       {AUTHORITY_LABEL[current.authorityLevel]}
                     </span>
                   )}
                 </div>
-                <h2 id={titleId} className="font-editorial mt-2.5 text-lg font-semibold leading-snug tracking-[-0.015em] text-[#111111]">
+                <h2 id={titleId} className="font-editorial mt-2.5 text-lg font-bold leading-snug tracking-[-0.015em] text-[#191B1F]">
                   {current.title}
                 </h2>
               </div>
@@ -174,7 +174,7 @@ export function SourceDialog({
                 type="button"
                 onClick={() => dialogRef.current?.close()}
                 aria-label="关闭原帖窗口"
-                className="tactile-btn inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-[#52525B] hover:bg-[#F4F4F2] hover:text-[#111111]"
+                className="tactile-btn inline-flex min-h-9 shrink-0 items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium text-[#8590A6] hover:bg-[#F6F7F9] hover:text-[#191B1F]"
               >
                 <X className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
                 <span>关闭</span>
@@ -186,7 +186,7 @@ export function SourceDialog({
               <div
                 role="tablist"
                 aria-label="切换支撑原帖"
-                className="mt-3.5 flex flex-wrap gap-1.5 border-t border-[#EFEFEC] pt-3"
+                className="mt-3.5 flex flex-wrap gap-1.5 border-t border-[#F0F2F7] pt-3"
               >
                 {sources.map((s, idx) => (
                   <button
@@ -202,10 +202,10 @@ export function SourceDialog({
                     tabIndex={idx === safeIdx ? 0 : -1}
                     onKeyDown={(e) => handleSourceTabKeyDown(e, idx)}
                     onClick={() => setActiveIdx(idx)}
-                    className={`tactile-btn min-h-9 rounded-lg px-3 py-1.5 text-xs font-medium tabular-nums ${
+                    className={`tactile-btn min-h-8 rounded-md px-3 py-1 text-xs font-medium tabular-nums ${
                       idx === safeIdx
-                        ? "bg-[#111111] text-white"
-                        : "border border-[#E5E5E2] bg-white text-[#52525B] hover:border-[#D4D4CF] hover:text-[#111111]"
+                        ? "bg-[#0066FF] text-white"
+                        : "border border-[#EBEBEB] bg-white text-[#646A73] hover:border-[#0066FF]/40 hover:text-[#0066FF]"
                     }`}
                   >
                     支撑原帖 {idx + 1}（
@@ -227,7 +227,7 @@ export function SourceDialog({
             aria-labelledby={sources.length > 1 ? `${tabsBaseId}-tab-${safeIdx}` : undefined}
             className="p-4 sm:p-6"
           >
-          <div className="flex flex-wrap items-center gap-3 text-xs tabular-nums text-[#52525B]">
+          <div className="flex flex-wrap items-center gap-3 text-xs tabular-nums text-[#646A73]">
             <span>作者：{current.authorName}</span>
             <span>
               {current.voteUpCount > 0
@@ -237,44 +237,44 @@ export function SourceDialog({
                   : "来源：知乎站内回答"}
             </span>
             {current.commentCount > 0 && <span>评论：{current.commentCount}</span>}
-            <span className="font-mono text-[11px] text-[#71717A]">{current.sourceId}</span>
+            <span className="font-mono text-[11px] text-[#8590A6]">{current.sourceId}</span>
           </div>
 
           {audit && (
-            <div className="mt-3 rounded-xl border border-[#EFEFEC] bg-[#FAFAFA] p-3.5">
+            <div className="mt-3 rounded-lg border border-[#F0F2F7] bg-[#F6F7F9] p-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                <span className="inline-flex items-center gap-1 font-semibold text-[#27272A]">
-                  <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#1763e8]" strokeWidth={1.9} aria-hidden="true" />
+                <span className="inline-flex items-center gap-1 font-semibold text-[#191B1F]">
+                  <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#0066FF]" strokeWidth={1.9} aria-hidden="true" />
                   <span>原帖客观体检</span>
                 </span>
                 <div className="flex items-center gap-1.5">
                   <span
-                    className={`rounded-full px-2 py-0.5 font-semibold ${
+                    className={`rounded-[4px] px-2 py-0.5 font-semibold ${
                       audit.verdict === "亲历扎实"
                         ? "bg-emerald-100 text-emerald-800"
                         : audit.verdict === "亲历参考 · 留意前提"
-                          ? "bg-[#EFF6FF] text-[#1354c7]"
+                          ? "bg-[#0066FF]/[0.08] text-[#0066FF]"
                           : "bg-amber-100 text-amber-900"
                     }`}
                   >
                     {audit.verdict}
                   </span>
-                  <span className="rounded-full border border-[#E5E5E2] bg-white px-2 py-0.5 text-[#52525B]">
+                  <span className="rounded-[4px] border border-[#EBEBEB] bg-white px-2 py-0.5 text-[#646A73]">
                     {audit.toneLabel}
                   </span>
                 </div>
               </div>
               <div className="mt-2 grid grid-cols-2 gap-1.5 text-[11px] tabular-nums sm:grid-cols-4">
-                <div className="rounded-lg border border-[#EFEFEC] bg-white px-2 py-1 text-[#27272A]">
+                <div className="rounded-md border border-[#EBEBEB] bg-white px-2 py-1 text-[#373A40]">
                   第一人称：<strong>{audit.isFirstPerson ? "✓" : "—"}</strong>
                 </div>
-                <div className="rounded-lg border border-[#EFEFEC] bg-white px-2 py-1 text-[#27272A]">
+                <div className="rounded-md border border-[#EBEBEB] bg-white px-2 py-1 text-[#373A40]">
                   数据/时间线：<strong>{audit.hasConcreteData ? "✓" : "—"}</strong>
                 </div>
-                <div className="rounded-lg border border-[#EFEFEC] bg-white px-2 py-1 text-[#27272A]">
+                <div className="rounded-md border border-[#EBEBEB] bg-white px-2 py-1 text-[#373A40]">
                   留余地：<strong>{audit.hedgedCount}</strong>
                 </div>
-                <div className="rounded-lg border border-[#EFEFEC] bg-white px-2 py-1 text-[#27272A]">
+                <div className="rounded-md border border-[#EBEBEB] bg-white px-2 py-1 text-[#373A40]">
                   绝对化：<strong>{audit.absoluteCount}</strong>
                 </div>
               </div>
@@ -283,7 +283,7 @@ export function SourceDialog({
                   {resolvedNotes.map((note, idx) => (
                     <p
                       key={idx}
-                      className="flex items-start gap-1.5 rounded-lg border border-amber-200/80 bg-amber-50/80 px-2.5 py-1 text-[11px] leading-relaxed text-amber-900"
+                      className="flex items-start gap-1.5 rounded-md border border-amber-200/80 bg-amber-50/80 px-2.5 py-1 text-[11px] leading-relaxed text-amber-900"
                     >
                       <Clock className="mt-0.5 h-3 w-3 shrink-0" strokeWidth={1.9} aria-hidden="true" />
                       <span>{note}</span>
@@ -292,7 +292,7 @@ export function SourceDialog({
                 </div>
               )}
               {hasHighlights && (
-                <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-[#52525B]">
+                <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-[#646A73]">
                   <span>摘录高亮图例：</span>
                   <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-emerald-900">
                     第一人称
@@ -300,7 +300,7 @@ export function SourceDialog({
                   <span className="rounded bg-blue-100 px-1.5 py-0.5 text-blue-900">
                     数据/时间线
                   </span>
-                  <span className="rounded bg-[#F4F4F2] px-1.5 py-0.5 text-[#27272A]">
+                  <span className="rounded bg-[#E6E8EE] px-1.5 py-0.5 text-[#373A40]">
                     留余地
                   </span>
                   <span className="rounded bg-amber-200/85 px-1.5 py-0.5 text-amber-950">
@@ -311,7 +311,7 @@ export function SourceDialog({
             </div>
           )}
 
-          <div className="mt-4 rounded-xl border border-[#E5E5E2] bg-white p-4 text-[14px] leading-[1.7] text-[#27272A] sm:p-5">
+          <div className="mt-4 rounded-lg border border-[#EBEBEB] bg-white p-4 text-[14px] leading-[1.7] text-[#373A40] sm:p-5">
             {highlightedSegments.map((seg, i) =>
               seg.kind === "plain" ? (
                 <span key={i}>{seg.text}</span>
@@ -324,14 +324,14 @@ export function SourceDialog({
           </div>
 
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-            <span className="text-xs text-[#71717A]">
+            <span className="text-xs text-[#8590A6]">
               本段仅作摘录核对，完整语境请直达知乎原文
             </span>
             <a
               href={current.url}
               target="_blank"
               rel="noopener noreferrer"
-              className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-[#1763e8] px-4 py-2 text-sm font-medium text-white hover:bg-[#1354c7]"
+              className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-md bg-[#0066FF] px-4 py-2 text-sm font-medium text-white hover:bg-[#005CE6]"
             >
               <span>前往知乎阅读原帖</span>
               <ExternalLink className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />

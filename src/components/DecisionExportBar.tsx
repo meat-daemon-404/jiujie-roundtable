@@ -158,7 +158,7 @@ export function DecisionExportBar({
           <button
             type="button"
             onClick={onBackToRoundtable}
-            className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-[#52525B] hover:bg-[#F4F4F2] hover:text-[#111111]"
+            className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium text-[#646A73] hover:bg-white hover:text-[#0066FF]"
           >
             <ArrowLeft className="h-3.5 w-3.5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
             <span className="sm:hidden">返回</span>
@@ -169,7 +169,7 @@ export function DecisionExportBar({
           <button
             type="button"
             onClick={() => onReopenTopic(dilemmaTitle)}
-            className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-[#52525B] hover:bg-[#F4F4F2] hover:text-[#111111]"
+            className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium text-[#646A73] hover:bg-white hover:text-[#0066FF]"
           >
             <RefreshCw className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
             <span>以此议题新开一桌</span>
@@ -177,11 +177,11 @@ export function DecisionExportBar({
         )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-1 sm:gap-1.5">
+      <div className="flex flex-wrap items-center gap-1.5">
         <button
           type="button"
           onClick={onSavePng}
-          className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-[#111111] px-3 py-2 text-xs font-semibold text-white hover:bg-[#1763e8] sm:px-4"
+          className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-md bg-[#0066FF] px-3 py-2 text-xs font-semibold text-white hover:bg-[#005CE6] sm:px-4"
         >
           <Download className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
           <span className="sm:hidden">存海报</span>
@@ -190,10 +190,10 @@ export function DecisionExportBar({
         <button
           type="button"
           onClick={onCopyShare}
-          className={`tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-medium sm:px-3 ${
+          className={`tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-md px-2.5 py-2 text-xs font-medium sm:px-3 ${
             copied
-              ? "bg-emerald-50 text-emerald-700"
-              : "text-[#52525B] hover:bg-[#F4F4F2] hover:text-[#111111]"
+              ? "bg-[#E6F7F0] text-[#00875A]"
+              : "bg-[#0066FF]/[0.08] text-[#0066FF] hover:bg-[#0066FF]/[0.14]"
           }`}
         >
           {copied ? (
@@ -212,7 +212,7 @@ export function DecisionExportBar({
             aria-expanded={showExportMenu}
             onClick={toggleExportMenu}
             onKeyDown={handleExportButtonKeyDown}
-            className="tactile-btn inline-flex min-h-9 items-center gap-1 rounded-lg px-2.5 py-2 text-xs font-medium text-[#52525B] hover:bg-[#F4F4F2] hover:text-[#111111] sm:gap-1.5 sm:px-3"
+            className="tactile-btn inline-flex min-h-9 items-center gap-1 rounded-md px-2.5 py-2 text-xs font-medium text-[#646A73] hover:bg-white hover:text-[#0066FF] sm:gap-1.5 sm:px-3"
           >
             <span className="sm:hidden">导出</span>
             <span className="hidden sm:inline">更多导出</span>
@@ -228,7 +228,7 @@ export function DecisionExportBar({
             <div
               role="menu"
               onKeyDown={handleExportMenuKeyDown}
-              className={`popover-enter absolute z-20 mt-1.5 flex w-44 max-w-[calc(100vw-2rem)] flex-col gap-0.5 rounded-xl border border-[#E5E5E2] bg-white p-1.5 shadow-[0_8px_24px_-8px_rgba(0,0,0,0.12)] ${
+              className={`popover-enter absolute z-20 mt-1.5 flex w-44 max-w-[calc(100vw-2rem)] flex-col gap-0.5 rounded-lg border border-[#EBEBEB] bg-white p-1.5 shadow-[0_4px_16px_rgba(18,18,18,0.12)] ${
                 menuAlign === "left" ? "left-0 origin-top-left" : "right-0 origin-top-right"
               }`}
             >
@@ -242,9 +242,9 @@ export function DecisionExportBar({
                   onExportMarkdown();
                   closeMenuAndRestoreFocus();
                 }}
-                className="flex items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-[#27272A] transition-colors hover:bg-[#F4F4F2]"
+                className="flex items-center gap-2 rounded-md px-3 py-2 text-left text-xs font-medium text-[#373A40] transition-colors hover:bg-[#F6F7F9] hover:text-[#0066FF]"
               >
-                <FileText className="h-3.5 w-3.5 shrink-0 text-[#71717A]" strokeWidth={1.75} aria-hidden="true" />
+                <FileText className="h-3.5 w-3.5 shrink-0 text-[#8590A6]" strokeWidth={1.75} aria-hidden="true" />
                 <span>{t.exportMd}</span>
               </button>
               <button
@@ -257,9 +257,9 @@ export function DecisionExportBar({
                   onExportIcs();
                   closeMenuAndRestoreFocus();
                 }}
-                className="flex items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-[#27272A] transition-colors hover:bg-[#F4F4F2]"
+                className="flex items-center gap-2 rounded-md px-3 py-2 text-left text-xs font-medium text-[#373A40] transition-colors hover:bg-[#F6F7F9] hover:text-[#0066FF]"
               >
-                <Calendar className="h-3.5 w-3.5 shrink-0 text-[#71717A]" strokeWidth={1.75} aria-hidden="true" />
+                <Calendar className="h-3.5 w-3.5 shrink-0 text-[#8590A6]" strokeWidth={1.75} aria-hidden="true" />
                 <span>{t.exportIcs}</span>
               </button>
               <button
@@ -272,9 +272,9 @@ export function DecisionExportBar({
                   closeMenuAndRestoreFocus();
                   requestAnimationFrame(() => onPrint());
                 }}
-                className="flex items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-[#27272A] transition-colors hover:bg-[#F4F4F2]"
+                className="flex items-center gap-2 rounded-md px-3 py-2 text-left text-xs font-medium text-[#373A40] transition-colors hover:bg-[#F6F7F9] hover:text-[#0066FF]"
               >
-                <Printer className="h-3.5 w-3.5 shrink-0 text-[#71717A]" strokeWidth={1.75} aria-hidden="true" />
+                <Printer className="h-3.5 w-3.5 shrink-0 text-[#8590A6]" strokeWidth={1.75} aria-hidden="true" />
                 <span>打印 / 存 PDF</span>
               </button>
             </div>
@@ -283,7 +283,7 @@ export function DecisionExportBar({
         <button
           type="button"
           onClick={onRestart}
-          className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-medium text-[#52525B] hover:bg-[#F4F4F2] hover:text-[#111111] sm:px-3"
+          className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-md px-2.5 py-2 text-xs font-medium text-[#646A73] hover:bg-white hover:text-[#0066FF] sm:px-3"
         >
           <Plus className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
           <span className="sm:hidden">新开一桌</span>

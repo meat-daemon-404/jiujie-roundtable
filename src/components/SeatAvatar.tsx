@@ -2,20 +2,20 @@
 
 const MONOGRAM_STYLES = [
   {
-    box: "bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE]",
-    ring: "ring-[#2563EB]/35",
+    box: "bg-[#0066FF]/[0.08] text-[#0066FF] border-[#0066FF]/25",
+    ring: "ring-[#0066FF]/30",
   },
   {
-    box: "bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]",
-    ring: "ring-[#D97706]/35",
+    box: "bg-[#FFF7E6] text-[#D46B08] border-[#FFD591]",
+    ring: "ring-[#FA8C16]/30",
   },
   {
-    box: "bg-[#ECFDF5] text-[#047857] border-[#A7F3D0]",
-    ring: "ring-[#059669]/35",
+    box: "bg-[#E6F7F0] text-[#00875A] border-[#95DEBD]",
+    ring: "ring-[#00A870]/30",
   },
   {
-    box: "bg-[#F5F3FF] text-[#6D28D9] border-[#DDD6FE]",
-    ring: "ring-[#7C3AED]/35",
+    box: "bg-[#F3EEFF] text-[#6B21A8] border-[#D8B4FE]",
+    ring: "ring-[#7C3AED]/30",
   },
 ] as const;
 
@@ -33,8 +33,8 @@ function extractMonogram(name: string | undefined, fallbackNumber: number): stri
 
 /**
  * Editorial Monogram Seal for roundtable veteran seats.
- * Renders a crisp rounded-xl square monogram with subtle semantic wash
- * and hairline border, plus an optional active speaking halo.
+ * Renders a crisp rounded-md square monogram tuned for Zhihu native UI,
+ * with subtle semantic tint, hairline border, and active speaking ring.
  */
 export function SeatAvatar({
   index,
@@ -58,7 +58,7 @@ export function SeatAvatar({
     <span
       aria-hidden="true"
       style={{ width: size, height: size, fontSize }}
-      className={`inline-flex shrink-0 items-center justify-center rounded-xl border font-semibold leading-none tabular-nums select-none transition-shadow duration-200 ${style.box} ${
+      className={`inline-flex shrink-0 items-center justify-center rounded-md border font-semibold leading-none tabular-nums select-none transition-shadow duration-200 ${style.box} ${
         speaking ? `ring-2 ring-offset-1 ${style.ring}` : ""
       } ${className}`}
     >

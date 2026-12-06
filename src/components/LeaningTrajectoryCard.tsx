@@ -29,23 +29,23 @@ export function LeaningTrajectoryCard({
   const milestones = hasCurve && leaning.history ? sampleLeaningMilestones(leaning.history) : null;
 
   return (
-    <div className="print-avoid-break mt-3 rounded-xl border border-[#EFEFEC] bg-[#FAFAFA] px-4 py-3">
+    <div className="print-avoid-break mt-3 rounded-lg border border-[#EBEBEB] bg-[#F6F7F9] px-4 py-3">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-        <span className="inline-flex items-center gap-1.5 font-semibold text-[#111111]">
+        <span className="inline-flex items-center gap-1.5 font-semibold text-[#191B1F]">
           {isDebate ? (
             <>
-              <Scale className="h-3.5 w-3.5 shrink-0 text-[#1763e8]" strokeWidth={1.85} aria-hidden="true" />
+              <Scale className="h-3.5 w-3.5 shrink-0 text-[#0066FF]" strokeWidth={1.85} aria-hidden="true" />
               <span>观点认同度演化轨迹</span>
             </>
           ) : (
             <>
-              <Compass className="h-3.5 w-3.5 shrink-0 text-[#1763e8]" strokeWidth={1.85} aria-hidden="true" />
+              <Compass className="h-3.5 w-3.5 shrink-0 text-[#0066FF]" strokeWidth={1.85} aria-hidden="true" />
               <span>{t.leaningTrajectory}</span>
             </>
           )}
         </span>
         <div className="flex flex-wrap items-center gap-2.5">
-          <span className="font-mono text-[11px] font-medium tabular-nums text-[#1763e8]">
+          <span className="font-mono text-[11px] font-medium tabular-nums text-[#0066FF]">
             {`开桌 ${leaning.initialValue}% → 当前 ${leaning.currentValue}%`}
           </span>
           {onRecordReturnCheckIn && !showInlineCheckIn && (
@@ -55,7 +55,7 @@ export function LeaningTrajectoryCard({
                 setCheckInVal(leaning.currentValue);
                 setShowInlineCheckIn(true);
               }}
-              className="tactile-btn print-hide inline-flex min-h-8 items-center gap-1 rounded-lg px-2 py-0.5 text-xs font-medium text-[#52525B] hover:bg-[#F4F4F2] hover:text-[#111111]"
+              className="tactile-btn print-hide inline-flex min-h-8 items-center gap-1 rounded-[4px] px-2 py-0.5 text-xs font-medium text-[#646A73] hover:bg-[#0066FF]/[0.08] hover:text-[#0066FF]"
             >
               <BookmarkPlus className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
               <span>{isDebate ? "更新观点倾向" : "记录复盘倾向"}</span>
@@ -65,10 +65,10 @@ export function LeaningTrajectoryCard({
       </div>
 
       {showInlineCheckIn && onRecordReturnCheckIn && (
-        <div className="print-hide mt-2.5 flex flex-wrap items-center gap-2 rounded-xl border border-[#E5E5E2] bg-white px-3 py-2 text-xs">
-          <span className="font-semibold tabular-nums text-[#1763e8]">新倾向 {checkInVal}%：</span>
+        <div className="print-hide mt-2.5 flex flex-wrap items-center gap-2 rounded-md border border-[#EBEBEB] bg-white px-3 py-2 text-xs">
+          <span className="font-semibold tabular-nums text-[#0066FF]">新倾向 {checkInVal}%：</span>
           <div className="flex w-full min-w-0 flex-col gap-1.5 sm:min-w-[180px] sm:flex-1 sm:flex-row sm:items-center sm:gap-2">
-            <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-[#52525B] sm:contents">
+            <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-[#646A73] sm:contents">
               <span className="max-w-[46%] truncate sm:max-w-[30%]">
                 {leaning.leftOption}
               </span>
@@ -93,7 +93,7 @@ export function LeaningTrajectoryCard({
                     key={tick}
                     className={`w-[1.5px] rounded-full transition-colors duration-150 ${
                       tick === 50 ? "h-2" : "h-1.5"
-                    } ${checkInVal >= tick ? "bg-[#1763e8]/75" : "bg-[#D4D4CF]"}`}
+                    } ${checkInVal >= tick ? "bg-[#0066FF]/75" : "bg-[#DCDFE6]"}`}
                   />
                 ))}
               </div>
@@ -102,7 +102,7 @@ export function LeaningTrajectoryCard({
           <button
             type="button"
             onClick={() => setShowInlineCheckIn(false)}
-            className="tactile-btn min-h-8 rounded-lg px-2.5 py-1 text-xs text-[#52525B] hover:bg-[#F4F4F2] hover:text-[#111111]"
+            className="tactile-btn min-h-8 rounded-md px-2.5 py-1 text-xs text-[#646A73] hover:bg-[#F6F7F9] hover:text-[#191B1F]"
           >
             取消
           </button>
@@ -112,24 +112,24 @@ export function LeaningTrajectoryCard({
               onRecordReturnCheckIn(checkInVal);
               setShowInlineCheckIn(false);
             }}
-            className="tactile-btn min-h-8 rounded-lg bg-[#1763e8] px-2.5 py-1 text-xs font-semibold text-white hover:bg-[#1354c7]"
+            className="tactile-btn min-h-8 rounded-md bg-[#0066FF] px-2.5 py-1 text-xs font-semibold text-white hover:bg-[#005CE6]"
           >
             {isDebate ? "更新观点曲线" : "更新心路曲线"}
           </button>
         </div>
       )}
 
-      <div className="mt-2.5 flex items-center gap-3 text-[11px] font-medium text-[#52525B]">
+      <div className="mt-2.5 flex items-center gap-3 text-[11px] font-medium text-[#646A73]">
         <span className="max-w-[36%] truncate">{leaning.leftOption}</span>
-        <div className="relative h-2 min-w-[60px] flex-1 rounded-full bg-[#E5E5E2]">
+        <div className="relative h-2 min-w-[60px] flex-1 rounded-full bg-[#E6E8EE]">
           <div
             title={`开桌 ${leaning.initialValue}%`}
-            className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#A1A1AA] bg-white"
+            className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#8590A6] bg-white"
             style={{ left: `${leaning.initialValue}%` }}
           />
           <div
             title={`当前 ${leaning.currentValue}%`}
-            className="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-[#1763e8] shadow-xs"
+            className="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-[#0066FF] shadow-xs"
             style={{ left: `${leaning.currentValue}%` }}
           />
         </div>
@@ -137,7 +137,7 @@ export function LeaningTrajectoryCard({
       </div>
 
       {milestones && (
-        <div className="mt-2 rounded-xl border border-[#EFEFEC] bg-white px-3 py-1.5">
+        <div className="mt-2 rounded-md border border-[#EBEBEB] bg-white px-3 py-1.5">
           <svg
             viewBox="0 0 360 80"
             className="h-[64px] w-full overflow-visible"
@@ -149,7 +149,7 @@ export function LeaningTrajectoryCard({
               y1="30"
               x2="332"
               y2="30"
-              stroke="#E5E5E2"
+              stroke="#EBEBEB"
               strokeDasharray="3 3"
               strokeWidth="1"
             />
@@ -168,7 +168,7 @@ export function LeaningTrajectoryCard({
                 <>
                   <polyline
                     fill="none"
-                    stroke="#1763e8"
+                    stroke="#0066FF"
                     strokeWidth="2.2"
                     strokeLinecap="round"
                     strokeLinejoin="round"
@@ -181,7 +181,7 @@ export function LeaningTrajectoryCard({
                         cy={c.y}
                         r="3.8"
                         fill="#FFFFFF"
-                        stroke="#1763e8"
+                        stroke="#0066FF"
                         strokeWidth="2"
                       />
                       <text
@@ -195,7 +195,7 @@ export function LeaningTrajectoryCard({
                               : "middle"
                         }
                         fontSize="11.5"
-                        fill="#52525B"
+                        fill="#646A73"
                       >
                         {c.label} {c.value}%
                       </text>

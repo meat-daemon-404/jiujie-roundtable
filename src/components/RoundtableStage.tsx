@@ -111,10 +111,10 @@ function BiasNudgeCard({
   onDismiss?: () => void;
 }) {
   return (
-    <div className="stage-fade-in w-full max-w-[460px] rounded-xl border border-[#E5E5E2] bg-[#FAFAFA] px-3.5 py-2.5">
+    <div className="stage-fade-in w-full max-w-[460px] rounded-lg border border-[#0066FF]/20 bg-[#F8FBFF] px-3.5 py-2.5">
       <div className="flex items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-[#111111]">
-          <Eye className="h-3.5 w-3.5 shrink-0 text-[#1763e8]" strokeWidth={1.9} aria-hidden="true" />
+        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-[#191B1F]">
+          <Eye className="h-3.5 w-3.5 shrink-0 text-[#0066FF]" strokeWidth={1.9} aria-hidden="true" />
           <span>刘看山 · 防偏听提醒</span>
         </span>
         {onDismiss && (
@@ -122,21 +122,21 @@ function BiasNudgeCard({
             type="button"
             aria-label="收起提醒"
             onClick={onDismiss}
-            className="tactile-btn inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-xs font-semibold text-[#71717A] hover:bg-[#F4F4F2] hover:text-[#111111]"
+            className="tactile-btn inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-xs font-semibold text-[#8590A6] hover:bg-white hover:text-[#191B1F]"
           >
             <X className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
           </button>
         )}
       </div>
-      <p className="mt-1 text-xs leading-relaxed text-[#27272A]">{nudge.message}</p>
+      <p className="mt-1 text-xs leading-relaxed text-[#373A40]">{nudge.message}</p>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-        <span className="truncate text-[11px] text-[#71717A]">
+        <span className="truncate text-[11px] text-[#8590A6]">
           建议倾听：{nudge.suggestedSeatLabel}
         </span>
         <button
           type="button"
           onClick={() => onAccept?.(nudge.prompt, nudge.suggestedSeatId)}
-          className="tactile-btn inline-flex min-h-8 shrink-0 items-center gap-1 rounded-lg bg-[#111111] px-3 py-1 text-[11px] font-medium text-white hover:bg-[#1763e8]"
+          className="tactile-btn inline-flex min-h-8 shrink-0 items-center gap-1 rounded-md bg-[#0066FF] px-3 py-1 text-[11px] font-medium text-white hover:bg-[#005CE6]"
         >
           <Ear className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
           <span>{nudge.ctaLabel.replace(/^👂\s*/u, "")}</span>
@@ -257,18 +257,18 @@ export function RoundtableStage({
   const bestMatchSeatId = seats.find((s) => s.matchTier === "high")?.seatId ?? null;
 
   return (
-    <div className="roundtable-arena-wrap salon-desk-card relative overflow-hidden rounded-2xl border border-[#E5E5E2] bg-white px-4 py-3 sm:px-5 sm:py-3.5">
-      {/* Gallery Editorial Status Bar */}
+    <div className="roundtable-arena-wrap salon-desk-card relative overflow-hidden rounded-lg border border-[#EBEBEB] bg-white px-4 py-3 shadow-[0_1px_3px_rgba(18,18,18,0.08)] sm:px-5 sm:py-3.5">
+      {/* Zhihu Native Stage Status Bar */}
       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex h-1.5 w-1.5 rounded-full bg-emerald-600" />
-          <span className="text-xs font-semibold text-[#111111]">
+          <span className="inline-flex h-1.5 w-1.5 rounded-full bg-[#0066FF]" />
+          <span className="text-xs font-semibold text-[#191B1F]">
             {isDebate
               ? `圆桌现场 · ${seats.length} 位知乎答主`
               : t.seatStageTitle(seats.length)}
           </span>
           {spokenSeatIds && seats.length > 0 && (
-            <span className="font-mono text-[11px] tabular-nums text-[#71717A]">
+            <span className="font-mono text-[11px] tabular-nums text-[#8590A6]">
               已发言 {Math.min(spokenSeatIds.size, seats.length)}/{seats.length}
             </span>
           )}
@@ -281,9 +281,9 @@ export function RoundtableStage({
               type="button"
               aria-expanded={showAuditDetails}
               onClick={() => setShowAuditDetails((prev) => !prev)}
-              className="tactile-btn inline-flex min-h-8 items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium tabular-nums text-[#52525B] hover:bg-[#F4F4F2] hover:text-[#111111]"
+              className="tactile-btn inline-flex min-h-8 items-center gap-1 rounded-[4px] px-2 py-1 text-[11px] font-medium tabular-nums text-[#646A73] hover:bg-[#F6F7F9] hover:text-[#0066FF]"
             >
-              <Search className="h-3 w-3 shrink-0 text-[#71717A]" strokeWidth={1.85} aria-hidden="true" />
+              <Search className="h-3 w-3 shrink-0 text-[#8590A6]" strokeWidth={1.85} aria-hidden="true" />
               <span>
                 {evidenceAudit.seatSourceCount} 篇原帖
                 {evidenceAudit.totalVotes > 0
@@ -291,16 +291,16 @@ export function RoundtableStage({
                   : ""}
               </span>
               {showAuditDetails ? (
-                <ChevronUp className="h-3 w-3 shrink-0 text-[#71717A]" strokeWidth={2} aria-hidden="true" />
+                <ChevronUp className="h-3 w-3 shrink-0 text-[#8590A6]" strokeWidth={2} aria-hidden="true" />
               ) : (
-                <ChevronDown className="h-3 w-3 shrink-0 text-[#71717A]" strokeWidth={2} aria-hidden="true" />
+                <ChevronDown className="h-3 w-3 shrink-0 text-[#8590A6]" strokeWidth={2} aria-hidden="true" />
               )}
             </button>
           )}
           <div
             role="tablist"
             aria-label="圆桌视图切换"
-            className="inline-flex rounded-lg bg-[#F4F4F2] p-0.5 text-xs"
+            className="inline-flex rounded-md bg-[#F6F7F9] p-0.5 text-xs"
           >
             <button
               ref={spatialTabRef}
@@ -312,10 +312,10 @@ export function RoundtableStage({
               tabIndex={effectiveViewMode === "spatial" ? 0 : -1}
               onKeyDown={handleViewTabKeyDown}
               onClick={() => setViewMode("spatial")}
-              className={`tactile-btn inline-flex min-h-8 items-center gap-1 rounded-md px-2.5 py-0.5 font-medium ${
+              className={`tactile-btn inline-flex min-h-8 items-center gap-1 rounded-[4px] px-2.5 py-0.5 font-medium ${
                 effectiveViewMode === "spatial"
-                  ? "bg-white text-[#111111] shadow-xs"
-                  : "text-[#52525B] hover:text-[#111111]"
+                  ? "bg-[#0066FF] text-white shadow-xs"
+                  : "text-[#646A73] hover:text-[#191B1F]"
               }`}
             >
               <Armchair className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
@@ -332,16 +332,14 @@ export function RoundtableStage({
                 tabIndex={effectiveViewMode === "compare" ? 0 : -1}
                 onKeyDown={handleViewTabKeyDown}
                 onClick={() => setViewMode("compare")}
-                className={`tactile-btn inline-flex min-h-8 items-center gap-1 rounded-md px-2.5 py-0.5 font-medium ${
+                className={`tactile-btn inline-flex min-h-8 items-center gap-1 rounded-[4px] px-2.5 py-0.5 font-medium ${
                   effectiveViewMode === "compare"
-                    ? "bg-white text-[#111111] shadow-xs"
-                    : "text-[#52525B] hover:text-[#111111]"
+                    ? "bg-[#0066FF] text-white shadow-xs"
+                    : "text-[#646A73] hover:text-[#191B1F]"
                 }`}
               >
                 <BarChart3
-                  className={`h-3.5 w-3.5 shrink-0 ${
-                    effectiveViewMode === "compare" ? "text-[#1763e8]" : ""
-                  }`}
+                  className="h-3.5 w-3.5 shrink-0"
                   strokeWidth={1.85}
                   aria-hidden="true"
                 />
@@ -356,32 +354,32 @@ export function RoundtableStage({
 
       {/* Expandable White-Box Evidence Funnel & Sentiment Distribution */}
       {showAuditDetails && evidenceAudit && (
-        <div className="stage-fade-in mb-3 space-y-2 rounded-xl border border-[#EFEFEC] bg-[#FAFAFA] px-3.5 py-2.5 text-xs tabular-nums text-[#27272A]">
+        <div className="stage-fade-in mb-3 space-y-2 rounded-md border border-[#EBEBEB] bg-[#F6F7F9] px-3.5 py-2.5 text-xs tabular-nums text-[#373A40]">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="font-semibold text-[#111111]">白盒漏斗：</span>
+              <span className="font-semibold text-[#191B1F]">白盒漏斗：</span>
               <span>实查知乎 {evidenceAudit.rawFetched} 帖</span>
-              <span className="text-[#71717A]">→</span>
+              <span className="text-[#8590A6]">→</span>
               <span>
                 去重/去噪 {evidenceAudit.dedupOrFiltered} 帖（候选 {evidenceAudit.candidatesKept} 篇）
               </span>
-              <span className="text-[#71717A]">→</span>
-              <span className="font-semibold text-[#1763e8]">
+              <span className="text-[#8590A6]">→</span>
+              <span className="font-semibold text-[#0066FF]">
                 入座 {evidenceAudit.seatSourceCount} 篇原帖
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-              <span className="rounded-md bg-[#F4F4F2] px-2 py-0.5 font-medium text-[#27272A]">
+              <span className="rounded-[4px] bg-white px-2 py-0.5 font-medium text-[#373A40]">
                 {t.positiveTag} {sentimentCounts.positive}
               </span>
-              <span className="rounded-md bg-[#F4F4F2] px-2 py-0.5 font-medium text-[#52525B]">
+              <span className="rounded-[4px] bg-white px-2 py-0.5 font-medium text-[#646A73]">
                 {t.mixedTag} {sentimentCounts.mixed}
               </span>
-              <span className="rounded-md bg-[#F4F4F2] px-2 py-0.5 font-medium text-[#52525B]">
+              <span className="rounded-[4px] bg-white px-2 py-0.5 font-medium text-[#646A73]">
                 {t.regretTag} {sentimentCounts.regret}
               </span>
               {modeLabel && (
-                <span className="rounded-md border border-[#E5E5E2] bg-white px-2 py-0.5 text-[#71717A]">
+                <span className="rounded-[4px] border border-[#EBEBEB] bg-white px-2 py-0.5 text-[#8590A6]">
                   {modeLabel}
                 </span>
               )}
@@ -390,14 +388,14 @@ export function RoundtableStage({
 
           {(evidenceAudit.directSourceCount ?? 0) > 0 &&
             (evidenceAudit.supplementSourceCount ?? 0) > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5 border-t border-[#EFEFEC] pt-2 text-[11px] text-[#71717A]">
-                <span className="font-semibold text-[#27272A]">来源血统：</span>
+              <div className="flex flex-wrap items-center gap-1.5 border-t border-[#EBEBEB] pt-2 text-[11px] text-[#8590A6]">
+                <span className="font-semibold text-[#373A40]">来源血统：</span>
                 <span>
-                  <span className="font-medium text-[#1763e8]">
+                  <span className="font-medium text-[#0066FF]">
                     原问题答主 {evidenceAudit.directSourceCount} 篇
                   </span>
                   {" + "}
-                  <span className="font-medium text-[#27272A]">
+                  <span className="font-medium text-[#373A40]">
                     站内延伸补充 {evidenceAudit.supplementSourceCount} 篇
                   </span>
                 </span>
@@ -405,8 +403,8 @@ export function RoundtableStage({
             )}
 
           {evidenceAudit.temporalWarning && (
-            <div className="flex items-start gap-1.5 border-t border-[#EFEFEC] pt-2 text-[11px] leading-relaxed text-[#52525B]">
-              <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#71717A]" strokeWidth={1.85} aria-hidden="true" />
+            <div className="flex items-start gap-1.5 border-t border-[#EBEBEB] pt-2 text-[11px] leading-relaxed text-[#646A73]">
+              <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#8590A6]" strokeWidth={1.85} aria-hidden="true" />
               <span>{evidenceAudit.temporalWarning}</span>
             </div>
           )}
@@ -415,7 +413,7 @@ export function RoundtableStage({
 
       {/* Honest Sample-Skew Warning (calm editorial note) */}
       {evidenceAudit?.sampleSkewWarning && (
-        <div className="mb-2.5 rounded-xl border border-[#EFEFEC] bg-[#FAFAFA] px-3 py-1.5 text-xs leading-relaxed text-[#52525B]">
+        <div className="mb-2.5 rounded-md border border-[#EBEBEB] bg-[#F6F7F9] px-3 py-1.5 text-xs leading-relaxed text-[#646A73]">
           {evidenceAudit.sampleSkewWarning}
         </div>
       )}
@@ -447,10 +445,10 @@ export function RoundtableStage({
         <div className="flex flex-col items-center gap-2">
           {/* 12 o'clock: Compact Liu Kanshan Host Line */}
           <div
-            className={`flex items-center gap-2.5 rounded-xl border px-3 py-1.5 transition-[border-color,background-color] ${
+            className={`flex items-center gap-2.5 rounded-md border px-3 py-1.5 transition-[border-color,background-color] ${
               isHostSpeaking
-                ? "border-[#1763e8]/45 bg-[#FAFAFA]"
-                : "border-[#EFEFEC] bg-[#FAFAFA]"
+                ? "border-[#0066FF]/40 bg-[#F8FBFF]"
+                : "border-[#EBEBEB] bg-[#F6F7F9]"
             }`}
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -459,14 +457,16 @@ export function RoundtableStage({
               alt="刘看山主持人"
               width={32}
               height={32}
-              className="h-8 w-8 shrink-0 rounded-lg bg-white object-contain"
+              className="h-8 w-8 shrink-0 rounded-md bg-white object-contain"
             />
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-              <span className="text-xs font-semibold text-[#111111]">刘看山</span>
-              <span className="text-[11px] text-[#71717A]">{t.hostRole}</span>
-              {isHostSpeaking && <VoiceBars colorClass="bg-[#1763e8]" />}
-              <span className="text-[#D4D4CF]" aria-hidden="true">·</span>
-              <span className="text-xs text-[#52525B]">
+              <span className="text-xs font-semibold text-[#191B1F]">刘看山</span>
+              <span className="rounded-[4px] bg-[#0066FF]/[0.08] px-1.5 py-0.5 text-[11px] font-medium text-[#0066FF]">
+                {t.hostRole}
+              </span>
+              {isHostSpeaking && <VoiceBars colorClass="bg-[#0066FF]" />}
+              <span className="text-[#DCDFE6]" aria-hidden="true">·</span>
+              <span className="text-xs text-[#646A73]">
                 {isHostSpeaking
                   ? "正在主持串场…"
                   : preparingSpeaker
@@ -487,7 +487,7 @@ export function RoundtableStage({
             />
           )}
 
-          {/* 3-Column Spatial Ring with crisp monochrome sight-lines */}
+          {/* 3-Column Spatial Ring with crisp Zhihu sight-lines */}
           <div className="relative grid w-full grid-cols-[minmax(0,1fr)_208px_minmax(0,1fr)] items-center gap-2">
             <svg
               aria-hidden="true"
@@ -505,8 +505,8 @@ export function RoundtableStage({
                     y2={clashToRay.y1}
                     gradientUnits="userSpaceOnUse"
                   >
-                    <stop offset="0%" stopColor="#111111" />
-                    <stop offset="100%" stopColor="#1763e8" />
+                    <stop offset="0%" stopColor="#F1403C" />
+                    <stop offset="100%" stopColor="#0066FF" />
                   </linearGradient>
                 </defs>
               )}
@@ -522,10 +522,10 @@ export function RoundtableStage({
                     y1={ray.y1}
                     x2={300}
                     y2={150}
-                    stroke={isActiveRay ? "#1763e8" : "#D4D4CF"}
+                    stroke={isActiveRay ? "#0066FF" : "#DCDFE6"}
                     strokeWidth={isActiveRay ? 2 : 1}
                     strokeDasharray={isActiveRay ? undefined : "4 4"}
-                    opacity={isActiveRay ? 0.8 : 0.55}
+                    opacity={isActiveRay ? 0.85 : 0.7}
                     className={isActiveRay ? "active-ray-line" : undefined}
                   />
                 );
@@ -541,8 +541,8 @@ export function RoundtableStage({
                     fill="none"
                     className="active-ray-line"
                   />
-                  <circle cx={clashFromRay.x1} cy={clashFromRay.y1} r={3.5} fill="#111111" opacity={0.85} />
-                  <circle cx={clashToRay.x1} cy={clashToRay.y1} r={3.5} fill="#1763e8" opacity={0.85} />
+                  <circle cx={clashFromRay.x1} cy={clashFromRay.y1} r={3.5} fill="#F1403C" opacity={0.9} />
+                  <circle cx={clashToRay.x1} cy={clashToRay.y1} r={3.5} fill="#0066FF" opacity={0.9} />
                 </g>
               )}
             </svg>
@@ -575,11 +575,11 @@ export function RoundtableStage({
               })}
             </div>
 
-            {/* Center: Architectural Monochrome Precision Dial */}
+            {/* Center: Zhihu Roundtable Centerpiece Dial */}
             <div className="relative z-10 flex items-center justify-center">
               {hasValidClash && clashPair && (
-                <div className="stage-fade-in pointer-events-none absolute -top-2.5 left-1/2 z-20 inline-flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full border border-[#E5E5E2] bg-white px-2.5 py-0.5 text-[11px] font-medium text-[#111111] shadow-xs">
-                  <Swords className="h-3 w-3 shrink-0 text-[#1763e8]" strokeWidth={2} aria-hidden="true" />
+                <div className="stage-fade-in pointer-events-none absolute -top-2.5 left-1/2 z-20 inline-flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full border border-[#EBEBEB] bg-white px-2.5 py-0.5 text-[11px] font-medium text-[#191B1F] shadow-xs">
+                  <Swords className="h-3 w-3 shrink-0 text-[#0066FF]" strokeWidth={2} aria-hidden="true" />
                   <span>{clashPair.label || "针锋相对"}</span>
                 </div>
               )}
@@ -629,23 +629,23 @@ export function RoundtableStage({
           </div>
 
           {/* 6 o'clock: Quiet User Seat Strip */}
-          <div className="flex max-w-full items-center gap-2 rounded-full bg-[#F4F4F2] px-3 py-1 text-xs">
-            <span className="flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full bg-[#111111] text-[10px] font-semibold text-white">
+          <div className="flex max-w-full items-center gap-2 rounded-full bg-[#F6F7F9] px-3 py-1 text-xs">
+            <span className="flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full bg-[#0066FF] text-[10px] font-semibold text-white">
               {trimmedUserName ? trimmedUserName.slice(0, 1) : "你"}
             </span>
-            <span className="max-w-[180px] truncate whitespace-nowrap font-medium text-[#111111]">
+            <span className="max-w-[180px] truncate whitespace-nowrap font-medium text-[#191B1F]">
               {trimmedUserName
                 ? `${trimmedUserName}（${isDebate ? "观战者" : "当事者"}）`
                 : isDebate
                   ? "观战席位"
                   : t.userSeatTitle}
             </span>
-            <span className="text-[#D4D4CF]">·</span>
-            <span className="truncate text-[#52525B]">
+            <span className="text-[#DCDFE6]">·</span>
+            <span className="truncate text-[#646A73]">
               {targetSeat ? (
                 <>
                   正准备向{" "}
-                  <strong className="font-semibold text-[#1763e8]">「{targetSeat.label}」</strong> 追问
+                  <strong className="font-semibold text-[#0066FF]">「{targetSeat.label}」</strong> 追问
                 </>
               ) : (
                 t.userSeatIdle
@@ -657,33 +657,33 @@ export function RoundtableStage({
 
       {/* === COMPACT MOBILE RING (@container < 620px) === */}
       <div className="roundtable-compact space-y-2.5">
-        <div className="flex items-center gap-3 rounded-xl border border-[#EFEFEC] bg-[#FAFAFA] p-2.5">
+        <div className="flex items-center gap-3 rounded-lg border border-[#EBEBEB] bg-[#F6F7F9] p-2.5">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={KANSHAN_MOOD_GIF[kanshanMood]}
             alt="刘看山主持"
             width={36}
             height={36}
-            className="h-9 w-9 shrink-0 rounded-lg bg-white object-contain"
+            className="h-9 w-9 shrink-0 rounded-md bg-white object-contain"
           />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-xs font-semibold text-[#111111]">刘看山 · 圆桌主持</span>
-              {isHostSpeaking && <VoiceBars colorClass="bg-[#1763e8]" />}
+              <span className="text-xs font-semibold text-[#191B1F]">刘看山 · 圆桌主持</span>
+              {isHostSpeaking && <VoiceBars colorClass="bg-[#0066FF]" />}
               {trimmedShockTitle && (
-                <span className="inline-flex max-w-full items-center gap-1 truncate rounded-md bg-[#111111] px-2 py-0.5 text-[11px] font-medium text-white">
+                <span className="inline-flex max-w-full items-center gap-1 truncate rounded-[4px] bg-[#0066FF] px-2 py-0.5 text-[11px] font-medium text-white">
                   <Flame className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden="true" />
                   <span className="truncate">{trimmedShockTitle}</span>
                 </span>
               )}
             </div>
-            <p className="mt-0.5 line-clamp-2 text-[11px] text-[#52525B]">{topicSummary}</p>
+            <p className="mt-0.5 line-clamp-2 text-[11px] text-[#646A73]">{topicSummary}</p>
           </div>
         </div>
 
         {hasValidClash && clashPair && (
-          <div className="stage-fade-in flex items-center justify-center gap-1.5 rounded-xl border border-[#E5E5E2] bg-[#FAFAFA] px-3 py-1.5 text-xs font-medium text-[#111111]">
-            <Swords className="h-3.5 w-3.5 shrink-0 text-[#1763e8]" strokeWidth={2} aria-hidden="true" />
+          <div className="stage-fade-in flex items-center justify-center gap-1.5 rounded-md border border-[#EBEBEB] bg-[#F8FBFF] px-3 py-1.5 text-xs font-medium text-[#191B1F]">
+            <Swords className="h-3.5 w-3.5 shrink-0 text-[#0066FF]" strokeWidth={2} aria-hidden="true" />
             <span className="truncate">{clashPair.label || "针锋相对"}</span>
           </div>
         )}
@@ -738,28 +738,28 @@ export function RoundtableStage({
           !shockScenarios.some((s) => s.title === trimmedShockTitle);
         const parsedCustomShock = buildCustomShockScenario(customShockInput, isDebate);
         return (
-          <div className="mt-2 rounded-xl bg-[#F4F4F2]/80 px-3 py-1">
+          <div className="mt-2 rounded-md border border-[#EBEBEB] bg-[#F6F7F9] px-3 py-1">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <button
                 type="button"
                 aria-expanded={showShockSandbox}
                 onClick={() => setShowShockSandbox((prev) => !prev)}
-                className="inline-flex min-h-8 flex-1 items-center justify-between gap-2 text-left text-xs font-medium text-[#52525B] transition-colors hover:text-[#111111]"
+                className="inline-flex min-h-8 flex-1 items-center justify-between gap-2 text-left text-xs font-medium text-[#373A40] transition-colors hover:text-[#0066FF]"
               >
                 <span className="inline-flex min-w-0 items-center gap-1.5">
-                  <Flame className="h-3.5 w-3.5 shrink-0 text-[#52525B]" strokeWidth={1.85} aria-hidden="true" />
+                  <Flame className="h-3.5 w-3.5 shrink-0 text-[#0066FF]" strokeWidth={1.85} aria-hidden="true" />
                   <span className="truncate">压力沙盘：砸入现实变数测试底线</span>
                   {trimmedShockTitle && (
-                    <span className="inline-flex max-w-[160px] items-center gap-1 truncate rounded-md bg-white px-2 py-0.5 text-[11px] font-medium text-[#111111]">
-                      <Zap className="h-3 w-3 shrink-0 text-[#1763e8]" strokeWidth={2} aria-hidden="true" />
+                    <span className="inline-flex max-w-[160px] items-center gap-1 truncate rounded-[4px] bg-[#0066FF]/[0.08] px-2 py-0.5 text-[11px] font-medium text-[#0066FF]">
+                      <Zap className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden="true" />
                       <span className="truncate">{trimmedShockTitle}</span>
                     </span>
                   )}
                 </span>
                 {showShockSandbox ? (
-                  <ChevronUp className="h-3.5 w-3.5 shrink-0 text-[#71717A]" strokeWidth={2} aria-hidden="true" />
+                  <ChevronUp className="h-3.5 w-3.5 shrink-0 text-[#8590A6]" strokeWidth={2} aria-hidden="true" />
                 ) : (
-                  <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#71717A]" strokeWidth={2} aria-hidden="true" />
+                  <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#8590A6]" strokeWidth={2} aria-hidden="true" />
                 )}
               </button>
               {showShockSandbox && (
@@ -768,7 +768,7 @@ export function RoundtableStage({
                   disabled={isBusy}
                   aria-expanded={showCustomShock}
                   onClick={() => setShowCustomShock((prev) => !prev)}
-                  className="tactile-btn inline-flex min-h-8 shrink-0 items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-medium text-[#52525B] hover:bg-white hover:text-[#111111] disabled:cursor-not-allowed disabled:opacity-55"
+                  className="tactile-btn inline-flex min-h-8 shrink-0 items-center gap-1 rounded-[4px] px-2 py-0.5 text-[11px] font-medium text-[#0066FF] hover:bg-[#0066FF]/[0.08] disabled:cursor-not-allowed disabled:opacity-55"
                 >
                   {!showCustomShock && (
                     <Plus className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden="true" />
@@ -778,9 +778,9 @@ export function RoundtableStage({
               )}
             </div>
             {showShockSandbox && (
-              <div className="stage-fade-in mt-2 border-t border-[#E5E5E2] pt-2 pb-1.5">
+              <div className="stage-fade-in mt-2 border-t border-[#EBEBEB] pt-2 pb-1.5">
                 {isCustomShockActive && (
-                  <p className="mb-1.5 text-[11px] text-[#71717A]">
+                  <p className="mb-1.5 text-[11px] text-[#8590A6]">
                     当前已投入自定义变数：「{trimmedShockTitle}」
                   </p>
                 )}
@@ -801,26 +801,26 @@ export function RoundtableStage({
                             prompt: scenario.prompt,
                           })
                         }
-                        className={`tactile-btn flex min-h-9 min-w-0 flex-col gap-0.5 rounded-lg border px-2.5 py-1.5 text-left disabled:cursor-not-allowed disabled:opacity-55 sm:flex-row sm:items-center sm:gap-1.5 ${
+                        className={`tactile-btn flex min-h-9 min-w-0 flex-col gap-0.5 rounded-md border px-2.5 py-1.5 text-left disabled:cursor-not-allowed disabled:opacity-55 sm:flex-row sm:items-center sm:gap-1.5 ${
                           isActiveShock
-                            ? "border-[#111111] bg-white ring-1 ring-[#111111]/10"
-                            : "border-[#E5E5E2] bg-white hover:border-[#D4D4CF]"
+                            ? "border-[#0066FF] bg-[#F8FBFF] ring-1 ring-[#0066FF]/15"
+                            : "border-[#EBEBEB] bg-white hover:border-[#0066FF]/40"
                         }`}
                       >
                         <span className="flex min-w-0 items-center gap-1.5">
                           {idx % 3 === 0 ? (
-                            <Flame className="h-3.5 w-3.5 shrink-0 text-[#52525B]" strokeWidth={1.85} aria-hidden="true" />
+                            <Flame className="h-3.5 w-3.5 shrink-0 text-[#0066FF]" strokeWidth={1.85} aria-hidden="true" />
                           ) : idx % 3 === 1 ? (
-                            <CloudRain className="h-3.5 w-3.5 shrink-0 text-[#52525B]" strokeWidth={1.85} aria-hidden="true" />
+                            <CloudRain className="h-3.5 w-3.5 shrink-0 text-[#0066FF]" strokeWidth={1.85} aria-hidden="true" />
                           ) : (
-                            <TrendingDown className="h-3.5 w-3.5 shrink-0 text-[#52525B]" strokeWidth={1.85} aria-hidden="true" />
+                            <TrendingDown className="h-3.5 w-3.5 shrink-0 text-[#0066FF]" strokeWidth={1.85} aria-hidden="true" />
                           )}
-                          <span className="truncate text-xs font-medium text-[#111111]">
+                          <span className="truncate text-xs font-medium text-[#191B1F]">
                             {scenario.title}
                           </span>
                         </span>
                         {scenario.impactHint && (
-                          <span className="line-clamp-1 pl-5 text-[11px] leading-snug text-[#71717A] sm:hidden">
+                          <span className="line-clamp-1 pl-5 text-[11px] leading-snug text-[#8590A6] sm:hidden">
                             {scenario.impactHint}
                           </span>
                         )}
@@ -841,7 +841,7 @@ export function RoundtableStage({
                       setCustomShockInput("");
                       setShowCustomShock(false);
                     }}
-                    className="stage-fade-in mt-2 flex flex-col gap-1.5 rounded-lg border border-[#E5E5E2] bg-white p-1.5 sm:flex-row sm:items-center"
+                    className="stage-fade-in mt-2 flex flex-col gap-1.5 rounded-md border border-[#EBEBEB] bg-white p-1.5 sm:flex-row sm:items-center"
                   >
                     <input
                       type="text"
@@ -855,12 +855,12 @@ export function RoundtableStage({
                           ? "输入你想测的反事实变数（4-28字，如：明年行业补贴突然取消）"
                           : "输入你最担心的突发变数（4-28字，如：家里突然要还一笔大额开销）"
                       }
-                      className="min-w-0 flex-1 rounded-md bg-[#FAFAFA] px-2.5 py-1.5 text-xs text-[#111111] placeholder:text-[#71717A] focus:bg-white"
+                      className="min-w-0 flex-1 rounded-[4px] bg-[#F6F7F9] px-2.5 py-1.5 text-xs text-[#191B1F] placeholder:text-[#8590A6] focus:bg-white"
                     />
                     <button
                       type="submit"
                       disabled={isBusy || !parsedCustomShock}
-                      className="tactile-btn inline-flex min-h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-lg bg-[#111111] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#1763e8] disabled:cursor-not-allowed disabled:opacity-45"
+                      className="tactile-btn inline-flex min-h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md bg-[#0066FF] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#005CE6] disabled:cursor-not-allowed disabled:opacity-45"
                     >
                       <Flame className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
                       <span>砸上圆桌</span>
@@ -877,13 +877,13 @@ export function RoundtableStage({
 
       {/* === INTERACTIVE GUT-FEELING LEANING METER === */}
       {leaning && onChangeLeaning && (
-        <div className="mt-2 rounded-xl border border-[#E5E5E2] bg-[#FAFAFA] px-3.5 py-2">
+        <div className="mt-2 rounded-lg border border-[#EBEBEB] bg-[#F6F7F9] px-3.5 py-2">
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-            <label htmlFor="leaning-meter" className="inline-flex items-center gap-1.5 font-medium text-[#111111]">
+            <label htmlFor="leaning-meter" className="inline-flex items-center gap-1.5 font-medium text-[#191B1F]">
               {breakdown?.topicKind === "public_debate" ? (
-                <Scale className="h-3.5 w-3.5 shrink-0 text-[#52525B]" strokeWidth={1.85} aria-hidden="true" />
+                <Scale className="h-3.5 w-3.5 shrink-0 text-[#0066FF]" strokeWidth={1.85} aria-hidden="true" />
               ) : (
-                <Compass className="h-3.5 w-3.5 shrink-0 text-[#52525B]" strokeWidth={1.85} aria-hidden="true" />
+                <Compass className="h-3.5 w-3.5 shrink-0 text-[#0066FF]" strokeWidth={1.85} aria-hidden="true" />
               )}
               <span>
                 {breakdown?.topicKind === "public_debate"
@@ -891,7 +891,7 @@ export function RoundtableStage({
                   : t.leaningLabel}
               </span>
             </label>
-            <span className="font-semibold tabular-nums text-[#1763e8]">
+            <span className="font-semibold tabular-nums text-[#0066FF]">
               {leaning.currentValue < 40
                 ? t.leaningToward(leaning.leftOption)
                 : leaning.currentValue > 60
@@ -908,10 +908,10 @@ export function RoundtableStage({
               <button
                 type="button"
                 onClick={() => onChangeLeaning(50)}
-                className={`tactile-btn min-h-8 rounded-lg border px-2.5 py-0.5 text-[11px] ${
+                className={`tactile-btn min-h-8 rounded-[4px] border px-2.5 py-0.5 text-[11px] ${
                   leaning.currentValue >= 40 && leaning.currentValue <= 60
-                    ? "border-[#E5E5E2] bg-[#F4F4F2] font-medium text-[#111111]"
-                    : "border-transparent bg-transparent text-[#52525B] hover:bg-[#F4F4F2] hover:text-[#111111]"
+                    ? "border-[#EBEBEB] bg-white font-medium text-[#191B1F]"
+                    : "border-transparent bg-transparent text-[#646A73] hover:bg-white hover:text-[#0066FF]"
                 }`}
               >
                 折中/第三路：{breakdown.options[2]}
@@ -919,7 +919,7 @@ export function RoundtableStage({
             </div>
           )}
           <div className="mt-1.5 flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-            <div className="flex items-center justify-between text-[11px] font-medium text-[#52525B] sm:contents">
+            <div className="flex items-center justify-between text-[11px] font-medium text-[#646A73] sm:contents">
               <span className="max-w-[46%] truncate sm:max-w-[112px]">
                 {leaning.leftOption}
               </span>
@@ -946,8 +946,8 @@ export function RoundtableStage({
                       tick === 50 ? "h-2" : "h-1.5"
                     } ${
                       leaning.currentValue >= tick
-                        ? "bg-[#1763e8]/75"
-                        : "bg-[#D4D4CF]"
+                        ? "bg-[#0066FF]/75"
+                        : "bg-[#DCDFE6]"
                     }`}
                   />
                 ))}
@@ -955,8 +955,8 @@ export function RoundtableStage({
             </div>
           </div>
           {showLeaningNudge && (
-            <p className="mt-1.5 flex items-start gap-1.5 border-t border-[#EFEFEC] pt-1.5 text-[11px] leading-snug text-[#52525B]">
-              <Lightbulb className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#1763e8]" strokeWidth={1.9} aria-hidden="true" />
+            <p className="mt-1.5 flex items-start gap-1.5 border-t border-[#EBEBEB] pt-1.5 text-[11px] leading-snug text-[#646A73]">
+              <Lightbulb className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0066FF]" strokeWidth={1.9} aria-hidden="true" />
               <span>
                 {isDebate
                   ? "听完前两位交锋，拨动滑块记录你的观点认同轨迹"

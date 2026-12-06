@@ -77,9 +77,9 @@ export function AgendaWarmupPanel({
         />
       )}
 
-      <div className="salon-desk-card relative overflow-hidden rounded-2xl border border-[#E5E5E2] bg-white p-5 sm:p-6">
+      <div className="salon-desk-card relative overflow-hidden rounded-lg border border-[#EBEBEB] bg-white p-5 sm:p-6">
         {/* Header */}
-        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#EFEFEC] pb-4">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#F0F2F7] pb-4">
           <div className={isWarmup ? "flex items-start gap-3" : ""}>
             {isWarmup && (
               // eslint-disable-next-line @next/next/no-img-element
@@ -88,7 +88,7 @@ export function AgendaWarmupPanel({
                 alt="刘看山正在召集知乎过来人"
                 width={48}
                 height={48}
-                className="h-12 w-12 shrink-0 rounded-xl border border-[#EFEFEC] bg-[#FAFAFA] object-contain p-1"
+                className="h-12 w-12 shrink-0 rounded-lg border border-[#EBEBEB] bg-[#F6F7F9] object-contain p-1"
               />
             )}
             <div>
@@ -97,7 +97,7 @@ export function AgendaWarmupPanel({
                   <span
                     role="status"
                     aria-live="polite"
-                    className="inline-flex items-center gap-1.5 rounded-full bg-[#1763e8] px-2.5 py-0.5 text-[11px] font-semibold text-white"
+                    className="inline-flex items-center gap-1.5 rounded-[4px] bg-[#0066FF] px-2.5 py-0.5 text-[11px] font-semibold text-white"
                   >
                     <span
                       aria-hidden="true"
@@ -106,7 +106,7 @@ export function AgendaWarmupPanel({
                     {isDebate ? "正在召集 4 位知乎答主入座…" : "正在召集 4 位知乎过来人入座…"}
                   </span>
                 ) : (
-                  <span className="text-xs font-semibold tracking-[0.04em] text-[#1763e8]">
+                  <span className="text-xs font-semibold tracking-[0.04em] text-[#0066FF]">
                     {isDebate ? "多视角思辨议题" : t.agendaTitle}
                   </span>
                 )}
@@ -115,7 +115,7 @@ export function AgendaWarmupPanel({
                     href={breakdown.sourceQuestionUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 rounded-full border border-[#1763e8]/25 bg-[#EFF6FF] px-2.5 py-0.5 text-[11px] font-semibold text-[#1763e8] transition-colors hover:bg-blue-100"
+                    className="inline-flex items-center gap-1 rounded-[4px] bg-[#0066FF]/[0.08] px-2.5 py-0.5 text-[11px] font-medium text-[#0066FF] transition-colors hover:bg-[#0066FF]/[0.14]"
                   >
                     <Link2 className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden="true" />
                     <span>直连知乎原问题答主</span>
@@ -125,8 +125,8 @@ export function AgendaWarmupPanel({
               </div>
 
               <h2
-                className={`font-editorial mt-1.5 font-semibold leading-[1.24] tracking-[-0.02em] text-[#111111] ${
-                  isWarmup ? "text-xl sm:text-2xl" : "text-xl sm:text-[26px]"
+                className={`font-editorial mt-1.5 font-bold leading-[1.24] tracking-[-0.02em] text-[#191B1F] ${
+                  isWarmup ? "text-xl sm:text-2xl" : "text-xl sm:text-[24px]"
                 }`}
               >
                 {breakdown.summary}
@@ -136,10 +136,10 @@ export function AgendaWarmupPanel({
                 {breakdown.options.map((opt, i) => (
                   <span
                     key={`${opt}_${i}`}
-                    className={`rounded-lg border px-2.5 py-0.5 text-xs font-medium ${
+                    className={`rounded-[4px] border px-2.5 py-0.5 text-xs font-medium ${
                       i === 2
-                        ? "border-[#E5E5E2] bg-[#F4F4F2] text-[#27272A]"
-                        : "border-[#E5E5E2] bg-[#FAFAFA] text-[#111111]"
+                        ? "border-[#EBEBEB] bg-[#F6F7F9] text-[#373A40]"
+                        : "border-[#EBEBEB] bg-[#FAFBFD] text-[#191B1F]"
                     }`}
                   >
                     {i === 2 ? `折中 · ${opt}` : opt}
@@ -149,7 +149,7 @@ export function AgendaWarmupPanel({
                   breakdown.keyFactors.map((f, i) => (
                     <span
                       key={`${f}_${i}`}
-                      className="rounded-lg bg-[#EFF6FF] px-2.5 py-0.5 text-xs font-medium text-[#1763e8]"
+                      className="rounded-[4px] bg-[#0066FF]/[0.08] px-2.5 py-0.5 text-xs font-medium text-[#0066FF]"
                     >
                       #{f}
                     </span>
@@ -162,13 +162,13 @@ export function AgendaWarmupPanel({
             <button
               type="button"
               onClick={onCancelWarmup ?? onBackToInput}
-              className="tactile-btn inline-flex min-h-8 shrink-0 items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-[#52525B] hover:bg-[#F4F4F2] hover:text-[#111111]"
+              className="tactile-btn inline-flex min-h-8 shrink-0 items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium text-[#8590A6] hover:bg-[#F6F7F9] hover:text-[#191B1F]"
             >
               <X className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
               <span>取消并改议题</span>
             </button>
           ) : (
-            <span className="hidden shrink-0 whitespace-nowrap rounded-full border border-[#E5E5E2] bg-[#FAFAFA] px-3 py-1 text-xs font-medium text-[#52525B] sm:inline-block">
+            <span className="hidden shrink-0 whitespace-nowrap rounded-[4px] border border-[#EBEBEB] bg-[#F6F7F9] px-3 py-1 text-xs font-medium text-[#646A73] sm:inline-block">
               {isDebate ? "4 位一线答主待命中" : t.agendaWaiting}
             </span>
           )}
@@ -177,20 +177,20 @@ export function AgendaWarmupPanel({
         {/* Interactive Pre-Table Controls (non-blocking in warmup mode) */}
         <div className="mt-4 space-y-3.5">
           {isWarmup && (
-            <p className="text-xs font-medium text-[#52525B]">
+            <p className="text-xs font-medium text-[#646A73]">
               入座间隙可顺手点选（不选也会自动开桌，入座后随时可调整）：
             </p>
           )}
 
           {leaning && (
-            <div className="rounded-xl border border-[#EFEFEC] bg-[#FAFAFA] p-3.5 sm:p-4">
+            <div className="rounded-lg border border-[#F0F2F7] bg-[#F6F7F9] p-3.5 sm:p-4">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <label htmlFor={sliderId} className="font-semibold text-[#111111]">
+                <label htmlFor={sliderId} className="font-semibold text-[#191B1F]">
                   {isDebate
                     ? "开桌前，你目前更认同哪一派视角？（选填）"
                     : t.agendaLeaning}
                 </label>
-                <span className="font-semibold tabular-nums text-[#1763e8]">
+                <span className="font-semibold tabular-nums text-[#0066FF]">
                   {leaning.initialValue < 40
                     ? `偏向「${leaning.leftOption}」`
                     : leaning.initialValue > 60
@@ -208,10 +208,10 @@ export function AgendaWarmupPanel({
                   <button
                     type="button"
                     onClick={() => onChangeInitialLeaning(50)}
-                    className={`tactile-btn min-h-8 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+                    className={`tactile-btn min-h-8 rounded-[4px] border px-2.5 py-0.5 text-[11px] font-medium ${
                       leaning.initialValue >= 40 && leaning.initialValue <= 60
-                        ? "border-[#111111] bg-[#111111] text-white"
-                        : "border-[#E5E5E2] bg-white text-[#52525B] hover:border-[#D4D4CF] hover:text-[#111111]"
+                        ? "border-[#0066FF] bg-[#0066FF] text-white"
+                        : "border-[#EBEBEB] bg-white text-[#646A73] hover:border-[#0066FF]/40 hover:text-[#0066FF]"
                     }`}
                   >
                     折中/第三路：{breakdown.options[2]}
@@ -220,7 +220,7 @@ export function AgendaWarmupPanel({
               )}
 
               <div className="mt-2.5 flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-                <div className="flex items-center justify-between text-xs text-[#52525B] sm:contents">
+                <div className="flex items-center justify-between text-xs text-[#646A73] sm:contents">
                   <span className="max-w-[46%] truncate sm:max-w-[120px]">
                     {leaning.leftOption}
                   </span>
@@ -247,8 +247,8 @@ export function AgendaWarmupPanel({
                           tick === 50 ? "h-2" : "h-1.5"
                         } ${
                           leaning.initialValue >= tick
-                            ? "bg-[#1763e8]/80"
-                            : "bg-[#D4D4CF]"
+                            ? "bg-[#0066FF]/80"
+                            : "bg-[#DCDFE6]"
                         }`}
                       />
                     ))}
@@ -258,16 +258,16 @@ export function AgendaWarmupPanel({
             </div>
           )}
 
-          <div className="rounded-xl border border-[#EFEFEC] bg-[#FAFAFA] p-3.5 sm:p-4">
+          <div className="rounded-lg border border-[#F0F2F7] bg-[#F6F7F9] p-3.5 sm:p-4">
             {!isWarmup && (
               <>
-                <p className="flex flex-wrap items-center gap-1 text-xs font-semibold text-[#111111]">
+                <p className="flex flex-wrap items-center gap-1 text-xs font-semibold text-[#191B1F]">
                   {isDebate ? (
                     <span>点选你最想聚焦的视角（可多选，选填）：</span>
                   ) : (
                     <>
                       <span>补充你的个人处境，帮你标出</span>
-                      <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-800">
+                      <span className="inline-flex items-center gap-1 rounded-[4px] bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-800">
                         <Target className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden="true" />
                         <span>处境高度相似</span>
                       </span>
@@ -276,7 +276,7 @@ export function AgendaWarmupPanel({
                   )}
                 </p>
                 {breakdown.followUpQuestions.length > 0 && (
-                  <p className="mt-1.5 text-xs text-[#52525B]">
+                  <p className="mt-1.5 text-xs text-[#646A73]">
                     刘看山小问：{breakdown.followUpQuestions[0]}
                   </p>
                 )}
@@ -292,10 +292,10 @@ export function AgendaWarmupPanel({
                     type="button"
                     aria-pressed={active}
                     onClick={() => onToggleContextChip(chip)}
-                    className={`tactile-btn inline-flex min-h-8 items-center gap-1 rounded-full border px-3 py-1 text-xs font-medium ${
+                    className={`tactile-btn inline-flex min-h-8 items-center gap-1 rounded-md border px-3 py-1 text-xs font-medium ${
                       active
-                        ? "border-[#1763e8] bg-[#1763e8] text-white"
-                        : "border-[#E5E5E2] bg-white text-[#27272A] hover:border-[#1763e8]/60 hover:bg-[#EFF6FF]/60"
+                        ? "border-[#0066FF] bg-[#0066FF] text-white"
+                        : "border-[#EBEBEB] bg-white text-[#373A40] hover:border-[#0066FF]/50 hover:text-[#0066FF]"
                     }`}
                   >
                     {active ? (
@@ -310,7 +310,7 @@ export function AgendaWarmupPanel({
             </div>
 
             {isWarmup ? (
-              <p className="mt-2 text-[11px] text-[#71717A]">
+              <p className="mt-2 text-[11px] text-[#8590A6]">
                 {isDebate
                   ? "轻点上方标签即可聚焦关注点；入座后也可随时自由输入细节。"
                   : "轻点上方标签即可生效，入座后自动标出最像你的过来人；也可入座后自由补充文字。"}
@@ -326,36 +326,36 @@ export function AgendaWarmupPanel({
                     ? "也可以自由补充你最想追问的细节，留空直接开桌…"
                     : t.agendaFollowupPlaceholder
                 }
-                className="mt-2.5 w-full rounded-xl border border-[#E5E5E2] bg-white px-3 py-2 text-sm text-[#111111] placeholder:text-[#71717A] transition-[border-color,box-shadow] focus:border-[#1763e8]/75 focus:ring-2 focus:ring-[#1763e8]/15"
+                className="mt-2.5 w-full rounded-md border border-[#E6E8EE] bg-white px-3 py-2 text-sm text-[#191B1F] placeholder:text-[#8590A6] transition-[border-color] focus:border-[#0066FF]"
               />
             )}
           </div>
 
           {isWarmup ? (
-            <details className="text-xs text-[#52525B]">
-              <summary className="cursor-pointer select-none transition-colors hover:text-[#111111]">
+            <details className="text-xs text-[#646A73]">
+              <summary className="cursor-pointer select-none transition-colors hover:text-[#191B1F]">
                 查看知乎检索词
               </summary>
-              <p className="mt-1 text-[11px] text-[#71717A]">
+              <p className="mt-1 text-[11px] text-[#8590A6]">
                 {breakdown.searchQueries.slice(0, 2).join(" · ")}
               </p>
             </details>
           ) : (
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#EFEFEC] pt-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#F0F2F7] pt-4">
               <div className="flex flex-wrap items-center gap-3">
                 <button
                   type="button"
                   onClick={onBackToInput}
-                  className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[#E5E5E2] bg-white px-3.5 py-2 text-xs font-medium text-[#27272A] hover:bg-[#F4F4F2] hover:text-[#111111]"
+                  className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-md border border-[#EBEBEB] bg-white px-3.5 py-2 text-xs font-medium text-[#373A40] hover:bg-[#F6F7F9] hover:text-[#191B1F]"
                 >
                   <ArrowLeft className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
                   <span>{isDebate ? "修改议题" : "修改纠结"}</span>
                 </button>
-                <details className="text-xs text-[#52525B]">
-                  <summary className="cursor-pointer select-none transition-colors hover:text-[#111111]">
+                <details className="text-xs text-[#646A73]">
+                  <summary className="cursor-pointer select-none transition-colors hover:text-[#191B1F]">
                     查看知乎检索词
                   </summary>
-                  <p className="mt-1 text-[11px] text-[#71717A]">
+                  <p className="mt-1 text-[11px] text-[#8590A6]">
                     {breakdown.searchQueries.slice(0, 2).join(" · ")}
                   </p>
                 </details>
@@ -366,7 +366,7 @@ export function AgendaWarmupPanel({
                     type="button"
                     disabled={isBusy}
                     onClick={() => onConvene(true)}
-                    className="tactile-btn min-h-9 rounded-xl border border-[#E5E5E2] bg-white px-4 py-2 text-xs font-medium text-[#27272A] hover:bg-[#F4F4F2] hover:text-[#111111] disabled:opacity-50"
+                    className="tactile-btn min-h-9 rounded-md border border-[#EBEBEB] bg-white px-4 py-2 text-xs font-medium text-[#373A40] hover:border-[#0066FF]/40 hover:text-[#0066FF] disabled:opacity-50"
                   >
                     {t.reSearchZhihu}
                   </button>
@@ -376,7 +376,7 @@ export function AgendaWarmupPanel({
                     type="button"
                     disabled={isBusy}
                     onClick={() => onConvene(false)}
-                    className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-[#1763e8] px-5 py-2.5 text-sm font-medium text-white hover:bg-[#1354c7] disabled:opacity-50"
+                    className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-md bg-[#0066FF] px-5 py-2 text-sm font-medium text-white hover:bg-[#005CE6] disabled:opacity-50"
                   >
                     <BellRing className="h-4 w-4 shrink-0" strokeWidth={1.9} aria-hidden="true" />
                     <span>
