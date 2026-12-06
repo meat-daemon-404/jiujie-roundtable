@@ -12,7 +12,6 @@ import {
   ArrowRight,
   ArrowUpRight,
   Calendar,
-  CheckCircle2,
   Clock,
   Compass,
   Eye,
@@ -477,17 +476,13 @@ export function DecisionCardView({
           </div>
 
           {card.nextStepActions && card.nextStepActions.length > 0 && (
-            <div className="print-avoid-break mt-5 rounded-2xl border border-[#DBEAFE] bg-[#EFF6FF] p-4">
+            <div className="print-avoid-break mt-5 rounded-2xl border border-[#E5E5E2] bg-white p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#111111]">
-                  {isDebate ? (
-                    <Search className="h-4 w-4 shrink-0 text-[#1763e8]" strokeWidth={1.9} aria-hidden="true" />
-                  ) : (
-                    <CheckCircle2 className="h-4 w-4 shrink-0 text-[#1763e8]" strokeWidth={1.9} aria-hidden="true" />
-                  )}
+                <h3 className="inline-flex items-center gap-2 text-sm font-semibold text-[#111111]">
+                  <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-[#1763e8]" />
                   <span>{isDebate ? "一手信源核查与延伸观察" : t.nextStepTitle}</span>
                 </h3>
-                <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-[#1763e8]">
+                <span className="rounded-md bg-[#F4F4F2] px-2 py-0.5 text-[11px] font-medium tabular-nums text-[#52525B]">
                   {completedIndices.length}/{card.nextStepActions.length} 已完成
                 </span>
               </div>
@@ -496,7 +491,7 @@ export function DecisionCardView({
                   const done = Boolean(checkedActions[idx]);
                   return (
                     <li key={`${act}_${idx}`}>
-                      <label className="flex min-h-9 cursor-pointer items-start gap-2.5 rounded-xl border border-[#DBEAFE]/80 bg-white px-3 py-2 text-xs leading-relaxed text-[#27272A] transition-colors hover:border-[#BFDBFE]">
+                      <label className="flex min-h-9 cursor-pointer items-start gap-2.5 rounded-xl border border-[#EFEFEC] bg-[#FAFAFA] px-3 py-2 text-xs leading-relaxed text-[#27272A] transition-colors hover:border-[#E5E5E2] hover:bg-white">
                         <input
                           type="checkbox"
                           checked={done}
@@ -607,7 +602,11 @@ export function DecisionCardView({
           )}
 
           {card.optionFits.length > 0 && (
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div
+              className={`grid gap-3 ${
+                card.optionFits.length === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2"
+              }`}
+            >
               {card.optionFits.map((item, idx) => (
                 <div
                   key={`${item.option}_${idx}`}

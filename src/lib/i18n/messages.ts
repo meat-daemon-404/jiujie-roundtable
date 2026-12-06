@@ -4,8 +4,8 @@ export const MESSAGES = {
   tagline: "不是冷冰冰的 AI 摘要，而是请知乎上走过每条路的“过来人”围坐一桌陪你聊",
   switchDilemma: "换个纠结",
   steps: ["抛出纠结", "圆桌交锋", "个人决策卡"] as readonly [string, string, string],
-  heroTitle1: "把纠结摆上桌，",
-  heroTitle2: "听 4 位过来人当面聊",
+  heroTitle1: "别在 200 条回答里内耗",
+  heroTitle2: "让过来人同桌当面聊",
   inputLabel: "说说你正在权衡的决定",
   inputPlaceholder:
     "例如：双非计算机大三，纠结考研还是直接工作… 或直接粘贴知乎问题链接",

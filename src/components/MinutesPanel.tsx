@@ -330,78 +330,84 @@ export function MinutesPanel({
       )}
 
       {turns.length >= 5 && (
-        <div
-          role="group"
-          aria-label="按发言人筛选发言记录"
-          className="no-scrollbar flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-[#EFEFEC] bg-[#FAFAFA] px-4 py-1.5 sm:px-5"
-        >
-          <span className="shrink-0 whitespace-nowrap text-[11px] font-medium text-[#71717A]">
-            筛选
-          </span>
-          <button
-            type="button"
-            disabled={isRoundStreaming}
-            aria-pressed={effectiveFilter === "all"}
-            onClick={() => setSpeakerFilter("all")}
-            className={`tactile-btn min-h-8 shrink-0 whitespace-nowrap rounded-lg px-2.5 py-0.5 text-[11px] font-medium tabular-nums disabled:opacity-60 ${
-              effectiveFilter === "all"
-                ? "bg-[#111111] text-white"
-                : "text-[#52525B] hover:bg-[#F4F4F2] hover:text-[#111111]"
-            }`}
+        <div className="relative shrink-0 border-b border-[#EFEFEC] bg-[#FAFAFA]">
+          <div
+            role="group"
+            aria-label="按发言人筛选发言记录"
+            className="no-scrollbar flex items-center gap-1.5 overflow-x-auto px-4 py-1.5 pr-10 sm:px-5 sm:pr-10"
           >
-            全部 ({turns.length})
-          </button>
-          {hostTurnCount > 0 && (
+            <span className="shrink-0 whitespace-nowrap text-[11px] font-medium text-[#71717A]">
+              筛选
+            </span>
             <button
               type="button"
               disabled={isRoundStreaming}
-              aria-pressed={effectiveFilter === "host"}
-              onClick={() => setSpeakerFilter("host")}
+              aria-pressed={effectiveFilter === "all"}
+              onClick={() => setSpeakerFilter("all")}
               className={`tactile-btn min-h-8 shrink-0 whitespace-nowrap rounded-lg px-2.5 py-0.5 text-[11px] font-medium tabular-nums disabled:opacity-60 ${
-                effectiveFilter === "host"
+                effectiveFilter === "all"
                   ? "bg-[#111111] text-white"
                   : "text-[#52525B] hover:bg-[#F4F4F2] hover:text-[#111111]"
               }`}
             >
-              刘看山 ({hostTurnCount})
+              全部 ({turns.length})
             </button>
-          )}
-          {filterableSeats.map((seat) => {
-            const key = `seat:${seat.seatId}`;
-            const count = seatTurnCounts.get(seat.seatId) ?? 0;
-            const sIdx = seatIndexMap.get(seat.seatId) ?? 0;
-            const active = effectiveFilter === key;
-            const shortName =
-              seat.label.length > 7 ? `${seat.label.slice(0, 6)}…` : seat.label;
-            return (
+            {hostTurnCount > 0 && (
               <button
-                key={seat.seatId}
                 type="button"
-                title={seat.label}
                 disabled={isRoundStreaming}
-                aria-pressed={active}
-                onClick={() => setSpeakerFilter(key)}
-                className={`tactile-btn inline-flex min-h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-0.5 text-[11px] font-medium tabular-nums disabled:opacity-60 ${
-                  active
+                aria-pressed={effectiveFilter === "host"}
+                onClick={() => setSpeakerFilter("host")}
+                className={`tactile-btn min-h-8 shrink-0 whitespace-nowrap rounded-lg px-2.5 py-0.5 text-[11px] font-medium tabular-nums disabled:opacity-60 ${
+                  effectiveFilter === "host"
                     ? "bg-[#111111] text-white"
                     : "text-[#52525B] hover:bg-[#F4F4F2] hover:text-[#111111]"
                 }`}
               >
-                <span
-                  aria-hidden="true"
-                  className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                    active
-                      ? "bg-white"
-                      : SEAT_PALETTE[sIdx % SEAT_PALETTE.length].dot
-                  }`}
-                />
-                <span>{shortName}</span>
-                <span className={active ? "text-[#A1A1AA]" : "text-[#71717A]"}>
-                  ({count})
-                </span>
+                刘看山 ({hostTurnCount})
               </button>
-            );
-          })}
+            )}
+            {filterableSeats.map((seat) => {
+              const key = `seat:${seat.seatId}`;
+              const count = seatTurnCounts.get(seat.seatId) ?? 0;
+              const sIdx = seatIndexMap.get(seat.seatId) ?? 0;
+              const active = effectiveFilter === key;
+              const shortName =
+                seat.label.length > 7 ? `${seat.label.slice(0, 6)}…` : seat.label;
+              return (
+                <button
+                  key={seat.seatId}
+                  type="button"
+                  title={seat.label}
+                  disabled={isRoundStreaming}
+                  aria-pressed={active}
+                  onClick={() => setSpeakerFilter(key)}
+                  className={`tactile-btn inline-flex min-h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-0.5 text-[11px] font-medium tabular-nums disabled:opacity-60 ${
+                    active
+                      ? "bg-[#111111] text-white"
+                      : "text-[#52525B] hover:bg-[#F4F4F2] hover:text-[#111111]"
+                  }`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                      active
+                        ? "bg-white"
+                        : SEAT_PALETTE[sIdx % SEAT_PALETTE.length].dot
+                    }`}
+                  />
+                  <span>{shortName}</span>
+                  <span className={active ? "text-[#A1A1AA]" : "text-[#71717A]"}>
+                    ({count})
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-[#FAFAFA] via-[#FAFAFA]/85 to-transparent"
+          />
         </div>
       )}
 

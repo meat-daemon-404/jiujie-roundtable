@@ -220,7 +220,7 @@ export function TabletopArt({
       />
 
       {/* Minimal Centered Editorial Typography & 4-Dot Progress */}
-      <div className="relative z-10 flex w-[138px] flex-col items-center">
+      <div className="relative z-10 flex w-full max-w-[136px] flex-col items-center">
         <div className="inline-flex max-w-full items-center gap-1.5">
           {isLiveHighlight && (
             <span
@@ -243,8 +243,8 @@ export function TabletopArt({
 
         <p
           className={`font-editorial ${
-            isShockMode && activeQuote ? "mt-1 line-clamp-1" : "mt-1.5 line-clamp-2"
-          } w-full text-[13px] font-semibold leading-[1.35] tracking-[-0.015em] text-[#111111]`}
+            isShockMode && activeQuote ? "mt-1 line-clamp-2" : "mt-1.5 line-clamp-3"
+          } w-full text-[11px] font-semibold leading-[1.35] tracking-[-0.01em] text-[#111111]`}
         >
           {topicSummary || "正在讨论中"}
         </p>
