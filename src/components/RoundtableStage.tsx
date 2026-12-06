@@ -4,6 +4,7 @@ import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "rea
 import {
   Armchair,
   BarChart3,
+  Check,
   ChevronDown,
   ChevronUp,
   Clock,
@@ -17,6 +18,7 @@ import {
   Scale,
   Search,
   Swords,
+  Target,
   TrendingDown,
   X,
   Zap,
@@ -90,6 +92,9 @@ interface RoundtableStageProps {
   clashPair?: ClashPairInfo | null;
   seatShockTags?: Record<string, SeatShockTag>;
   activeUserName?: string | null;
+  quickContextChips?: string[];
+  selectedContextParts?: string[];
+  onToggleContextChip?: (chip: string) => void;
   contextTrigger?: ReactNode;
   contextDrawer?: ReactNode;
 }
@@ -175,12 +180,15 @@ export function RoundtableStage({
   clashPair = null,
   seatShockTags,
   activeUserName = null,
+  quickContextChips = [],
+  selectedContextParts = [],
+  onToggleContextChip,
   contextTrigger,
   contextDrawer,
 }: RoundtableStageProps) {
   const [viewMode, setViewMode] = useState<"spatial" | "compare">("spatial");
   const [showAuditDetails, setShowAuditDetails] = useState(false);
-  const [showShockSandbox, setShowShockSandbox] = useState(false);
+  const [showShockSandbox, setShowShockSandbox] = useState(true);
   const [showCustomShock, setShowCustomShock] = useState(false);
   const [customShockInput, setCustomShockInput] = useState("");
   const spatialTabRef = useRef<HTMLButtonElement>(null);
@@ -255,6 +263,11 @@ export function RoundtableStage({
   const leftSeats = [seats[0], seats[2]].filter((s): s is RoundtableSeat => Boolean(s));
   const rightSeats = [seats[1], seats[3]].filter((s): s is RoundtableSeat => Boolean(s));
   const bestMatchSeatId = seats.find((s) => s.matchTier === "high")?.seatId ?? null;
+  const topMatchedSeat =
+    seats.find((s) => s.matchTier === "high") ??
+    seats.find((s) => s.matchTier === "medium") ??
+    seats[0] ??
+    null;
 
   return (
     <div className="roundtable-arena-wrap salon-desk-card relative overflow-hidden rounded-lg border border-[#EBEBEB] bg-white px-4 py-3 shadow-[0_1px_3px_rgba(18,18,18,0.08)] sm:px-5 sm:py-3.5">
@@ -440,6 +453,80 @@ export function RoundtableStage({
         </div>
       ) : (
         <div id={spatialPanelId} role="tabpanel" aria-labelledby={spatialTabId}>
+      {/* === ALWAYS-VISIBLE 0MS REALITY CONTEXT CHIPS SANDBOX STRIP === */}
+      {quickContextChips.length > 0 && onToggleContextChip && (
+        <div className="mb-2.5 rounded-md border border-[#EBEBEB] bg-[#FAFBFD] px-3 py-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#191B1F]">
+              <Target className="h-3.5 w-3.5 shrink-0 text-[#0066FF]" strokeWidth={1.9} aria-hidden="true" />
+              <span>{isDebate ? "你最关心的视角" : "你的现实底牌"}</span>
+            </span>
+            <span className="hidden text-[11px] text-[#8590A6] sm:inline">
+              点选 0ms 重算匹配度
+            </span>
+            <div className="flex flex-wrap items-center gap-1.5 sm:ml-1">
+              {quickContextChips.map((chip) => {
+                const active = selectedContextParts.includes(chip);
+                return (
+                  <button
+                    key={chip}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => onToggleContextChip(chip)}
+                    className={`tactile-btn inline-flex min-h-8 items-center gap-1 rounded-[4px] border px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                      active
+                        ? "border-[#0066FF] bg-[#0066FF] text-white"
+                        : "border-[#EBEBEB] bg-white text-[#373A40] hover:border-[#0066FF]/40 hover:text-[#0066FF]"
+                    }`}
+                  >
+                    {active ? (
+                      <Check className="h-3 w-3 shrink-0" strokeWidth={2.2} aria-hidden="true" />
+                    ) : (
+                      <Plus className="h-3 w-3 shrink-0 text-[#8590A6]" strokeWidth={2} aria-hidden="true" />
+                    )}
+                    <span>{chip}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          {selectedContextParts.length > 0 && topMatchedSeat && (
+            <div className="stage-fade-in mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[#F0F2F7] pt-2 text-xs">
+              <div className="flex min-w-0 items-center gap-1.5 text-[#373A40]">
+                <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#0066FF]" />
+                <span className="shrink-0 text-[11px] text-[#646A73]">
+                  {isDebate ? "当前最契合视角：" : "当前最贴合你："}
+                </span>
+                <strong className="truncate font-semibold text-[#191B1F]">
+                  {topMatchedSeat.label}
+                </strong>
+                {topMatchedSeat.matchReason && (
+                  <span className="hidden truncate text-[11px] text-[#8590A6] sm:inline">
+                    · {topMatchedSeat.matchReason}
+                  </span>
+                )}
+              </div>
+              {onAskWithWeights && (
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() =>
+                    onAskWithWeights(
+                      isDebate
+                        ? `结合我刚勾选的关注视角（${selectedContextParts.join("、")}），请「${topMatchedSeat.label}」直接说说你在一线看到的核心事实和判断依据？`
+                        : `结合我刚勾选的现实条件（${selectedContextParts.join("、")}），请「${topMatchedSeat.label}」直接说说你当年是怎么权衡和兜底的？`,
+                      topMatchedSeat.seatId
+                    )
+                  }
+                  className="tactile-btn inline-flex min-h-8 shrink-0 items-center gap-1 rounded-[4px] bg-[#0066FF] px-2.5 py-1 text-[11px] font-medium text-white hover:bg-[#005CE6] disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  <span>{isDebate ? "请 TA 结合视角直说 →" : "请 TA 结合底牌直说 →"}</span>
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
       {/* === SPATIAL CIRCULAR ROUNDTABLE (@container >= 620px) === */}
       <div className="roundtable-spatial">
         <div className="flex flex-col items-center gap-2">
@@ -748,7 +835,11 @@ export function RoundtableStage({
               >
                 <span className="inline-flex min-w-0 items-center gap-1.5">
                   <Flame className="h-3.5 w-3.5 shrink-0 text-[#0066FF]" strokeWidth={1.85} aria-hidden="true" />
-                  <span className="truncate">压力沙盘：砸入现实变数测试底线</span>
+                  <span className="truncate font-semibold text-[#191B1F]">
+                    {isDebate
+                      ? "反事实压测 · 砸入变数测各方底线"
+                      : "命运快进 · 砸入现实变数测 4 席退路"}
+                  </span>
                   {trimmedShockTitle && (
                     <span className="inline-flex max-w-[160px] items-center gap-1 truncate rounded-[4px] bg-[#0066FF]/[0.08] px-2 py-0.5 text-[11px] font-medium text-[#0066FF]">
                       <Zap className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden="true" />
@@ -801,26 +892,34 @@ export function RoundtableStage({
                             prompt: scenario.prompt,
                           })
                         }
-                        className={`tactile-btn flex min-h-9 min-w-0 flex-col gap-0.5 rounded-md border px-2.5 py-1.5 text-left disabled:cursor-not-allowed disabled:opacity-55 sm:flex-row sm:items-center sm:gap-1.5 ${
+                        className={`tactile-btn flex min-h-10 min-w-0 flex-col gap-1 rounded-md border px-2.5 py-2 text-left disabled:cursor-not-allowed disabled:opacity-55 ${
                           isActiveShock
                             ? "border-[#0066FF] bg-[#F8FBFF] ring-1 ring-[#0066FF]/15"
                             : "border-[#EBEBEB] bg-white hover:border-[#0066FF]/40"
                         }`}
                       >
-                        <span className="flex min-w-0 items-center gap-1.5">
-                          {idx % 3 === 0 ? (
-                            <Flame className="h-3.5 w-3.5 shrink-0 text-[#0066FF]" strokeWidth={1.85} aria-hidden="true" />
-                          ) : idx % 3 === 1 ? (
-                            <CloudRain className="h-3.5 w-3.5 shrink-0 text-[#0066FF]" strokeWidth={1.85} aria-hidden="true" />
-                          ) : (
-                            <TrendingDown className="h-3.5 w-3.5 shrink-0 text-[#0066FF]" strokeWidth={1.85} aria-hidden="true" />
-                          )}
-                          <span className="truncate text-xs font-medium text-[#191B1F]">
-                            {scenario.title}
+                        <span className="flex w-full min-w-0 items-center justify-between gap-1.5">
+                          <span className="inline-flex items-center gap-1">
+                            {idx % 3 === 0 ? (
+                              <Flame className="h-3 w-3 shrink-0 text-[#0066FF]" strokeWidth={1.9} aria-hidden="true" />
+                            ) : idx % 3 === 1 ? (
+                              <CloudRain className="h-3 w-3 shrink-0 text-[#0066FF]" strokeWidth={1.9} aria-hidden="true" />
+                            ) : (
+                              <TrendingDown className="h-3 w-3 shrink-0 text-[#0066FF]" strokeWidth={1.9} aria-hidden="true" />
+                            )}
+                            <span className="rounded-[3px] bg-[#0066FF]/[0.08] px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-[#0066FF]">
+                              {isDebate ? `变数 ${idx + 1}` : `快进 ${idx + 1}`}
+                            </span>
                           </span>
+                          {isActiveShock && (
+                            <span className="text-[10px] font-medium text-[#0066FF]">推演中</span>
+                          )}
+                        </span>
+                        <span className="line-clamp-2 text-xs font-medium leading-snug text-[#191B1F]">
+                          {scenario.title}
                         </span>
                         {scenario.impactHint && (
-                          <span className="line-clamp-1 pl-5 text-[11px] leading-snug text-[#8590A6] sm:hidden">
+                          <span className="line-clamp-1 text-[11px] leading-snug text-[#8590A6] sm:hidden">
                             {scenario.impactHint}
                           </span>
                         )}

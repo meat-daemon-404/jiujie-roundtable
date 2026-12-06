@@ -49,6 +49,81 @@ function formatCardDate(iso: string): string {
   return `${y}.${m}.${d}`;
 }
 
+function deriveDecisionArchetype(card: DecisionCard): {
+  tag: string;
+  title: string;
+  insight: string;
+} {
+  const isDebate = card.topicKind === "public_debate";
+  const leaning = card.leaning;
+  const mirror = card.listeningMirror;
+  const shocks = card.testedShocks ?? [];
+  const resonated = card.resonatedPoints ?? [];
+
+  if (isDebate) {
+    if (mirror?.balanced) {
+      return {
+        tag: "本场思辨底色 · 基于你的互动轨迹生成",
+        title: "多维拆解派",
+        insight:
+          "你没有停在情绪站队上，而是把正反两方的现实论据都听了一遍，这份复盘适合带着分歧本质继续观察。",
+      };
+    }
+    if (leaning && (leaning.currentValue <= 35 || leaning.currentValue >= 65)) {
+      const favored =
+        leaning.currentValue <= 35 ? leaning.leftOption : leaning.rightOption;
+      return {
+        tag: "本场思辨底色 · 基于你的互动轨迹生成",
+        title: "立场鲜明派",
+        insight: `听完各方交锋后，你对「${favored}」这一派论据更有共鸣；不妨结合下方误区提醒，给判断留一道反向检验。`,
+      };
+    }
+    return {
+      tag: "本场思辨底色 · 基于你的互动轨迹生成",
+      title: "审慎观望派",
+      insight:
+        "各方都有现实支撑也各有前提边界，先锚定下方的一手信源核查项，再决定站在哪一边更稳妥。",
+    };
+  }
+
+  if (shocks.length > 0) {
+    return {
+      tag: "本场决策底色 · 基于你的互动轨迹生成",
+      title: "底线先行的清醒现实派",
+      insight: `你在做决定前主动砸入了「${shocks[0].title}」来压测最坏情况——先把兜底退路摸清楚，比盲目乐观更能扛住现实波动。`,
+    };
+  }
+
+  if (leaning && Math.abs(leaning.currentValue - leaning.initialValue) >= 15) {
+    const delta = Math.abs(leaning.currentValue - leaning.initialValue);
+    const targetOption =
+      leaning.currentValue > leaning.initialValue
+        ? leaning.rightOption
+        : leaning.leftOption;
+    return {
+      tag: "本场决策底色 · 基于你的互动轨迹生成",
+      title: "听进真话后的破局校准者",
+      insight: `听完过来人亲历后，你的内心倾向移动了 ${delta}%，更靠近「${targetOption}」——这不是动摇，而是把原本模糊的担忧换成了具体依据。`,
+    };
+  }
+
+  if (mirror && !mirror.balanced && resonated.length >= 2) {
+    return {
+      tag: "本场决策底色 · 基于你的互动轨迹生成",
+      title: "心里已有倾向，只差一次反向体检",
+      insight:
+        "本场戳中你的原话高度集中在同一侧，说明你内心其实早有答案；带着下方的避坑提醒往前走，会比继续内耗踏实得多。",
+    };
+  }
+
+  return {
+    tag: "本场决策底色 · 基于你的互动轨迹生成",
+    title: "在安全垫与不甘心之间找最优解",
+    insight:
+      "你诚实地权衡了收益与隐性代价，没有偏向任何极端——此刻你缺的不是再刷 200 条回答，而是今晚 15 分钟的一次真实小步验证。",
+  };
+}
+
 export function DecisionCardView({
   card,
   turns = [],
@@ -127,6 +202,7 @@ export function DecisionCardView({
   const formattedDate = formatCardDate(card.generatedAt);
   const trimmedUserName = zhihuUserName?.trim() || "";
   const isDebate = card.topicKind === "public_debate";
+  const archetype = deriveDecisionArchetype(card);
   const insightsCount =
     (card.futureLetters?.length ?? 0) +
     card.optionFits.length +
@@ -156,6 +232,7 @@ export function DecisionCardView({
       isDebate
         ? `我在「纠结圆桌」围绕热议话题【${card.dilemmaTitle}】听了几位知乎一线亲历者围坐交锋，整理出多方观点复盘卡：`
         : `我在「纠结圆桌」围绕【${card.dilemmaTitle}】听了几位知乎过来人围坐聊完，整理出自己的决策卡：`,
+      `${isDebate ? "本场思辨底色" : "我的决策底色"}：${archetype.title}`,
       card.leaningShiftSummary
         ? `${isDebate ? "观点倾向" : "内心倾向"}：${card.leaningShiftSummary}`
         : "",
@@ -272,6 +349,16 @@ export function DecisionCardView({
         <h2 className="font-editorial break-words text-[24px] font-bold leading-[1.24] tracking-[-0.02em] text-[#191B1F] sm:text-[30px]">
           {card.dilemmaTitle}
         </h2>
+      </div>
+
+      {/* Deterministic Decision Archetype Slice (zero API / zero schema change) */}
+      <div className="print-avoid-break mt-3.5 rounded-lg border border-[#DCE8FF] bg-[#F5F9FF] px-4 py-3">
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold tracking-[0.02em] text-[#0066FF]">
+          <Sparkles className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+          <span>{archetype.tag}</span>
+        </div>
+        <p className="mt-1 text-sm font-bold text-[#191B1F]">{archetype.title}</p>
+        <p className="mt-1 text-xs leading-relaxed text-[#373A40]">{archetype.insight}</p>
       </div>
 
       {card.leaning && (

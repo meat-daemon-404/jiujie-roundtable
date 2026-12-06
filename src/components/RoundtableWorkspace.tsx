@@ -409,6 +409,9 @@ export function RoundtableWorkspace() {
                     clashPair={ctrl.clashPair}
                     seatShockTags={ctrl.seatShockTags}
                     activeUserName={ctrl.zhihuUser?.fullname || null}
+                    quickContextChips={ctrl.contextChips.slice(0, 3)}
+                    selectedContextParts={ctrl.selectedContextParts}
+                    onToggleContextChip={ctrl.toggleContextChip}
                     onChangeLeaning={ctrl.handleChangeLiveLeaning}
                     onSelectSeat={ctrl.handleSelectSeat}
                     onOpenSources={(list, label) => ctrl.setSourceModal({ sources: list, seatLabel: label })}

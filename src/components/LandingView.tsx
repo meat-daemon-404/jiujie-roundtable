@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { ArrowRight, Dices, Flame, Link2, RotateCcw } from "lucide-react";
 import { MESSAGES } from "@/lib/i18n/messages";
 import { getPresetById, type StarterDilemmaMeta } from "@/lib/roundtable/presets";
@@ -115,7 +115,7 @@ const SAMPLE_ZHIHU_QUESTION_INPUT =
   "计算机考研还是直接工作？我也在纠结这个问题 https://www.zhihu.com/question/272058469";
 
 const ASK_STRIP_PLACEHOLDER =
-  "说说你正在权衡的决定，或直接粘贴任意知乎问题链接（如：研二导师劝直博、副业月入 5000 要不要裸辞…）";
+  "说说你正在权衡的决定，或直接粘贴任意知乎问题链接…";
 
 const CATEGORIES: Array<{ key: CategoryFilter; label: string }> = [
   { key: "ALL", label: "全部精选" },
@@ -157,6 +157,26 @@ const FALLBACK_HOT_ENTRIES: ReadonlyArray<{
     prompt: "如何看待 AI 时代初级程序员岗位收紧？想听听不同阶段亲历者的真实判断与应对经验。",
   },
 ];
+
+function subscribeReducedMotion(onChange: () => void) {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return () => {};
+  }
+  const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+  mq.addEventListener("change", onChange);
+  return () => mq.removeEventListener("change", onChange);
+}
+
+function getReducedMotionSnapshot() {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return false;
+  }
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+function getReducedMotionServerSnapshot() {
+  return false;
+}
 
 interface LandingViewProps {
   kanshanMood: KanshanMood;
@@ -222,11 +242,19 @@ export function LandingView({
   const [activeTopicIdx, setActiveTopicIdx] = useState(0);
   const [activeSeatIdx, setActiveSeatIdx] = useState(0);
   const [selectedLeaning, setSelectedLeaning] = useState<number>(50);
+  const [isAutoPlaying, setIsAutoPlaying] = useState(true);
+  const [isRoundtableHovered, setIsRoundtableHovered] = useState(false);
+  const prefersReducedMotion = useSyncExternalStore(
+    subscribeReducedMotion,
+    getReducedMotionSnapshot,
+    getReducedMotionServerSnapshot
+  );
 
   const activeTopic = HERO_TOPICS[activeTopicIdx] ?? HERO_TOPICS[0];
   const activePreset = getPresetById(activeTopic.id);
   const heroSeats = activePreset ? activePreset.seats.slice(0, 4) : [];
-  const safeSeatIdx = activeSeatIdx < heroSeats.length ? activeSeatIdx : 0;
+  const seatCount = heroSeats.length;
+  const safeSeatIdx = activeSeatIdx < seatCount ? activeSeatIdx : 0;
   const activeSeat = heroSeats[safeSeatIdx];
   const activeExp = activeSeat?.experiences[0];
   const activeSentiment = activeExp
@@ -236,7 +264,20 @@ export function LandingView({
   const activeVotes = activeExp?.source.voteUpCount ?? 0;
   const activeSourceTitle = activeExp?.source.title ?? activePreset?.title ?? "";
 
+  const isAmbientActive = isAutoPlaying && !prefersReducedMotion && rawInput.length === 0;
+
+  useEffect(() => {
+    if (!isAmbientActive || isRoundtableHovered || isBusy || seatCount <= 1) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setActiveSeatIdx((prev) => (prev + 1) % seatCount);
+    }, 5200);
+    return () => window.clearInterval(timer);
+  }, [isAmbientActive, isRoundtableHovered, isBusy, seatCount]);
+
   const handleSelectHeroTopic = (idx: number) => {
+    setIsAutoPlaying(false);
     setActiveTopicIdx(idx);
     setActiveSeatIdx(0);
     setSelectedLeaning(50);
@@ -265,8 +306,11 @@ export function LandingView({
         key={seat.seatId}
         type="button"
         aria-pressed={isActive}
-        onClick={() => setActiveSeatIdx(idx)}
-        className={`tactile-btn flex min-w-0 items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition-[border-color,background-color,box-shadow] ${
+        onClick={() => {
+          setIsAutoPlaying(false);
+          setActiveSeatIdx(idx);
+        }}
+        className={`tactile-btn flex min-w-0 items-center gap-1.5 rounded-lg border px-2 py-2 text-left text-[12px] transition-[border-color,background-color,box-shadow] sm:gap-2 sm:px-2.5 sm:text-[12.5px] ${
           isActive
             ? "border-[#0066FF] bg-[#0066FF]/[0.06] ring-2 ring-[#0066FF]/20"
             : "border-[#EBEBEB] bg-white hover:border-[#0066FF]/45 hover:bg-[#FAFBFD]"
@@ -274,7 +318,7 @@ export function LandingView({
       >
         <SeatAvatar index={idx} name={seat.label} size={28} speaking={isActive} />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-xs font-semibold text-[#191B1F]">{seat.label}</p>
+          <p className="truncate font-semibold leading-tight text-[#191B1F]">{seat.label}</p>
           <p className="mt-0.5 flex items-center gap-1 text-[11px] font-medium tabular-nums text-[#0066FF]">
             <span aria-hidden="true" className="text-[9px] leading-none">
               ▲
@@ -358,7 +402,11 @@ export function LandingView({
             rows={2}
             maxLength={800}
             value={rawInput}
-            onChange={(e) => onChangeRawInput(e.target.value)}
+            onFocus={() => setIsAutoPlaying(false)}
+            onChange={(e) => {
+              setIsAutoPlaying(false);
+              onChangeRawInput(e.target.value);
+            }}
             onKeyDown={(e) => {
               if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && !isBusy) {
                 e.preventDefault();
@@ -429,14 +477,16 @@ export function LandingView({
       {activeSeat && (
         <section
           aria-label="现场圆桌预览与立场选择"
+          onMouseEnter={() => setIsRoundtableHovered(true)}
+          onMouseLeave={() => setIsRoundtableHovered(false)}
           className="overflow-hidden rounded-lg border border-[#EBEBEB] bg-white shadow-[0_1px_3px_rgba(18,18,18,0.08)]"
         >
           {/* Top Native Zhihu 3px Blue-Underline Topic Bar */}
-          <div className="flex items-center justify-between gap-3 border-b border-[#F0F2F7] px-4 sm:px-5">
+          <div className="flex items-center justify-between gap-2 border-b border-[#F0F2F7] px-4 sm:gap-3 sm:px-5">
             <div
               role="tablist"
               aria-label="切换现场预览圆桌议题"
-              className="flex min-w-0 items-center gap-4 sm:gap-6"
+              className="flex min-w-0 items-center gap-3.5 sm:gap-6"
             >
               {HERO_TOPICS.map((topic, idx) => {
                 const isActive = idx === activeTopicIdx;
@@ -464,17 +514,30 @@ export function LandingView({
                 );
               })}
             </div>
-            <span className="hidden shrink-0 text-xs text-[#646A73] sm:inline">
-              点击桌边任意席位，先听一句真实经历
-            </span>
+            {isAmbientActive ? (
+              <button
+                type="button"
+                onClick={() => setIsAutoPlaying(false)}
+                title="点击暂停自动试听"
+                className="tactile-btn inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-full bg-[#0066FF]/[0.07] px-2.5 py-1 text-[11px] font-medium text-[#0066FF] transition-colors hover:bg-[#0066FF]/[0.14]"
+              >
+                <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#0066FF]" />
+                <span className="hidden sm:inline">自动试听中 · 点击席位接管</span>
+                <span className="sm:hidden">自动试听</span>
+              </button>
+            ) : (
+              <span className="hidden shrink-0 text-xs text-[#646A73] sm:inline">
+                点击桌边任意席位切换
+              </span>
+            )}
           </div>
 
           {/* Main 12-Col Interactive Roundtable Body */}
           <div className="grid grid-cols-1 items-center gap-5 p-4 sm:p-5 lg:grid-cols-12">
             {/* Left 5 cols: Pure-White 4-Seat Zhihu Mini Roundtable Stage */}
-            <div className="min-w-0 rounded-xl border border-[#EEF2F8] bg-[#FAFBFD] p-3.5 sm:p-4 lg:col-span-5">
+            <div className="min-w-0 rounded-xl border border-[#EEF2F8] bg-[#FAFBFD] p-2.5 sm:p-4 lg:col-span-5">
               {/* Top 2 seats (Seat 0 & Seat 1) */}
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-2 gap-2 sm:gap-2.5">
                 {renderSeatButton(0)}
                 {renderSeatButton(1)}
               </div>
@@ -530,7 +593,7 @@ export function LandingView({
               </div>
 
               {/* Bottom 2 seats (Seat 2 & Seat 3) */}
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-2 gap-2 sm:gap-2.5">
                 {renderSeatButton(2)}
                 {renderSeatButton(3)}
               </div>
@@ -608,7 +671,10 @@ export function LandingView({
                         key={choice.value}
                         type="button"
                         aria-pressed={isPicked}
-                        onClick={() => setSelectedLeaning(choice.value)}
+                        onClick={() => {
+                          setIsAutoPlaying(false);
+                          setSelectedLeaning(choice.value);
+                        }}
                         className={`tactile-btn min-h-9 rounded-md border px-3 py-1.5 text-center text-xs transition-colors ${
                           isPicked
                             ? "border-[#0066FF] bg-[#0066FF]/[0.08] font-semibold text-[#0066FF]"
