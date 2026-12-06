@@ -137,24 +137,24 @@ const FALLBACK_HOT_ENTRIES: ReadonlyArray<{
   prompt?: string;
 }> = [
   {
-    title: "普通家庭花 30 万读一年制港硕值不值？",
-    starterId: "hk-master",
-    kind: "choice",
-  },
-  {
-    title: "副业月入 5000，该继续在职做还是辞职全职？",
-    starterId: "indie-dev",
-    kind: "choice",
-  },
-  {
-    title: "研二拿到算法岗转正，导师劝我直博该去吗？",
-    starterId: "phd-vs-job",
-    kind: "choice",
-  },
-  {
     title: "AI 时代初级程序员岗位收紧，年轻人该如何规划技术路线？",
     kind: "debate",
     prompt: "如何看待 AI 时代初级程序员岗位收紧？想听听不同阶段亲历者的真实判断与应对经验。",
+  },
+  {
+    title: "35 岁职场分水岭：转管理、深耕技术还是早做副业退路？",
+    kind: "choice",
+    prompt: "30 多岁在技术岗位面临 35 岁焦虑，纠结努力转管理、继续深耕技术壁垒，还是提前铺垫副业退路。",
+  },
+  {
+    title: "一线城市继续租房 vs 掏空积蓄上车老破小，过来人怎么选？",
+    kind: "choice",
+    prompt: "在一线城市工作几年攒了些首付，纠结继续租房留现金流，还是买一套通勤方便的市区老破小。",
+  },
+  {
+    title: "毕业先攒钱 Gap 一年看世界，回来真的会影响社招求职吗？",
+    kind: "debate",
+    prompt: "如何看待年轻人毕业或工作一两年后 Gap Year 休整？想听听经历过空窗期的人聊聊真实利弊。",
   },
 ];
 
@@ -829,9 +829,11 @@ export function LandingView({
             <div className="mb-2 flex items-center justify-between gap-2">
               <h3 className="inline-flex items-center gap-1.5 text-sm font-bold text-[#191B1F]">
                 <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[#FF6A00]" />
-                <span>知乎热榜 · 值得上桌聊</span>
+                <span>{hotDilemmas.length > 0 ? "知乎热榜 · 值得上桌聊" : "知乎热议 · 值得上桌聊"}</span>
               </h3>
-              <span className="text-[11px] text-[#646A73]">直连答主</span>
+              <span className="text-[11px] text-[#646A73]">
+                {hotDilemmas.length > 0 ? "直连答主" : "实时搜知乎"}
+              </span>
             </div>
 
             <div className="divide-y divide-[#F0F2F7]">
