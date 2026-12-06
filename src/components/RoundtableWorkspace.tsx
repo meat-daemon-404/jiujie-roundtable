@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -15,23 +15,41 @@ import {
   Search,
   Sparkles,
   Target,
+  UserCheck,
+  UserRound,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { MESSAGES } from "@/lib/i18n/messages";
 import { useRoundtableController } from "@/lib/roundtable/useRoundtableController";
+import {
+  clearUserProfile,
+  formatUserProfileSummary,
+  getServerUserProfileSnapshot,
+  getUserProfileSnapshot,
+  saveUserProfile,
+  subscribeUserProfile,
+} from "@/lib/roundtable/user-profile";
 import { AgendaWarmupPanel } from "./AgendaWarmupPanel";
 import { DecisionCardView } from "./DecisionCardView";
 import { LandingView } from "./LandingView";
 import { MinutesPanel } from "./MinutesPanel";
 import { RoundtableStage } from "./RoundtableStage";
 import { SourceDialog } from "./SourceDialog";
+import { UserProfileModal } from "./UserProfileModal";
 import { ZhihuAuthBadge } from "./ZhihuAuthBadge";
 
 export function RoundtableWorkspace() {
   const t = MESSAGES;
   const ctrl = useRoundtableController();
   const [oauthConfigured, setOauthConfigured] = useState<boolean | null>(null);
+  const [showProfileModal, setShowProfileModal] = useState(false);
+  const userProfile = useSyncExternalStore(
+    subscribeUserProfile,
+    getUserProfileSnapshot,
+    getServerUserProfileSnapshot
+  );
+  const userProfileSummary = formatUserProfileSummary(userProfile);
 
   useEffect(() => {
     if (
@@ -183,6 +201,22 @@ export function RoundtableWorkspace() {
                   <span>退出演示</span>
                 </button>
               )}
+              <button
+                type="button"
+                onClick={() => setShowProfileModal(true)}
+                className={`tactile-btn inline-flex min-h-8 items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium ${
+                  userProfileSummary
+                    ? "border-[#DCE8FF] bg-[#F5F9FF] text-[#0066FF] hover:bg-[#EAF2FF]"
+                    : "border-[#EBEBEB] bg-white text-[#646A73] hover:border-[#0066FF]/40 hover:text-[#0066FF]"
+                }`}
+              >
+                {userProfileSummary ? (
+                  <UserCheck className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+                ) : (
+                  <UserRound className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
+                )}
+                <span>{userProfileSummary ? "我的情况" : "个人档案"}</span>
+              </button>
               <ZhihuAuthBadge onAuthChange={ctrl.handleAuthChange} />
               {ctrl.stage === "roundtable" && (
                 <button
@@ -311,6 +345,8 @@ export function RoundtableWorkspace() {
           onCheckInSavedCard={ctrl.appendReturnCheckIn}
           onChangeCategoryFilter={ctrl.setCategoryFilter}
           onOpenStarter={ctrl.handleOpenStarter}
+          userProfileSummary={userProfileSummary}
+          onOpenUserProfile={() => setShowProfileModal(true)}
         />
       )}
 
@@ -627,6 +663,30 @@ export function RoundtableWorkspace() {
       </footer>
 
       <SourceDialog payload={ctrl.sourceModal} onClose={() => ctrl.setSourceModal(null)} />
+      {showProfileModal && (
+        <UserProfileModal
+          open={showProfileModal}
+          initialProfile={userProfile}
+          zhihuHeadline={ctrl.zhihuUser?.headline || null}
+          onSave={(next) => {
+            const saved = saveUserProfile(next);
+            const summary = formatUserProfileSummary(saved);
+            if (ctrl.stage === "roundtable" && summary) {
+              ctrl.applyUserContext(summary);
+            }
+            toast.success(
+              summary
+                ? "已记住你的基本情况，开桌时将自动带入"
+                : "已清空个人档案"
+            );
+          }}
+          onClear={() => {
+            clearUserProfile();
+            toast("已清空本地个人档案");
+          }}
+          onClose={() => setShowProfileModal(false)}
+        />
+      )}
       </div>
     </div>
   );

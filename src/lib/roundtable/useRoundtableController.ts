@@ -54,6 +54,7 @@ import type {
   UserLeaningSnapshot,
 } from "@/lib/roundtable/types";
 import { extractZhihuQuestionUrl } from "@/lib/roundtable/url";
+import { formatUserProfileSummary, getUserProfileSnapshot } from "@/lib/roundtable/user-profile";
 import { useRoundtableEffects } from "@/lib/roundtable/useRoundtableEffects";
 import {
   buildCompactAuthBody,
@@ -558,7 +559,8 @@ export function useRoundtableController() {
     const controller = new AbortController();
     analyzeAbortRef.current = controller;
 
-    userContextRef.current = "";
+    const savedProfileNote = formatUserProfileSummary(getUserProfileSnapshot());
+    userContextRef.current = savedProfileNote;
     const qUrl = explicitQuestionUrl || extractZhihuQuestionUrl(text) || undefined;
     dispatch({
       type: "START_ANALYZE",
@@ -568,6 +570,9 @@ export function useRoundtableController() {
         ? "刘看山正在直连读取该知乎问题并召集答主入座…"
         : "刘看山正在拆解你的问题并准备组局…",
     });
+    if (savedProfileNote) {
+      dispatch({ type: "PATCH", patch: { userContext: savedProfileNote } });
+    }
 
     const timed = createTimedFetchSignal(controller, ANALYZE_TIMEOUT_MS);
     try {
@@ -683,9 +688,10 @@ export function useRoundtableController() {
 
     const epoch = beginNewSessionEpoch();
     const keepContext = Boolean(opts?.preserveContext);
-    const activeNote = keepContext ? userContextRef.current.trim() : "";
+    const savedProfileNote = formatUserProfileSummary(getUserProfileSnapshot());
+    const activeNote = keepContext ? userContextRef.current.trim() : savedProfileNote;
     if (!keepContext) {
-      userContextRef.current = "";
+      userContextRef.current = savedProfileNote;
     }
     const hasExplicitLeaning =
       typeof opts?.initialLeaningValue === "number" && Number.isFinite(opts.initialLeaningValue);
@@ -745,6 +751,9 @@ export function useRoundtableController() {
         totalVotes: packSources.reduce((sum, s) => sum + (s.voteUpCount || 0), 0),
       },
     });
+    if (!keepContext && savedProfileNote) {
+      dispatch({ type: "PATCH", patch: { userContext: savedProfileNote } });
+    }
 
     const initialShock = opts?.initialShock;
     const shockUserTurn: RoundtableTurn | null = initialShock

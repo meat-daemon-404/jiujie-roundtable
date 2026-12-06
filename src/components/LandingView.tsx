@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { ArrowRight, Dices, Flame, Link2, RotateCcw } from "lucide-react";
+import { ArrowRight, Dices, Flame, Link2, RotateCcw, UserCheck, UserRound } from "lucide-react";
 import { MESSAGES } from "@/lib/i18n/messages";
 import { getPresetById, type StarterDilemmaMeta } from "@/lib/roundtable/presets";
 import type { ActiveRoundtableSession } from "@/lib/roundtable/session";
@@ -208,6 +208,8 @@ interface LandingViewProps {
     directConvene: boolean,
     opts?: OpenStarterOptions
   ) => void;
+  userProfileSummary?: string;
+  onOpenUserProfile?: () => void;
 }
 
 /**
@@ -236,6 +238,8 @@ export function LandingView({
   onCheckInSavedCard,
   onChangeCategoryFilter,
   onOpenStarter,
+  userProfileSummary = "",
+  onOpenUserProfile,
 }: LandingViewProps) {
   const t = MESSAGES;
   const [showAllStarters, setShowAllStarters] = useState(false);
@@ -440,6 +444,25 @@ export function LandingView({
                 <Dices className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
                 <span>手气不错 · 随机开一桌</span>
               </button>
+              {onOpenUserProfile && (
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={onOpenUserProfile}
+                  className={`tactile-btn inline-flex min-h-8 items-center gap-1 rounded-md px-2 py-1 text-xs font-medium disabled:opacity-40 ${
+                    userProfileSummary
+                      ? "bg-[#0066FF]/[0.08] text-[#0066FF] hover:bg-[#0066FF]/[0.14]"
+                      : "text-[#646A73] hover:bg-[#EBEFF5] hover:text-[#0066FF]"
+                  }`}
+                >
+                  {userProfileSummary ? (
+                    <UserCheck className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+                  ) : (
+                    <UserRound className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
+                  )}
+                  <span>{userProfileSummary ? "已记住我的基本情况" : "设置我的基本情况"}</span>
+                </button>
+              )}
               {loadingText ? (
                 <span role="status" className="text-xs font-medium text-[#0066FF]">
                   {loadingText}
@@ -464,6 +487,22 @@ export function LandingView({
             </button>
           </div>
         </div>
+
+        {userProfileSummary && onOpenUserProfile && (
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-[4px] border border-[#DCE8FF] bg-[#F5F9FF] px-3 py-1.5 text-xs text-[#373A40]">
+            <span className="min-w-0 flex-1 truncate">
+              <span className="font-semibold text-[#0066FF]">开桌自动带入你的情况：</span>
+              {userProfileSummary}
+            </span>
+            <button
+              type="button"
+              onClick={onOpenUserProfile}
+              className="shrink-0 font-medium text-[#0066FF] hover:underline"
+            >
+              修改
+            </button>
+          </div>
+        )}
 
         {detectedQuestionUrl && (
           <div className="mt-2 flex items-center gap-1.5 rounded-[4px] bg-[#0066FF]/[0.08] px-3 py-1.5 text-xs font-medium text-[#0066FF]">
