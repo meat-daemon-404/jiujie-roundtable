@@ -91,6 +91,9 @@ const FEATURED_TOPICS: readonly FeaturedRoundtableTopic[] = [
 
 const FEATURED_TOPIC_ID_SET = new Set<string>(FEATURED_TOPICS.map((t) => t.id));
 
+/** Clockwise pointer angle (deg from 12 o'clock) for Top-Left / Top-Right / Bottom-Left / Bottom-Right */
+const SEAT_DIAL_ANGLES = [-45, 45, -135, 135] as const;
+
 const SENTIMENT_META: Record<
   ExperienceRecord["outcomeSentiment"],
   { label: string; badgeClass: string }
@@ -529,99 +532,198 @@ export function LandingView({
                   </div>
                 </div>
 
-                {/* Compact 4-Seat Author Switcher Strip */}
-                <div className="mt-3 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-                  {featuredSeats.map((seat, idx) => {
-                    const isActive = idx === safeSeatIdx;
-                    const votes = seat.experiences[0]?.source.voteUpCount ?? 0;
-                    return (
-                      <button
-                        key={seat.seatId}
-                        type="button"
-                        aria-pressed={isActive}
-                        onClick={() => {
-                          setIsAutoPlaying(false);
-                          setActiveSeatIdx(idx);
-                        }}
-                        className={`tactile-btn flex min-w-0 items-center gap-1.5 rounded-[4px] border px-2 py-1.5 text-left transition-[border-color,background-color] ${
-                          isActive
-                            ? "border-[#0066FF] bg-[#F5F9FF]"
-                            : "border-[#EBEBEB] bg-white hover:border-[#0066FF]/40 hover:bg-[#FAFBFD]"
-                        }`}
-                      >
-                        <SeatAvatar index={idx} name={seat.label} size={22} speaking={isActive} />
-                        <div className="min-w-0 flex-1">
-                          <p
-                            className={`truncate text-[12px] leading-tight ${
-                              isActive ? "font-semibold text-[#0066FF]" : "font-medium text-[#191B1F]"
+                {/* Compact Native-Zhihu Circular Roundtable (Left) + Active Veteran Quote (Right) */}
+                <div className="mt-3 flex flex-col items-center gap-4 sm:flex-row sm:items-center">
+                  {/* Left: Compact 4-Seat Circular Roundtable Stage */}
+                  <div className="relative w-full max-w-[272px] shrink-0 sm:w-[258px]">
+                    {/* Subtle Circular Orbit Ring Connecting All 4 Seats Around the Table */}
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 258 176"
+                      fill="none"
+                      className="pointer-events-none absolute inset-0 h-full w-full"
+                    >
+                      <circle
+                        cx="129"
+                        cy="88"
+                        r="68"
+                        stroke="#E2ECFF"
+                        strokeWidth="1.25"
+                        strokeDasharray="3 3"
+                      />
+                    </svg>
+
+                    {/* Top 2 Seats */}
+                    <div className="relative z-10 grid grid-cols-2 gap-2">
+                      {[0, 1].map((idx) => {
+                        const seat = featuredSeats[idx];
+                        if (!seat) return null;
+                        const isActive = idx === safeSeatIdx;
+                        const votes = seat.experiences[0]?.source.voteUpCount ?? 0;
+                        return (
+                          <button
+                            key={seat.seatId}
+                            type="button"
+                            aria-pressed={isActive}
+                            onClick={() => {
+                              setIsAutoPlaying(false);
+                              setActiveSeatIdx(idx);
+                            }}
+                            className={`tactile-btn flex min-w-0 items-center gap-1.5 rounded-md border px-2 py-1.5 text-left transition-[border-color,background-color,box-shadow] ${
+                              isActive
+                                ? "border-[#0066FF] bg-[#F2F7FF] shadow-[0_0_0_2px_rgba(0,102,255,0.14)]"
+                                : "border-[#EBEBEB] bg-white hover:border-[#0066FF]/45 hover:bg-[#FAFBFD]"
                             }`}
                           >
-                            {seat.label}
-                          </p>
-                          <p className="mt-0.5 truncate text-[10.5px] tabular-nums text-[#8590A6]">
-                            {votes > 0 ? `▲ ${votes} 赞` : seat.stanceTag}
-                          </p>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
+                            <SeatAvatar index={idx} name={seat.label} size={22} speaking={isActive} />
+                            <div className="min-w-0 flex-1">
+                              <p
+                                className={`truncate text-[11.5px] leading-tight ${
+                                  isActive ? "font-semibold text-[#0066FF]" : "font-medium text-[#191B1F]"
+                                }`}
+                              >
+                                {seat.label}
+                              </p>
+                              <p className="mt-0.5 truncate text-[10px] tabular-nums text-[#8590A6]">
+                                {votes > 0 ? `▲ ${votes} 赞` : seat.stanceTag}
+                              </p>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
 
-                {/* Native Zhihu Answer Excerpt Preview */}
-                <div key={`${activeTopic.id}_${activeSeat.seatId}`} className="clash-switch-fade mt-3">
-                  <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                    <span className="font-semibold text-[#191B1F]">{activeSeat.label}</span>
-                    <span
-                      className={`rounded-[3px] px-1.5 py-0.5 text-[11px] font-medium ${activeSentiment.badgeClass}`}
-                    >
-                      {activeSentiment.label}
-                    </span>
-                    <span className="text-[#8590A6]">·</span>
-                    <span className="min-w-0 flex-1 truncate text-[#8590A6]">
-                      源自知乎原帖：《{activeSourceTitle}》
-                    </span>
+                    {/* Center Circular Round Table with Liu Kanshan + Directional Spotlight */}
+                    <div className="relative z-10 my-2 flex justify-center">
+                      <div className="relative flex h-[78px] w-[78px] flex-col items-center justify-center overflow-hidden rounded-full border border-[#0066FF]/25 bg-white text-center shadow-[0_2px_10px_-3px_rgba(0,102,255,0.18)]">
+                        <svg
+                          aria-hidden="true"
+                          viewBox="0 0 78 78"
+                          fill="none"
+                          className="pointer-events-none absolute inset-0 h-full w-full"
+                        >
+                          <circle cx="39" cy="39" r="34" stroke="#E8F0FF" strokeWidth="1" />
+                        </svg>
+                        <div
+                          aria-hidden="true"
+                          className="salon-spotlight pointer-events-none absolute inset-0 rounded-full"
+                          style={{
+                            transform: `rotate(${SEAT_DIAL_ANGLES[safeSeatIdx] ?? 0}deg)`,
+                            background:
+                              "conic-gradient(from -24deg at 50% 50%, rgba(0,102,255,0.22) 0deg, rgba(0,102,255,0.05) 36deg, transparent 52deg)",
+                          }}
+                        />
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src="/assets/kanshan/wave.gif"
+                          alt="刘看山主持圆桌"
+                          width={28}
+                          height={28}
+                          className="relative z-10 h-7 w-7 rounded-full bg-[#F2F7FF] object-contain p-0.5 ring-1 ring-[#DCE9FF]"
+                        />
+                        <span className="relative z-10 mt-0.5 text-[10px] font-semibold leading-none text-[#0066FF]">
+                          4 席圆桌
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Bottom 2 Seats */}
+                    <div className="relative z-10 grid grid-cols-2 gap-2">
+                      {[2, 3].map((idx) => {
+                        const seat = featuredSeats[idx];
+                        if (!seat) return null;
+                        const isActive = idx === safeSeatIdx;
+                        const votes = seat.experiences[0]?.source.voteUpCount ?? 0;
+                        return (
+                          <button
+                            key={seat.seatId}
+                            type="button"
+                            aria-pressed={isActive}
+                            onClick={() => {
+                              setIsAutoPlaying(false);
+                              setActiveSeatIdx(idx);
+                            }}
+                            className={`tactile-btn flex min-w-0 items-center gap-1.5 rounded-md border px-2 py-1.5 text-left transition-[border-color,background-color,box-shadow] ${
+                              isActive
+                                ? "border-[#0066FF] bg-[#F2F7FF] shadow-[0_0_0_2px_rgba(0,102,255,0.14)]"
+                                : "border-[#EBEBEB] bg-white hover:border-[#0066FF]/45 hover:bg-[#FAFBFD]"
+                            }`}
+                          >
+                            <SeatAvatar index={idx} name={seat.label} size={22} speaking={isActive} />
+                            <div className="min-w-0 flex-1">
+                              <p
+                                className={`truncate text-[11.5px] leading-tight ${
+                                  isActive ? "font-semibold text-[#0066FF]" : "font-medium text-[#191B1F]"
+                                }`}
+                              >
+                                {seat.label}
+                              </p>
+                              <p className="mt-0.5 truncate text-[10px] tabular-nums text-[#8590A6]">
+                                {votes > 0 ? `▲ ${votes} 赞` : seat.stanceTag}
+                              </p>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                  <p className="mt-1.5 line-clamp-2 text-[14.5px] leading-[1.68] text-[#191B1F]">
-                    “{activeExcerpt}”
-                  </p>
-                </div>
 
-                {/* Native Zhihu Feed Bottom Action Row */}
-                <div className="mt-3 flex flex-wrap items-center gap-3">
-                  <button
-                    type="button"
-                    disabled={isBusy}
-                    onClick={() => onOpenStarter(activeTopic.id, true)}
-                    className="tactile-btn inline-flex min-h-8 items-center gap-1.5 rounded-[3px] bg-[#0066FF]/[0.08] px-3 py-1 text-xs font-semibold text-[#0066FF] hover:bg-[#0066FF] hover:text-white disabled:opacity-50"
-                  >
-                    <span aria-hidden="true" className="text-[10px] leading-none">
-                      ▲
-                    </span>
-                    <span>进入圆桌</span>
-                    {activeVotes > 0 && (
-                      <span className="tabular-nums opacity-85">{activeVotes}</span>
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={isBusy}
-                    onClick={() =>
-                      onOpenStarter(activeTopic.id, true, {
-                        initialShock: {
-                          id: activeTopic.shock.id,
-                          title: activeTopic.shock.title,
-                          prompt: activeTopic.shock.prompt,
-                        },
-                      })
-                    }
-                    className="tactile-btn inline-flex min-h-8 items-center gap-1 rounded-[3px] px-1.5 py-1 text-xs font-medium text-[#646A73] hover:bg-[#FFF6F0] hover:text-[#D94E00] disabled:opacity-50"
-                  >
-                    <Flame className="h-3.5 w-3.5 shrink-0 text-[#FF6A00]" strokeWidth={2} aria-hidden="true" />
-                    <span>砸黑天鹅：{activeTopic.shock.shortTitle}</span>
-                  </button>
-                  <span className="hidden text-xs text-[#8590A6] sm:inline">
-                    刘看山主持 · 4 席原帖可溯源
-                  </span>
+                  {/* Right: Active Veteran Voice + Native Zhihu Action Row */}
+                  <div className="flex min-w-0 w-full flex-1 flex-col justify-between self-stretch border-t border-[#F0F2F7] pt-3 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-4">
+                    <div key={`${activeTopic.id}_${activeSeat.seatId}`} className="clash-switch-fade">
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                        <span className="font-semibold text-[#191B1F]">{activeSeat.label}</span>
+                        <span
+                          className={`rounded-[3px] px-1.5 py-0.5 text-[11px] font-medium ${activeSentiment.badgeClass}`}
+                        >
+                          {activeSentiment.label}
+                        </span>
+                        {activeVotes > 0 && (
+                          <span className="ml-auto text-[11px] font-medium tabular-nums text-[#8590A6]">
+                            ▲ {activeVotes} 赞同
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-1.5 line-clamp-3 text-[14px] leading-[1.68] text-[#191B1F]">
+                        “{activeExcerpt}”
+                      </p>
+                      <p className="mt-1.5 truncate text-[11.5px] text-[#8590A6]">
+                        源自知乎原帖：《{activeSourceTitle}》
+                      </p>
+                    </div>
+
+                    {/* Native Zhihu Feed Bottom Action Row */}
+                    <div className="mt-3 flex flex-wrap items-center gap-2.5">
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => onOpenStarter(activeTopic.id, true)}
+                        className="tactile-btn inline-flex min-h-8 items-center gap-1.5 rounded-[3px] bg-[#0066FF]/[0.08] px-3 py-1 text-xs font-semibold text-[#0066FF] hover:bg-[#0066FF] hover:text-white disabled:opacity-50"
+                      >
+                        <span aria-hidden="true" className="text-[10px] leading-none">
+                          ▲
+                        </span>
+                        <span>进入圆桌</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() =>
+                          onOpenStarter(activeTopic.id, true, {
+                            initialShock: {
+                              id: activeTopic.shock.id,
+                              title: activeTopic.shock.title,
+                              prompt: activeTopic.shock.prompt,
+                            },
+                          })
+                        }
+                        className="tactile-btn inline-flex min-h-8 items-center gap-1 rounded-[3px] px-1.5 py-1 text-xs font-medium text-[#646A73] hover:bg-[#FFF6F0] hover:text-[#D94E00] disabled:opacity-50"
+                      >
+                        <Flame className="h-3.5 w-3.5 shrink-0 text-[#FF6A00]" strokeWidth={2} aria-hidden="true" />
+                        <span>砸黑天鹅：{activeTopic.shock.shortTitle}</span>
+                      </button>
+                    </div>
+                  </div>
                 </div>
               </article>
             )}
