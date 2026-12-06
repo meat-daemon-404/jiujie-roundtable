@@ -87,12 +87,11 @@
   display: none;
 }
 
-/* Wave 28 Deep-Sapphire Zhihu Night Roundtable Hero Stage */
-.hero-stage-surface {
+/* Wave 29 Light-Mode Native Zhihu Hero Corner Wash */
+.zhihu-hero-wash {
   background:
-    radial-gradient(ellipse 65% 80% at 88% 12%, rgba(56, 189, 248, 0.22), transparent 62%),
-    radial-gradient(ellipse 55% 65% at 12% 100%, rgba(0, 102, 255, 0.28), transparent 64%),
-    linear-gradient(135deg, #07142e 0%, #0c2559 52%, #0052d9 100%);
+    radial-gradient(ellipse 60% 70% at 96% 4%, rgba(0, 102, 255, 0.048), transparent 65%),
+    #ffffff;
 }
 
 @keyframes heroLivePulse {

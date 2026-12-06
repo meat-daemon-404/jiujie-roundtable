@@ -21,17 +21,18 @@ export interface HotDilemmaItem {
 interface HeroClashTopic {
   id: string;
   tabLabel: string;
-  title: string;
-  shockLabel: string;
+  shockShort: string;
+  blueLabel: string;
+  redLabel: string;
   seatA: {
     label: string;
-    stance: string;
+    outcome: string;
     votes: number;
     quote: string;
   };
   seatB: {
     label: string;
-    stance: string;
+    outcome: string;
     votes: number;
     quote: string;
   };
@@ -44,19 +45,20 @@ interface HeroClashTopic {
 const HERO_CLASH_TOPICS: readonly HeroClashTopic[] = [
   {
     id: "ky-vs-work",
-    tabLabel: "考研/工作/考公",
-    title: "双非计算机大三：考研、工作还是考公？",
-    shockLabel: "二战落榜且应届身份过期",
+    tabLabel: "考研/考公",
+    shockShort: "二战落榜无应届",
+    blueLabel: "冲一把 · 社招翻身",
+    redLabel: "泼冷水 · 应届过期",
     seatA: {
       label: "二战逆袭大厂",
-      stance: "考研翻身 · 进大厂",
+      outcome: "进大厂",
       votes: 135,
       quote:
         "“社招跳槽拿了几家大厂 offer，总包 50 万左右，已经完全释怀当年没考上研的遗憾了，上了研校招也未必拿到。”",
     },
     seatB: {
       label: "考公三年未果",
-      stance: "听家考公 · 仍待业",
+      outcome: "仍待业",
       votes: 27,
       quote:
         "“表妹专升本考公考编三年至今未上岸——三年应届生身份耗完后，最怕的不是慢一点，而是哪条路都难回头。”",
@@ -64,19 +66,20 @@ const HERO_CLASH_TOPICS: readonly HeroClashTopic[] = [
   },
   {
     id: "bigtech-vs-soe",
-    tabLabel: "大厂 vs 国企",
-    title: "大厂高薪加班 vs 国企低薪稳定",
-    shockLabel: "入职半年部门裁撤缩编",
+    tabLabel: "大厂/国企",
+    shockShort: "入职半年裁员",
+    blueLabel: "劝逃离 · 国企内耗",
+    redLabel: "泼冷水 · 跳槽后悔",
     seatA: {
       label: "后悔进国企",
-      stance: "选国企 · 内耗想逃",
+      outcome: "内耗想逃",
       votes: 799,
       quote:
         "“想在温室里用不多的想法和激情实现工作的正面意义，却在一件件没有结果和落地的专项工作中燃烧殆尽。”",
     },
     seatB: {
       label: "跳槽后悔者",
-      stance: "选大厂 · 后悔跳槽",
+      outcome: "后悔跳槽",
       votes: 205,
       quote:
         "“以前在垄断国企工作数年，在职时一个个都在吐槽，真正离职后就没几个不后悔的，还有托关系又回来的。”",
@@ -84,19 +87,20 @@ const HERO_CLASH_TOPICS: readonly HeroClashTopic[] = [
   },
   {
     id: "sz-vs-hometown",
-    tabLabel: "留深圳 vs 回二线",
-    title: "深圳工作三年：留湾区还是回二线省会？",
-    shockLabel: "二线薪资腰斩且岗位锐减",
+    tabLabel: "深圳/二线",
+    shockShort: "二线薪资腰斩",
+    blueLabel: "离开深 · 卖房定居",
+    redLabel: "泼冷水 · 三年返深",
     seatA: {
       label: "卖房回济南",
-      stance: "离开深圳 · 不后悔",
+      outcome: "不后悔",
       votes: 207,
       quote:
         "“在深圳待了 13 年，前几天回去卖掉了攒了小半辈子的房子。落户济南满 2 年，再坐上深圳 5 号线，心里已经很笃定。”",
     },
     seatB: {
       label: "深郑往返者",
-      stance: "回省会 · 三年后返深",
+      outcome: "三年后返深",
       votes: 143,
       quote:
         "“深圳打拼 6 年后回郑州发展，结果现实给了当头一棒——郑州 3 年的工作经历很曲折，最后还是重新回到深圳。”",
@@ -168,8 +172,8 @@ interface LandingViewProps {
 
 /**
  * Stage 1 homepage landing view:
- * 1) Full-width deep-sapphire "Zhihu Night Roundtable" Hero Stage (composer + interactive 3-topic clash theater)
- * 2) Clean 2-column Zhihu community feed (left 8-col archive + tabbed starter feed, right 4-col Hot List + 3-step guide)
+ * 1) 100% Native Light-Mode Zhihu Feature Hero Card (left ask composer + right Red-vs-Blue PK live clash card)
+ * 2) Clean 2-column Zhihu #F6F6F6 community feed (left 8-col archive + tabbed starter feed, right 4-col Hot List + 3-step guide)
  */
 export function LandingView({
   rawInput,
@@ -197,6 +201,13 @@ export function LandingView({
   const [activeTopicIdx, setActiveTopicIdx] = useState(0);
 
   const activeTopic = HERO_CLASH_TOPICS[activeTopicIdx] ?? HERO_CLASH_TOPICS[0];
+  const totalVotes = Math.max(1, activeTopic.seatA.votes + activeTopic.seatB.votes);
+  const blueShare = Math.min(
+    70,
+    Math.max(30, Math.round((activeTopic.seatA.votes / totalVotes) * 100))
+  );
+  const redShare = 100 - blueShare;
+
   const canCollapseStarters = categoryFilter === "ALL" && filteredStarters.length > 4;
   const visibleStarters =
     canCollapseStarters && !showAllStarters ? filteredStarters.slice(0, 4) : filteredStarters;
@@ -237,53 +248,54 @@ export function LandingView({
         </div>
       )}
 
-      {/* === 1. FULL-WIDTH "ZHIHU NIGHT ROUNDTABLE" HERO STAGE CARD === */}
+      {/* === 1. NATIVE LIGHT-MODE ZHIHU FEATURE HERO CARD (RED-VS-BLUE PK STAGE) === */}
       <section
         aria-label="纠结圆桌主舞台"
-        className="hero-stage-surface relative overflow-hidden rounded-2xl border border-[#1E3A8A]/45 p-5 shadow-[0_20px_50px_-24px_rgba(7,20,46,0.68)] sm:p-7"
+        className="zhihu-hero-wash overflow-hidden rounded-xl border border-[#EBEBEB] shadow-[0_2px_12px_rgba(18,18,18,0.06)]"
       >
-        {/* Subtle decorative concentric 4-seat roundtable rings */}
-        <svg
+        {/* Signature crisp 3px top Zhihu Blue bar */}
+        <div
           aria-hidden="true"
-          viewBox="0 0 420 420"
-          fill="none"
-          className="pointer-events-none absolute -top-24 -right-24 h-[420px] w-[420px] opacity-[0.14]"
-        >
-          <circle cx="210" cy="210" r="185" stroke="#BAE6FD" strokeWidth="1" strokeDasharray="4 6" />
-          <circle cx="210" cy="210" r="136" stroke="#FFFFFF" strokeWidth="1" />
-          <circle cx="210" cy="210" r="88" stroke="#7DD3FC" strokeWidth="1" />
-          <circle cx="210" cy="74" r="5" fill="#7DD3FC" />
-          <circle cx="346" cy="210" r="5" fill="#FFFFFF" />
-          <circle cx="210" cy="346" r="5" fill="#7DD3FC" />
-          <circle cx="74" cy="210" r="5" fill="#FFFFFF" />
-        </svg>
+          className="h-[3px] w-full bg-gradient-to-r from-[#0066FF] via-[#1D7AFF] to-[#60A5FA]"
+        />
 
-        <div className="relative z-10 grid items-center gap-6 lg:grid-cols-12">
-          {/* LEFT 7 COLS: Editorial Hook + Floating Pure-White Command Composer */}
-          <div className="min-w-0 space-y-4 lg:col-span-7">
-            <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-white/15 bg-white/[0.08] px-3 py-1 text-[11px] font-medium text-[#E0F2FE]">
-              <span
-                aria-hidden="true"
-                className="hero-live-dot h-2 w-2 shrink-0 rounded-full bg-emerald-400"
+        <div className="grid items-center gap-6 p-5 sm:p-6 lg:grid-cols-12">
+          {/* LEFT 7 COLS: Crisp Zhihu Editorial + Signature Zhihu Ask Box */}
+          <div className="min-w-0 space-y-3.5 lg:col-span-7">
+            {/* Top identity row: Liu Kanshan + native Zhihu Blue live pill */}
+            <div className="flex flex-wrap items-center gap-2.5">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/assets/kanshan/wave.gif"
+                alt="刘看山主持"
+                width={42}
+                height={42}
+                className="h-[42px] w-[42px] shrink-0 rounded-lg border border-[#DCE9FF] bg-[#F2F7FF] object-contain p-0.5"
               />
-              <span className="truncate">知乎实时答主圆桌 · 4 席同桌交锋 · 逐句溯源原帖</span>
+              <span className="inline-flex max-w-full items-center gap-1.5 rounded-[4px] bg-[#0066FF]/[0.08] px-2.5 py-1 text-[11px] font-medium text-[#0066FF]">
+                <span
+                  aria-hidden="true"
+                  className="hero-live-dot h-1.5 w-1.5 shrink-0 rounded-full bg-[#0066FF]"
+                />
+                <span className="truncate">实时答主圆桌 · 4 席同桌交锋 · 逐句溯源原帖</span>
+              </span>
             </div>
 
             <div>
-              <h2 className="font-editorial text-[26px] font-extrabold leading-[1.22] tracking-[-0.02em] text-white sm:text-[32px]">
+              <h2 className="font-editorial text-[25px] font-extrabold leading-[1.22] tracking-[-0.02em] text-[#191B1F] sm:text-[30px]">
                 <span className="block">{t.heroTitle1}</span>
                 <span className="block">
-                  请 4 位知乎过来人
-                  <span className="text-[#7DD3FC]">同桌当面吵给你看</span>
+                  请 4 位过来人
+                  <span className="text-[#0066FF]">同桌当面吵给你看</span>
                 </span>
               </h2>
-              <p className="mt-2.5 text-[13.5px] leading-relaxed text-white/80">
-                告别冷冰冰的 AI 摘要——真实答主围桌对线、砸入黑天鹅变量压测，5 分钟带走逐句可溯源的个人决策卡。
+              <p className="mt-2 text-[13.5px] leading-relaxed text-[#646A73]">
+                告别冷冰冰的 AI 摘要——从知乎拉出走过不同结局的真实答主围桌对线，砸入黑天鹅压测，5 分钟带走个人决策卡。
               </p>
             </div>
 
-            {/* Elevated Pure-White Command Composer */}
-            <div className="rounded-xl bg-white p-3 shadow-[0_14px_38px_rgba(3,10,28,0.36)] ring-1 ring-white/20">
+            {/* Authentic Zhihu Ask Composer */}
+            <div className="mt-4 rounded-lg border border-[#DCDFE6] bg-[#F6F7F9] p-3 transition-[border-color,background-color,box-shadow] focus-within:border-[#0066FF] focus-within:bg-white focus-within:shadow-[0_0_0_3px_rgba(0,102,255,0.10)]">
               <label htmlFor="dilemma-input" className="sr-only">
                 {t.inputLabel}
               </label>
@@ -300,7 +312,7 @@ export function LandingView({
                   }
                 }}
                 placeholder={t.inputPlaceholder}
-                className="w-full resize-none border-0 bg-transparent px-1 py-0.5 text-[14px] leading-[1.6] text-[#191B1F] placeholder:text-[#646A73] focus:outline-none"
+                className="w-full resize-none border-0 bg-transparent px-0.5 py-0.5 text-[14px] leading-[1.6] text-[#191B1F] placeholder:text-[#646A73] focus:outline-none"
               />
 
               {detectedQuestionUrl && (
@@ -310,7 +322,7 @@ export function LandingView({
                 </div>
               )}
 
-              <div className="mt-2 flex flex-col gap-2 border-t border-[#F0F2F7] pt-2.5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="mt-2 flex flex-col gap-2 border-t border-[#E6E8EE] pt-2.5 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex flex-wrap items-center gap-2.5">
                   <button
                     type="button"
@@ -320,7 +332,7 @@ export function LandingView({
                       onChangeRawInput(SAMPLE_ZHIHU_QUESTION_INPUT);
                       document.getElementById("dilemma-input")?.focus();
                     }}
-                    className="tactile-btn inline-flex min-h-8 items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-[#646A73] hover:bg-[#F6F7F9] hover:text-[#0066FF] disabled:opacity-40"
+                    className="tactile-btn inline-flex min-h-8 items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-[#646A73] hover:bg-[#EBEFF5] hover:text-[#0066FF] disabled:opacity-40"
                   >
                     <Link2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
                     <span>粘贴一条知乎问题试试</span>
@@ -350,43 +362,32 @@ export function LandingView({
               </div>
             </div>
 
-            {/* Secondary Action + Trust Row on Sapphire Stage */}
+            {/* Slim footer row beneath composer */}
             <div className="flex flex-wrap items-center justify-between gap-2.5 pt-0.5">
               <button
                 type="button"
                 disabled={isBusy}
                 onClick={onRandomStarter}
-                className="tactile-btn inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-medium text-white hover:bg-white/20 disabled:opacity-40"
+                className="tactile-btn inline-flex min-h-8 items-center gap-1.5 rounded-[4px] bg-[#0066FF]/[0.08] px-3 py-1.5 text-xs font-medium text-[#0066FF] hover:bg-[#0066FF] hover:text-white disabled:opacity-40"
               >
-                <Dices className="h-3.5 w-3.5 shrink-0 text-[#7DD3FC]" strokeWidth={1.9} aria-hidden="true" />
+                <Dices className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
                 <span>手气不错 · 随机开一桌</span>
               </button>
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-medium text-white/80">
-                <span>直连知乎原帖</span>
-                <span aria-hidden="true" className="text-white/40">
-                  ·
-                </span>
-                <span>4 席不同结局</span>
-                <span aria-hidden="true" className="text-white/40">
-                  ·
-                </span>
-                <span>可导出决策卡</span>
-              </div>
+              <p className="text-[11px] font-medium text-[#646A73]">
+                直连知乎原帖 · 支持贴问题链接 · 可导出决策卡
+              </p>
             </div>
           </div>
 
-          {/* RIGHT 5 COLS: Interactive 3-Topic Live Clash Theater */}
+          {/* RIGHT 5 COLS: Authentic Light-Mode "知乎红蓝 PK · 实时交锋卡" */}
           <div className="min-w-0 lg:col-span-5">
-            <div className="rounded-xl border border-white/15 bg-white/[0.08] p-4 backdrop-blur-md">
-              {/* Interactive 3-Topic Switcher Pills */}
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold tracking-wide text-[#BAE6FD]">
-                  此刻桌边正在交锋
-                </span>
+            <div className="rounded-xl border border-[#E6ECF5] bg-[#F7F9FC] p-4">
+              {/* Compact 1-row Zhihu Blue-Underline 3-Topic Tabs */}
+              <div className="flex items-center justify-between gap-2 border-b border-[#E6ECF5]">
                 <div
                   role="tablist"
                   aria-label="切换热门交锋议题"
-                  className="flex flex-wrap items-center gap-1"
+                  className="flex min-w-0 items-center gap-4 sm:gap-5"
                 >
                   {HERO_CLASH_TOPICS.map((topic, idx) => {
                     const isActive = idx === activeTopicIdx;
@@ -397,119 +398,128 @@ export function LandingView({
                         role="tab"
                         aria-selected={isActive}
                         onClick={() => setActiveTopicIdx(idx)}
-                        className={`tactile-btn min-h-8 rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
+                        className={`relative min-h-8 shrink-0 whitespace-nowrap pb-2 text-xs transition-colors ${
                           isActive
-                            ? "bg-white font-semibold text-[#0B2252] shadow-xs"
-                            : "bg-white/[0.08] text-white/80 hover:bg-white/15 hover:text-white"
+                            ? "font-semibold text-[#0066FF]"
+                            : "font-medium text-[#646A73] hover:text-[#191B1F]"
                         }`}
                       >
-                        {topic.tabLabel}
+                        <span>{topic.tabLabel}</span>
+                        {isActive && (
+                          <span
+                            aria-hidden="true"
+                            className="absolute inset-x-0 bottom-0 h-[2px] rounded-t-sm bg-[#0066FF]"
+                          />
+                        )}
                       </button>
                     );
                   })}
                 </div>
+                <span className="hidden shrink-0 pb-2 text-[11px] font-medium text-[#646A73] sm:inline">
+                  红蓝交锋
+                </span>
               </div>
 
-              {/* Animated Clash Preview Content */}
+              {/* Animated PK Clash Content */}
               <div key={activeTopic.id} className="clash-switch-fade mt-3 space-y-2.5">
-                {/* Liu Kanshan Host Row */}
-                <div className="flex items-center gap-2.5">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src="/assets/kanshan/wave.gif"
-                    alt="刘看山主持"
-                    width={38}
-                    height={38}
-                    className="h-[38px] w-[38px] shrink-0 rounded-full bg-white/95 object-contain p-0.5 ring-2 ring-white/30"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-[11px] font-medium text-[#7DD3FC]">刘看山主持</span>
-                      <span className="rounded bg-white/15 px-1.5 py-0.5 text-[11px] font-medium text-white/90">
-                        4 席原帖包
-                      </span>
-                    </div>
-                    <p className="mt-0.5 truncate text-xs font-bold text-white">
-                      {activeTopic.title}
-                    </p>
+                {/* Signature Zhihu Red-vs-Blue PK Tension Bar */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-semibold">
+                    <span className="truncate text-[#0066FF]">{activeTopic.blueLabel}</span>
+                    <span className="truncate text-right text-[#F1403C]">
+                      {activeTopic.redLabel}
+                    </span>
+                  </div>
+                  <div
+                    aria-hidden="true"
+                    className="flex h-1.5 w-full overflow-hidden rounded-full bg-[#E6ECF5]"
+                  >
+                    <span
+                      className="h-full bg-[#0066FF] transition-[width] duration-300"
+                      style={{ width: `${blueShare}%` }}
+                    />
+                    <span className="w-[2px] shrink-0 bg-white" />
+                    <span
+                      className="h-full bg-[#F1403C] transition-[width] duration-300"
+                      style={{ width: `${redShare}%` }}
+                    />
                   </div>
                 </div>
 
-                {/* Seat A Quote Bubble */}
-                <div className="rounded-lg border border-white/12 bg-[#07142E]/45 p-3">
+                {/* Mini Answer Card 1 (Blue Side) */}
+                <div className="rounded-lg border border-[#EBEBEB] border-l-[3px] border-l-[#0066FF] bg-white px-3.5 py-2.5 shadow-[0_1px_2px_rgba(18,18,18,0.04)]">
                   <div className="flex flex-wrap items-center justify-between gap-1.5">
                     <div className="flex min-w-0 items-center gap-1.5">
-                      <span className="truncate text-xs font-bold text-white">
+                      <span className="truncate text-xs font-semibold text-[#191B1F]">
                         {activeTopic.seatA.label}
                       </span>
-                      <span className="shrink-0 rounded bg-[#38BDF8]/15 px-1.5 py-0.5 text-[11px] font-medium text-[#BAE6FD]">
-                        {activeTopic.seatA.stance}
+                      <span className="shrink-0 rounded-[4px] bg-[#F6F7F9] px-1.5 py-0.5 text-[11px] font-medium text-[#646A73]">
+                        {activeTopic.seatA.outcome}
                       </span>
                     </div>
-                    <span className="inline-flex shrink-0 items-center gap-1 rounded-[4px] bg-[#0066FF]/40 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-[#E0F2FE]">
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-[4px] bg-[#0066FF]/[0.08] px-2 py-0.5 text-[11px] font-medium tabular-nums text-[#0066FF]">
                       <span aria-hidden="true" className="text-[9px] leading-none">
                         ▲
                       </span>
-                      <span>{activeTopic.seatA.votes}</span>
+                      <span>赞同 {activeTopic.seatA.votes}</span>
                     </span>
                   </div>
-                  <p className="mt-1.5 line-clamp-2 text-[12.5px] leading-[1.58] text-white/90">
+                  <p className="mt-1.5 line-clamp-2 text-[12.5px] leading-[1.58] text-[#373A40]">
                     {activeTopic.seatA.quote}
                   </p>
                 </div>
 
-                {/* Glowing VS Divider */}
-                <div className="flex items-center gap-2.5" aria-hidden="true">
-                  <span className="h-px flex-1 bg-white/15" />
-                  <span className="font-mono text-[11px] font-bold tracking-widest text-[#7DD3FC]">
+                {/* Centered Sharp VS Divider */}
+                <div className="flex items-center gap-2" aria-hidden="true">
+                  <span className="h-px flex-1 bg-[#E6ECF5]" />
+                  <span className="inline-flex h-5 items-center rounded-full border border-[#E6ECF5] bg-white px-2 font-mono text-[11px] font-bold tracking-wider text-[#646A73]">
                     VS
                   </span>
-                  <span className="h-px flex-1 bg-white/15" />
+                  <span className="h-px flex-1 bg-[#E6ECF5]" />
                 </div>
 
-                {/* Seat B Quote Bubble */}
-                <div className="rounded-lg border border-white/12 bg-[#07142E]/45 p-3">
+                {/* Mini Answer Card 2 (Red/Coral Side) */}
+                <div className="rounded-lg border border-[#EBEBEB] border-l-[3px] border-l-[#F1403C] bg-white px-3.5 py-2.5 shadow-[0_1px_2px_rgba(18,18,18,0.04)]">
                   <div className="flex flex-wrap items-center justify-between gap-1.5">
                     <div className="flex min-w-0 items-center gap-1.5">
-                      <span className="truncate text-xs font-bold text-white">
+                      <span className="truncate text-xs font-semibold text-[#191B1F]">
                         {activeTopic.seatB.label}
                       </span>
-                      <span className="shrink-0 rounded bg-[#F59E0B]/15 px-1.5 py-0.5 text-[11px] font-medium text-[#FDE68A]">
-                        {activeTopic.seatB.stance}
+                      <span className="shrink-0 rounded-[4px] bg-[#F6F7F9] px-1.5 py-0.5 text-[11px] font-medium text-[#646A73]">
+                        {activeTopic.seatB.outcome}
                       </span>
                     </div>
-                    <span className="inline-flex shrink-0 items-center gap-1 rounded-[4px] bg-[#0066FF]/40 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-[#E0F2FE]">
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-[4px] bg-[#F1403C]/[0.08] px-2 py-0.5 text-[11px] font-medium tabular-nums text-[#F1403C]">
                       <span aria-hidden="true" className="text-[9px] leading-none">
                         ▲
                       </span>
-                      <span>{activeTopic.seatB.votes}</span>
+                      <span>赞同 {activeTopic.seatB.votes}</span>
                     </span>
                   </div>
-                  <p className="mt-1.5 line-clamp-2 text-[12.5px] leading-[1.58] text-white/90">
+                  <p className="mt-1.5 line-clamp-2 text-[12.5px] leading-[1.58] text-[#373A40]">
                     {activeTopic.seatB.quote}
                   </p>
                 </div>
 
-                {/* High-Voltage Dual CTA Row */}
-                <div className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-[auto_minmax(0,1fr)]">
+                {/* Bottom Dual Action Row — zero ellipsis truncation at 1440px and 375px */}
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
                   <button
                     type="button"
                     disabled={isBusy}
                     onClick={() => onOpenStarter(activeTopic.id, true)}
-                    className="tactile-btn inline-flex min-h-9 items-center justify-center gap-1 rounded-lg bg-white px-3 py-2 text-xs font-semibold text-[#0B2252] hover:bg-[#EFF6FF] disabled:opacity-50"
+                    className="tactile-btn inline-flex min-h-9 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-md bg-[#0066FF] px-3 py-2 text-xs font-semibold text-white hover:bg-[#005CE6] disabled:opacity-50"
                   >
-                    <span>0ms 围观这场交锋</span>
+                    <span>0ms 围观交锋</span>
                     <ArrowRight className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
                   </button>
                   <button
                     type="button"
                     disabled={isBusy}
-                    title={`砸入黑天鹅变数：${activeTopic.shockLabel}`}
                     onClick={() => onOpenStarter(activeTopic.id, true)}
-                    className="tactile-btn inline-flex min-h-9 items-center justify-center gap-1 rounded-lg border border-[#FF9F43]/40 bg-[#FF6A00]/20 px-2.5 py-2 text-xs font-medium text-[#FFD8B0] hover:bg-[#FF6A00]/35 disabled:opacity-50"
+                    className="tactile-btn inline-flex min-h-9 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-[#FFD6BF] bg-[#FFF6F0] px-2.5 py-2 text-xs font-medium text-[#D94E00] hover:bg-[#FFECE0] disabled:opacity-50"
                   >
-                    <Flame className="h-3.5 w-3.5 shrink-0 text-[#FFB76B]" strokeWidth={2} aria-hidden="true" />
-                    <span className="truncate">黑天鹅：{activeTopic.shockLabel}</span>
+                    <Flame className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+                    <span>黑天鹅：{activeTopic.shockShort}</span>
                   </button>
                 </div>
               </div>
@@ -535,7 +545,7 @@ export function LandingView({
             <div
               role="tablist"
               aria-label="精选圆桌分类"
-              className="no-scrollbar flex items-center gap-6 overflow-x-auto border-b border-[#F0F2F7] px-5"
+              className="no-scrollbar flex items-center gap-4 overflow-x-auto border-b border-[#F0F2F7] px-4 sm:gap-6 sm:px-5"
             >
               {CATEGORIES.map((cat) => {
                 const active = categoryFilter === cat.key;
@@ -572,7 +582,7 @@ export function LandingView({
                   type="button"
                   disabled={isBusy}
                   onClick={() => onOpenStarter(item.id, true)}
-                  className="group block w-full cursor-pointer px-5 py-4 text-left transition-colors hover:bg-[#FAFBFD] disabled:cursor-not-allowed disabled:opacity-40"
+                  className="group block w-full cursor-pointer px-4 py-4 text-left transition-colors hover:bg-[#FAFBFD] disabled:cursor-not-allowed disabled:opacity-40 sm:px-5"
                 >
                   <h3 className="text-[16px] font-bold leading-snug text-[#191B1F] transition-colors group-hover:text-[#0066FF]">
                     {item.title}
