@@ -358,7 +358,8 @@ function layoutPillRows(
 
 export async function downloadDecisionCardPng(
   card: DecisionCard,
-  completedActionIndices: number[] = []
+  completedActionIndices: number[] = [],
+  zhihuUserName?: string | null
 ): Promise<boolean> {
   const scale = 2;
   const width = 900;
@@ -1345,10 +1346,13 @@ export async function downloadDecisionCardPng(
       titleMaxWidth
     );
 
+    const trimmedUserName = zhihuUserName?.trim();
     ctx.fillStyle = POSTER_THEME.brassDeep;
     ctx.font = `500 13.5px ${sansFont}`;
     ctx.fillText(
-      `2026 知乎黑客松 S3 · 沙龙典藏版 · ${formatPosterDate(card.generatedAt)} · 溯源 ${card.sources.length} 篇原帖`,
+      trimmedUserName
+        ? `为 ${trimmedUserName} 整理 · ${formatPosterDate(card.generatedAt)} · 溯源 ${card.sources.length} 篇原帖`
+        : `2026 知乎黑客松 S3 · 沙龙典藏版 · ${formatPosterDate(card.generatedAt)} · 溯源 ${card.sources.length} 篇原帖`,
       padding,
       93,
       titleMaxWidth

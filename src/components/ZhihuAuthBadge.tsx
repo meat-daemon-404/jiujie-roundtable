@@ -89,7 +89,14 @@ export function ZhihuAuthBadge({
     }
   };
 
-  if (!auth.loaded) return null;
+  if (!auth.loaded) {
+    return (
+      <span
+        aria-hidden="true"
+        className="inline-block h-8 w-[108px] rounded-xl border border-[#ebe1d0] bg-[#faf7f2]/80"
+      />
+    );
+  }
 
   if (auth.authenticated && auth.user) {
     const showAvatar =
@@ -121,7 +128,7 @@ export function ZhihuAuthBadge({
           className={`tactile-btn inline-flex min-h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1 disabled:opacity-40 ${
             logoutError
               ? "font-medium text-rose-700 hover:bg-rose-50 hover:text-rose-800"
-              : "text-[#6c655d] hover:bg-[#f4ece0]/80 hover:text-[#1c1917]"
+              : "text-[#575049] hover:bg-[#f4ece0]/80 hover:text-[#1c1917]"
           }`}
         >
           <LogOut className="h-3 w-3 shrink-0" strokeWidth={1.85} aria-hidden="true" />
@@ -135,7 +142,8 @@ export function ZhihuAuthBadge({
     return (
       <a
         href="/api/auth/zhihu/login"
-        className="tactile-btn inline-flex min-h-8 items-center gap-1.5 rounded-xl border border-[#c6d8f8] bg-[#eaf2ff]/80 px-3 py-1.5 text-xs font-semibold text-[#1763e8] hover:bg-[#dce9ff]"
+        title="登录知乎账号：自动带入个人简介匹配过来人，并署名你的专属决策卡"
+        className="tactile-btn inline-flex min-h-8 items-center gap-1.5 rounded-xl border border-[#1c1917]/20 bg-white px-3 py-1.5 text-xs font-semibold text-[#1c1917] hover:border-[#1763e8] hover:text-[#1763e8]"
       >
         <LogIn className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
         <span>知乎账号登录</span>
@@ -146,7 +154,7 @@ export function ZhihuAuthBadge({
   return (
     <span
       title="当前无需登录即可完整体验圆桌与本地档案，接入知乎 OAuth 凭证后将自动开启账号同步"
-      className="inline-flex min-h-8 items-center rounded-xl border border-[#dfd2be]/90 bg-[#faf7f2] px-3 py-1.5 text-[11px] font-medium text-[#6c655d]"
+      className="hidden min-h-8 items-center rounded-xl border border-[#dfd2be]/90 bg-[#faf7f2] px-3 py-1.5 text-[11px] font-medium text-[#6f6860] sm:inline-flex"
     >
       免登录体验中
     </span>

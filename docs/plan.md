@@ -6,6 +6,18 @@
 
 ---
 
+## 评委 30 秒速览
+
+- **公网在线体验**：[https://jiujie-roundtable.yexiangongfang.workers.dev](https://jiujie-roundtable.yexiangongfang.workers.dev)（支持 `?demo=1` 投屏大字模式与知乎账号 OAuth 一键登录）
+- **知乎 AI Works 作品页**：[https://www.zhihu.com/project/detail/60742](https://www.zhihu.com/project/detail/60742)
+- **开源代码仓库**：[https://github.com/meat-daemon-404/jiujie-roundtable](https://github.com/meat-daemon-404/jiujie-roundtable)
+- **3 步极速体验路线**：
+  1. **选一题 0ms 秒开**：在首页点击任意高频真实纠结卡片（内置真实知乎原帖包，0 等待入座），或直接粘贴一条 `zhihu.com/question/...` 链接实时拉取该题答主；
+  2. **体验圆桌交锋与压测**：点击发言里的 `[来源 · N赞]` 核验知乎原帖与客观体检 → 点「说到点上了」触发刘看山防偏听提醒 → 打开「压力沙盘」砸入现实变数看 4 席亮出原帖抗压底线；
+  3. **30 秒个人决策卡**：一键生成带心路折线、今晚 15 分钟行动清单与过来人时间胶囊的决策卡，支持导出 2× 高清杂志海报与 7 日 `.ics` 复盘日历。
+
+---
+
 ## 一、核心创作思路、目标用户与真实痛点
 
 ### 真实痛点
@@ -46,7 +58,7 @@
    - **首屏 30 秒核心结论层（始终展开）**：顶部杂志风黄铜徽章与三级导出栏（`保存高清海报` + `复制知乎想法 → 去知乎发想法` + `更多导出` 含 Markdown、RFC 5545 `.ics` 7 日复盘日历与干净无阴影 A4 打印/PDF），紧随「本场倾听镜像」、实时演化 **SVG 心路变化折线图**、**「共识底线 × 核心分歧本质」**、**跨刷新持久化的「今晚 15 分钟最小验证行动」**与 **Claude 风格深暖炭锚点刘看山寄语**；
    - **深度复盘档案区（双 Tab 渐进披露，A4 打印自动全展开）**：Tab 1「观点与避坑深读」收纳**过来人时间胶囊**（严禁假扮“未来的你”，只展示真实原帖实录 + 克制回望提醒 + 原帖直链）、路径适配、共鸣收藏、3 大避坑点、**「诚实盲区边界」**与可选「知乎直答视角」；Tab 2「原帖溯源与延伸讨论」收纳全部可点知乎原帖直链与延伸知乎问题，且全端完整适配 `public_debate`「多方观点复盘卡」语境；本地决策档案支持实时回访打卡，删除归档可通过 **Sonner Toast 一键撤销（Undo）**。
 
-**运行环境**：现代浏览器（桌面端 `1440×900` 与移动端 `375×812` 自适应，无需安装），Web 服务架构为 Next.js 16 + Node.js 无数据库写入全栈，100% 国内离线构建（零外网字体/CDN 依赖），支持知乎 AiWorks / CloudBase / 非 root Docker 单实例部署。
+**运行环境**：现代浏览器（桌面端 `1440×900` 与移动端 `375×812` 自适应，无需安装），Web 服务架构为 Next.js 16 + 无数据库写入全栈，100% 国内离线构建（零外网字体/CDN 依赖）；线上已部署于 Cloudflare Workers 边缘运行环境（`@opennextjs/cloudflare` + 无状态 HMAC 鉴权与 CDN 边缘缓存），同时提供 `output: "standalone"` 非 root Docker 单实例部署方案。
 
 ---
 
@@ -68,7 +80,7 @@
   - **20 题全量 78 条被审席位发言实测事实忠实率 96.2%（75/78，17/20 题达到 100% 忠实，审计覆盖率 100% / 0 失败）**，对极少数越界草稿触发自动硬降级提醒绝不带来源徽章上屏；
   - 结合 **Broadcast-Delay 广播延迟发射重叠流水线** + **跨单位中/阿数字防洗白守门员**，用户屏幕物理实现 **0 幻觉先行暴露、0 撤回闪烁**。
 - **响应速度**：全量 20 题实时知乎入座 **P50 = 5.31s、P90 = 5.73s**（8 场真实知乎原帖预置包走 `presetId` 真 **0ms 跳过 `/convene`** 秒开）；全 4 席首轮并发吐字 **P50 = 8.12s**（常规 2 席闪击开场仅 **~3.4–4s**，4 席并行现实变数压测仅 **~5.6s**）。
-- **工程门禁**：**27 测试集 / 229 项自动化单元测试全绿**（覆盖全部 10 条 API 路由集成测试：OAuth 64 位无损 `uid` 与 CSRF 登出、健康额度缓存与热榜冷却、`/analyze` 无条件后置安全与全链路 `history`/URL 危机护栏、跨单位中文薪资 `20k`/`2万`/`20000元` 防洗白、跨站 `isSameOriginRequest` 抗伪造 `X-Forwarded-Host`、知乎客户端有界节流防自锁与混合 TTL LRU、LLM 流式 HTTP-200 内联错误容灾、三层验席 `session-store`、预置 + `+ 自定义变数` `mode: "shock"` 4 席并行压测、iOS 1600 万像素画布保护与 CJK 避头标点、Chromium 语音分句防 15 秒卡死、RFC 5545 75 字节日历折行与防撞 UID、归档删除 Undo 恢复与多跳反代 IP 限流）+ TypeScript 严格检查 + `0` 警告 ESLint + `pnpm check:submit`（含 `DESIGN.md` / `docs/pitch-deck.html` / `docs/launch-day-kit.md` 资产核验与全仓库静态密钥零泄漏扫描）+ **9/9 `pnpm smoke:e2e` 零额度生产契约全绿** + Next.js `standalone` 离线生产构建与 `1440×900` / `375×812` 双端实机视觉验收全绿。
+- **工程门禁**：**27 测试集 / 231 项自动化单元测试全绿**（覆盖全部 10 条 API 路由集成测试：OAuth 64 位无损 `uid` 与 CSRF 登出、健康额度缓存与热榜严格分诊 + `s-maxage=3600` 保护、`/analyze` 无条件后置安全与全链路 `history`/URL 危机护栏、跨单位中文薪资 `20k`/`2万`/`20000元` 防洗白、跨站 `isSameOriginRequest` 抗伪造 `X-Forwarded-Host`、知乎客户端有界节流防自锁与混合 TTL LRU、LLM 流式 HTTP-200 内联错误容灾、三层验席 `session-store`、预置 + `+ 自定义变数` `mode: "shock"` 4 席并行压测、iOS 1600 万像素画布保护与 CJK 避头标点、Chromium 语音分句防 15 秒卡死、RFC 5545 75 字节日历折行与防撞 UID、归档删除 Undo 恢复与 Cloudflare/多跳反代 IP 限流）+ TypeScript 严格检查 + `0` 警告 ESLint + `pnpm check:submit`（含 `DESIGN.md` / `docs/pitch-deck.html` / `docs/launch-day-kit.md` 资产核验与全仓库静态密钥零泄漏扫描）+ **9/9 `pnpm smoke:e2e` 零额度生产契约全绿** + Next.js `standalone` 离线生产构建与 `1440×900` / `375×812` 双端实机视觉验收全绿。
 
 ---
 
@@ -81,7 +93,7 @@
 | **知乎热榜** `hot_list` | 100 次/天 | 首页「今日知乎热榜 · 正在热议的选择」，动态筛选热榜中的决策话题一键开桌 | 全局 60 分钟缓存（日均 ≤ 24 次）+ 60 秒失败冷却 |
 | **主题问题推荐** `question_recommendations` | 100 次/天 | 决策卡底部「延伸讨论」，并发拉取 3 个相关知乎问题，把流量自然导回知乎社区 | 30 分钟缓存 + 失败静默降级 |
 | **知乎直答** `zhida-fast-1p5` | 100 次/天 | 决策卡可选「知乎直答 · 理性补充视角」，形成“感性圆桌 + 理性直答”互补 | 用户按需勾选 + 30 分钟缓存 + 限流自动隐藏 |
-| **知乎 OAuth** + `/user` | — | 完整的 `/api/auth/zhihu/{login,callback,me,logout}` 闭环，支持 64 位 `uid` 无损解析、登录后一键带入真实 `headline` 简介做 0ms 处境匹配 | 12 月 5 日 10:00 领取凭证即启用，无状态 HMAC HttpOnly Cookie |
+| **知乎 OAuth** + `/user` | — | 完整的 `/api/auth/zhihu/{login,callback,me,logout}` 闭环，支持 64 位 `uid` 无损解析、登录后自动续接未散场圆桌、一键带入真实 `headline` 简介做 0ms 处境匹配与决策卡署名 | 线上已正式启用，无状态 HMAC HttpOnly Cookie |
 | **刘看山官方 IP 素材** | 赛期授权 | 5 套透明动图（`wave / laptop / idle / sway / dribble`）随圆桌阶段实时联动，强化陪伴温度 | 仅限赛期非商用，已附 `public/assets/kanshan/NOTICE.md` |
 
 > **离开知乎生态本产品不成立**：所有席位的人设、观点、避坑点和引用出处均 100% 源自知乎社区沉淀的真实回答与文章。

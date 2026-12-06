@@ -56,6 +56,7 @@ export function DecisionCardView({
   isDrafting = false,
   initialCompletedActions = [],
   shareDeepLink,
+  zhihuUserName = null,
   onToggleAction,
   onRecordReturnCheckIn,
   onRestart,
@@ -67,6 +68,7 @@ export function DecisionCardView({
   isDrafting?: boolean;
   initialCompletedActions?: number[];
   shareDeepLink?: string;
+  zhihuUserName?: string | null;
   onToggleAction?: (completedIndices: number[]) => void;
   onRecordReturnCheckIn?: (newLeaningValue: number) => void;
   onRestart: () => void;
@@ -90,7 +92,7 @@ export function DecisionCardView({
   }, []);
 
   const handleSavePng = async () => {
-    const ok = await downloadDecisionCardPng(card, completedIndices);
+    const ok = await downloadDecisionCardPng(card, completedIndices, zhihuUserName);
     if (ok) {
       toast.success("高清海报已保存到本地");
     } else {
@@ -124,6 +126,7 @@ export function DecisionCardView({
     .sort((a, b) => a - b);
 
   const formattedDate = formatCardDate(card.generatedAt);
+  const trimmedUserName = zhihuUserName?.trim() || "";
   const isDebate = card.topicKind === "public_debate";
   const insightsCount =
     (card.futureLetters?.length ?? 0) +
@@ -242,36 +245,22 @@ export function DecisionCardView({
         />
       )}
 
-      <section className="decision-card-printable salon-desk-card relative rounded-[28px] border-2 border-[#d4b88f]/90 bg-gradient-to-br from-[#fffdf9] via-[#fdfbf6] to-[#f4ead9] p-5 sm:p-8">
-      <span
-        aria-hidden="true"
-        className="print-hide pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-[#c89d66]/65 to-transparent"
-      />
-      {/* Subtle vintage brass corner flourishes matching the HD poster */}
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute top-3 left-3 h-3.5 w-3.5 rounded-tl-md border-t border-l border-[#c8a675]/75"
-      />
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute top-3 right-3 h-3.5 w-3.5 rounded-tr-md border-t border-r border-[#c8a675]/75"
-      />
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute bottom-3 left-3 h-3.5 w-3.5 rounded-bl-md border-b border-l border-[#c8a675]/75"
-      />
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute right-3 bottom-3 h-3.5 w-3.5 rounded-br-md border-r border-b border-[#c8a675]/75"
-      />
-
+      <section className="decision-card-printable salon-desk-card relative rounded-2xl border border-[#dfd2be] bg-[#fffdf9] p-5 sm:p-8">
       {/* Pure Editorial Magazine Masthead */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#dfd2be] pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#ebe1d0] pb-3">
         <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.08em] text-[#1763e8] uppercase">
           <Sparkles className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
           <span>ROUNDTABLE BRIEF · {isDebate ? "多方观点复盘卡" : t.cardBadge}</span>
         </span>
-        <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-medium tabular-nums text-[#8b5e2b]">
+        <span className="inline-flex flex-wrap items-center gap-1.5 font-mono text-[11px] font-medium tabular-nums text-[#8b5e2b]">
+          {trimmedUserName && (
+            <>
+              <span className="font-sans font-semibold text-[#3d3833]">为 {trimmedUserName} 整理</span>
+              <span aria-hidden="true" className="text-[#c89d66]">
+                ·
+              </span>
+            </>
+          )}
           <span>{formattedDate}</span>
           <span aria-hidden="true" className="text-[#c89d66]">
             ·
@@ -295,38 +284,36 @@ export function DecisionCardView({
       )}
 
       {listeningMirror && (
-        <div
-          className={`mt-3 rounded-xl border px-3.5 py-2 ${
-            listeningMirror.balanced
-              ? "border-emerald-200/80 bg-emerald-50/50 text-emerald-950"
-              : "border-[#e4cfab] bg-[#faf4e8]/90 text-[#5c3d14]"
-          }`}
-        >
+        <div className="mt-4 border-t border-[#ebe1d0] pt-3 text-[#3d3833]">
           <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-            <span className="inline-flex min-w-0 items-center gap-1.5 break-words text-xs font-semibold leading-snug">
-              <Eye className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+            <span className="inline-flex min-w-0 items-center gap-1.5 break-words text-xs font-semibold leading-snug text-[#1c1917]">
+              <Eye
+                className={`h-3.5 w-3.5 shrink-0 ${listeningMirror.balanced ? "text-emerald-700" : "text-[#8b5e2b]"}`}
+                strokeWidth={1.9}
+                aria-hidden="true"
+              />
               <span>{listeningMirror.headline}</span>
             </span>
             {mirrorSentimentParts.length > 0 && (
-              <span className="font-mono text-[11px] font-medium tabular-nums opacity-85">
+              <span className="font-mono text-[11px] font-medium tabular-nums text-[#6f6860]">
                 {mirrorSentimentParts.join(" · ")}
               </span>
             )}
           </div>
-          <p className="mt-0.5 break-words text-[11px] leading-relaxed opacity-85">
+          <p className="mt-1 break-words text-xs leading-relaxed text-[#575049]">
             {listeningMirror.note}
           </p>
         </div>
       )}
 
       {card.testedShocks && card.testedShocks.length > 0 && (
-        <div className="mt-3 rounded-2xl border border-amber-200/90 bg-gradient-to-r from-[#fffdf8] via-amber-50/45 to-[#fdf7eb] px-3.5 py-2.5">
+        <div className="mt-4 border-t border-[#ebe1d0] pt-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-950">
-              <Flame className="h-3.5 w-3.5 shrink-0 text-amber-700" strokeWidth={1.9} aria-hidden="true" />
-              <span>本场现实变数压测实录（按知乎原帖抗压边界）</span>
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1c1917]">
+              <Flame className="h-3.5 w-3.5 shrink-0 text-[#8b5e2b]" strokeWidth={1.9} aria-hidden="true" />
+              <span>本场现实变数压测实录</span>
             </span>
-            <span className="text-[11px] tabular-nums text-amber-800/85">
+            <span className="text-[11px] tabular-nums text-[#6f6860]">
               已推演 {card.testedShocks.length} 项极端变数
             </span>
           </div>
@@ -334,9 +321,9 @@ export function DecisionCardView({
             {card.testedShocks.map((shock, sIdx) => (
               <div
                 key={`${shock.title}_${sIdx}`}
-                className="flex flex-wrap items-center gap-1.5 rounded-xl border border-amber-200/70 bg-white/90 px-2.5 py-1.5 text-xs"
+                className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[#ebe1d0] bg-white px-3 py-2 text-xs"
               >
-                <span className="font-semibold text-stone-900">「{shock.title}」</span>
+                <span className="font-semibold text-[#1c1917]">「{shock.title}」</span>
                 {shock.reactions.map((r, rIdx) => {
                   const cleanBadge = r.badge.replace(/^(?:🛡️|⚠️|🧭|💬)\s*/u, "");
                   return (
@@ -379,7 +366,7 @@ export function DecisionCardView({
             key={`${factor}_${i}`}
             className="flex items-baseline gap-2.5 border-b border-[#ebe1d0] pb-2 text-xs"
           >
-            <span className="font-mono text-[11px] font-semibold tabular-nums text-[#9e743c]">
+            <span className="font-mono text-[11px] font-semibold tabular-nums text-[#8b5e2b]">
               {String(i + 1).padStart(2, "0")}
             </span>
             <span className="font-semibold text-[#1c1917]">{factor}</span>
@@ -390,16 +377,16 @@ export function DecisionCardView({
       {isDrafting ? (
         <div className="mt-5 space-y-4">
           {card.resonatedPoints && card.resonatedPoints.length > 0 && (
-            <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/50 p-4">
-              <h3 className="inline-flex items-center gap-1.5 text-sm font-bold text-emerald-900">
+            <div className="border-t border-[#ebe1d0] pt-4">
+              <h3 className="inline-flex items-center gap-1.5 text-sm font-bold text-[#1c1917]">
                 <Lightbulb className="h-4 w-4 shrink-0 text-emerald-700" strokeWidth={1.9} aria-hidden="true" />
                 <span>{isDebate ? "本场最具启发的一线亲历者原话" : t.resonatedSectionTitle}</span>
               </h3>
-              <ul className="mt-2 space-y-2 text-sm text-emerald-950/90">
+              <ul className="mt-2.5 space-y-2 text-sm text-[#3d3833]">
                 {card.resonatedPoints.map((pt) => (
                   <li
                     key={pt.turnId}
-                    className="rounded-xl border border-emerald-200/60 bg-[#fffdf9] px-3 py-2 text-xs leading-relaxed text-[#292524]"
+                    className="rounded-xl border border-[#ebe1d0] bg-white px-3.5 py-2.5 text-xs leading-relaxed text-[#292524]"
                   >
                     <span className="font-bold text-[#1c1917]">{pt.speakerName}：</span>
                     {pt.excerpt}
@@ -453,17 +440,17 @@ export function DecisionCardView({
       ) : (
         <>
           {(card.consensusPoints?.length || card.coreDivergence) && (
-            <div className="mt-3.5 grid gap-3 sm:grid-cols-2">
+            <div className="mt-4 grid gap-4 border-t border-[#ebe1d0] pt-4 sm:grid-cols-2 sm:gap-6">
               {card.consensusPoints && card.consensusPoints.length > 0 && (
-                <div className="salon-card-subtle rounded-2xl border border-[#dfd2be] bg-[#faf7f2] px-4 py-3">
+                <div>
                   <h3 className="flex items-start gap-1.5 text-xs font-bold text-[#1c1917]">
                     <Handshake className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#8b5e2b]" strokeWidth={1.85} aria-hidden="true" />
                     <span>
                       {card.participatingSeatCount &&
                       card.totalSeatCount &&
                       card.participatingSeatCount < card.totalSeatCount
-                        ? `已发言 ${card.participatingSeatCount} 席共识（另 ${card.totalSeatCount - card.participatingSeatCount} 席尚未发言，可返回圆桌听完）`
-                        : `${card.totalSeatCount && card.totalSeatCount < 4 ? `${card.totalSeatCount} 席` : "四席"}共识底线（各方都承认）`}
+                        ? `已发言 ${card.participatingSeatCount}/${card.totalSeatCount} 席共识`
+                        : `${card.totalSeatCount && card.totalSeatCount < 4 ? `${card.totalSeatCount} 席` : "四席"}共识底线`}
                     </span>
                   </h3>
                   <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-[#3d3833]">
@@ -474,10 +461,10 @@ export function DecisionCardView({
                 </div>
               )}
               {card.coreDivergence && (
-                <div className="salon-card-subtle rounded-2xl border border-[#dfd2be] bg-[#fffdf9] px-4 py-3">
+                <div className="border-t border-[#ebe1d0] pt-3 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-6">
                   <h3 className="flex items-start gap-1.5 text-xs font-bold text-[#1c1917]">
                     <Zap className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#1763e8]" strokeWidth={1.9} aria-hidden="true" />
-                    <span>真正吵在哪一层（事实 vs 取舍）</span>
+                    <span>核心分歧所在</span>
                   </h3>
                   <p className="mt-2 text-xs leading-relaxed text-[#3d3833]">
                     {card.coreDivergence}
@@ -487,12 +474,8 @@ export function DecisionCardView({
             </div>
           )}
 
-          {/* Stage 3 Climax: Claude-style Dark Charcoal Liu Kanshan Verdict lifted into Frame 1 */}
-          <div className="print-avoid-break relative mt-3.5 overflow-hidden rounded-2xl border border-[#c89d66]/35 bg-[#1c1917] px-5 py-3.5 text-[#fbf7ef] shadow-[0_12px_30px_-18px_rgba(28,25,23,0.45)] print:border print:border-[#dfd2be] print:bg-[#faf7f2] print:text-[#1c1917] print:shadow-none">
-            <span
-              aria-hidden="true"
-              className="print-hide pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-[#c89d66]/80 to-transparent"
-            />
+          {/* Stage 3 Climax: Single Dark Charcoal Anchor — Liu Kanshan Verdict */}
+          <div className="print-avoid-break relative mt-5 rounded-2xl border border-[#1c1917] bg-[#1c1917] px-5 py-4 text-[#fbf7ef] print:border print:border-[#dfd2be] print:bg-[#faf7f2] print:text-[#1c1917]">
             <p className="text-xs font-semibold tracking-[0.06em] text-[#e5be84] print:text-[#8b5e2b]">
               {t.hostNoteTitle}
             </p>
@@ -502,7 +485,7 @@ export function DecisionCardView({
           </div>
 
           {card.nextStepActions && card.nextStepActions.length > 0 && (
-            <div className="print-avoid-break mt-5 rounded-2xl border border-[#1763e8]/25 bg-[#eaf2ff]/45 p-4">
+            <div className="print-avoid-break mt-5 rounded-2xl border border-[#1763e8]/20 bg-[#eaf2ff]/40 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="inline-flex items-center gap-1.5 text-sm font-bold text-[#1c1917]">
                   {isDebate ? (
@@ -535,7 +518,7 @@ export function DecisionCardView({
                           }}
                           className="mt-0.5 rounded border-[#dfd2be] text-[#1763e8]"
                         />
-                        <span className={done ? "text-[#8c847a] line-through" : ""}>{act}</span>
+                        <span className={done ? "text-[#6f6860] line-through" : ""}>{act}</span>
                       </label>
                     </li>
                   );
@@ -648,7 +631,7 @@ export function DecisionCardView({
               {card.optionFits.map((item, idx) => (
                 <div
                   key={`${item.option}_${idx}`}
-                  className="salon-card-subtle rounded-2xl border border-[#dfd2be] bg-[#fffdf9] p-4"
+                  className="rounded-xl border border-[#ebe1d0] bg-white p-4"
                 >
                   <h3 className="text-sm font-bold text-[#1c1917]">{item.option}</h3>
                   <p className="mt-1.5 text-[14px] leading-[1.65] text-[#3d3833]">{item.bestFor}</p>
@@ -658,16 +641,16 @@ export function DecisionCardView({
           )}
 
           {card.resonatedPoints && card.resonatedPoints.length > 0 && (
-            <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/50 p-4">
-              <h3 className="inline-flex items-center gap-1.5 text-sm font-bold text-emerald-900">
+            <div className="border-t border-[#ebe1d0] pt-4">
+              <h3 className="inline-flex items-center gap-1.5 text-sm font-bold text-[#1c1917]">
                 <Lightbulb className="h-4 w-4 shrink-0 text-emerald-700" strokeWidth={1.9} aria-hidden="true" />
                 <span>{isDebate ? "本场最具启发的一线亲历者原话" : t.resonatedSectionTitle}</span>
               </h3>
-              <ul className="mt-2 space-y-2 text-sm text-emerald-950/90">
+              <ul className="mt-2.5 space-y-2 text-sm text-[#3d3833]">
                 {card.resonatedPoints.map((pt) => (
                   <li
                     key={pt.turnId}
-                    className="rounded-xl border border-emerald-200/60 bg-[#fffdf9] px-3 py-2 text-xs leading-relaxed text-[#292524]"
+                    className="rounded-xl border border-[#ebe1d0] bg-white px-3.5 py-2.5 text-xs leading-relaxed text-[#292524]"
                   >
                     <span className="font-bold text-[#1c1917]">{pt.speakerName}：</span>
                     {pt.excerpt}
@@ -677,12 +660,12 @@ export function DecisionCardView({
             </div>
           )}
 
-          <div className="print-avoid-break rounded-2xl border border-amber-200 bg-amber-50/70 p-4">
-            <h3 className="inline-flex items-center gap-1.5 text-sm font-bold text-amber-900">
-              <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700" strokeWidth={1.9} aria-hidden="true" />
+          <div className="print-avoid-break border-t border-[#ebe1d0] pt-4">
+            <h3 className="inline-flex items-center gap-1.5 text-sm font-bold text-[#1c1917]">
+              <AlertTriangle className="h-4 w-4 shrink-0 text-[#8b5e2b]" strokeWidth={1.9} aria-hidden="true" />
               <span>{isDebate ? "讨论中最容易踩的认知误区" : t.pitfallsTitle}</span>
             </h3>
-            <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-[14px] leading-[1.65] text-amber-950/90">
+            <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-[14px] leading-[1.65] text-[#3d3833]">
               {card.commonPitfalls.map((pit, idx) => (
                 <li key={`${pit}_${idx}`}>{pit}</li>
               ))}
@@ -690,7 +673,7 @@ export function DecisionCardView({
           </div>
 
           {card.unverifiedGaps && card.unverifiedGaps.length > 0 && (
-            <div className="rounded-2xl border border-[#dfd2be] bg-[#faf7f2] p-4">
+            <div className="border-t border-[#ebe1d0] pt-4">
               <h3 className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1c1917]">
                 {isDebate ? (
                   <Search className="h-3.5 w-3.5 shrink-0 text-[#6c655d]" strokeWidth={1.85} aria-hidden="true" />
@@ -699,11 +682,11 @@ export function DecisionCardView({
                 )}
                 <span>
                   {isDebate
-                    ? "公开讨论尚待验证的盲区（诚实边界 · 需持续观察）"
-                    : "过来人替你定不了的盲区（诚实边界 · 需亲自核实）"}
+                    ? "公开讨论尚待验证的盲区"
+                    : "仍需亲自核实的盲区"}
                 </span>
               </h3>
-              <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-[#6c655d]">
+              <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-[#575049]">
                 {card.unverifiedGaps.map((gap, idx) => (
                   <li key={`${gap}_${idx}`}>• {gap}</li>
                 ))}
@@ -712,8 +695,8 @@ export function DecisionCardView({
           )}
 
           {card.zhidaPerspective && (
-            <div className="rounded-2xl border border-indigo-200/75 bg-indigo-50/55 p-4">
-              <h3 className="text-xs font-semibold tracking-[0.04em] text-indigo-800">
+            <div className="border-t border-[#ebe1d0] pt-4">
+              <h3 className="text-xs font-semibold tracking-[0.04em] text-[#1763e8]">
                 {t.zhidaTitle}
               </h3>
               <p className="mt-1.5 text-[14px] leading-[1.68] text-[#292524]">
@@ -733,7 +716,7 @@ export function DecisionCardView({
               : "hidden print:mt-6 print:block print:border-t print:border-[#dfd2be] print:pt-4"
           }
         >
-          <div className="salon-card-subtle rounded-2xl border border-[#dfd2be] bg-[#fffdf9] p-4">
+          <div className="rounded-xl border border-[#ebe1d0] bg-white p-4">
             <p className="text-xs font-semibold text-[#3d3833]">
               {t.sourcesTitle(card.sources.length)}
             </p>
@@ -750,7 +733,7 @@ export function DecisionCardView({
                   )}
                   {src.mentionedYear && (
                     <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#f4ece0] px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-[#6c655d]">
-                      <Calendar className="h-3 w-3 shrink-0 text-[#8c847a]" strokeWidth={1.85} aria-hidden="true" />
+                      <Calendar className="h-3 w-3 shrink-0 text-[#6f6860]" strokeWidth={1.85} aria-hidden="true" />
                       <span>{src.mentionedYear}</span>
                     </span>
                   )}
@@ -780,7 +763,7 @@ export function DecisionCardView({
           </div>
 
           {card.relatedQuestions && card.relatedQuestions.length > 0 && (
-            <div className="salon-card-subtle mt-4 rounded-2xl border border-[#dfd2be] bg-[#fffdf9] p-4">
+            <div className="mt-4 border-t border-[#ebe1d0] pt-4">
               <p className="text-xs font-semibold text-[#1c1917]">
                 {isDebate ? "延伸讨论 · 知乎上大家还在热议的相关问题" : t.relatedTitle}
               </p>
@@ -803,7 +786,7 @@ export function DecisionCardView({
             </div>
           )}
 
-          <p className="mt-4 text-[11px] leading-relaxed text-[#8c847a]">{t.disclaimer}</p>
+          <p className="mt-4 text-[11px] leading-relaxed text-[#6f6860]">{t.disclaimer}</p>
         </div>
       </div>
         </>

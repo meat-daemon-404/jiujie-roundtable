@@ -33,7 +33,7 @@ export function ArchiveSection({
   if (items.length === 0) return null;
 
   return (
-    <section className="salon-card-subtle rounded-3xl border border-[#dfd2be]/90 bg-[#fffdf9] p-4 sm:p-5">
+    <section className="rounded-2xl border border-[#dfd2be] bg-[#fffdf9] p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-[0.06em] text-[#6c655d]">
           <Archive className="h-3.5 w-3.5 shrink-0 text-[#8b5e2b]" strokeWidth={1.85} aria-hidden="true" />
@@ -55,7 +55,7 @@ export function ArchiveSection({
           return (
             <div
               key={item.id}
-              className="salon-hover-lift salon-card-subtle flex flex-col gap-2 rounded-2xl border border-[#dfd2be]/90 bg-white p-3.5 hover:border-[#c89d66]"
+              className="flex flex-col gap-2 rounded-2xl border border-[#dfd2be] bg-white p-3.5 transition-[border-color] hover:border-[#c89d66]"
             >
               <div className="flex items-start justify-between gap-2">
                 <button
@@ -107,7 +107,7 @@ export function ArchiveSection({
                     type="button"
                     aria-label={`删除档案：${item.dilemmaTitle}`}
                     onClick={() => setConfirmDeleteId(item.id)}
-                    className="tactile-btn inline-flex min-h-8 min-w-8 shrink-0 items-center justify-center rounded-md text-[#8c847a] hover:bg-[#f4ece0]/80 hover:text-[#1c1917]"
+                    className="tactile-btn inline-flex min-h-8 min-w-8 shrink-0 items-center justify-center rounded-md text-[#6f6860] hover:bg-[#f4ece0]/80 hover:text-[#1c1917]"
                   >
                     <X className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
                   </button>

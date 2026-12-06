@@ -77,17 +77,7 @@ export function AgendaWarmupPanel({
         />
       )}
 
-      <div
-        className={`salon-desk-card relative overflow-hidden rounded-3xl border p-5 sm:p-6 ${
-          isWarmup
-            ? "border-[#d4b88f]/90 bg-gradient-to-br from-[#fffdf9] via-[#fbf7ef] to-[#f4ead9]"
-            : "border-[#d4b88f]/90 bg-[#fffdf9]"
-        }`}
-      >
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-[#c89d66]/65 to-transparent"
-        />
+      <div className="salon-desk-card relative overflow-hidden rounded-2xl border border-[#dfd2be] bg-[#fffdf9] p-5 sm:p-6">
         {/* Header */}
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#ebe1d0] pb-4">
           <div className={isWarmup ? "flex items-start gap-3" : ""}>
@@ -350,7 +340,7 @@ export function AgendaWarmupPanel({
                     ? "也可以自由补充你最想追问的细节，留空直接开桌…"
                     : t.agendaFollowupPlaceholder
                 }
-                className="mt-2.5 w-full rounded-xl border border-[#dfd2be] bg-white px-3 py-2 text-sm text-[#1c1917] placeholder:text-[#8c847a] transition-[border-color,box-shadow] focus:border-[#1763e8]/75 focus:ring-2 focus:ring-[#1763e8]/15"
+                className="mt-2.5 w-full rounded-xl border border-[#dfd2be] bg-white px-3 py-2 text-sm text-[#1c1917] placeholder:text-[#756d64] transition-[border-color,box-shadow] focus:border-[#1763e8]/75 focus:ring-2 focus:ring-[#1763e8]/15"
               />
             )}
           </div>
@@ -360,7 +350,7 @@ export function AgendaWarmupPanel({
               <summary className="cursor-pointer select-none transition-colors hover:text-[#1c1917]">
                 查看知乎检索词
               </summary>
-              <p className="mt-1 text-[11px] text-[#8c847a]">
+              <p className="mt-1 text-[11px] text-[#6f6860]">
                 {breakdown.searchQueries.slice(0, 2).join(" · ")}
               </p>
             </details>
@@ -379,7 +369,7 @@ export function AgendaWarmupPanel({
                   <summary className="cursor-pointer select-none transition-colors hover:text-[#1c1917]">
                     查看知乎检索词
                   </summary>
-                  <p className="mt-1 text-[11px] text-[#8c847a]">
+                  <p className="mt-1 text-[11px] text-[#6f6860]">
                     {breakdown.searchQueries.slice(0, 2).join(" · ")}
                   </p>
                 </details>

@@ -59,9 +59,9 @@
 2. **传闻防洗白白名单隔离 & 全链路无条件安全熔断**：
    - `sanitizeContextForEvidenceWhitelist()` 允许用户自述（存款/年龄等）放行以避免误杀，但凡含 `听说/据说/网传` 等外部传闻子句**必须剥离**，严禁让用户传闻通过 `[来源:ID]` 洗白成知乎原帖数据；跨单位薪资归一化仅针对等价换算（`20k` ↔ `2万` ↔ `20000元`），不放宽无根据数值。
    - `/analyze`、`/convene`、`/turn`、`/card` 四个入口**全部必须执行** `checkDilemmaSafety()`，且 `/analyze` 在 LLM 拆解返回后**无论是否传入知乎 URL 都必须无条件执行** `checkDilemmaSafetyFields()` 后置复检。
-3. **单常驻 Node 实例运行前提（`replicas = 1`）**：
-   - 知乎 650ms 全局有界节流器、30–60 分钟 LRU 缓存、`singleflight` 去重以及 `rate-limit.ts` 单 IP + `__global__` 全站熔断总闸均驻留单进程内存。
-   - 赛期部署请保持 `replicas = 1`（支持 `output: "standalone"` 非 root Docker），勿无 Redis 直接水平扩多副本，否则会并发触发知乎 `30001`。
+3. **单常驻 Node 实例（`replicas = 1`）与边缘 Workers 兼容约定**：
+   - 知乎 650ms 全局有界节流器、30–60 分钟 LRU 缓存、`singleflight` 去重以及 `rate-limit.ts` 单 IP + `__global__` 全站熔断总闸均驻留单进程内存；自托管部署请保持 `replicas = 1`（支持 `output: "standalone"` 非 root Docker），勿无 Redis 直接水平扩多副本。
+   - 线上 Cloudflare Workers 边缘部署（`@opennextjs/cloudflare`）依赖三层无状态兜底保持稳态：OAuth 与席位校验支持无状态 HMAC、`rate-limit.ts` 在存在 `cf-ray` 时自动采信 `cf-connecting-ip`、`/api/hot-dilemmas` 输出 `s-maxage=3600` 边缘缓存以保护 100/天 `hot_list` 配额。
 4. **向后兼容的数据契约（不破坏历史档案与预置包）**：
    - `DecisionCard.futureLetters` 与 `ActiveRoundtableSession.followUpNote` 为历史持久化键名（UI 已升级为「过来人时间胶囊」与 `userContext`），读取/保存时保持字段兼容，避免老用户本地档案或 `data/presets/starters.json` 失效。
    - 新增任何针对个人决策的文案/模块时，同步检查 `breakdown.topicKind === "public_debate"` 分支，确保知乎热议观点圆桌不“串味”。
@@ -71,7 +71,7 @@
 ## 四、改完代码后的标准验收口令
 
 ```bash
-pnpm test          # 27 组 / 222 项单元测试（覆盖全部 10 条 API 路由与核心引擎）
+pnpm test          # 27 组 / 231 项单元测试（覆盖全部 10 条 API 路由与核心引擎）
 pnpm typecheck     # next typegen + tsc --noEmit
 pnpm lint          # ESLint 0 错误 / 0 警告
 pnpm check:submit  # 全仓库 Git 跟踪文件静态密钥零泄漏 + DESIGN/Pitch/LaunchKit/预置包合规门禁

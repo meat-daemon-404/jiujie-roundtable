@@ -208,6 +208,7 @@ export function useRoundtableController() {
   const leaningRef = useRef(leaning);
   const userTurnSeqRef = useRef(0);
   const deepLinkAppliedRef = useRef(false);
+  const authAutoResumedRef = useRef(false);
   const openStarterRef = useRef<(starterId: string, directConvene: boolean) => void>(() => {});
   const interruptStreamRef = useRef<() => void>(() => {});
   const voice = useRoundtableVoice();
@@ -302,6 +303,36 @@ export function useRoundtableController() {
     pendingStream ||
     Boolean(streamingTurnId) ||
     isCardDrafting;
+
+  // Auto-resume active roundtable session smoothly after returning from Zhihu OAuth (?auth=ok)
+  useEffect(() => {
+    if (
+      !authNotice?.ok ||
+      authAutoResumedRef.current ||
+      stage !== "input" ||
+      !activeSession ||
+      activeSession.seats.length === 0 ||
+      isBusy
+    ) {
+      return;
+    }
+    authAutoResumedRef.current = true;
+    sessionEpochRef.current += 1;
+    analyzeAbortRef.current?.abort();
+    analyzeAbortRef.current = null;
+    conveneAbortRef.current?.abort();
+    conveneAbortRef.current = null;
+    streamAbortRef.current?.abort();
+    streamAbortRef.current = null;
+    cardAbortRef.current?.abort();
+    cardAbortRef.current = null;
+    voiceStopRef.current();
+    userContextRef.current = activeSession.followUpNote;
+    leaningRef.current = activeSession.leaning;
+    userTurnSeqRef.current = activeSession.turns.length;
+    dispatch({ type: "RESUME_SESSION", session: activeSession });
+    toast.success("知乎账号已登录，已自动为你续接刚才的圆桌");
+  }, [authNotice?.ok, stage, activeSession, isBusy]);
 
   const kanshanMood: KanshanMood = useMemo(
     () =>
@@ -463,7 +494,12 @@ export function useRoundtableController() {
         [],
         epoch
       );
-      if (!streamRes.aborted && !streamRes.safetyBlocked && epoch === sessionEpochRef.current) {
+      if (
+        !streamRes.aborted &&
+        !streamRes.safetyBlocked &&
+        streamRes.turns.length > 0 &&
+        epoch === sessionEpochRef.current
+      ) {
         dispatch({ type: "INCREMENT_ROUND" });
       }
     } catch (err) {
@@ -687,7 +723,12 @@ export function useRoundtableController() {
         [],
         epoch
       );
-      if (!streamRes.aborted && !streamRes.safetyBlocked && epoch === sessionEpochRef.current) {
+      if (
+        !streamRes.aborted &&
+        !streamRes.safetyBlocked &&
+        streamRes.turns.length > 0 &&
+        epoch === sessionEpochRef.current
+      ) {
         dispatch({ type: "INCREMENT_ROUND" });
       }
     } catch (err) {
@@ -848,7 +889,12 @@ export function useRoundtableController() {
             ...(draftFromInput ? { userFollowUp: draftFromInput } : {}),
           },
         });
-      } else if (!streamRes.aborted && !streamRes.safetyBlocked && epoch === sessionEpochRef.current) {
+      } else if (
+        !streamRes.aborted &&
+        !streamRes.safetyBlocked &&
+        streamRes.turns.length > nextHistory.length &&
+        epoch === sessionEpochRef.current
+      ) {
         dispatch({ type: "INCREMENT_ROUND", clearTarget: true });
       }
       return streamRes;

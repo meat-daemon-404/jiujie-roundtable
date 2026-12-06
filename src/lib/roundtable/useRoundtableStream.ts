@@ -77,6 +77,9 @@ export function buildCompactAuthBody(
   };
 }
 
+const STREAM_IDLE_TIMEOUT_MS = 45_000;
+const STREAM_TOTAL_TIMEOUT_MS = 120_000;
+
 /**
  * Streams verified SSE turns from `/api/roundtable/turn`, dispatching live
  * deltas to the FSM reducer and auto-falling back to stateless HMAC if an
@@ -106,6 +109,35 @@ export async function executeRoundtableTurnStream(
   let workingTurns = [...baseTurns];
   let aborted = false;
   let safetyBlocked = false;
+  let sawDone = false;
+  let timedOut = false;
+  let idleTimer: ReturnType<typeof setTimeout> | null = null;
+  let totalTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const clearTimers = () => {
+    if (idleTimer !== null) {
+      clearTimeout(idleTimer);
+      idleTimer = null;
+    }
+    if (totalTimer !== null) {
+      clearTimeout(totalTimer);
+      totalTimer = null;
+    }
+  };
+
+  const resetIdleTimer = () => {
+    if (idleTimer !== null) clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, STREAM_IDLE_TIMEOUT_MS);
+  };
+
+  totalTimer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, STREAM_TOTAL_TIMEOUT_MS);
+  resetIdleTimer();
 
   const processEventChunk = (chunk: string): boolean => {
     const line = chunk
@@ -179,9 +211,11 @@ export async function executeRoundtableTurnStream(
     } else if (event.type === "safety_block") {
       voiceStop();
       safetyBlocked = true;
+      sawDone = true;
       dispatch({ type: "STREAM_SAFETY_BLOCK", safety: event.safety });
       return true;
     } else if (event.type === "done") {
+      sawDone = true;
       dispatch({ type: "STREAM_END" });
       return true;
     } else if (event.type === "error") {
@@ -250,6 +284,7 @@ export async function executeRoundtableTurnStream(
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
+        resetIdleTimer();
         buffer += decoder.decode(value, { stream: true });
 
         const chunks = buffer.split(/\r?\n\r?\n/);
@@ -265,11 +300,21 @@ export async function executeRoundtableTurnStream(
       if (buffer.trim()) {
         processEventChunk(buffer);
       }
+      if (!sawDone && !aborted && !safetyBlocked && expectedEpoch === sessionEpochRef.current) {
+        throw new Error(
+          workingTurns.length > baseTurns.length
+            ? "圆桌发言连接提前中断，已保留已收到的发言，可点击继续或重试。"
+            : "圆桌连接意外中断，未收到新发言，请点击重试。"
+        );
+      }
     } finally {
       await reader.cancel().catch(() => {});
       reader.releaseLock();
     }
   } catch (err) {
+    if (timedOut) {
+      throw new Error("圆桌发言响应超时，请点击重试。");
+    }
     if (
       (err instanceof DOMException && err.name === "AbortError") ||
       controller.signal.aborted
@@ -279,6 +324,7 @@ export async function executeRoundtableTurnStream(
     }
     throw err;
   } finally {
+    clearTimers();
     if (streamAbortRef.current === controller) {
       streamAbortRef.current = null;
       if (expectedEpoch === sessionEpochRef.current) {

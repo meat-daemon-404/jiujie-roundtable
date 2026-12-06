@@ -4,7 +4,9 @@ import { isAllowedZhihuUrl } from "@/lib/roundtable/seat-token";
 import { createZhihuClient } from "@/lib/zhihu/client";
 
 const DECISION_HOT_HINT =
-  /(要不要|该不该|值不值得|还是|怎么选|后悔|考研|读博|考公|辞职|裸辞|大厂|国企|买房|留学|跳槽|转行|婚恋|异地|offer)/i;
+  /(要不要|该不该|值不值得|怎么选|二选一|考研|读博|考公|辞职|裸辞|大厂|国企|买房|留学|跳槽|转行|offer)/i;
+
+const TRIVIA_EXCLUDE = /(为什么|是真的吗|怎么回事|啥意思)/i;
 
 const GOSSIP_EXCLUDE =
   /(明星|综艺|演唱会|票房|官宣恋情|离婚瓜|出轨|绯闻|NBA|CBA|欧冠|英超|国足|乒乓球|金牌|电竞战队|LOL|王者荣耀|剧透|大结局|首映|红毯)/i;
@@ -59,7 +61,12 @@ export async function GET(request: Request) {
     );
 
     const choiceItems = allItems
-      .filter((item) => DECISION_HOT_HINT.test(`${item.Title} ${item.Summary ?? ""}`))
+      .filter(
+        (item) =>
+          DECISION_HOT_HINT.test(item.Title) &&
+          !TRIVIA_EXCLUDE.test(item.Title) &&
+          !GOSSIP_EXCLUDE.test(`${item.Title} ${item.Summary ?? ""}`)
+      )
       .slice(0, 2)
       .map((item) => ({
         title: item.Title,
@@ -105,7 +112,7 @@ export async function GET(request: Request) {
       },
       {
         headers: {
-          "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600",
+          "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=7200",
         },
       }
     );

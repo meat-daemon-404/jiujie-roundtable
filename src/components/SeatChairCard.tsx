@@ -175,7 +175,7 @@ export function SeatChairCard({
         ) : (
           <span
             title="待命接力发言"
-            className="ml-auto shrink-0 text-[11px] font-medium text-[#8c847a]"
+            className="ml-auto shrink-0 text-[11px] font-medium text-[#6f6860]"
           >
             待命
           </span>
@@ -197,7 +197,7 @@ export function SeatChairCard({
           <button
             type="button"
             onClick={() => onOpenSources?.(allSources, seat.label)}
-            className="inline-flex min-w-0 items-center gap-0.5 truncate text-xs font-medium tabular-nums text-[#1763e8] hover:text-[#1354c7] hover:underline"
+            className="inline-flex min-h-8 min-w-0 items-center gap-0.5 truncate text-xs font-medium tabular-nums text-[#1763e8] hover:text-[#1354c7] hover:underline"
           >
             <span className="truncate">
               {allSources.length > 1

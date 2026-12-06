@@ -41,6 +41,8 @@ function getTrustedProxyHops(): number {
  * Extracts client IP without blindly trusting spoofable single-vendor headers.
  * - Only trusts `cf-connecting-ip` / `x-real-ip` when explicitly opted in via
  *   `TRUSTED_PROXY_IP_HEADER` (never falling back to client-spoofable X-Forwarded-For).
+ * - On Cloudflare Workers / proxied zones (where `cf-ray` is injected by Cloudflare),
+ *   auto-prefers a valid `cf-connecting-ip` so visitors do not collapse into a shared bucket.
  * - Otherwise selects `parts[Math.max(0, parts.length - hops)]` from `x-forwarded-for`
  *   using `TRUSTED_PROXY_HOPS` (integer 1..5, default 1).
  */
@@ -48,6 +50,13 @@ export function extractClientIp(request: Request): string {
   const configuredHeader = process.env.TRUSTED_PROXY_IP_HEADER?.trim().toLowerCase();
   if (configuredHeader && ALLOWED_TRUSTED_IP_HEADERS.has(configuredHeader)) {
     return sanitizeIpToken(request.headers.get(configuredHeader)) ?? "local";
+  }
+
+  if (request.headers.get("cf-ray")?.trim()) {
+    const cfIp = sanitizeIpToken(request.headers.get("cf-connecting-ip"));
+    if (cfIp) {
+      return cfIp;
+    }
   }
 
   const xff = request.headers.get("x-forwarded-for");

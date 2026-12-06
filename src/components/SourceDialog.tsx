@@ -120,7 +120,7 @@ export function SourceDialog({
       {...({ closedby: "any" } as Record<string, string>)}
       aria-labelledby={titleId}
       onClose={handleClose}
-      className="m-auto max-h-[85dvh] w-[min(94vw,600px)] overflow-y-auto rounded-3xl border border-[#d4b88f]/90 bg-[#fffdf9] p-0 text-[#1c1917] shadow-2xl"
+      className="m-auto max-h-[85dvh] w-[min(94vw,600px)] overflow-y-auto rounded-2xl border border-[#dfd2be] bg-[#fffdf9] p-0 text-[#1c1917] shadow-2xl"
     >
       {current && (
         <div>
@@ -237,7 +237,7 @@ export function SourceDialog({
                   : "来源：知乎站内回答"}
             </span>
             {current.commentCount > 0 && <span>评论：{current.commentCount}</span>}
-            <span className="font-mono text-[11px] text-[#8c847a]">{current.sourceId}</span>
+            <span className="font-mono text-[11px] text-[#6f6860]">{current.sourceId}</span>
           </div>
 
           {audit && (
@@ -245,7 +245,7 @@ export function SourceDialog({
               <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
                 <span className="inline-flex items-center gap-1 font-semibold text-[#3d3833]">
                   <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#1763e8]" strokeWidth={1.9} aria-hidden="true" />
-                  <span>原帖客观体检（可数指标 · 非模型猜测）</span>
+                  <span>原帖客观体检</span>
                 </span>
                 <div className="flex items-center gap-1.5">
                   <span

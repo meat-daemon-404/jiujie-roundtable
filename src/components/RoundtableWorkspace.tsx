@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -31,6 +31,32 @@ import { ZhihuAuthBadge } from "./ZhihuAuthBadge";
 export function RoundtableWorkspace() {
   const t = MESSAGES;
   const ctrl = useRoundtableController();
+  const [oauthConfigured, setOauthConfigured] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    if (
+      ctrl.stage !== "roundtable" ||
+      !ctrl.showContextDrawer ||
+      ctrl.zhihuUser ||
+      oauthConfigured !== null
+    ) {
+      return;
+    }
+    const controller = new AbortController();
+    fetch("/api/auth/zhihu/me", { signal: controller.signal })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { configured?: boolean } | null) => {
+        if (controller.signal.aborted) return;
+        setOauthConfigured(Boolean(d?.configured));
+      })
+      .catch(() => {
+        if (controller.signal.aborted) return;
+        setOauthConfigured(false);
+      });
+    return () => {
+      controller.abort();
+    };
+  }, [ctrl.stage, ctrl.showContextDrawer, ctrl.zhihuUser, oauthConfigured]);
 
   useEffect(() => {
     document.documentElement.classList.toggle("demo-mode", ctrl.demoMode);
@@ -75,7 +101,7 @@ export function RoundtableWorkspace() {
             ? "border border-[#1c1917] bg-[#1c1917] text-[#fbf7ef]"
             : isDone
               ? "border border-emerald-200/80 bg-emerald-50/90 text-emerald-800"
-              : "border border-[#ebe1d0] bg-[#faf7f2] text-[#8c847a]";
+              : "border border-[#ebe1d0] bg-[#faf7f2] text-[#6f6860]";
 
           return (
             <div key={key} className="flex items-center gap-1.5">
@@ -84,7 +110,7 @@ export function RoundtableWorkspace() {
                   type="button"
                   aria-current={isCurrent ? "step" : undefined}
                   onClick={() => ctrl.handleStepClick(key)}
-                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-0.5 font-medium transition-colors hover:border-[#c89d66] hover:bg-white hover:text-[#1c1917] ${stepTone}`}
+                  className={`inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-0.5 font-medium transition-colors hover:border-[#c89d66] hover:bg-white hover:text-[#1c1917] ${stepTone}`}
                 >
                   <span className="tabular-nums">{isDone ? "✓" : idx + 1}</span>
                   <span>{stepLabel}</span>
@@ -113,7 +139,7 @@ export function RoundtableWorkspace() {
     <div className={`mx-auto flex w-full ${ctrl.containerWidth} ${ctrl.demoMode ? "demo-mode" : ""} flex-1 flex-col gap-4 px-4 py-4 sm:px-6`}>
       <a
         href="#main-content"
-        className="print-hide sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-xl focus:bg-stone-900 focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-white focus:shadow-lg"
+        className="print-hide sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-xl focus:bg-[#1c1917] focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-white focus:shadow-lg"
       >
         跳至主内容
       </a>
@@ -144,9 +170,11 @@ export function RoundtableWorkspace() {
               <h1 className="font-editorial text-lg font-semibold leading-[1.2] tracking-[-0.02em] text-[#1c1917] sm:text-[22px]">
                 {t.brand}
               </h1>
-              <span className="hidden text-xs font-medium text-[#8c847a] sm:inline">
-                · {t.trackBadge}
-              </span>
+              {ctrl.stage === "input" && (
+                <span className="hidden text-xs font-medium text-[#6f6860] sm:inline">
+                  · {t.trackBadge}
+                </span>
+              )}
             </div>
           </div>
 
@@ -366,7 +394,7 @@ export function RoundtableWorkspace() {
                       type="button"
                       aria-expanded={ctrl.showContextDrawer}
                       onClick={ctrl.handleToggleContextDrawer}
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#3d3833] transition-colors hover:text-[#1763e8]"
+                      className="inline-flex min-h-8 items-center gap-1.5 text-xs font-semibold text-[#3d3833] transition-colors hover:text-[#1763e8]"
                     >
                       {ctrl.breakdown.topicKind === "public_debate" ? (
                         <Search className="h-3.5 w-3.5 shrink-0 text-[#1763e8]" strokeWidth={1.85} aria-hidden="true" />
@@ -374,16 +402,9 @@ export function RoundtableWorkspace() {
                         <Target className="h-3.5 w-3.5 shrink-0 text-[#1763e8]" strokeWidth={1.85} aria-hidden="true" />
                       )}
                       <span className="text-left">
-                        {ctrl.breakdown.topicKind === "public_debate" ? (
-                          "补充我最关心的视角"
-                        ) : (
-                          <>
-                            补充我的处境
-                            <span className="hidden font-normal text-[#6c655d] sm:inline">
-                              （实时点亮最像你的过来人）
-                            </span>
-                          </>
-                        )}
+                        {ctrl.breakdown.topicKind === "public_debate"
+                          ? "补充我最关心的视角"
+                          : "补充我的处境"}
                       </span>
                       {ctrl.selectedContextParts.length > 0 && (
                         <span className="shrink-0 whitespace-nowrap rounded-full bg-[#eaf2ff] px-2 py-0.5 text-[11px] font-semibold tabular-nums text-[#1763e8]">
@@ -412,6 +433,16 @@ export function RoundtableWorkspace() {
 
                   {ctrl.showContextDrawer && (
                     <div className="mt-2.5 border-t border-[#ebe1d0] pt-2.5">
+                      {oauthConfigured && !ctrl.zhihuUser && (
+                        <div className="mb-2">
+                          <a
+                            href="/api/auth/zhihu/login"
+                            className="inline-flex min-h-8 items-center gap-1 text-xs font-medium text-[#1763e8] transition-colors hover:text-[#1354c7] hover:underline"
+                          >
+                            <span>登录知乎一键带入简介 →</span>
+                          </a>
+                        </div>
+                      )}
                       <div className="flex flex-wrap gap-1.5">
                         {ctrl.zhihuUser?.headline?.trim() && (() => {
                           const headlineChip = ctrl.zhihuUser.headline.trim().slice(0, 32);
@@ -478,7 +509,7 @@ export function RoundtableWorkspace() {
                               ? "输入你最关心的切入视角或争议点，立即实时高亮最契合的一线答主…"
                               : "输入你的具体处境（如存款、城市、年级或顾虑），立即实时更新席位匹配…"
                           }
-                          className="min-w-[200px] flex-1 rounded-xl border border-[#dfd2be] bg-[#faf7f2] px-3 py-1.5 text-xs text-[#1c1917] placeholder:text-[#8c847a] transition-[border-color,background-color] focus:border-[#1763e8]/75 focus:bg-white"
+                          className="min-w-[200px] flex-1 rounded-xl border border-[#dfd2be] bg-[#faf7f2] px-3 py-1.5 text-xs text-[#1c1917] placeholder:text-[#756d64] transition-[border-color,background-color] focus:border-[#1763e8]/75 focus:bg-white"
                         />
                         {ctrl.userContext.trim() && (
                           <button
@@ -499,9 +530,9 @@ export function RoundtableWorkspace() {
                 </div>
               )}
 
-              <div className="grid items-start gap-5 min-[960px]:grid-cols-12">
+              <div className="grid items-start gap-5 min-[1140px]:grid-cols-12">
                 {/* LEFT: Sticky Spatial Circular Roundtable */}
-                <div className="min-[960px]:sticky min-[960px]:top-4 min-[960px]:col-span-7">
+                <div className="min-[1140px]:sticky min-[1140px]:top-4 min-[1140px]:col-span-7">
                   <RoundtableStage
                     key={`stage_${sessionInstanceKey}`}
                     breakdown={ctrl.breakdown}
@@ -581,6 +612,7 @@ export function RoundtableWorkspace() {
             turns={ctrl.turns}
             isDrafting={ctrl.isCardDrafting}
             shareDeepLink={ctrl.shareDeepLink}
+            zhihuUserName={ctrl.zhihuUser?.fullname || null}
             initialCompletedActions={ctrl.initialCompletedActions}
             onToggleAction={ctrl.handleToggleCardAction}
             onRecordReturnCheckIn={ctrl.handleRecordReturnCheckIn}
@@ -592,7 +624,7 @@ export function RoundtableWorkspace() {
       )}
       </main>
 
-      <footer className="mt-auto border-t border-[#dfd2be]/80 pt-4 pb-2 text-center text-[11px] leading-relaxed text-[#8c847a]">
+      <footer className="mt-auto border-t border-[#dfd2be]/80 pt-4 pb-2 text-center text-[11px] leading-relaxed text-[#6f6860]">
         2026 知乎黑客松 S3 · 纠结圆桌 · 内容基于知乎开放能力整理，仅供参考 · 刘看山形象版权归知乎所有
       </footer>
 

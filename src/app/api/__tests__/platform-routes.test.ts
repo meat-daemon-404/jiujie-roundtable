@@ -221,7 +221,7 @@ describe("Platform API routes (OAuth, Health, Hot Dilemmas)", () => {
     const unconfJson = await unconfResp.json();
     expect(unconfJson.source).toBe("unconfigured");
 
-    // 2. Configured live hit with mixed valid + non-Zhihu URL -> caches public s-maxage=300 and drops invalid URL
+    // 2. Configured live hit with mixed valid + non-Zhihu URL -> caches public s-maxage=3600 and drops invalid URL
     process.env.ZHIHU_ACCESS_SECRET = ["unit", "test", "zhihu"].join("-");
     const hotSpy = vi.spyOn(ZhihuClient.prototype, "getHotList").mockResolvedValueOnce({
       Total: 2,
@@ -242,10 +242,12 @@ describe("Platform API routes (OAuth, Health, Hot Dilemmas)", () => {
     });
     const okResp = await hotDilemmasGet(new Request("http://localhost:3000/api/hot-dilemmas"));
     expect(okResp.status).toBe(200);
-    expect(okResp.headers.get("cache-control")).toContain("s-maxage=300");
+    expect(okResp.headers.get("cache-control")).toContain("s-maxage=3600");
+    expect(okResp.headers.get("cache-control")).toContain("stale-while-revalidate=7200");
     const okJson = await okResp.json();
     expect(okJson.items).toHaveLength(1);
     expect(okJson.items[0].url).toBe("https://www.zhihu.com/question/123456");
+    expect(okJson.items[0].kind).toBe("choice");
 
     // 3. Failure enters 60s cooldown so second request does NOT hammer Zhihu again
     hotSpy.mockRejectedValueOnce(new Error("Zhihu 429"));
@@ -257,5 +259,45 @@ describe("Platform API routes (OAuth, Health, Hot Dilemmas)", () => {
     expect(fail2.headers.get("cache-control")).toContain("no-store");
     expect((await fail2.json()).source).toBe("degraded");
     expect(hotSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it("/api/hot-dilemmas never mislabels trivia/weather items as choice even if summary contains 还是", async () => {
+    process.env.ZHIHU_ACCESS_SECRET = ["unit", "test", "zhihu"].join("-");
+    vi.spyOn(ZhihuClient.prototype, "getHotList").mockResolvedValueOnce({
+      Total: 3,
+      Items: [
+        {
+          Title: "为什么英语“black tea”会被中国人翻译为“红茶”？",
+          Url: "https://www.zhihu.com/question/2043466686905447828",
+          ThumbnailUrl: "",
+          Summary: "翻译者是色盲吗？还是说这个人不知道英语的红色是什么？",
+        },
+        {
+          Title: "手机天气预报显示12月多地出现31℃反常高温，是真的吗？",
+          Url: "https://www.zhihu.com/question/2111675083508937299",
+          ThumbnailUrl: "",
+          Summary: "网友表示：我在南半球还是在北半球？",
+        },
+        {
+          Title: "2026届拿到大厂和国企两个 offer 该怎么选？",
+          Url: "https://www.zhihu.com/question/987654321",
+          ThumbnailUrl: "",
+          Summary: "纠结待遇与稳定性",
+        },
+      ],
+    });
+
+    const resp = await hotDilemmasGet(new Request("http://localhost:3000/api/hot-dilemmas"));
+    expect(resp.status).toBe(200);
+    expect(resp.headers.get("cache-control")).toBe(
+      "public, s-maxage=3600, stale-while-revalidate=7200"
+    );
+    const json = await resp.json();
+    const byUrl = new Map(
+      (json.items as Array<{ url: string; kind: string }>).map((item) => [item.url, item.kind])
+    );
+    expect(byUrl.get("https://www.zhihu.com/question/987654321")).toBe("choice");
+    expect(byUrl.get("https://www.zhihu.com/question/2043466686905447828")).not.toBe("choice");
+    expect(byUrl.get("https://www.zhihu.com/question/2111675083508937299")).not.toBe("choice");
   });
 });

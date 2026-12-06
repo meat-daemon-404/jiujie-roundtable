@@ -29,7 +29,7 @@ export function LeaningTrajectoryCard({
   const milestones = hasCurve && leaning.history ? sampleLeaningMilestones(leaning.history) : null;
 
   return (
-    <div className="print-avoid-break mt-3 rounded-2xl border border-[#dfd2be] bg-[#faf7f2] px-4 py-2.5">
+    <div className="print-avoid-break mt-3 rounded-xl border border-[#ebe1d0] bg-[#fffdf9] px-4 py-3">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <span className="inline-flex items-center gap-1.5 font-semibold text-[#1c1917]">
           {isDebate ? (
@@ -55,7 +55,7 @@ export function LeaningTrajectoryCard({
                 setCheckInVal(leaning.currentValue);
                 setShowInlineCheckIn(true);
               }}
-              className="tactile-btn print-hide inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-xs font-medium text-[#8b5e2b] hover:bg-[#f4ece0] hover:text-[#1c1917]"
+              className="tactile-btn print-hide inline-flex min-h-8 items-center gap-1 rounded-lg px-2 py-0.5 text-xs font-medium text-[#8b5e2b] hover:bg-[#f4ece0] hover:text-[#1c1917]"
             >
               <BookmarkPlus className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
               <span>{isDebate ? "更新观点倾向" : "记录复盘倾向"}</span>
@@ -102,7 +102,7 @@ export function LeaningTrajectoryCard({
           <button
             type="button"
             onClick={() => setShowInlineCheckIn(false)}
-            className="tactile-btn rounded-lg border border-[#dfd2be] bg-[#fffdf9] px-2.5 py-1 text-xs text-[#6c655d] hover:border-[#c89d66] hover:text-[#1c1917]"
+            className="tactile-btn min-h-8 rounded-lg border border-[#dfd2be] bg-[#fffdf9] px-2.5 py-1 text-xs text-[#6c655d] hover:border-[#c89d66] hover:text-[#1c1917]"
           >
             取消
           </button>
@@ -112,7 +112,7 @@ export function LeaningTrajectoryCard({
               onRecordReturnCheckIn(checkInVal);
               setShowInlineCheckIn(false);
             }}
-            className="tactile-btn rounded-lg bg-[#1763e8] px-2.5 py-1 text-xs font-semibold text-white hover:bg-[#1354c7]"
+            className="tactile-btn min-h-8 rounded-lg bg-[#1763e8] px-2.5 py-1 text-xs font-semibold text-white hover:bg-[#1354c7]"
           >
             {isDebate ? "更新观点曲线" : "更新心路曲线"}
           </button>
@@ -194,8 +194,8 @@ export function LeaningTrajectoryCard({
                               ? "end"
                               : "middle"
                         }
-                        fontSize="10.5"
-                        fill="#6c655d"
+                        fontSize="11.5"
+                        fill="#575049"
                       >
                         {c.label} {c.value}%
                       </text>

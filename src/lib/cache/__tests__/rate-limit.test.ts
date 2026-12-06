@@ -38,6 +38,32 @@ describe("extractClientIp", () => {
     }
   });
 
+  it("auto-reads valid cf-connecting-ip when TRUSTED_PROXY_IP_HEADER is unset and cf-ray is present", () => {
+    const prev = process.env.TRUSTED_PROXY_IP_HEADER;
+    delete process.env.TRUSTED_PROXY_IP_HEADER;
+    try {
+      const cfReq = new Request("https://example.com/api/test", {
+        headers: {
+          "cf-ray": "a6587ee6beafe3b7-NRT",
+          "cf-connecting-ip": " 198.51.100.42 ",
+          "x-forwarded-for": "10.0.0.1, 203.0.113.8",
+        },
+      });
+      expect(extractClientIp(cfReq)).toBe("198.51.100.42");
+
+      const invalidCfIpReq = new Request("https://example.com/api/test", {
+        headers: {
+          "cf-ray": "a6587ee6beafe3b7-NRT",
+          "cf-connecting-ip": "bad/ip;drop",
+          "x-forwarded-for": "203.0.113.8",
+        },
+      });
+      expect(extractClientIp(invalidCfIpReq)).toBe("203.0.113.8");
+    } finally {
+      if (prev !== undefined) process.env.TRUSTED_PROXY_IP_HEADER = prev;
+    }
+  });
+
   it("honors cf-connecting-ip or x-real-ip only when explicitly configured via TRUSTED_PROXY_IP_HEADER", () => {
     const prev = process.env.TRUSTED_PROXY_IP_HEADER;
     try {

@@ -1,22 +1,13 @@
 "use client";
 
-import {
-  ArrowRight,
-  Link2,
-  MessageSquare,
-  RotateCcw,
-  Scale,
-  Shuffle,
-  Zap,
-} from "lucide-react";
+import { useState } from "react";
+import { ArrowRight, ArrowUpRight, Link2, RotateCcw } from "lucide-react";
 import { MESSAGES } from "@/lib/i18n/messages";
 import type { StarterDilemmaMeta } from "@/lib/roundtable/presets";
 import type { ActiveRoundtableSession } from "@/lib/roundtable/session";
 import type { DecisionCard, SavedRoundtableRecord } from "@/lib/roundtable/types";
 import { ArchiveSection } from "./ArchiveSection";
-import { KanshanHost, type KanshanMood } from "./KanshanHost";
-import { SalonAmbientHero } from "./SalonAmbientHero";
-import { StagePreviewCard } from "./StagePreviewCard";
+import type { KanshanMood } from "./KanshanHost";
 
 export type CategoryFilter = "ALL" | StarterDilemmaMeta["category"];
 
@@ -31,17 +22,11 @@ const SAMPLE_ZHIHU_QUESTION_INPUT =
   "计算机考研还是直接工作？我也在纠结这个问题 https://www.zhihu.com/question/272058469";
 
 const CATEGORIES: Array<{ key: CategoryFilter; label: string }> = [
-  { key: "ALL", label: "全部 (8)" },
+  { key: "ALL", label: "全部" },
   { key: "升学深造", label: "升学深造" },
   { key: "求职职场", label: "求职职场" },
   { key: "湾区与生活", label: "湾区与生活" },
 ];
-
-const CATEGORY_TAG_TONE: Record<StarterDilemmaMeta["category"], string> = {
-  升学深造: "border-blue-200/80 bg-blue-50/85 text-blue-800",
-  求职职场: "border-amber-200/85 bg-amber-50/90 text-amber-900",
-  湾区与生活: "border-emerald-200/85 bg-emerald-50/85 text-emerald-800",
-};
 
 interface LandingViewProps {
   kanshanMood: KanshanMood;
@@ -72,11 +57,11 @@ interface LandingViewProps {
 }
 
 /**
- * Stage 1 homepage landing view: active-session resume banner, hero input + preview stage,
- * editorial capability showcase, saved archive, 8 categorized presets, and stratified Zhihu hot list.
+ * Stage 1 homepage landing view: calm centered editorial composer,
+ * 4 curated one-click starter cards (expandable to 8), saved archive,
+ * and a flat hairline-divided Zhihu hot-topic list.
  */
 export function LandingView({
-  kanshanMood,
   rawInput,
   detectedQuestionUrl,
   loadingText,
@@ -88,7 +73,6 @@ export function LandingView({
   hotDilemmas,
   onChangeRawInput,
   onAnalyze,
-  onRandomStarter,
   onResumeActiveSession,
   onClearActiveSession,
   onOpenSavedCard,
@@ -98,17 +82,23 @@ export function LandingView({
   onOpenStarter,
 }: LandingViewProps) {
   const t = MESSAGES;
+  const [showAllStarters, setShowAllStarters] = useState(false);
+
+  const canCollapseStarters = categoryFilter === "ALL" && filteredStarters.length > 4;
+  const visibleStarters =
+    canCollapseStarters && !showAllStarters ? filteredStarters.slice(0, 4) : filteredStarters;
+
   return (
-    <div className="stage-fade-in space-y-5">
+    <div className="stage-fade-in mx-auto w-full max-w-3xl space-y-10 pt-3 pb-4 sm:pt-7">
       {activeSession && activeSession.seats.length > 0 && (
-        <div className="salon-card-subtle flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#c6d8f8] bg-gradient-to-r from-[#eaf2ff]/85 via-[#fffdf9] to-[#faf7f2] px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#dfd2be] bg-[#fffdf9] px-4 py-3">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#1763e8] text-white shadow-2xs">
-              <RotateCcw className="h-4 w-4" strokeWidth={1.9} aria-hidden="true" />
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#faf7f2] text-[#1c1917] ring-1 ring-[#ebe1d0]">
+              <RotateCcw className="h-4 w-4" strokeWidth={1.85} aria-hidden="true" />
             </span>
             <div className="min-w-0">
-              <p className="text-xs font-bold text-[#1c1917]">
-                发现上次未散场的圆桌 · 已聊{" "}
+              <p className="text-xs font-semibold text-[#1c1917]">
+                上次未散场的圆桌 · 已聊{" "}
                 <span className="tabular-nums text-[#1763e8]">{activeSession.turns.length}</span> 条
               </p>
               <p className="truncate text-xs text-[#575049]">
@@ -121,14 +111,14 @@ export function LandingView({
               type="button"
               disabled={isBusy}
               onClick={onResumeActiveSession}
-              className="tactile-btn min-h-8 rounded-lg bg-[#1763e8] px-3 py-1.5 text-xs font-semibold text-white shadow-2xs hover:bg-[#1354c7] disabled:opacity-40"
+              className="tactile-btn min-h-8 rounded-lg bg-[#1c1917] px-3 py-1.5 text-xs font-semibold text-[#fbf7ef] hover:bg-[#1763e8] hover:text-white disabled:opacity-40"
             >
-              一键续聊
+              继续本场
             </button>
             <button
               type="button"
               onClick={onClearActiveSession}
-              className="tactile-btn min-h-8 rounded-lg border border-[#dfd2be] bg-[#fffdf9] px-2.5 py-1.5 text-xs font-medium text-[#575049] hover:border-[#c89d66] hover:bg-white"
+              className="tactile-btn min-h-8 rounded-lg px-2.5 py-1.5 text-xs font-medium text-[#575049] hover:bg-[#f4ece0]/80 hover:text-[#1c1917]"
             >
               忽略
             </button>
@@ -136,130 +126,85 @@ export function LandingView({
         </div>
       )}
 
-      <section className="grid items-center gap-6 lg:grid-cols-12">
-        <div className="space-y-3.5 lg:col-span-7">
-          <div>
-            <h2 className="font-editorial text-[32px] font-bold leading-[1.16] tracking-[-0.025em] text-[#1c1917] sm:text-[42px]">
-              {t.heroTitle1}
-              <span className="text-[#1763e8]">{t.heroTitle2}</span>
-            </h2>
-            <p className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-medium text-[#8b5e2b]">
-              <span className="inline-flex items-center gap-1.5">
-                <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-emerald-600" />
-                知乎真实经历
-              </span>
-              <span aria-hidden="true" className="text-[#c89d66]">
-                ·
-              </span>
-              <span>4 席对立交锋</span>
-              <span aria-hidden="true" className="text-[#c89d66]">
-                ·
-              </span>
-              <span>逐句可溯源</span>
-            </p>
-          </div>
+      {/* Centered Editorial Composer Hero */}
+      <section className="space-y-6">
+        <div className="text-center">
+          <h2 className="font-editorial text-[30px] font-bold leading-[1.18] tracking-[-0.025em] text-[#1c1917] sm:text-[40px]">
+            {t.heroTitle1}
+            {t.heroTitle2}
+          </h2>
+          <p className="mt-3 text-sm leading-relaxed text-[#575049]">
+            基于知乎真实经历，4 席对立交锋，逐句可溯源原帖。
+          </p>
+        </div>
 
-          <KanshanHost
-            mood={kanshanMood}
-            borderless
-            message="说出你的纠结，或直接贴一条知乎问题链接。我会请走过不同路的知乎过来人围坐一桌当面聊，并附带真实原话时间胶囊。"
+        <div className="salon-desk-card rounded-2xl border border-[#dfd2be] bg-white px-5 pt-4 pb-3.5 transition-[border-color,box-shadow] focus-within:border-[#1763e8]/65 focus-within:ring-2 focus-within:ring-[#1763e8]/12">
+          <label htmlFor="dilemma-input" className="sr-only">
+            {t.inputLabel}
+          </label>
+          <textarea
+            id="dilemma-input"
+            rows={3}
+            maxLength={800}
+            value={rawInput}
+            onChange={(e) => onChangeRawInput(e.target.value)}
+            onKeyDown={(e) => {
+              if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && !isBusy) {
+                e.preventDefault();
+                onAnalyze();
+              }
+            }}
+            placeholder={t.inputPlaceholder}
+            className="w-full resize-none border-0 bg-transparent px-0 py-1 text-[15px] leading-[1.65] text-[#1c1917] placeholder:text-[#756d64] focus:outline-none"
           />
 
-          <div className="salon-desk-card relative overflow-hidden rounded-[26px] border border-[#d4b88f]/90 bg-[#fffdf9] px-5 pt-4 pb-4 transition-[border-color,box-shadow] focus-within:border-[#1763e8]/65 focus-within:ring-2 focus-within:ring-[#1763e8]/14 focus-within:shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_18px_48px_-24px_rgba(23,99,232,0.2)]">
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-[#c89d66]/65 to-transparent"
-            />
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <label
-                htmlFor="dilemma-input"
-                className="block text-xs font-semibold tracking-[0.02em] text-[#575049]"
-              >
-                {t.inputLabel}
-              </label>
-              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#6f6860]">
-                <Link2 className="h-3 w-3 shrink-0 text-[#1763e8]" strokeWidth={1.9} aria-hidden="true" />
-                <span>{t.zhihuUrlHint}</span>
-              </span>
+          {detectedQuestionUrl && (
+            <div className="mt-2 flex items-center gap-1.5 rounded-xl border border-[#c6d8f8] bg-[#eaf2ff]/70 px-3 py-1.5 text-xs font-medium text-[#1763e8]">
+              <Link2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+              <span>{t.zhihuUrlDetected}</span>
             </div>
-            <textarea
-              id="dilemma-input"
-              rows={4}
-              maxLength={800}
-              value={rawInput}
-              onChange={(e) => onChangeRawInput(e.target.value)}
-              onKeyDown={(e) => {
-                if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && !isBusy) {
-                  e.preventDefault();
-                  onAnalyze();
-                }
-              }}
-              placeholder={t.inputPlaceholder}
-              className="mt-2 w-full resize-none border-0 bg-transparent px-0 py-1 text-[15px] leading-[1.65] text-[#1c1917] placeholder:text-[#7a7269] focus:outline-none"
-            />
-            <div className="mt-1 flex items-center justify-end text-[11px] tabular-nums text-[#6f6860]">
-              {loadingText ? (
-                <span role="status" className="font-medium text-[#1763e8]">
-                  {loadingText}
-                </span>
-              ) : (
-                <span>
-                  {t.shortcutHint} · {rawInput.length}/800
-                </span>
-              )}
-            </div>
-            {detectedQuestionUrl && (
-              <div className="mt-2 flex items-center gap-1.5 rounded-xl border border-[#c6d8f8] bg-[#eaf2ff]/80 px-3 py-1.5 text-xs font-medium text-[#1763e8]">
-                <Link2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
-                <span>{t.zhihuUrlDetected}</span>
-              </div>
-            )}
-            <div className="mt-3 flex flex-col gap-2.5 border-t border-[#ebe1d0] pt-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  disabled={isBusy}
-                  title="示例知乎问题：一个二战失败的计算机学生如何求职？（zhihu.com/question/272058469）"
-                  onClick={() => {
-                    onChangeRawInput(SAMPLE_ZHIHU_QUESTION_INPUT);
-                    document.getElementById("dilemma-input")?.focus();
-                  }}
-                  className="tactile-btn inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#c6d8f8] bg-[#eaf2ff]/70 px-3 py-1 text-xs font-semibold text-[#1763e8] hover:bg-[#dce9ff] disabled:opacity-40"
-                >
-                  <Link2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
-                  <span>试用真实知乎问题</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={isBusy}
-                  onClick={onRandomStarter}
-                  className="tactile-btn inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#dfd2be] bg-[#fffdf9] px-3 py-1 text-xs font-semibold text-[#292524] hover:border-[#c89d66] hover:bg-white disabled:opacity-40"
-                >
-                  <Shuffle className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
-                  <span>随机秒开一桌</span>
-                </button>
-              </div>
+          )}
+
+          <div className="mt-3 flex flex-col gap-2.5 border-t border-[#ebe1d0] pt-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-wrap items-center gap-3">
               <button
                 type="button"
                 disabled={isBusy}
-                onClick={() => onAnalyze()}
-                className="tactile-btn inline-flex min-h-10 w-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#1763e8] px-5 py-2.5 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_8px_20px_-8px_rgba(23,99,232,0.58)] hover:bg-[#1354c7] disabled:opacity-50 sm:w-auto"
+                title="填入真实知乎问题：一个二战失败的计算机学生如何求职？（zhihu.com/question/272058469）"
+                onClick={() => {
+                  onChangeRawInput(SAMPLE_ZHIHU_QUESTION_INPUT);
+                  document.getElementById("dilemma-input")?.focus();
+                }}
+                className="tactile-btn inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-[#575049] hover:bg-[#faf7f2] hover:text-[#1763e8] disabled:opacity-40"
               >
-                <span>{loadingText ? t.analyzingCta : t.analyzeCta}</span>
-                {!loadingText && (
-                  <ArrowRight className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden="true" />
-                )}
+                <Link2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
+                <span>试试粘贴真实知乎问题</span>
               </button>
+              {loadingText ? (
+                <span role="status" className="text-xs font-medium text-[#1763e8]">
+                  {loadingText}
+                </span>
+              ) : rawInput.length > 0 ? (
+                <span className="text-[11px] tabular-nums text-[#6f6860]">
+                  {rawInput.length}/800
+                </span>
+              ) : null}
             </div>
+
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={() => onAnalyze()}
+              className="tactile-btn inline-flex min-h-10 w-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#1763e8] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#1354c7] disabled:opacity-50 sm:w-auto"
+            >
+              <span>{loadingText ? t.analyzingCta : t.analyzeCta}</span>
+              {!loadingText && (
+                <ArrowRight className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden="true" />
+              )}
+            </button>
           </div>
         </div>
-
-        <div className="lg:col-span-5">
-          <StagePreviewCard kanshanMood={kanshanMood} />
-        </div>
       </section>
-
-      <SalonAmbientHero />
 
       <ArchiveSection
         items={savedHistory}
@@ -269,14 +214,12 @@ export function LandingView({
         onCheckIn={onCheckInSavedCard}
       />
 
-      <section>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#c89d66]" />
-            <h3 className="text-[11px] font-semibold tracking-[0.06em] text-[#575049]">
-              {t.startersTitle}
-            </h3>
-          </div>
+      {/* Curated One-Click Starter Topics (4 by default, expandable to 8) */}
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <h3 className="text-xs font-semibold tracking-[0.04em] text-[#575049]">
+            {t.startersTitle}
+          </h3>
           <div className="flex flex-wrap gap-1.5">
             {CATEGORIES.map((cat) => (
               <button
@@ -284,10 +227,10 @@ export function LandingView({
                 type="button"
                 aria-pressed={categoryFilter === cat.key}
                 onClick={() => onChangeCategoryFilter(cat.key)}
-                className={`tactile-btn min-h-8 rounded-full px-3 py-1 text-xs font-medium tabular-nums ${
+                className={`tactile-btn min-h-8 rounded-full px-3 py-1 text-xs font-medium ${
                   categoryFilter === cat.key
                     ? "bg-[#1c1917] text-[#fbf7ef]"
-                    : "border border-[#dfd2be] bg-[#fffdf9] text-[#575049] hover:border-[#c89d66] hover:bg-white hover:text-[#1c1917]"
+                    : "border border-[#dfd2be] bg-transparent text-[#575049] hover:border-[#c89d66] hover:bg-[#fffdf9] hover:text-[#1c1917]"
                 }`}
               >
                 {cat.label}
@@ -296,65 +239,61 @@ export function LandingView({
           </div>
         </div>
 
-        <div className="mt-2.5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {filteredStarters.map((item) => (
-            <article
+        <div className="grid gap-3 sm:grid-cols-2">
+          {visibleStarters.map((item) => (
+            <button
               key={item.id}
-              className="salon-hover-lift salon-card-subtle group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-[#dfd2be]/90 bg-[#fffdf9] p-4 hover:border-[#c89d66] hover:bg-white hover:shadow-[0_14px_30px_-18px_rgba(84,53,21,0.28)]"
+              type="button"
+              disabled={isBusy}
+              onClick={() => onOpenStarter(item.id, true)}
+              className="tactile-btn group flex flex-col justify-between rounded-2xl border border-[#dfd2be] bg-[#fffdf9] p-4 text-left transition-[border-color,background-color] hover:border-[#c89d66] hover:bg-white disabled:opacity-40"
             >
-              <div>
-                <span
-                  className={`inline-block rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
-                    CATEGORY_TAG_TONE[item.category] ?? "border-[#dfd2be] bg-[#faf7f2] text-[#575049]"
-                  }`}
-                >
-                  {item.tag}
-                </span>
-                <p className="mt-2.5 text-sm font-bold leading-[1.38] tracking-[-0.01em] text-[#1c1917]">
+              <div className="w-full">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-medium text-[#6f6860]">{item.tag}</span>
+                  <ArrowRight
+                    className="h-3.5 w-3.5 shrink-0 text-[#6f6860] transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-[#1763e8]"
+                    strokeWidth={1.9}
+                    aria-hidden="true"
+                  />
+                </div>
+                <p className="mt-1.5 text-sm font-bold leading-[1.4] tracking-[-0.01em] text-[#1c1917] group-hover:text-[#1763e8]">
                   {item.title}
                 </p>
-                <p className="mt-1.5 line-clamp-2 text-xs leading-[1.55] text-[#575049]">
+                <p className="mt-1 line-clamp-2 text-xs leading-[1.55] text-[#575049]">
                   {item.prompt}
                 </p>
               </div>
-              <div className="mt-3.5 flex items-center gap-2 border-t border-[#ebe1d0] pt-2.5">
-                <button
-                  type="button"
-                  disabled={isBusy}
-                  onClick={() => onOpenStarter(item.id, true)}
-                  className="tactile-btn inline-flex min-h-9 flex-1 items-center justify-center gap-1 rounded-xl bg-[#1c1917] px-2.5 py-1.5 text-xs font-semibold text-[#fbf7ef] hover:bg-[#1763e8] hover:text-white disabled:opacity-40"
-                >
-                  <Zap className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
-                  <span>{t.instantJoin}</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={isBusy}
-                  onClick={() => onOpenStarter(item.id, false)}
-                  className="tactile-btn min-h-9 rounded-xl px-2.5 py-1.5 text-xs font-medium text-[#575049] hover:bg-[#f4ece0]/80 hover:text-[#1c1917] disabled:opacity-40"
-                >
-                  {t.viewAgenda}
-                </button>
-              </div>
-            </article>
+            </button>
           ))}
         </div>
+
+        {canCollapseStarters && (
+          <div className="flex justify-center pt-1">
+            <button
+              type="button"
+              aria-expanded={showAllStarters}
+              onClick={() => setShowAllStarters((prev) => !prev)}
+              className="tactile-btn min-h-8 rounded-lg px-3 py-1 text-xs font-medium text-[#575049] hover:bg-[#efe7d8]/70 hover:text-[#1c1917]"
+            >
+              {showAllStarters
+                ? "收起部分议题"
+                : `展开更多 ${filteredStarters.length - 4} 场议题`}
+            </button>
+          </div>
+        )}
       </section>
 
+      {/* Hairline-Divided Zhihu Hot Topics List */}
       {hotDilemmas.length > 0 && (
-        <section>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#1763e8]" />
-              <h3 className="text-[11px] font-semibold tracking-[0.06em] text-[#575049]">
-                今日知乎热榜 · 直连原问题答主入座
-              </h3>
-            </div>
-            <span className="text-[11px] text-[#6f6860]">
-              自动区分个人抉择与公共观点交锋
-            </span>
+        <section className="space-y-2.5">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 className="text-xs font-semibold tracking-[0.04em] text-[#575049]">
+              今日知乎热榜
+            </h3>
+            <span className="text-[11px] text-[#6f6860]">点击直连原问题答主入座</span>
           </div>
-          <div className="mt-2.5 grid gap-2.5 sm:grid-cols-2">
+          <div className="divide-y divide-[#ebe1d0] border-y border-[#ebe1d0]">
             {hotDilemmas.map((h, idx) => {
               const isDebateHot = h.kind === "debate";
               return (
@@ -372,28 +311,21 @@ export function LandingView({
                       isDebateHot ? "public_debate" : "personal_choice"
                     )
                   }
-                  className="tactile-btn salon-hover-lift salon-card-subtle flex items-start gap-2.5 rounded-2xl border border-[#dfd2be]/90 bg-[#fffdf9] px-3.5 py-3 text-left text-xs font-medium text-[#292524] hover:border-[#c89d66] hover:bg-white disabled:opacity-40"
+                  className="tactile-btn group flex min-h-10 w-full items-center justify-between gap-3 rounded-lg px-2 py-2.5 text-left transition-colors hover:bg-[#fffdf9]/90 disabled:opacity-40"
                 >
-                  <span
-                    className={`mt-0.5 inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-1.5 py-0.5 text-[11px] font-semibold ${
-                      isDebateHot
-                        ? "border-[#c6d8f8]/80 bg-[#eaf2ff] text-[#1763e8]"
-                        : "border-amber-200/80 bg-amber-50 text-amber-900"
-                    }`}
-                  >
-                    {isDebateHot ? (
-                      <>
-                        <MessageSquare className="h-3 w-3 shrink-0" strokeWidth={1.9} aria-hidden="true" />
-                        <span>观点圆桌</span>
-                      </>
-                    ) : (
-                      <>
-                        <Scale className="h-3 w-3 shrink-0" strokeWidth={1.9} aria-hidden="true" />
-                        <span>热门抉择</span>
-                      </>
-                    )}
-                  </span>
-                  <span className="line-clamp-2 leading-[1.5] text-[#292524]">{h.title}</span>
+                  <div className="flex min-w-0 items-baseline gap-2.5">
+                    <span className="shrink-0 font-mono text-[11px] font-medium text-[#6f6860]">
+                      {isDebateHot ? "观点" : "抉择"}
+                    </span>
+                    <span className="line-clamp-1 text-[13px] font-medium leading-snug text-[#1c1917] group-hover:text-[#1763e8]">
+                      {h.title}
+                    </span>
+                  </div>
+                  <ArrowUpRight
+                    className="h-3.5 w-3.5 shrink-0 text-[#6f6860] transition-colors group-hover:text-[#1763e8]"
+                    strokeWidth={1.85}
+                    aria-hidden="true"
+                  />
                 </button>
               );
             })}

@@ -71,7 +71,7 @@
 
 ### 2.2 表面层级纪律（Surface Ladder）
 
-1. **Canvas (`#f6f2ea`)** → 全局背景，保留克制的双径向暖光（左上浅知乎蓝 7% + 右下暖橡木 13%）。
+1. **Canvas (`#f6f2ea`)** → 全局纯平暖沙羊皮纸底布（严禁叠加彩色径向光斑或渐变装饰背景，借鉴 Claude / Oura / Intercom 的纸面克制）。
 2. **Card (`#fffdf9`)** → 一级内容容器（Hero 书桌、圆桌舞台、发言纪要、决策卡、归档区），统一配 `1px` 暖边框 `border-[#dfd2be]/90`（严禁用冷灰 `border-slate-*` 或泛滥的 `border-stone-200` 割裂纸感）。
 3. **Inset (`#faf7f2` / `#f4ece0`)** → 卡片内部嵌套区（输入框默认态、分段控制器底槽、共识底线框、纪要底栏、原帖摘录框），配 `border-[#ebe1d0]`。
 4. **Elevated (`#ffffff`)** → 激活/选中/聚焦状态（聚焦中的 textarea、当前选中的席位卡、激活的分段 tab、已拆封的时间胶囊、弹出式 `SourceDialog`）。
@@ -114,22 +114,19 @@
 
 借鉴 **Stripe** 的多层接触投影与 **Claude** 的“发丝边即层级”策略：
 
-- **`.salon-desk-card`**（一级旗舰容器：Hero 输入书桌、预览舞台、圆桌舞台、纪要面板、决策卡）：
+- **`.salon-desk-card`**（一级容器：Hero 输入框、圆桌舞台、发言纪要、决策卡，统一 `rounded-2xl`）：
   ```css
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.85),
-    0 1px 2px rgba(72, 46, 18, 0.06),
-    0 16px 40px -24px rgba(84, 53, 21, 0.22);
+    0 1px 2px rgba(28, 25, 23, 0.04),
+    0 8px 24px -16px rgba(28, 25, 23, 0.1);
   ```
-- **`.salon-card-subtle`**（新增轻型工具类，用于二级子卡片：四重能力卡、预设议题卡、归档卡、共识/观点卡）：
+- **`.salon-card-subtle`**（二级子卡片，平纸发丝边为主、投影极轻）：
   ```css
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.78),
-    0 1px 2px rgba(72, 46, 18, 0.04),
-    0 8px 22px -18px rgba(84, 53, 21, 0.18);
+    0 1px 2px rgba(28, 25, 23, 0.03),
+    0 4px 12px -10px rgba(28, 25, 23, 0.08);
   ```
-- **顶部黄铜细光线**：在一级旗舰容器顶部保留 `h-px inset-x-6 bg-gradient-to-r from-transparent via-[#c89d66]/65 to-transparent` 作为精致沙龙工艺签章，不在二级小卡片上滥用。
-- **严禁 1-sided 粗色条**：绝对禁止在圆角卡片上使用 `border-l-2` / `border-l-4` 等单侧色条装饰。
+- **零廉价镀金装饰**：严禁在卡片顶部加金色/黄铜发光线、严禁 `rounded-[26px]`/`rounded-[28px]` 过度圆角与对角渐变铺底、严禁仿古折角花饰与 1-sided 粗色条（`border-l-*`）。
 
 ---
 
@@ -155,21 +152,20 @@
 - 根节点 `html.demo-mode { font-size: 18px; }` 全局放大 `+12.5%`，同时放宽 Stage 2 容器 `html.demo-mode .max-w-7xl { max-width: 1440px; }` 以确保 `MinutesPanel` 底栏 CTA 单行不折行。
 - 全局 `.demo-mode [class*="text-[11px]"] { font-size: 13px; }` 必须排除固定尺寸的 `208×208` 橡木圆桌内部（`.demo-mode .salon-tabletop [class*="text-[11px]"] { font-size: 11px; }`），防止中央铭牌与摘要截断。
 - 长文阅读区同步缩放：`.demo-mode .minutes-scroll p { font-size: 16px; line-height: 1.68; }` 与 `.demo-mode .decision-card-printable p, .demo-mode .decision-card-printable li { font-size: 15.5px; line-height: 1.66; }`。
-- 输入框占位符统一不浅于 `#7a7269`，辅文不浅于 `#575049` / `#6f6860`，保证强光投影仪下后排清晰可读；Windows 端展示标题保持 `font-bold`（700）并禁用 `SimSun` 锯齿点阵回退。
+- 输入框占位符统一不浅于 `#756d64`，辅文不浅于 `#575049` / `#6f6860`（禁止 `#8c847a` 与 `#9e743c` 等低于 4.5:1 的浅灰/浅铜色），保证强光投影仪下后排清晰可读；Windows 端展示标题保持 `font-bold`（700）并禁用 `SimSun` 锯齿点阵回退。
 
 ---
 
 ## 6. Stage-by-Stage "First-3-Seconds Judge Wow" Blueprint
 
-### Stage 1：暖橡木沙龙首页（`@ui-salon` 负责）
-1. **顶部报头（`RoundtableWorkspace.tsx`）**：暖橡木底边 `border-[#dfd2be]/85`；将 `trackBadge` 调柔为暖纸蓝字微徽章，避免与下方主按钮抢眼；Stage 2/3 步骤条用暖纸底 + 深墨当前步 + `transition-colors`（清理裸 `transition`）。
-2. **首屏 3 拍节奏（`LandingView.tsx` + `KanshanHost.tsx`）**：
-   - **第 1 拍**：`font-editorial font-bold` 主标题（`32px → 42px`）+ 静谧的 3 项特性元信息（无上方 kicker 胶囊）。
-   - **第 2 拍**：无框 `KanshanHost` 主持引言行 + **一体化旗舰输入书桌卡**（双层暖影、无框无缝 textarea、清晰的聚焦蓝环、单一逻辑入口的「试用真实知乎问题」「随机秒开一桌」与醒目 Cobalt 主按钮）。
-   - **第 3 拍（`StagePreviewCard.tsx`）**：削减卡片内相互竞争的胶囊，保留克制的细字引导眉标，突出 4 张可悬停/点击的真实席位卡、中央发光橡木圆桌与底部带编辑引号的原帖发言摘录条。
-3. **四重能力条（`SalonAmbientHero.tsx`）**：紧凑型无框 4 栏发丝分割带（`border-y border-[#dfd2be]/85 lg:divide-x`），`01–04` 编号采用 `font-mono tabular-nums text-[#8b5e2b]`，去重掉与上方输入书桌重复的快捷按钮，让首行 8 张预设议题卡在 `1440×900` 与 `1920×1080` 首屏即可露头。
-4. **预设议题卡 & 今日知乎热榜（`LandingView.tsx`）**：热榜条目改用统一的 `#fffdf9` 暖纸卡 + 行首内联语义小标签 chip（保留现有 `观点圆桌/热门抉择` 圆角标签，**不是** `border-l-*` 单侧色条；取代发灰的 `bg-blue-50/40` / `bg-amber-50/50` 整块淡色铺底），大幅提升可读性与杂志感。
-5. **归档区 & 议程预热（`ArchiveSection.tsx` + `AgendaWarmupPanel.tsx`）**：统一 `#dfd2be` / `#ebe1d0` 暖边界，`AgendaWarmupPanel` 标题改用 `font-editorial`，保证进入圆桌前的过渡连贯。
+### Stage 1：居中编辑式暖纸首页（Claude / Oura 极简焦点）
+1. **顶部报头（`RoundtableWorkspace.tsx` + `ZhihuAuthBadge.tsx`）**：纯平暖纸底边；`ZhihuAuthBadge` 加载前保留固定宽度占位杜绝 CLS，`知乎账号登录` 采用克制的白底深墨次级按钮（不与主 CTA 争蓝），`<sm` 隐藏无交互的「免登录体验中」徽章。
+2. **居中单栏 Hero（`LandingView.tsx`，`max-w-3xl mx-auto`）**：
+   - 纯 `#1c1917` 衬线主标题（严禁半黑半蓝拼接标题、严禁 kicker 胶囊与多重导语堆叠）+ 一行克制副文。
+   - **唯一核心白纸输入框（`rounded-2xl`）**：底栏仅保留低调内联示例链接与唯一 Cobalt 主行动按钮「请过来人入座 →」；彻底移除营销向能力自夸条（`SalonAmbientHero`）与拥挤的假预览图（`StagePreviewCard`）。
+3. **精选议题（`LandingView.tsx`）**：默认展示 4 张干净的 2×2 发丝线整卡可点入口（提供「展开更多 4 场议题」按需展开），移除卡片底部双按钮黑块阵列与彩虹标签。
+4. **今日知乎热榜（`LandingView.tsx`）**：去卡片化，改为 Notion/Claude 风格发丝线分隔列表（`divide-y divide-[#ebe1d0]`），单行直连原题答主入座。
+5. **归档区 & 议程预热（`ArchiveSection.tsx` + `AgendaWarmupPanel.tsx`）**：统一 `rounded-2xl` 平纸发丝边框与 WCAG AA 文字对比度。
 
 ### Stage 2：空间圆桌现场 & 实时纪要（`@ui-stage` 负责）
 1. **圆桌舞台壳体与视图切换（`RoundtableStage.tsx`）**：将顶部 `围坐圆桌 / 理性对照` tablist 升级为 Apple/Notion 风格暖木槽分段控件（`border-[#dfd2be] bg-[#f4ece0]/90` + 激活态高对比白/深墨胶囊）；替换白盒漏斗与压力沙盘中所有残留 `border-stone-200` 为暖边框 `border-[#dfd2be]` / `border-[#ebe1d0]`。

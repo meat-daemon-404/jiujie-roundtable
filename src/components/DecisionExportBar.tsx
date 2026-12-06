@@ -152,23 +152,24 @@ export function DecisionExportBar({
   };
 
   return (
-    <div className="print-hide flex w-full flex-wrap items-center justify-between gap-2">
-      <div className="flex flex-wrap items-center gap-2">
+    <div className="print-hide flex w-full flex-wrap items-center justify-between gap-1.5 sm:gap-2">
+      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
         {onBackToRoundtable && (
           <button
             type="button"
             onClick={onBackToRoundtable}
-            className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[#dfd2be] bg-[#fffdf9] px-3 py-1.5 text-xs font-medium text-[#3d3833] hover:border-[#c89d66] hover:bg-white hover:text-[#1c1917]"
+            className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[#dfd2be] bg-[#fffdf9] px-2.5 py-1.5 text-xs font-medium text-[#3d3833] hover:border-[#c89d66] hover:bg-white hover:text-[#1c1917] sm:px-3"
           >
             <ArrowLeft className="h-3.5 w-3.5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
-            <span>{t.backToTable}</span>
+            <span className="sm:hidden">返回</span>
+            <span className="hidden sm:inline">{t.backToTable}</span>
           </button>
         )}
         {!onBackToRoundtable && onReopenTopic && (
           <button
             type="button"
             onClick={() => onReopenTopic(dilemmaTitle)}
-            className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[#dfd2be] bg-[#fffdf9] px-3 py-1.5 text-xs font-semibold text-[#8b5e2b] hover:border-[#c89d66] hover:bg-white"
+            className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[#dfd2be] bg-[#fffdf9] px-2.5 py-1.5 text-xs font-semibold text-[#8b5e2b] hover:border-[#c89d66] hover:bg-white sm:px-3"
           >
             <RefreshCw className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
             <span>以此议题新开一桌</span>
@@ -176,19 +177,20 @@ export function DecisionExportBar({
         )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
         <button
           type="button"
           onClick={onSavePng}
-          className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-[#1c1917] px-3.5 py-2 text-xs font-semibold text-[#fbf7ef] hover:bg-[#1763e8] hover:text-white sm:px-4"
+          className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-[#1c1917] px-3 py-2 text-xs font-semibold text-[#fbf7ef] hover:bg-[#1763e8] hover:text-white sm:px-4"
         >
           <Download className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
-          <span>{isDebate ? "保存高清复盘卡" : t.savePng}</span>
+          <span className="sm:hidden">存海报</span>
+          <span className="hidden sm:inline">{isDebate ? "保存高清复盘卡" : t.savePng}</span>
         </button>
         <button
           type="button"
           onClick={onCopyShare}
-          className={`tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold sm:px-3.5 ${
+          className={`tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-2.5 py-2 text-xs font-semibold sm:px-3.5 ${
             copied
               ? "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100/80"
               : "border-[#dfd2be] bg-[#fffdf9] text-[#292524] hover:border-[#c89d66] hover:bg-white"
@@ -199,7 +201,8 @@ export function DecisionExportBar({
           ) : (
             <Share2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
           )}
-          <span>{copied ? t.copiedIdea : t.copyIdea}</span>
+          <span className="sm:hidden">{copied ? "已复制" : "复制想法"}</span>
+          <span className="hidden sm:inline">{copied ? t.copiedIdea : t.copyIdea}</span>
         </button>
         <div ref={exportMenuRef} className="relative">
           <button
@@ -209,9 +212,10 @@ export function DecisionExportBar({
             aria-expanded={showExportMenu}
             onClick={toggleExportMenu}
             onKeyDown={handleExportButtonKeyDown}
-            className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[#dfd2be] bg-[#fffdf9] px-3 py-2 text-xs font-semibold text-[#292524] hover:border-[#c89d66] hover:bg-white"
+            className="tactile-btn inline-flex min-h-9 items-center gap-1 rounded-xl border border-[#dfd2be] bg-[#fffdf9] px-2.5 py-2 text-xs font-semibold text-[#292524] hover:border-[#c89d66] hover:bg-white sm:gap-1.5 sm:px-3"
           >
-            <span>更多导出</span>
+            <span className="sm:hidden">导出</span>
+            <span className="hidden sm:inline">更多导出</span>
             <ChevronDown
               className={`h-3.5 w-3.5 shrink-0 transition-transform duration-150 ${
                 showExportMenu ? "rotate-180" : ""
@@ -279,10 +283,11 @@ export function DecisionExportBar({
         <button
           type="button"
           onClick={onRestart}
-          className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[#1763e8]/25 bg-[#eaf2ff] px-3 py-2 text-xs font-semibold text-[#1354c7] hover:bg-blue-100 sm:px-3.5"
+          className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[#dfd2be] bg-[#fffdf9] px-2.5 py-2 text-xs font-semibold text-[#292524] hover:border-[#c89d66] hover:bg-white sm:px-3.5"
         >
           <Plus className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
-          <span>{isDebate ? "新开一桌讨论" : t.newDilemma}</span>
+          <span className="sm:hidden">新开一桌</span>
+          <span className="hidden sm:inline">{isDebate ? "新开一桌讨论" : t.newDilemma}</span>
         </button>
       </div>
     </div>

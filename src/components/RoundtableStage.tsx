@@ -109,7 +109,7 @@ function BiasNudgeCard({
   onDismiss?: () => void;
 }) {
   return (
-    <div className="stage-fade-in w-full max-w-[460px] rounded-2xl border border-indigo-200/85 bg-gradient-to-r from-indigo-50/90 via-[#fdfbf7] to-amber-50/85 px-3.5 py-2.5 shadow-2xs">
+    <div className="stage-fade-in w-full max-w-[460px] rounded-2xl border border-[#dfd2be] bg-[#faf7f2] px-3.5 py-2.5">
       <div className="flex items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-indigo-900">
           <Eye className="h-3.5 w-3.5 shrink-0 text-indigo-700" strokeWidth={1.9} aria-hidden="true" />
@@ -176,6 +176,7 @@ export function RoundtableStage({
 }: RoundtableStageProps) {
   const [viewMode, setViewMode] = useState<"spatial" | "compare">("spatial");
   const [showAuditDetails, setShowAuditDetails] = useState(false);
+  const [showShockSandbox, setShowShockSandbox] = useState(false);
   const [showCustomShock, setShowCustomShock] = useState(false);
   const [customShockInput, setCustomShockInput] = useState("");
   const spatialTabRef = useRef<HTMLButtonElement>(null);
@@ -252,11 +253,7 @@ export function RoundtableStage({
   const bestMatchSeatId = seats.find((s) => s.matchTier === "high")?.seatId ?? null;
 
   return (
-    <div className="roundtable-arena-wrap salon-desk-card relative overflow-hidden rounded-[28px] border border-[#d4b88f]/90 bg-gradient-to-b from-[#fffdf9] via-[#fbf7ef] to-[#f4ead9]/85 p-4 sm:px-5 sm:py-4">
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-[#c89d66]/70 to-transparent"
-      />
+    <div className="roundtable-arena-wrap salon-desk-card relative overflow-hidden rounded-2xl border border-[#dfd2be] bg-[#fffdf9] p-4 sm:px-5 sm:py-4">
       {/* Decluttered Top Status Bar: 2 sharp views + single-line expandable evidence pill */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
@@ -310,7 +307,7 @@ export function RoundtableStage({
               tabIndex={effectiveViewMode === "spatial" ? 0 : -1}
               onKeyDown={handleViewTabKeyDown}
               onClick={() => setViewMode("spatial")}
-              className={`tactile-btn inline-flex min-h-7 items-center gap-1 rounded-full px-2.5 py-0.5 font-semibold ${
+              className={`tactile-btn inline-flex min-h-8 items-center gap-1 rounded-full px-2.5 py-0.5 font-semibold ${
                 effectiveViewMode === "spatial"
                   ? "bg-[#1c1917] text-[#fbf7ef] shadow-[0_1px_2px_rgba(28,25,23,0.2)]"
                   : "text-[#6c655d] hover:text-[#1c1917]"
@@ -330,7 +327,7 @@ export function RoundtableStage({
                 tabIndex={effectiveViewMode === "compare" ? 0 : -1}
                 onKeyDown={handleViewTabKeyDown}
                 onClick={() => setViewMode("compare")}
-                className={`tactile-btn inline-flex min-h-7 items-center gap-1 rounded-full px-2.5 py-0.5 font-semibold ${
+                className={`tactile-btn inline-flex min-h-8 items-center gap-1 rounded-full px-2.5 py-0.5 font-semibold ${
                   effectiveViewMode === "compare"
                     ? "bg-white text-[#1c1917] shadow-[0_1px_3px_rgba(72,46,18,0.14)] ring-1 ring-[#dfd2be]/70"
                     : "text-[#6c655d] hover:text-[#1c1917]"
@@ -357,11 +354,11 @@ export function RoundtableStage({
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="font-semibold text-[#1c1917]">白盒漏斗：</span>
               <span>实查知乎 {evidenceAudit.rawFetched} 帖</span>
-              <span className="text-[#8c847a]">→</span>
+              <span className="text-[#6f6860]">→</span>
               <span>
                 去重/去噪 {evidenceAudit.dedupOrFiltered} 帖（候选 {evidenceAudit.candidatesKept} 篇）
               </span>
-              <span className="text-[#8c847a]">→</span>
+              <span className="text-[#6f6860]">→</span>
               <span className="font-semibold text-[#1763e8]">
                 入座 {evidenceAudit.seatSourceCount} 篇原帖
               </span>
@@ -585,7 +582,7 @@ export function RoundtableStage({
             {/* Center: Flagship 3D Warm Oak & Brass Editorial Tabletop */}
             <div className="relative z-10 flex items-center justify-center">
               {hasValidClash && clashPair && (
-                <div className="stage-fade-in pointer-events-none absolute -top-2.5 left-1/2 z-20 inline-flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full border border-rose-200/90 bg-white/95 px-2.5 py-0.5 text-[11px] font-semibold text-stone-800 shadow-[0_4px_12px_-4px_rgba(225,29,72,0.28)] backdrop-blur-xs">
+                <div className="stage-fade-in pointer-events-none absolute -top-2.5 left-1/2 z-20 inline-flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full border border-rose-200/90 bg-white/95 px-2.5 py-0.5 text-[11px] font-semibold text-[#1c1917] shadow-[0_4px_12px_-4px_rgba(225,29,72,0.28)] backdrop-blur-xs">
                   <Swords className="h-3 w-3 shrink-0 text-rose-600" strokeWidth={2} aria-hidden="true" />
                   <span className="text-rose-700">{clashPair.label || "针锋相对"}</span>
                 </div>
@@ -647,7 +644,7 @@ export function RoundtableStage({
                   ? "观战席位"
                   : t.userSeatTitle}
             </span>
-            <span className="text-[#8c847a]">·</span>
+            <span className="text-[#6f6860]">·</span>
             <span className="truncate text-[#6c655d]">
               {targetSeat ? (
                 <>
@@ -707,162 +704,182 @@ export function RoundtableStage({
           />
         )}
 
-        <div className="grid grid-cols-1 gap-2.5 min-[420px]:grid-cols-2">
+        <div className="minutes-scroll flex snap-x snap-mandatory gap-2.5 overflow-x-auto pb-1 sm:grid sm:grid-cols-2 sm:overflow-visible sm:pb-0">
           {seats.map((seat, idx) => {
             const seatSpeaking = speakingSeatId === seat.seatId;
             const seatPreparing = Boolean(
               preparingSpeaker && preparingSpeaker.seatId === seat.seatId
             );
             return (
-              <SeatChairCard
+              <div
                 key={seat.seatId}
-                seat={seat}
-                idx={idx}
-                isSpeaking={seatSpeaking}
-                isPreparing={seatPreparing}
-                hasActiveSpeaker={Boolean(speakingSeatId)}
-                hasSpoken={Boolean(spokenSeatIds?.has(seat.seatId))}
-                isTargeted={targetSeatId === seat.seatId}
-                isBestMatch={bestMatchSeatId === seat.seatId}
-                isBusy={isBusy}
-                topicKind={breakdown?.topicKind}
-                activeQuote={
-                  seatPreparing ? "核校知乎原帖中…" : seatSpeaking ? activeQuote : undefined
-                }
-                shockTag={seatShockTags?.[seat.seatId]}
-                onSelectSeat={onSelectSeat}
-                onOpenSources={onOpenSources}
-              />
+                className="w-[78vw] max-w-[272px] shrink-0 snap-start sm:w-auto sm:max-w-none"
+              >
+                <SeatChairCard
+                  seat={seat}
+                  idx={idx}
+                  isSpeaking={seatSpeaking}
+                  isPreparing={seatPreparing}
+                  hasActiveSpeaker={Boolean(speakingSeatId)}
+                  hasSpoken={Boolean(spokenSeatIds?.has(seat.seatId))}
+                  isTargeted={targetSeatId === seat.seatId}
+                  isBestMatch={bestMatchSeatId === seat.seatId}
+                  isBusy={isBusy}
+                  topicKind={breakdown?.topicKind}
+                  activeQuote={
+                    seatPreparing ? "核校知乎原帖中…" : seatSpeaking ? activeQuote : undefined
+                  }
+                  shockTag={seatShockTags?.[seat.seatId]}
+                  onSelectSeat={onSelectSeat}
+                  onOpenSources={onOpenSources}
+                />
+              </div>
             );
           })}
         </div>
       </div>
 
-      {/* === COMPACT WHAT-IF REALITY SHOCK PRESSURE SANDBOX STRIP === */}
+      {/* === COLLAPSIBLE WHAT-IF REALITY SHOCK PRESSURE SANDBOX === */}
       {effectiveViewMode === "spatial" && shockScenarios && shockScenarios.length > 0 && onTriggerShock && (() => {
         const isCustomShockActive =
           Boolean(trimmedShockTitle) &&
           !shockScenarios.some((s) => s.title === trimmedShockTitle);
         const parsedCustomShock = buildCustomShockScenario(customShockInput, isDebate);
         return (
-          <div className="mt-2.5 rounded-2xl border border-[#dfd2be] bg-[#faf7f2]/95 px-3 py-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.75)]">
-            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <h3 className="inline-flex items-center gap-1 text-[11px] font-bold text-[#1c1917]">
+          <div className="mt-2.5 rounded-2xl border border-[#ebe1d0] bg-[#faf7f2] px-3 py-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                aria-expanded={showShockSandbox}
+                onClick={() => setShowShockSandbox((prev) => !prev)}
+                className="inline-flex min-h-8 flex-1 items-center justify-between gap-2 text-left text-xs font-semibold text-[#3d3833] transition-colors hover:text-[#1c1917]"
+              >
+                <span className="inline-flex min-w-0 items-center gap-1.5">
                   <Flame className="h-3.5 w-3.5 shrink-0 text-amber-700" strokeWidth={1.9} aria-hidden="true" />
-                  <span>砸入现实变数 · 压力沙盘</span>
-                </h3>
-                {isCustomShockActive && (
-                  <span className="inline-flex max-w-full items-center gap-1 rounded-full border border-amber-300 bg-amber-100/80 px-2 py-0.5 text-[11px] font-semibold text-amber-950">
-                    <Zap className="h-3 w-3 shrink-0 text-amber-700" strokeWidth={2} aria-hidden="true" />
-                    <span className="truncate">{trimmedShockTitle}</span>
-                  </span>
-                )}
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="hidden text-[11px] text-[#6c655d] sm:inline">
-                  按知乎原帖抗压边界推演
+                  <span className="truncate">压力沙盘：砸入现实变数测试底线</span>
+                  {trimmedShockTitle && (
+                    <span className="inline-flex max-w-[160px] items-center gap-1 truncate rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-950">
+                      <Zap className="h-3 w-3 shrink-0 text-amber-700" strokeWidth={2} aria-hidden="true" />
+                      <span className="truncate">{trimmedShockTitle}</span>
+                    </span>
+                  )}
                 </span>
+                {showShockSandbox ? (
+                  <ChevronUp className="h-3.5 w-3.5 shrink-0 text-[#6f6860]" strokeWidth={2} aria-hidden="true" />
+                ) : (
+                  <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#6f6860]" strokeWidth={2} aria-hidden="true" />
+                )}
+              </button>
+              {showShockSandbox && (
                 <button
                   type="button"
                   disabled={isBusy}
                   aria-expanded={showCustomShock}
                   onClick={() => setShowCustomShock((prev) => !prev)}
-                  className="tactile-btn inline-flex min-h-7 items-center gap-1 rounded-full border border-[#dfd2be] bg-[#fffdf9] px-2.5 py-0.5 text-[11px] font-semibold text-[#8b5e2b] hover:border-[#c89d66] hover:bg-white disabled:cursor-not-allowed disabled:opacity-55"
+                  className="tactile-btn inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full border border-[#dfd2be] bg-[#fffdf9] px-2.5 py-0.5 text-[11px] font-semibold text-[#8b5e2b] hover:border-[#c89d66] hover:bg-white disabled:cursor-not-allowed disabled:opacity-55"
                 >
                   {!showCustomShock && (
                     <Plus className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden="true" />
                   )}
                   <span>{showCustomShock ? "收起" : "自定义变数"}</span>
                 </button>
-              </div>
+              )}
             </div>
-            <div className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-3">
-              {shockScenarios.map((scenario, idx) => {
-                const isActiveShock = Boolean(trimmedShockTitle) && trimmedShockTitle === scenario.title;
-                return (
-                  <button
-                    key={scenario.id}
-                    type="button"
-                    title={scenario.impactHint}
-                    disabled={isBusy}
-                    aria-pressed={isActiveShock}
-                    onClick={() =>
-                      onTriggerShock({
-                        id: scenario.id,
-                        title: scenario.title,
-                        prompt: scenario.prompt,
-                      })
-                    }
-                    className={`tactile-btn flex min-h-9 min-w-0 flex-col gap-0.5 rounded-xl border px-2.5 py-1.5 text-left disabled:cursor-not-allowed disabled:opacity-55 sm:flex-row sm:items-center sm:gap-1.5 ${
-                      isActiveShock
-                        ? "border-amber-400 bg-amber-50/95 ring-1 ring-amber-400/50 shadow-2xs"
-                        : "border-[#dfd2be] bg-[#fffdf9] hover:border-[#c89d66] hover:bg-white"
-                    }`}
-                  >
-                    <span className="flex min-w-0 items-center gap-1.5">
-                      {idx % 3 === 0 ? (
-                        <Flame className="h-3.5 w-3.5 shrink-0 text-amber-600" strokeWidth={1.9} aria-hidden="true" />
-                      ) : idx % 3 === 1 ? (
-                        <CloudRain className="h-3.5 w-3.5 shrink-0 text-sky-600" strokeWidth={1.9} aria-hidden="true" />
-                      ) : (
-                        <TrendingDown className="h-3.5 w-3.5 shrink-0 text-rose-600" strokeWidth={1.9} aria-hidden="true" />
-                      )}
-                      <span
-                        className={`truncate text-xs font-semibold ${
-                          isActiveShock ? "text-amber-950" : "text-[#1c1917]"
+            {showShockSandbox && (
+              <div className="stage-fade-in mt-2 border-t border-[#ebe1d0] pt-2 pb-1">
+                {isCustomShockActive && (
+                  <p className="mb-1.5 text-[11px] text-[#6f6860]">
+                    当前已投入自定义变数：「{trimmedShockTitle}」
+                  </p>
+                )}
+                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3">
+                  {shockScenarios.map((scenario, idx) => {
+                    const isActiveShock = Boolean(trimmedShockTitle) && trimmedShockTitle === scenario.title;
+                    return (
+                      <button
+                        key={scenario.id}
+                        type="button"
+                        title={scenario.impactHint}
+                        disabled={isBusy}
+                        aria-pressed={isActiveShock}
+                        onClick={() =>
+                          onTriggerShock({
+                            id: scenario.id,
+                            title: scenario.title,
+                            prompt: scenario.prompt,
+                          })
+                        }
+                        className={`tactile-btn flex min-h-9 min-w-0 flex-col gap-0.5 rounded-xl border px-2.5 py-1.5 text-left disabled:cursor-not-allowed disabled:opacity-55 sm:flex-row sm:items-center sm:gap-1.5 ${
+                          isActiveShock
+                            ? "border-amber-400 bg-amber-50/95 ring-1 ring-amber-400/50 shadow-2xs"
+                            : "border-[#dfd2be] bg-[#fffdf9] hover:border-[#c89d66] hover:bg-white"
                         }`}
                       >
-                        {scenario.title}
-                      </span>
-                    </span>
-                    {scenario.impactHint && (
-                      <span className="line-clamp-1 pl-5 text-[11px] leading-snug text-[#6c655d] sm:hidden">
-                        {scenario.impactHint}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-            {showCustomShock && (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (isBusy || !parsedCustomShock) return;
-                  onTriggerShock({
-                    id: parsedCustomShock.id,
-                    title: parsedCustomShock.title,
-                    prompt: parsedCustomShock.prompt,
-                  });
-                  setCustomShockInput("");
-                  setShowCustomShock(false);
-                }}
-                className="stage-fade-in mt-2 flex flex-col gap-1.5 rounded-xl border border-[#dfd2be] bg-[#fffdf9] p-2 sm:flex-row sm:items-center"
-              >
-                <input
-                  type="text"
-                  value={customShockInput}
-                  onChange={(e) => setCustomShockInput(e.target.value)}
-                  maxLength={28}
-                  disabled={isBusy}
-                  aria-label="自定义现实变数标题"
-                  placeholder={
-                    isDebate
-                      ? "输入你想测的反事实变数（4-28字，如：明年行业补贴突然取消）"
-                      : "输入你最担心的突发变数（4-28字，如：家里突然要还一笔大额开销）"
-                  }
-                  className="min-w-0 flex-1 rounded-lg border border-[#dfd2be] bg-[#faf7f2] px-2.5 py-1.5 text-xs text-[#1c1917] placeholder:text-[#8c847a] focus:border-amber-500 focus:bg-white"
-                />
-                <button
-                  type="submit"
-                  disabled={isBusy || !parsedCustomShock}
-                  className="tactile-btn inline-flex min-h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-lg bg-amber-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-800 disabled:cursor-not-allowed disabled:opacity-45"
-                >
-                  <Flame className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
-                  <span>砸上圆桌</span>
-                </button>
-              </form>
+                        <span className="flex min-w-0 items-center gap-1.5">
+                          {idx % 3 === 0 ? (
+                            <Flame className="h-3.5 w-3.5 shrink-0 text-amber-600" strokeWidth={1.9} aria-hidden="true" />
+                          ) : idx % 3 === 1 ? (
+                            <CloudRain className="h-3.5 w-3.5 shrink-0 text-sky-600" strokeWidth={1.9} aria-hidden="true" />
+                          ) : (
+                            <TrendingDown className="h-3.5 w-3.5 shrink-0 text-rose-600" strokeWidth={1.9} aria-hidden="true" />
+                          )}
+                          <span
+                            className={`truncate text-xs font-semibold ${
+                              isActiveShock ? "text-amber-950" : "text-[#1c1917]"
+                            }`}
+                          >
+                            {scenario.title}
+                          </span>
+                        </span>
+                        {scenario.impactHint && (
+                          <span className="line-clamp-1 pl-5 text-[11px] leading-snug text-[#6c655d] sm:hidden">
+                            {scenario.impactHint}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+                {showCustomShock && (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (isBusy || !parsedCustomShock) return;
+                      onTriggerShock({
+                        id: parsedCustomShock.id,
+                        title: parsedCustomShock.title,
+                        prompt: parsedCustomShock.prompt,
+                      });
+                      setCustomShockInput("");
+                      setShowCustomShock(false);
+                    }}
+                    className="stage-fade-in mt-2 flex flex-col gap-1.5 rounded-xl border border-[#dfd2be] bg-[#fffdf9] p-2 sm:flex-row sm:items-center"
+                  >
+                    <input
+                      type="text"
+                      value={customShockInput}
+                      onChange={(e) => setCustomShockInput(e.target.value)}
+                      maxLength={28}
+                      disabled={isBusy}
+                      aria-label="自定义现实变数标题"
+                      placeholder={
+                        isDebate
+                          ? "输入你想测的反事实变数（4-28字，如：明年行业补贴突然取消）"
+                          : "输入你最担心的突发变数（4-28字，如：家里突然要还一笔大额开销）"
+                      }
+                      className="min-w-0 flex-1 rounded-lg border border-[#dfd2be] bg-[#faf7f2] px-2.5 py-1.5 text-xs text-[#1c1917] placeholder:text-[#756d64] focus:border-amber-500 focus:bg-white"
+                    />
+                    <button
+                      type="submit"
+                      disabled={isBusy || !parsedCustomShock}
+                      className="tactile-btn inline-flex min-h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-lg bg-amber-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-800 disabled:cursor-not-allowed disabled:opacity-45"
+                    >
+                      <Flame className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+                      <span>砸上圆桌</span>
+                    </button>
+                  </form>
+                )}
+              </div>
             )}
           </div>
         );
@@ -909,7 +926,7 @@ export function RoundtableStage({
               <button
                 type="button"
                 onClick={() => onChangeLeaning(50)}
-                className={`tactile-btn rounded-full border px-2.5 py-0.5 text-[11px] ${
+                className={`tactile-btn min-h-8 rounded-full border px-2.5 py-0.5 text-[11px] ${
                   leaning.currentValue >= 40 && leaning.currentValue <= 60
                     ? "border-amber-300 bg-amber-50 font-semibold text-amber-900"
                     : "border-[#dfd2be] bg-[#faf7f2] text-[#6c655d] hover:border-[#c89d66] hover:bg-white hover:text-[#1c1917]"

@@ -91,7 +91,7 @@ export function FocusLensPanel({
           <div>
             <h3 className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1c1917]">
               <Search className="h-3.5 w-3.5 shrink-0 text-[#1763e8]" strokeWidth={1.9} aria-hidden="true" />
-              <span>维度覆盖与盲区透视（不替你打分，只帮你看清谁聊过、谁没提）</span>
+              <span>维度覆盖与盲区透视</span>
             </h3>
             {evaluation.blindSpotFactors.length === 0 ? (
               <p className="mt-0.5 text-xs leading-relaxed text-[#6c655d]">
@@ -336,7 +336,7 @@ export function FocusLensPanel({
                     )}
                     {firstExp?.source.mentionedYear && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-[#faf7f2] px-2 py-0.5 tabular-nums text-[#6c655d]">
-                        <Calendar className="h-3 w-3 shrink-0 text-[#8c847a]" strokeWidth={1.9} aria-hidden="true" />
+                        <Calendar className="h-3 w-3 shrink-0 text-[#6f6860]" strokeWidth={1.9} aria-hidden="true" />
                         <span>{firstExp.source.mentionedYear}</span>
                       </span>
                     )}
