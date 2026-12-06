@@ -407,12 +407,16 @@ export function MinutesPanel({
 
       <div className="relative flex min-h-0 flex-1 flex-col">
       <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 z-10 h-5 bg-gradient-to-b from-white to-transparent"
+      />
+      <div
         ref={scrollContainerRef}
         onScroll={handleLogScroll}
         role="log"
         aria-busy={isRoundStreaming}
         aria-label="圆桌会议实时发言记录"
-        className="minutes-scroll transcript-scroll-mask flex-1 space-y-3.5 overflow-y-auto px-4 py-4 sm:px-5"
+        className="minutes-scroll transcript-scroll-mask flex-1 space-y-3.5 overflow-y-auto px-4 pt-4 pb-4 sm:px-5"
       >
         {turns.length === 0 &&
           (isBusy ? (
@@ -697,19 +701,25 @@ export function MinutesPanel({
           </div>
         )}
 
-        <div className="no-scrollbar mb-2 flex gap-1.5 overflow-x-auto">
-          {activePromptChips.map((q) => (
-            <button
-              key={q}
-              type="button"
-              title={q}
-              disabled={isBusy}
-              onClick={() => onNextTurn(q)}
-              className="tactile-btn min-h-8 shrink-0 whitespace-nowrap rounded-lg bg-[#F4F4F2] px-2.5 py-1 text-left text-xs text-[#52525B] hover:bg-[#ECECE8] hover:text-[#111111] disabled:opacity-40"
-            >
-              {q}
-            </button>
-          ))}
+        <div className="relative mb-2">
+          <div className="no-scrollbar flex gap-1.5 overflow-x-auto pr-8">
+            {activePromptChips.map((q) => (
+              <button
+                key={q}
+                type="button"
+                title={q}
+                disabled={isBusy}
+                onClick={() => onNextTurn(q)}
+                className="tactile-btn min-h-8 shrink-0 whitespace-nowrap rounded-lg bg-[#F4F4F2] px-2.5 py-1 text-left text-xs text-[#52525B] hover:bg-[#ECECE8] hover:text-[#111111] disabled:opacity-40"
+              >
+                {q}
+              </button>
+            ))}
+          </div>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-[#FAFAFA] via-[#FAFAFA]/85 to-transparent"
+          />
         </div>
 
         {/* Unified Chat Composer */}
@@ -797,7 +807,7 @@ export function MinutesPanel({
             type="button"
             disabled={isBusy}
             onClick={onGenerateCard}
-            className="tactile-btn inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#1763e8] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#1354c7] disabled:opacity-50"
+            className="tactile-btn ml-auto inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#1763e8] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#1354c7] disabled:opacity-50"
           >
             <FileCheck2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
             <span>{isDebate ? "生成观点复盘卡" : t.generateCardBtn}</span>

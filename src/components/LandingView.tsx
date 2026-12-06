@@ -89,7 +89,7 @@ export function LandingView({
     canCollapseStarters && !showAllStarters ? filteredStarters.slice(0, 4) : filteredStarters;
 
   return (
-    <div className="stage-fade-in mx-auto w-full max-w-[740px] space-y-7 pt-3 pb-4 sm:pt-7">
+    <div className="stage-fade-in mx-auto w-full max-w-[740px] space-y-6 pt-2 pb-4 sm:pt-5">
       {activeSession && activeSession.seats.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#F4F4F2] px-4 py-2.5">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -125,7 +125,7 @@ export function LandingView({
       )}
 
       {/* Centered Gallery Editorial Composer Hero */}
-      <section className="space-y-5">
+      <section className="space-y-4">
         <div className="text-center">
           <h2 className="font-editorial text-balance text-[28px] font-semibold leading-[1.22] tracking-[-0.03em] text-[#111111] sm:text-[36px]">
             {t.heroTitle1}
@@ -244,10 +244,10 @@ export function LandingView({
               onClick={() => onOpenStarter(item.id, true)}
               className="tactile-btn group rounded-xl bg-[#F4F4F2]/85 px-4 py-3 text-left transition-colors hover:bg-[#ECECE8] disabled:opacity-40"
             >
-              <p className="line-clamp-1 text-[13.5px] font-semibold tracking-[-0.01em] text-[#111111]">
+              <p className="text-[13.5px] font-semibold leading-snug tracking-[-0.01em] text-[#111111]">
                 {item.title}
               </p>
-              <p className="mt-1 line-clamp-1 text-xs leading-relaxed text-[#52525B]">
+              <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-[#52525B]">
                 {item.prompt}
               </p>
             </button>

@@ -877,13 +877,7 @@ export function RoundtableStage({
 
       {/* === INTERACTIVE GUT-FEELING LEANING METER === */}
       {leaning && onChangeLeaning && (
-        <div
-          className={`mt-2 rounded-xl border px-3.5 py-2 transition-colors ${
-            showLeaningNudge
-              ? "border-[#1763e8]/40 bg-[#FAFAFA]"
-              : "border-[#EFEFEC] bg-[#FAFAFA]"
-          }`}
-        >
+        <div className="mt-2 rounded-xl border border-[#E5E5E2] bg-[#FAFAFA] px-3.5 py-2">
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
             <label htmlFor="leaning-meter" className="inline-flex items-center gap-1.5 font-medium text-[#111111]">
               {breakdown?.topicKind === "public_debate" ? (
@@ -914,10 +908,10 @@ export function RoundtableStage({
               <button
                 type="button"
                 onClick={() => onChangeLeaning(50)}
-                className={`tactile-btn min-h-8 rounded-lg px-2.5 py-0.5 text-[11px] ${
+                className={`tactile-btn min-h-8 rounded-lg border px-2.5 py-0.5 text-[11px] ${
                   leaning.currentValue >= 40 && leaning.currentValue <= 60
-                    ? "bg-[#111111] font-medium text-white"
-                    : "bg-[#F4F4F2] text-[#52525B] hover:bg-[#ECECE8] hover:text-[#111111]"
+                    ? "border-[#E5E5E2] bg-[#F4F4F2] font-medium text-[#111111]"
+                    : "border-transparent bg-transparent text-[#52525B] hover:bg-[#F4F4F2] hover:text-[#111111]"
                 }`}
               >
                 折中/第三路：{breakdown.options[2]}
