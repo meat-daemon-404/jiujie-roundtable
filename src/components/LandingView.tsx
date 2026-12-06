@@ -54,7 +54,7 @@ const FEATURED_TOPICS: readonly FeaturedRoundtableTopic[] = [
   {
     id: "ky-vs-work",
     tabLabel: "考研/考公",
-    questionTitle: "考研、工作还是考公，普通人怎么选才不后悔？",
+    questionTitle: "考研、工作还是考公，怎么选不后悔？",
     shock: {
       id: "hero-shock-ky",
       shortTitle: "二战落榜无应届",
@@ -491,7 +491,7 @@ export function LandingView({
                 className="px-4 py-4 sm:px-5"
               >
                 {/* Header Row: Question Title + Compact Featured Topic Switcher */}
-                <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between sm:gap-2">
                   <button
                     type="button"
                     disabled={isBusy}
@@ -713,7 +713,9 @@ export function LandingView({
             ) : (
               <>
                 <p className="mt-1.5 text-xs leading-relaxed text-[#646A73]">
-                  填一次个人底牌，或登录知乎自动带入简介，每桌不用重复自我介绍。
+                  {isZhihuLoggedIn
+                    ? "填一次个人底牌，每桌不用重复自我介绍（若知乎资料有简介也会自动带入）。"
+                    : "填一次个人底牌，或登录知乎自动带入简介，每桌不用重复自我介绍。"}
                 </p>
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   <button
