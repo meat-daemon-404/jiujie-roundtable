@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { LlmClient } from "@/lib/llm/client";
 import { FALLBACK_PRESET } from "@/lib/roundtable/__tests__/fixtures";
+import { signRoundtableSeats } from "@/lib/roundtable/seat-token";
 import { clearServerRoundtableSessionsForTests } from "@/lib/roundtable/session-store";
 
 vi.mock("next/server", async (importOriginal) => {
@@ -119,6 +120,78 @@ describe("Roundtable API Route Handler HTTP boundaries", () => {
       expect(resp.status).toBe(403);
       const data = (await resp.json()) as { code?: string };
       expect(data.code).toBe("SESSION_EXPIRED");
+    }
+  });
+
+  it("falls through seamlessly to stateless HMAC verification on /turn and /card when sessionId misses across Workers isolates, while rejecting tampered/unsigned seats with 403", async () => {
+    const prevLlm = process.env.LLM_API_KEY;
+    const prevZhihu = process.env.ZHIHU_ACCESS_SECRET;
+    delete process.env.LLM_API_KEY;
+    delete process.env.ZHIHU_ACCESS_SECRET;
+
+    const signedSeats = FALLBACK_PRESET.seats.slice(0, 2);
+    const validSignature = signRoundtableSeats(signedSeats);
+    const tamperedSeats = signedSeats.map((s, idx) =>
+      idx === 0 ? { ...s, label: "伪造席位名" } : s
+    );
+
+    try {
+      for (const [path, handler] of [
+        ["/api/roundtable/turn", turnPost],
+        ["/api/roundtable/card", cardPost],
+      ] as const) {
+        // 1. Unknown/cross-isolate sessionId + valid HMAC-signed seats -> HTTP 200
+        const okReq = new Request(`http://localhost:3000${path}`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            breakdown: FALLBACK_PRESET.breakdown,
+            sessionId: "rt_s_cross_isolate_miss",
+            seats: signedSeats,
+            seatSignature: validSignature,
+            history: [],
+            stream: false,
+          }),
+        });
+        const okResp = await handler(okReq);
+        expect(okResp.status, `${path} should pass cross-isolate HMAC fallback`).toBe(200);
+
+        // 2. Unknown/cross-isolate sessionId + tampered seats -> HTTP 403
+        const tamperedReq = new Request(`http://localhost:3000${path}`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            breakdown: FALLBACK_PRESET.breakdown,
+            sessionId: "rt_s_cross_isolate_miss",
+            seats: tamperedSeats,
+            seatSignature: validSignature,
+            history: [],
+            stream: false,
+          }),
+        });
+        const tamperedResp = await handler(tamperedReq);
+        expect(tamperedResp.status, `${path} must reject tampered seats`).toBe(403);
+
+        // 3. Unknown/cross-isolate sessionId + unsigned seats -> HTTP 403
+        const unsignedReq = new Request(`http://localhost:3000${path}`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            breakdown: FALLBACK_PRESET.breakdown,
+            sessionId: "rt_s_cross_isolate_miss",
+            seats: signedSeats,
+            history: [],
+            stream: false,
+          }),
+        });
+        const unsignedResp = await handler(unsignedReq);
+        expect(unsignedResp.status, `${path} must reject unsigned seats`).toBe(403);
+      }
+    } finally {
+      if (prevLlm !== undefined) process.env.LLM_API_KEY = prevLlm;
+      else delete process.env.LLM_API_KEY;
+      if (prevZhihu !== undefined) process.env.ZHIHU_ACCESS_SECRET = prevZhihu;
+      else delete process.env.ZHIHU_ACCESS_SECRET;
     }
   });
 

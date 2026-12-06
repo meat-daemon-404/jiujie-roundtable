@@ -49,9 +49,11 @@ export interface ConsumeTurnStreamDeps {
 }
 
 /**
- * Builds the smallest authenticated request body:
+ * Builds the authenticated request body:
  * - Static preset -> sends `presetId` only (0ms fast-path, ~95% smaller payload)
- * - Live server session -> sends `sessionId` only (~95% smaller payload)
+ * - Live server session -> sends `sessionId` together with HMAC-signed `seats` + `seatSignature`
+ *   so multi-isolate runtimes (Cloudflare Workers) seamlessly fall through to stateless HMAC
+ *   verification on cross-isolate RAM misses on the very first request with zero 403 drops
  * - Fallback (or post-restart retry) -> sends full `seats` + HMAC `seatSignature`
  */
 export function buildCompactAuthBody(
@@ -68,6 +70,13 @@ export function buildCompactAuthBody(
       return { presetId: auth.presetId };
     }
     if (auth.sessionId) {
+      if (auth.seatSignature && auth.seats.length > 0) {
+        return {
+          sessionId: auth.sessionId,
+          seats: auth.seats,
+          seatSignature: auth.seatSignature,
+        };
+      }
       return { sessionId: auth.sessionId };
     }
   }

@@ -582,6 +582,25 @@ export function useRoundtableController() {
       }
 
       const bd = data.breakdown as DilemmaBreakdown;
+      const hasSearchQueries =
+        Array.isArray(bd.searchQueries) &&
+        bd.searchQueries.some((q) => typeof q === "string" && q.trim().length > 0);
+      if (!starterId && !hasSearchQueries) {
+        const hint =
+          bd.summary?.trim() || "暂未读到该知乎链接的公开回答，请补充一句话说明你的纠结";
+        dispatch({
+          type: "PATCH",
+          patch: {
+            stage: "input",
+            errorMsg: hint,
+            loadingText: null,
+            isConvening: false,
+          },
+        });
+        toast.info(hint);
+        return;
+      }
+
       const initialLeaning: UserLeaningSnapshot = {
         initialValue: 50,
         currentValue: 50,

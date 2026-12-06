@@ -41,7 +41,7 @@ export async function POST(request: Request) {
     seatSignature?: unknown;
     openingSeatCount?: unknown;
     stream?: unknown;
-  }>(request, 96 * 1024);
+  }>(request, 128 * 1024);
   if (!parsed.ok) {
     return NextResponse.json({ error: parsed.error }, { status: parsed.status });
   }
@@ -58,7 +58,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: sanitizedHistory.error }, { status: 400 });
     }
 
-    const seatAuth = resolveVerifiedRoundtableSeats({
+    let seatAuth = resolveVerifiedRoundtableSeats({
       presetId: body.presetId,
       sessionId: body.sessionId,
       seats: body.seats,
@@ -66,6 +66,24 @@ export async function POST(request: Request) {
       emptySeatsMessage: "圆桌尚未落座，请先召集过来人。",
       invalidUrlMessage: "席位引用出处校验未通过（仅允许合法知乎链接）。",
     });
+    // Cloudflare Workers cross-isolate fallback: when in-memory sessionId misses on another
+    // isolate, fall through seamlessly to strict stateless HMAC seat verification if signed seats exist.
+    if (
+      !seatAuth.ok &&
+      seatAuth.code === "SESSION_EXPIRED" &&
+      Array.isArray(body.seats) &&
+      body.seats.length > 0 &&
+      typeof body.seatSignature === "string" &&
+      body.seatSignature.trim().length > 0
+    ) {
+      seatAuth = resolveVerifiedRoundtableSeats({
+        presetId: body.presetId,
+        seats: body.seats,
+        seatSignature: body.seatSignature,
+        emptySeatsMessage: "圆桌尚未落座，请先召集过来人。",
+        invalidUrlMessage: "席位引用出处校验未通过（仅允许合法知乎链接）。",
+      });
+    }
     if (!seatAuth.ok) {
       return NextResponse.json(
         { error: seatAuth.error, ...(seatAuth.code ? { code: seatAuth.code } : {}) },
