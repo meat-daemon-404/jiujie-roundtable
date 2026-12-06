@@ -278,7 +278,46 @@ const GENERIC_STOP_BIGRAMS = new Set([
   "空间",
   "水平",
   "程度",
+  "转行",
+  "岗位",
+  "经历",
+  "要求",
+  "门槛",
+  "认可",
+  "可度",
+  "真实",
+  "开发",
+  "应用",
+  "行业",
 ]);
+
+/**
+ * Fine-grained concrete constraint gates. When a factor explicitly asks about
+ * age, education level, or outsourcing background (e.g. "28岁转行年龄门槛",
+ * "AI岗位真实学历要求", "外包经历简历认可度"), the seat's actual Zhihu source
+ * text MUST mention concrete cues for that constraint — broad umbrella cluster
+ * terms ("技术"/"能力"/"门槛"/"成长") or generic words ("转行"/"AI"/"岗位")
+ * alone cannot trigger coverage.
+ */
+const SPECIFIC_CONSTRAINT_ANCHORS: ReadonlyArray<{
+  factorCue: RegExp;
+  evidenceCue: RegExp;
+}> = [
+  {
+    factorCue: /(年龄|大龄|年纪|\d{2}\s*岁)/,
+    evidenceCue:
+      /(年龄|大龄|年纪|青春饭|二十[五六七八九]|三十[一二三四五]?|2[5-9]\s*岁|3[0-9]\s*岁|4[0-9]\s*岁)/,
+  },
+  {
+    factorCue: /(学历|本科|硕士|博士|大专|专科|专升本|双非|985|211|名校|第一学历|研究生)/,
+    evidenceCue:
+      /(学历|本科|硕士|博士|大专|专科|专升本|双非|985|211|名校|第一学历|研究生|考研|读研|读博|二本|三本|一本|海归|留学)/,
+  },
+  {
+    factorCue: /(外包|驻场|(?<![a-z0-9])od(?![a-z0-9]))/i,
+    evidenceCue: /(外包|驻场|人力外包|劳务派遣|(?<![a-z0-9])od(?![a-z0-9]))/i,
+  },
+];
 
 function clampWeight(weight: number): number {
   if (!Number.isFinite(weight)) return DEFAULT_WEIGHT;
@@ -359,6 +398,18 @@ function computeFactorSeatMatch(
 ): number {
   const { rawLower, directBigrams, clusterTerms } = expandFactorTerms(factor, isPublicDebate);
   if (!rawLower) return 0;
+
+  // Enforce concrete evidence anchors for specific constraints (age / degree / outsourcing)
+  // against the seat's actual Zhihu source text so broad umbrella terms cannot hallucinate coverage.
+  const requiredAnchors = SPECIFIC_CONSTRAINT_ANCHORS.filter((rule) =>
+    rule.factorCue.test(rawLower)
+  );
+  if (
+    requiredAnchors.length > 0 &&
+    !requiredAnchors.every((rule) => rule.evidenceCue.test(quoteText))
+  ) {
+    return 0;
+  }
 
   let strength = 0;
 

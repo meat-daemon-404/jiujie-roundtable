@@ -1,6 +1,7 @@
 import { createLlmClient } from "@/lib/llm/client";
 import { createZhihuClient, ZhihuApiError } from "@/lib/zhihu/client";
 import type { ZhihuSearchItem } from "@/lib/zhihu/types";
+import { normalizeAuthorityLevel } from "../credibility";
 import { findMatchingPreset, type PresetDilemma } from "../presets";
 import { isAllowedZhihuUrl, signRoundtableSeats } from "../seat-token";
 import { saveServerRoundtableSession } from "../session-store";
@@ -32,14 +33,39 @@ function canonicalUrlKey(url: string): string | null {
   }
 }
 
+const COURSE_SPAM_AD_RE =
+  /(北大青鸟|知学堂|达内|黑马程序员|尚硅谷|传智|蜗牛学苑|千锋|拉勾教育|neuralflow|ai专项班|专项班|训练营|训练班|培训班|保就业|包就业|点链接|点击链接|加一下他们|私信领取|加微|加v|扫码领取|免费试听|试听课|报名咨询|课程推荐|优惠券|领资料|免费领|零基础速成|就业班|实训营|转行班|咨询老师)/i;
+
+function isCourseSpamRecord(record: ExperienceRecord): boolean {
+  const combined = `${record.source.title} ${record.source.authorName} ${record.quote} ${record.source.excerpt}`;
+  return COURSE_SPAM_AD_RE.test(combined);
+}
+
+function isLowVoteZhuanlan(record: ExperienceRecord): boolean {
+  return (
+    /(?:^|\/\/)zhuanlan\.zhihu\.com\b/i.test(record.source.url) &&
+    record.source.voteUpCount < 10
+  );
+}
+
 function normalizeRecordUrl(record: ExperienceRecord): ExperienceRecord {
   const normalizedUrl = normalizeHttpsUrl(record.source.url);
-  if (normalizedUrl === record.source.url) return record;
+  const cappedAuthority = normalizeAuthorityLevel(
+    record.source.authorityLevel,
+    record.source.voteUpCount
+  );
+  if (
+    normalizedUrl === record.source.url &&
+    cappedAuthority === record.source.authorityLevel
+  ) {
+    return record;
+  }
   return {
     ...record,
     source: {
       ...record.source,
       url: normalizedUrl,
+      authorityLevel: cappedAuthority,
     },
   };
 }
@@ -187,6 +213,7 @@ export async function conveneRoundtable(
       for (const rawRecord of [...directRecords, ...searchRecords]) {
         const r = normalizeRecordUrl(rawRecord);
         if (!isAllowedZhihuUrl(r.source.url)) continue;
+        if (isCourseSpamRecord(r)) continue;
         if (mergedMap.has(r.sourceId)) continue;
         const urlKey = canonicalUrlKey(r.source.url);
         const isBareQuestionFallback =
@@ -195,9 +222,28 @@ export async function conveneRoundtable(
           if (seenCanonicalUrls.has(urlKey)) continue;
           seenCanonicalUrls.add(urlKey);
         }
-        mergedMap.set(r.sourceId, r);
+        const adjustedRecord = isLowVoteZhuanlan(r)
+          ? {
+              ...r,
+              credibilityScore: Number(Math.max(0.05, r.credibilityScore - 0.45).toFixed(3)),
+            }
+          : r;
+        mergedMap.set(r.sourceId, adjustedRecord);
       }
-      return Array.from(mergedMap.values());
+      const candidates = Array.from(mergedMap.values());
+      const highSignalCandidates = candidates.filter((r) => !isLowVoteZhuanlan(r));
+      // When enough genuine Q&A answers or >=10-vote articles exist, exclude <10-vote zhuanlan posts
+      // so low-signal promo/column posts never crowd out real community Q&A seats.
+      const pool = highSignalCandidates.length >= 4 ? highSignalCandidates : candidates;
+      return pool.sort((a, b) => {
+        const zhuanlanDiff = Number(isLowVoteZhuanlan(a)) - Number(isLowVoteZhuanlan(b));
+        if (zhuanlanDiff !== 0) return zhuanlanDiff;
+        const directDiff =
+          Number(a.source.origin !== "direct_question") -
+          Number(b.source.origin !== "direct_question");
+        if (directDiff !== 0) return directDiff;
+        return b.credibilityScore - a.credibilityScore;
+      });
     };
 
     let validCandidates = collectValidCandidates(allItems);
@@ -287,14 +333,14 @@ export async function conveneRoundtable(
                 ? `你是「纠结圆桌」的席位聚类引擎。根据本场知乎热议议题和真实回答摘要列表，选出 3-4 个观点/判断有明显差异的“一线亲历者/不同观察立场”席位。
 严格要求：
 1. 只能使用输入里真实存在的 sourceId，每个席位绑定 1-3 个 sourceId，尽量不重复分配。
-2. 优先选择一线从业者、真实亲历者或论据扎实的业内答主，过滤营销号；不要强行套用“人生选择过来人”话术；如果原帖未明确交代事件结果，hasOutcome 填 false 且 outcomeTag 诚实标为“一线观察”，严禁编造结论。
-3. label、stanceTag、outcomeTag、personaSummary 必须严格忠实于对应原帖摘要，严禁编造原帖未提及的数字、年限、身份或结论；3-4 个席位的 stanceTag 须尽量互不相同（至少 2 种对立/差异立场）。
+2. 优先选择一线从业者、真实亲历者或论据扎实的业内答主，过滤营销号与培训班导流软文；不要强行套用“人生选择过来人”话术；如果原帖未明确交代事件结果，hasOutcome 填 false 且 outcomeTag 诚实标为“一线观察”，严禁编造结论。
+3. label、stanceTag、outcomeTag、personaSummary 必须严格忠实于所绑定原帖中作者真实写明的职业身份、背景与观点，严禁张冠李戴（例如原帖写后端转AI绝不可标成测试转AI）或编造原帖未提及的数字、年限、学历、在职/脱产状态或结论；3-4 个席位的 stanceTag 须尽量互不相同（至少 2 种对立/差异立场）。
 4. 输出 JSON: { "seats": [{ "label": "≤10字立场席位名", "stanceTag": "≤6字观察立场", "outcomeTag": "≤6字判断或一线观察", "hasOutcome": true/false, "personaSummary": "≤28字简介", "matchReason": "≤16字说明与用户关注焦点的契合点（无明显契合则留空）", "sourceIds": ["zh_..."] }] }`
                 : `你是「纠结圆桌」的席位聚类引擎。根据用户纠结和知乎真实回答摘要列表，选出 3-4 个观点/结局有明显差异的“过来人”席位。
 严格要求：
 1. 只能使用输入里真实存在的 sourceId，每个席位绑定 1-3 个 sourceId，尽量不重复分配。
-2. 优先选择亲历型、有结果交代、非营销号的回答；如果原帖未明确交代最终结局，hasOutcome 填 false 且 outcomeTag 诚实标为“过程分享”，严禁编造结局。
-3. label、stanceTag、outcomeTag、personaSummary 必须严格忠实于所绑定原帖的真实内容，严禁臆造原帖未写过的具体数字/次数/公司/岗位（例如原帖写一战绝不可标成三战）；3-4 个席位的 stanceTag 须尽量互不相同（至少 2 种差异立场）。
+2. 优先选择亲历型、有结果交代、非营销号与非培训班导流的回答；如果原帖未明确交代最终结局，hasOutcome 填 false 且 outcomeTag 诚实标为“过程分享”，严禁编造结局。
+3. label、stanceTag、outcomeTag、personaSummary 必须严格忠实于所绑定原帖中作者实际写出的身份与转型轨迹，严禁张冠李戴或臆造原帖未写过的具体数字/次数/公司/岗位/状态（例如原帖写后端转AI绝不可标成“在职转行测试人”，原帖写一战绝不可标成三战，未写“在职”或“脱产半年”就绝不可硬安标签）；3-4 个席位的 stanceTag 须尽量互不相同（至少 2 种差异立场）。
 4. 输出 JSON: { "seats": [{ "label": "≤10字席位名", "stanceTag": "≤6字选择", "outcomeTag": "≤6字结局或过程分享", "hasOutcome": true/false, "personaSummary": "≤28字简介", "matchReason": "≤16字说明与用户背景的契合点（无明显契合则留空）", "sourceIds": ["zh_..."] }] }`,
             },
             {

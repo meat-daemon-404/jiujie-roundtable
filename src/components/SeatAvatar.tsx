@@ -22,6 +22,10 @@ const MONOGRAM_STYLES = [
 function extractMonogram(name: string | undefined, fallbackNumber: number): string {
   if (name) {
     const trimmed = name.trim();
+    const cjkChar = trimmed.match(/[\u4e00-\u9fff]/)?.[0];
+    if (cjkChar) {
+      return cjkChar;
+    }
     for (const ch of trimmed) {
       if (/[\p{L}\p{N}]/u.test(ch)) {
         return ch.toUpperCase();

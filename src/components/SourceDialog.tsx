@@ -22,6 +22,29 @@ const AUTHORITY_LABEL: Record<string, string> = {
   "1": "社区分享",
 };
 
+function resolveAuthorityLabel(authorityLevel: string, voteUpCount: number): string | null {
+  const raw = AUTHORITY_LABEL[authorityLevel] ?? (
+    authorityLevel === "超高权威" ||
+    authorityLevel === "高权威" ||
+    authorityLevel === "中权威" ||
+    authorityLevel === "社区参考" ||
+    authorityLevel === "社区分享"
+      ? authorityLevel
+      : null
+  );
+  if (!raw) return null;
+  if (raw === "超高权威") {
+    if (voteUpCount < 50) return voteUpCount >= 10 ? "中权威" : "社区参考";
+    if (voteUpCount < 200) return "高权威";
+    return "超高权威";
+  }
+  if (raw === "高权威") {
+    if (voteUpCount < 50) return voteUpCount >= 10 ? "中权威" : "社区参考";
+    return "高权威";
+  }
+  return raw;
+}
+
 const SEGMENT_STYLE: Record<CredibilitySegment["kind"], string> = {
   plain: "",
   first_person: "rounded bg-emerald-100/90 px-1 py-0.5 font-medium text-emerald-950",
@@ -72,6 +95,9 @@ export function SourceDialog({
       : resolvedMentionedYear !== undefined && resolvedMentionedYear <= OLDER_CYCLE_MAX_YEAR
         ? [`文中提及 ${resolvedMentionedYear} 年经历，请注意结合当前最新行情对照看`]
         : [];
+  const resolvedAuthorityLabel = current
+    ? resolveAuthorityLabel(current.authorityLevel, current.voteUpCount)
+    : null;
   const highlightedSegments = current ? segmentCredibilityExcerpt(current.excerpt) : [];
   const hasHighlights = highlightedSegments.some((s) => s.kind !== "plain");
 
@@ -160,9 +186,9 @@ export function SourceDialog({
                       席位：{payload.seatLabel}
                     </span>
                   )}
-                  {AUTHORITY_LABEL[current.authorityLevel] && (
+                  {resolvedAuthorityLabel && (
                     <span className="rounded-[4px] bg-[#F6F7F9] px-2 py-0.5 text-[11px] font-medium text-[#646A73]">
-                      {AUTHORITY_LABEL[current.authorityLevel]}
+                      {resolvedAuthorityLabel}
                     </span>
                   )}
                 </div>

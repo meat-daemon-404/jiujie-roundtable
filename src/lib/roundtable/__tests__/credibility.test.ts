@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   auditSourceCredibility,
   extractMentionedYear,
+  normalizeAuthorityLevel,
   segmentCredibilityExcerpt,
 } from "../credibility";
 import {
@@ -261,5 +262,25 @@ describe("source lineage and temporal signals in pipeline/shared", () => {
     expect(audit.supplementSourceCount).toBe(1);
     expect(audit.temporalWarning).toContain("2 篇原帖");
     expect(audit.temporalWarning).toContain("2019 年");
+  });
+
+  it("caps inflated authorityLevel by community voteUpCount so low-vote posts never show 超高权威 or 高权威", () => {
+    expect(normalizeAuthorityLevel("4", 2)).toBe("社区参考");
+    expect(normalizeAuthorityLevel("超高权威", 2)).toBe("社区参考");
+    expect(normalizeAuthorityLevel("3", 2)).toBe("社区参考");
+    expect(normalizeAuthorityLevel("高权威", 9)).toBe("社区参考");
+
+    expect(normalizeAuthorityLevel("4", 25)).toBe("中权威");
+    expect(normalizeAuthorityLevel("3", 49)).toBe("中权威");
+
+    expect(normalizeAuthorityLevel("4", 50)).toBe("高权威");
+    expect(normalizeAuthorityLevel("超高权威", 199)).toBe("高权威");
+    expect(normalizeAuthorityLevel("3", 50)).toBe("高权威");
+
+    expect(normalizeAuthorityLevel("4", 200)).toBe("超高权威");
+    expect(normalizeAuthorityLevel("超高权威", 350)).toBe("超高权威");
+    expect(normalizeAuthorityLevel("2", 5)).toBe("中权威");
+    expect(normalizeAuthorityLevel("1", 0)).toBe("社区分享");
+    expect(normalizeAuthorityLevel("", 500)).toBe("");
   });
 });

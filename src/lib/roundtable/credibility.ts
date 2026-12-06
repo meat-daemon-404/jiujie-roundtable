@@ -19,6 +19,50 @@ const MIN_VALID_YEAR = 2015;
 const MAX_VALID_YEAR = 2026;
 export const OLDER_CYCLE_MAX_YEAR = 2022;
 
+const AUTHORITY_CODE_TO_LABEL: Record<string, string> = {
+  "4": "超高权威",
+  "3": "高权威",
+  "2": "中权威",
+  "1": "社区分享",
+};
+
+const KNOWN_AUTHORITY_LABELS = new Set([
+  "超高权威",
+  "高权威",
+  "中权威",
+  "社区参考",
+  "社区分享",
+]);
+
+/**
+ * Normalizes and caps a Zhihu source's authorityLevel by real community vote count
+ * so low-vote posts can never carry inflated "超高权威" or "高权威" labels:
+ * - voteUpCount < 50: cannot be "超高权威" or "高权威" (capped to "中权威" if >= 10, else "社区参考")
+ * - voteUpCount < 200: cannot be "超高权威" (capped to "高权威")
+ */
+export function normalizeAuthorityLevel(
+  rawLevel: string | undefined,
+  voteUpCount: number
+): string {
+  const trimmed = (rawLevel ?? "").trim();
+  if (!trimmed) return "";
+  const canonical =
+    AUTHORITY_CODE_TO_LABEL[trimmed] ??
+    (KNOWN_AUTHORITY_LABELS.has(trimmed) ? trimmed : trimmed);
+  const safeVotes = Number.isFinite(voteUpCount) ? Math.max(0, voteUpCount) : 0;
+
+  if (canonical === "超高权威") {
+    if (safeVotes < 50) return safeVotes >= 10 ? "中权威" : "社区参考";
+    if (safeVotes < 200) return "高权威";
+    return "超高权威";
+  }
+  if (canonical === "高权威") {
+    if (safeVotes < 50) return safeVotes >= 10 ? "中权威" : "社区参考";
+    return "高权威";
+  }
+  return canonical;
+}
+
 const YEAR_WITH_SUFFIX_RE =
   /(?<!\d)(20(?:1[5-9]|2[0-6]))\s*(?:年|届|级|秋招|春招|校招|社招|考研|考公|国考|省考|高考|毕业|入职|入学|读研|读博|裸辞|跳槽|辞职|买房|上岸|疫情|上半年|下半年|初|底|夏|冬|春|秋|[-./](?:0?[1-9]|1[0-2])(?!\d))/g;
 const YEAR_RANGE_RE = /(?<!\d)(20(?:1[5-9]|2[0-6]))\s*[-~～至到]\s*(20(?:1[5-9]|2[0-6]))(?!\d)/g;

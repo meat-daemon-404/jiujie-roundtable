@@ -674,4 +674,94 @@ describe("evaluateFocusLens", () => {
     expect(aiCov?.coveredSeatIds).toEqual(["seat_real_ai_ev"]);
     expect(evCov?.coveredSeatIds).toEqual(["seat_real_ai_ev"]);
   });
+
+  it("does not credit a generic AI-transition promo post with age, degree, or outsourcing constraint dimensions", () => {
+    const seats: RoundtableSeat[] = [
+      {
+        seatId: "seat_promo_only",
+        label: "AI转行分享者",
+        stanceTag: "转行AI",
+        outcomeTag: "过程分享",
+        personaSummary: "聊聊转行AI岗位门槛、简历准备与技术成长。",
+        experiences: [
+          {
+            sourceId: "s_promo_2votes",
+            isFirstPerson: true,
+            hasOutcome: false,
+            chosenOption: "转行AI",
+            outcomeSentiment: "positive",
+            backgroundTag: "转行分享",
+            keyTakeaway: "转行AI专项班可以帮你快速入门技术与优化简历门槛。",
+            quote: "我报了转行AI专项班，老师带做项目提升技术和能力，帮你优化简历跨过岗位门槛。",
+            credibilityScore: 0.4,
+            source: {
+              sourceId: "s_promo_2votes",
+              title: "转行AI专项班到底值不值",
+              url: "https://zhuanlan.zhihu.com/p/9990001",
+              authorName: "某机构号",
+              voteUpCount: 2,
+              commentCount: 0,
+              authorityLevel: "社区参考",
+              excerpt: "转行AI专项班帮你提升技术能力和简历包装，轻松跨过岗位门槛。",
+            },
+          },
+        ],
+      },
+      {
+        seatId: "seat_real_constraints",
+        label: "大龄双非外包过来人",
+        stanceTag: "理性评估",
+        outcomeTag: "提醒避坑",
+        personaSummary: "29岁双非本科外包测试转AI应用的真实踩坑复盘。",
+        experiences: [
+          {
+            sourceId: "s_real_280votes",
+            isFirstPerson: true,
+            hasOutcome: true,
+            chosenOption: "理性评估",
+            outcomeSentiment: "mixed",
+            backgroundTag: "29岁双非外包",
+            keyTakeaway: "29岁双非本科带外包经历投AI算法岗几乎过不了初筛。",
+            quote:
+              "我29岁，双非本科出身，之前有三年外包经历。实话说AI核心算法岗对学历卡得很死，基本只要985硕士，外包履历在社招也会被压级，超过30岁年龄门槛更明显。",
+            credibilityScore: 0.92,
+            source: {
+              sourceId: "s_real_280votes",
+              title: "28岁外包测试想转AI应用开发，现实吗？",
+              url: "https://www.zhihu.com/question/888001/answer/1",
+              authorName: "一线老兵",
+              voteUpCount: 280,
+              commentCount: 42,
+              authorityLevel: "超高权威",
+              excerpt: "29岁双非本科带外包经历转AI，真实分享年龄、学历与外包简历认可度。",
+            },
+          },
+        ],
+      },
+    ];
+
+    const res = evaluateFocusLens({
+      breakdown: {
+        ...SAMPLE_BREAKDOWN,
+        options: ["转行AI", "理性评估"],
+        keyFactors: ["28岁转行年龄门槛", "AI岗位真实学历要求", "外包经历简历认可度"],
+      },
+      seats,
+      weights: [
+        { factor: "28岁转行年龄门槛", weight: 5 },
+        { factor: "AI岗位真实学历要求", weight: 5 },
+        { factor: "外包经历简历认可度", weight: 4 },
+      ],
+    });
+
+    for (const factor of ["28岁转行年龄门槛", "AI岗位真实学历要求", "外包经历简历认可度"]) {
+      const cov = res.factorCoverages.find((f) => f.factor === factor);
+      expect(cov?.coveredSeatIds).not.toContain("seat_promo_only");
+      expect(cov?.coveredSeatIds).toContain("seat_real_constraints");
+    }
+
+    const promoScore = res.seatScores.find((r) => r.seatId === "seat_promo_only");
+    expect(promoScore?.matchedFactors).toEqual([]);
+    expect(promoScore?.relevanceScore).toBe(0);
+  });
 });

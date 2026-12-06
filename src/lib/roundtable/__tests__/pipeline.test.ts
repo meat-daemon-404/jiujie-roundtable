@@ -1559,4 +1559,162 @@ describe("conveneRoundtable and generateDecisionCard edge hardening", () => {
       else delete process.env.ZHIHU_ACCESS_SECRET;
     }
   });
+
+  it("filters training-camp/course-spam ads, demotes low-vote zhuanlan posts, and caps inflated authorityLevel in conveneRoundtable", async () => {
+    const prevZhihu = process.env.ZHIHU_ACCESS_SECRET;
+    const prevLlm = process.env.LLM_API_KEY;
+    process.env.ZHIHU_ACCESS_SECRET = "mock-zhihu";
+    delete process.env.LLM_API_KEY;
+
+    const breakdown = {
+      rawInput: "28岁外包测试，想转AI应用开发靠谱吗？",
+      summary: "28岁外包测试，犹豫留在原岗还是转AI应用开发",
+      userProfile: { stage: "28岁", background: "外包测试", constraints: ["28岁", "外包经历"] },
+      options: ["转AI应用开发", "留在测试深耕"],
+      keyFactors: ["28岁转行年龄门槛", "AI岗位真实学历要求", "外包经历简历认可度"],
+      followUpQuestions: [],
+      searchQueries: ["外包测试 转AI应用开发 经历"],
+    };
+
+    const spamAndRealItems = [
+      {
+        ContentID: "spam_bdqn",
+        ContentType: "Article",
+        Title: "28岁转行AI应用开发，我报了北大青鸟AI专项班三个月拿offer",
+        Url: "https://zhuanlan.zhihu.com/p/100001",
+        AuthorName: "职业规划顾问小王",
+        AuthorAvatar: "",
+        AuthorBadge: "",
+        AuthorBadgeText: "",
+        EditTime: 1735000000,
+        VoteUpCount: 45,
+        CommentCount: 1,
+        AuthorityLevel: "4",
+        ContentText:
+          "我当年也是零基础，后来点链接加一下他们咨询老师报了北大青鸟AI专项班，保就业零基础速成，大家也可以扫码领取试听课。",
+      },
+      {
+        ContentID: "low_zhuanlan",
+        ContentType: "Article",
+        Title: "我28岁做AI应用的一点随笔感悟",
+        Url: "https://zhuanlan.zhihu.com/p/100002",
+        AuthorName: "专栏作者甲",
+        AuthorAvatar: "",
+        AuthorBadge: "",
+        AuthorBadgeText: "",
+        EditTime: 1735000001,
+        VoteUpCount: 2,
+        CommentCount: 0,
+        AuthorityLevel: "4",
+        ContentText:
+          "我自己最近在业余学大模型API开发，写了一些RAG小工具，感觉市场还不错，分享一下阶段性的个人心得体会。",
+      },
+      {
+        ContentID: "real_qa_1",
+        ContentType: "Answer",
+        Title: "外包测试转AI应用开发真实经历 - 知乎",
+        Url: "https://www.zhihu.com/question/555001/answer/1",
+        AuthorName: "真实答主A",
+        AuthorAvatar: "",
+        AuthorBadge: "",
+        AuthorBadgeText: "",
+        EditTime: 1735000010,
+        VoteUpCount: 260,
+        CommentCount: 30,
+        AuthorityLevel: "4",
+        ContentText:
+          "我29岁从外包测试在职转AI应用开发，花了半年把Python和Agent工程项目补起来，虽然一开始因为双非学历和外包履历被刷了不少简历，但最后还是拿到满意offer，觉得很值得。",
+      },
+      {
+        ContentID: "real_qa_2",
+        ContentType: "Answer",
+        Title: "为什么不建议28岁盲目裸辞转AI - 知乎",
+        Url: "https://www.zhihu.com/question/555002/answer/2",
+        AuthorName: "真实答主B",
+        AuthorAvatar: "",
+        AuthorBadge: "",
+        AuthorBadgeText: "",
+        EditTime: 1735000020,
+        VoteUpCount: 120,
+        CommentCount: 18,
+        AuthorityLevel: "4",
+        ContentText:
+          "我当年28岁裸辞转AI开发，存款撑了四个月差点耗光，面试官明确卡硕士学历和大厂背景，非常后悔没在职先试错，提醒大家留好现金流退路。",
+      },
+      {
+        ContentID: "real_qa_3",
+        ContentType: "Answer",
+        Title: "留在测试做AI测试自动化怎么样 - 知乎",
+        Url: "https://www.zhihu.com/question/555003/answer/3",
+        AuthorName: "真实答主C",
+        AuthorAvatar: "",
+        AuthorBadge: "",
+        AuthorBadgeText: "",
+        EditTime: 1735000030,
+        VoteUpCount: 35,
+        CommentCount: 6,
+        AuthorityLevel: "4",
+        ContentText:
+          "我选择留在测试深耕，把公司的大模型评测和自动化测试搭起来，工作三年后薪资涨了30%，没有跨行风险也不用从零拼学历。",
+      },
+      {
+        ContentID: "real_qa_4",
+        ContentType: "Answer",
+        Title: "外包转正还是直接跳AI创业公司 - 知乎",
+        Url: "https://www.zhihu.com/question/555004/answer/4",
+        AuthorName: "真实答主D",
+        AuthorAvatar: "",
+        AuthorBadge: "",
+        AuthorBadgeText: "",
+        EditTime: 1735000040,
+        VoteUpCount: 2,
+        CommentCount: 1,
+        AuthorityLevel: "4",
+        ContentText:
+          "我自己外包干了两年，先转成正式测试开发再在业务里接AI项目，虽然过程折腾但至少不断粮，目前还在观察中。",
+      },
+    ];
+
+    vi.spyOn(ZhihuClient.prototype, "zhihuSearch").mockResolvedValue({
+      HasMore: false,
+      Items: spamAndRealItems,
+    });
+
+    try {
+      const res = await conveneRoundtable(breakdown);
+      expect(res.degraded).toBe(false);
+      const sourceIds = res.sources.map((s) => s.sourceId);
+
+      // 1. Course/training-camp soft ads (北大青鸟 / AI专项班 / 点链接) must be dropped completely
+      expect(sourceIds).not.toContain("zh_spam_bdqn");
+      // 2. Low-vote (<10) zhuanlan post must be excluded when 4 genuine Q&A answers exist
+      expect(sourceIds).not.toContain("zh_low_zhuanlan");
+
+      // 3. Authority levels must be capped strictly by voteUpCount
+      const s260 = res.sources.find((s) => s.sourceId === "zh_real_qa_1");
+      const s120 = res.sources.find((s) => s.sourceId === "zh_real_qa_2");
+      const s35 = res.sources.find((s) => s.sourceId === "zh_real_qa_3");
+      const s2 = res.sources.find((s) => s.sourceId === "zh_real_qa_4");
+      if (s260) expect(s260.authorityLevel).toBe("超高权威");
+      if (s120) expect(s120.authorityLevel).toBe("高权威");
+      if (s35) expect(s35.authorityLevel).toBe("中权威");
+      if (s2) expect(s2.authorityLevel).toBe("社区参考");
+      // No <50 vote source may ever show 超高权威 or 高权威
+      for (const s of res.sources) {
+        if (s.voteUpCount < 50) {
+          expect(s.authorityLevel).not.toBe("超高权威");
+          expect(s.authorityLevel).not.toBe("高权威");
+        }
+        if (s.voteUpCount < 200) {
+          expect(s.authorityLevel).not.toBe("超高权威");
+        }
+      }
+    } finally {
+      vi.restoreAllMocks();
+      if (prevZhihu !== undefined) process.env.ZHIHU_ACCESS_SECRET = prevZhihu;
+      else delete process.env.ZHIHU_ACCESS_SECRET;
+      if (prevLlm !== undefined) process.env.LLM_API_KEY = prevLlm;
+      else delete process.env.LLM_API_KEY;
+    }
+  });
 });

@@ -266,7 +266,7 @@ export function FocusLensPanel({
               <div>
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <SeatAvatar index={idx} size={30} />
+                    <SeatAvatar index={idx} size={30} name={seat.label} />
                     <div className="min-w-0">
                       <p title={seat.label} className="line-clamp-2 text-xs font-bold leading-snug text-[#191B1F]">
                         {seat.label}
@@ -288,10 +288,10 @@ export function FocusLensPanel({
                   ) : seat.matchTier ? (
                     <span
                       title={seat.matchReason}
-                      className={`inline-flex shrink-0 items-center gap-1 rounded-[4px] px-2 py-0.5 text-[11px] font-semibold ${
+                      className={`inline-flex shrink-0 items-center gap-1 rounded-[4px] border px-2 py-0.5 text-[11px] font-semibold ${
                         seat.matchTier === "high"
-                          ? "bg-rose-50 text-rose-700"
-                          : "bg-[#F6F7F9] text-[#646A73]"
+                          ? "border-[#0066FF]/20 bg-[#0066FF]/[0.08] text-[#0066FF]"
+                          : "border-transparent bg-[#F6F7F9] text-[#646A73]"
                       }`}
                     >
                       {seat.matchTier === "high" ? (
