@@ -1547,7 +1547,12 @@ describe("conveneRoundtable and generateDecisionCard edge hardening", () => {
 
       expect(capturedMaxTokens).toBe(1150);
       expect(capturedUserPrompt).toContain("试用期第 5 个月业务裁撤");
-      expect(res.card.relatedQuestions).toEqual([]);
+      expect(res.card.relatedQuestions).toEqual([
+        {
+          title: "双非计算机考研上岸 985，读完三年回头看值不值得？",
+          url: "https://www.zhihu.com/question/272058469",
+        },
+      ]);
       expect(res.card.zhidaPerspective).toBeUndefined();
       expect(res.card.testedShocks?.[0]?.title).toBe("试用期第 5 个月业务裁撤");
     } finally {
@@ -1785,6 +1790,97 @@ describe("conveneRoundtable and generateDecisionCard edge hardening", () => {
       // When parent upgrade returns empty and seated totalVotes < 30, surface honest low-authority notice
       expect(res.evidenceAudit.totalVotes).toBeLessThan(30);
       expect(res.evidenceAudit.sampleSkewWarning).toContain("参考提示");
+    } finally {
+      vi.restoreAllMocks();
+      if (prevZhihu !== undefined) process.env.ZHIHU_ACCESS_SECRET = prevZhihu;
+      else delete process.env.ZHIHU_ACCESS_SECRET;
+      if (prevLlm !== undefined) process.env.LLM_API_KEY = prevLlm;
+      else delete process.env.LLM_API_KEY;
+    }
+  });
+
+  it("conserves question_discovery quota when search-first authority boost finds high-vote hits, and supplements card relatedQuestions from seated sources", async () => {
+    const prevZhihu = process.env.ZHIHU_ACCESS_SECRET;
+    const prevLlm = process.env.LLM_API_KEY;
+    process.env.ZHIHU_ACCESS_SECRET = "mock-zhihu";
+    delete process.env.LLM_API_KEY;
+
+    const searchSpy = vi
+      .spyOn(ZhihuClient.prototype, "zhihuSearch")
+      .mockResolvedValueOnce({
+        HasMore: false,
+        Items: [
+          {
+            ContentID: "low_only_1",
+            ContentType: "Answer",
+            Title: "买房还是租房更划算 - 知乎",
+            Url: "https://www.zhihu.com/question/778899/answer/1",
+            AuthorName: "答主A",
+            AuthorAvatar: "",
+            AuthorBadge: "",
+            AuthorBadgeText: "",
+            EditTime: 1735000010,
+            VoteUpCount: 3,
+            CommentCount: 0,
+            AuthorityLevel: "1",
+            ContentText:
+              "我自己在一线城市连续租房三年了，每个月留下的现金流确实更松快，通勤也能随时换到公司附近，不过偶尔还是会担心房东涨租或者临时收房。",
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        HasMore: false,
+        Items: [
+          {
+            ContentID: "high_boost_1",
+            ContentType: "Answer",
+            Title: "现在买房还是继续租房更划算 - 知乎",
+            Url: "https://www.zhihu.com/question/889900/answer/2",
+            AuthorName: "资深过来人",
+            AuthorAvatar: "",
+            AuthorBadge: "",
+            AuthorBadgeText: "房产行业从业者",
+            EditTime: 1735000020,
+            VoteUpCount: 420,
+            CommentCount: 65,
+            AuthorityLevel: "3",
+            ContentText:
+              "我当年掏空积蓄买了首套，后来发现月供压力远比想象大，如果现金流紧张建议先租房稳住底盘。",
+          },
+        ],
+      });
+    const qaSpy = vi.spyOn(ZhihuClient.prototype, "getQuestionAnswers");
+    vi.spyOn(ZhihuClient.prototype, "recommendQuestions").mockRejectedValue(new Error("timeout"));
+
+    try {
+      const breakdown = {
+        rawInput: "现在买房还是租房划算？",
+        summary: "现在买房还是租房划算",
+        topicKind: "personal_choice" as const,
+        userProfile: {},
+        options: ["现在买房", "继续租房"],
+        keyFactors: ["现金流", "居住稳定"],
+        followUpQuestions: [],
+        searchQueries: ["买房 租房 划算"],
+      };
+      const res = await conveneRoundtable(breakdown);
+      // Search-first authority boost ran and succeeded -> getQuestionAnswers must NOT burn question_discovery quota
+      expect(searchSpy).toHaveBeenCalledTimes(2);
+      expect(qaSpy).not.toHaveBeenCalled();
+      expect(res.sources.some((s) => s.voteUpCount === 420)).toBe(true);
+
+      // Decision card must still surface real parent Zhihu questions from seated sources even when recommendQuestions fails
+      const cardRes = await generateDecisionCard({
+        breakdown,
+        seats: res.seats,
+        history: [],
+      });
+      expect(cardRes.card.relatedQuestions?.length).toBeGreaterThanOrEqual(1);
+      expect(
+        cardRes.card.relatedQuestions?.some(
+          (q) => q.url === "https://www.zhihu.com/question/889900" && q.title === "现在买房还是继续租房更划算"
+        )
+      ).toBe(true);
     } finally {
       vi.restoreAllMocks();
       if (prevZhihu !== undefined) process.env.ZHIHU_ACCESS_SECRET = prevZhihu;

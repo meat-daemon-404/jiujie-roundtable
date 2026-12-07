@@ -274,10 +274,10 @@ export async function conveneRoundtable(
       }
     }
 
-    // Authority upgrade pass: when live search returns only low-vote (<20) posts,
-    // pull top answers directly from the best matched parent Zhihu question (1 cached call)
-    // so seats are backed by higher-authority Q&A rather than 1-5 vote fragments.
-    const highVoteCount = validCandidates.filter((c) => c.source.voteUpCount >= 20).length;
+    // Authority upgrade pass: when live search returns fewer than 2 high-vote (>=20) posts,
+    // first run 1 broadened high-signal zhihuSearch (abundant 5,000 quota), and only fall back
+    // to parent question answers (100-quota question_discovery) if 0 high-vote hits remain.
+    let highVoteCount = validCandidates.filter((c) => c.source.voteUpCount >= 20).length;
     if (
       !breakdown.sourceQuestionUrl &&
       !hitRateLimit &&
@@ -285,30 +285,59 @@ export async function conveneRoundtable(
       validCandidates.length > 0 &&
       highVoteCount < 2
     ) {
-      const qidScores = new Map<string, number>();
-      for (const c of validCandidates) {
-        const qid = extractZhihuQuestionId(c.source.url);
-        if (!qid) continue;
-        qidScores.set(qid, (qidScores.get(qid) ?? 0) + 1 + Math.log10((c.source.voteUpCount || 0) + 1));
-      }
-      const bestQid = Array.from(qidScores.entries()).sort((a, b) => b[1] - a[1])[0]?.[0];
-      if (bestQid) {
-        const parentQuestionUrl = `https://www.zhihu.com/question/${bestQid}`;
+      const suffix = breakdown.topicKind === "public_debate" ? "真实经历" : "过来人";
+      const authorityQuery = [
+        breakdown.options
+          .slice(0, 2)
+          .map((opt) => opt.trim())
+          .filter(Boolean)
+          .join(" "),
+        suffix,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .slice(0, 40)
+        .trim();
+      if (authorityQuery && !triedQueries.has(authorityQuery)) {
+        triedQueries.add(authorityQuery);
         try {
-          const qa = await zhihu.getQuestionAnswers(parentQuestionUrl, 0, 12);
-          const qaItems = Array.isArray(qa?.Items) ? qa.Items : [];
-          if (qaItems.length > 0) {
-            directRawCount += qaItems.length;
-            directRecords = questionAnswersToRecords(
-              qaItems,
-              parentQuestionUrl,
-              breakdown.summary,
-              breakdown.options
-            );
+          const boosted = await zhihu.zhihuSearch(authorityQuery, 10);
+          if (Array.isArray(boosted?.Items) && boosted.Items.length > 0) {
+            allItems.push(...boosted.Items);
             validCandidates = collectValidCandidates(allItems);
+            highVoteCount = validCandidates.filter((c) => c.source.voteUpCount >= 20).length;
           }
         } catch {
           // Keep existing search candidates cleanly on error
+        }
+      }
+
+      if (highVoteCount < 1) {
+        const qidScores = new Map<string, number>();
+        for (const c of validCandidates) {
+          const qid = extractZhihuQuestionId(c.source.url);
+          if (!qid) continue;
+          qidScores.set(qid, (qidScores.get(qid) ?? 0) + 1 + Math.log10((c.source.voteUpCount || 0) + 1));
+        }
+        const bestQid = Array.from(qidScores.entries()).sort((a, b) => b[1] - a[1])[0]?.[0];
+        if (bestQid) {
+          const parentQuestionUrl = `https://www.zhihu.com/question/${bestQid}`;
+          try {
+            const qa = await zhihu.getQuestionAnswers(parentQuestionUrl, 0, 12);
+            const qaItems = Array.isArray(qa?.Items) ? qa.Items : [];
+            if (qaItems.length > 0) {
+              directRawCount += qaItems.length;
+              directRecords = questionAnswersToRecords(
+                qaItems,
+                parentQuestionUrl,
+                breakdown.summary,
+                breakdown.options
+              );
+              validCandidates = collectValidCandidates(allItems);
+            }
+          } catch {
+            // Keep existing search candidates cleanly on error
+          }
         }
       }
     }

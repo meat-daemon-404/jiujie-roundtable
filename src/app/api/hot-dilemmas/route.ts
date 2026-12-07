@@ -1,7 +1,7 @@
 import { connection, NextResponse } from "next/server";
 import { checkRequestRateLimit } from "@/lib/cache/rate-limit";
 import { isAllowedZhihuUrl } from "@/lib/roundtable/seat-token";
-import { createZhihuClient } from "@/lib/zhihu/client";
+import { createZhihuClient, ZhihuApiError } from "@/lib/zhihu/client";
 
 const DECISION_HOT_HINT =
   /(要不要|该不该|值不值得|怎么选|二选一|考研|读博|考公|辞职|裸辞|大厂|国企|买房|留学|跳槽|转行|offer)/i;
@@ -20,6 +20,7 @@ const NO_STORE_HEADERS = {
 } as const;
 
 const HOT_LIST_COOLDOWN_MS = 60_000;
+const HOT_LIST_QUOTA_COOLDOWN_MS = 30 * 60_000;
 
 interface HotDilemmasCooldownState {
   until: number;
@@ -120,8 +121,9 @@ export async function GET(request: Request) {
       }
     );
   } catch (err) {
+    const isQuotaExceeded = err instanceof ZhihuApiError && err.code === 30002;
     globalForHotDilemmas.__jiujieHotDilemmasCooldown = {
-      until: Date.now() + HOT_LIST_COOLDOWN_MS,
+      until: Date.now() + (isQuotaExceeded ? HOT_LIST_QUOTA_COOLDOWN_MS : HOT_LIST_COOLDOWN_MS),
       source: "degraded",
     };
     console.error("[/api/hot-dilemmas] degraded:", err instanceof Error ? err.message : err);

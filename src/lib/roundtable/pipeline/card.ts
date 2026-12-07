@@ -2,6 +2,7 @@ import { createLlmClient } from "@/lib/llm/client";
 import { createZhihuClient } from "@/lib/zhihu/client";
 import { findUnsupportedQuantitativeClaims } from "../citation";
 import { isAllowedZhihuUrl } from "../seat-token";
+import { extractZhihuQuestionId } from "../url";
 import type {
   DecisionCard,
   DilemmaBreakdown,
@@ -10,6 +11,7 @@ import type {
   RoundtableSeat,
   RoundtableTurn,
   ShockTestSummary,
+  SourceReference,
   UserLeaningSnapshot,
 } from "../types";
 import {
@@ -153,6 +155,41 @@ export function findBestSeatForOption(
   return seats[fallbackIdx] ?? seats[0];
 }
 
+function mergeRelatedQuestionsWithSeatedSources(
+  apiItems: Array<{ title: string; url: string }>,
+  sources: SourceReference[],
+  sourceQuestionUrl?: string
+): Array<{ title: string; url: string }> {
+  const result: Array<{ title: string; url: string }> = [];
+  const seenKeys = new Set<string>();
+  const primaryQid = sourceQuestionUrl ? extractZhihuQuestionId(sourceQuestionUrl) : null;
+
+  const pushUnique = (title: string, url: string) => {
+    const cleanTitle = title.replace(/\s*[-—–|｜]\s*知乎\s*$/, "").trim();
+    if (!cleanTitle || !isAllowedZhihuUrl(url)) return;
+    const qid = extractZhihuQuestionId(url);
+    const key = qid ? `q:${qid}` : `u:${url.trim()}`;
+    if (seenKeys.has(key)) return;
+    seenKeys.add(key);
+    result.push({ title: cleanTitle, url: url.trim() });
+  };
+
+  for (const item of apiItems) {
+    pushUnique(item.title, item.url);
+    if (result.length >= 3) return result;
+  }
+
+  const sortedSources = [...sources].sort((a, b) => (b.voteUpCount || 0) - (a.voteUpCount || 0));
+  for (const src of sortedSources) {
+    const qid = extractZhihuQuestionId(src.url);
+    if (!qid || qid === primaryQid) continue;
+    pushUnique(src.title, `https://www.zhihu.com/question/${qid}`);
+    if (result.length >= 3) break;
+  }
+
+  return result;
+}
+
 export async function generateDecisionCard(params: {
   breakdown: DilemmaBreakdown;
   seats: RoundtableSeat[];
@@ -222,18 +259,25 @@ export async function generateDecisionCard(params: {
           try {
             const recQuery = breakdown.options.slice(0, 2).join(" ") || breakdown.summary.slice(0, 16);
             const rec = await zhihu.recommendQuestions(recQuery, 3);
-            return (rec.Items || [])
+            const apiItems = (rec.Items || [])
               .filter((it) => it.Title && it.Url && isAllowedZhihuUrl(it.Url))
               .slice(0, 3)
               .map((it) => ({ title: it.Title, url: it.Url }));
+            return mergeRelatedQuestionsWithSeatedSources(
+              apiItems,
+              sources,
+              breakdown.sourceQuestionUrl
+            );
           } catch {
-            return [];
+            return mergeRelatedQuestionsWithSeatedSources([], sources, breakdown.sourceQuestionUrl);
           }
         })(),
         RELATED_QUESTIONS_TIMEOUT_MS,
-        []
+        mergeRelatedQuestionsWithSeatedSources([], sources, breakdown.sourceQuestionUrl)
       )
-    : Promise.resolve([]);
+    : Promise.resolve(
+        mergeRelatedQuestionsWithSeatedSources([], sources, breakdown.sourceQuestionUrl)
+      );
 
   const zhidaPromise: Promise<string | undefined> =
     includeZhida && zhihu.isConfigured

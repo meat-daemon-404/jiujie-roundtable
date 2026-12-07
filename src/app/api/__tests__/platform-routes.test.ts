@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { ZhihuClient } from "@/lib/zhihu/client";
+import { ZhihuApiError, ZhihuClient } from "@/lib/zhihu/client";
 import {
   createSession,
   OAUTH_STATE_COOKIE_NAME,
@@ -313,5 +313,23 @@ describe("Platform API routes (OAuth, Health, Hot Dilemmas)", () => {
     expect(byUrl.has("https://www.zhihu.com/question/2043466686905447828")).toBe(false);
     expect(byUrl.has("https://www.zhihu.com/question/2111981991000274495")).toBe(false);
     expect(byUrl.has("https://www.zhihu.com/question/2111675083508937299")).toBe(false);
+  });
+
+  it("/api/hot-dilemmas enters extended 30-minute cooldown on Zhihu quota exhaustion (code 30002)", async () => {
+    process.env.ZHIHU_ACCESS_SECRET = ["unit", "test", "zhihu"].join("-");
+    const hotSpy = vi
+      .spyOn(ZhihuClient.prototype, "getHotList")
+      .mockRejectedValueOnce(new ZhihuApiError("quota exceeded", 30002, 200, false));
+
+    const resp = await hotDilemmasGet(new Request("http://localhost:3000/api/hot-dilemmas"));
+    expect(resp.status).toBe(200);
+    expect((await resp.json()).source).toBe("degraded");
+    const g = globalThis as unknown as { __jiujieHotDilemmasCooldown?: { until: number } };
+    expect(g.__jiujieHotDilemmasCooldown?.until).toBeGreaterThan(Date.now() + 20 * 60_000);
+
+    // Subsequent request returns immediately from cooldown without hitting Zhihu again
+    const resp2 = await hotDilemmasGet(new Request("http://localhost:3000/api/hot-dilemmas"));
+    expect((await resp2.json()).source).toBe("degraded");
+    expect(hotSpy).toHaveBeenCalledTimes(1);
   });
 });
