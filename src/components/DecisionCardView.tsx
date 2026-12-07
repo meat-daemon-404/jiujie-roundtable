@@ -871,6 +871,19 @@ export function DecisionCardView({
           <p className="mt-4 text-[11px] leading-relaxed text-[#8590A6]">{t.disclaimer}</p>
         </div>
       </div>
+
+      <div className="print-hide mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[#F0F2F7] pt-3.5 text-xs text-[#8590A6]">
+        <span>2026 知乎黑客松 S3 参赛作品 · 纠结圆桌</span>
+        <a
+          href="https://www.zhihu.com/hackathon/project/60117?activity_code=zhihu_hackathon_2026_p3"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1 font-medium text-[#0066FF] hover:text-[#005CE6] hover:underline"
+        >
+          <span>觉得有帮助？去知乎作品页点赞支持</span>
+          <ArrowUpRight className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+        </a>
+      </div>
         </>
       )}
     </section>

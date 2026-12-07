@@ -117,7 +117,7 @@ export async function analyzeDilemma(
           role: "system",
           content: `你是「纠结圆桌」的主持人刘看山的拆解助手。请把用户输入（个人选择纠结，或粘贴的知乎问题链接与真实回答摘录）拆解成 JSON，用于去知乎召集真实“过来人/一线亲历者”入座。
 严格输出 JSON 对象，包含字段：
-- topicKind: "personal_choice" | "public_debate"（用户面临个人选择时填 "personal_choice"；若输入是行业现象/热点事件/“如何评价”类公共讨论，绝不强行编造个人纠结，填 "public_debate"）
+- topicKind: "personal_choice" | "public_debate"（凡是“要不要/该不该/选A还是选B/值不值得/怎么选”类个人人生、升学或职业抉择——即使输入是纯知乎问题链接、没写“我”字——一律填 "personal_choice"；仅当输入是“如何评价/怎么看/行业趋势/社会热点事件”等公共议题讨论时才填 "public_debate"）
 - summary: string（一句话自然概括本场圆桌议题，≤42字；public_debate 用中性探讨口吻，严禁生硬拼凑“纠结押注未来”）
 - options: string[]（优先输出 2 个最核心的对立路径/观点阵营，仅当确有三难/中间折中路线时才放第 3 个作为折中项；每个 ≤10字，必须具体可感知，禁止“押注组织资源博弈”等空泛宏观词）
 - keyFactors: string[]（3-4个核心权衡维度/焦点，每个≤10字）
@@ -148,15 +148,25 @@ export async function analyzeDilemma(
     };
 
     const fallback = heuristicBreakdown(baseTextForFallback);
-    const topicKind: "personal_choice" | "public_debate" =
-      preferredTopicKind ??
-      (parsed.topicKind === "public_debate" || parsed.topicKind === "personal_choice"
-        ? parsed.topicKind
-        : fallback.topicKind ?? "personal_choice");
     const parsedSummary =
       typeof parsed.summary === "string" && parsed.summary.trim().length >= 2
         ? parsed.summary.trim().slice(0, 120)
         : fallback.summary;
+    const rawTopicKind: "personal_choice" | "public_debate" =
+      preferredTopicKind ??
+      (parsed.topicKind === "public_debate" || parsed.topicKind === "personal_choice"
+        ? parsed.topicKind
+        : fallback.topicKind ?? "personal_choice");
+    const SUMMARY_CHOICE_PATTERN =
+      /(该不该|要不要|值不值得|怎么选|二选一|该.{1,10}还是|选.{1,10}还是|继续.{1,8}还是)/;
+    const SUMMARY_DEBATE_PATTERN = /(如何评价|怎么评价|如何看待|怎么看待|为何|为什么)/;
+    const topicKind: "personal_choice" | "public_debate" =
+      !preferredTopicKind &&
+      rawTopicKind === "public_debate" &&
+      SUMMARY_CHOICE_PATTERN.test(parsedSummary) &&
+      !SUMMARY_DEBATE_PATTERN.test(parsedSummary)
+        ? "personal_choice"
+        : rawTopicKind;
     const parsedOptions = cleanList(parsed.options, 3, 24);
     const parsedFactors = cleanList(parsed.keyFactors, 4, 24);
     const parsedQueries = cleanList(parsed.searchQueries, 2, 60);

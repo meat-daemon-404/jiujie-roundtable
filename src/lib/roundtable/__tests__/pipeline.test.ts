@@ -1889,4 +1889,45 @@ describe("conveneRoundtable and generateDecisionCard edge hardening", () => {
       else delete process.env.LLM_API_KEY;
     }
   });
+
+  it("auto-corrects bare Zhihu personal-choice URL summaries misclassified as public_debate", async () => {
+    const prevZhihu = process.env.ZHIHU_ACCESS_SECRET;
+    const prevLlm = process.env.LLM_API_KEY;
+    process.env.ZHIHU_ACCESS_SECRET = "mock-zhihu";
+    process.env.LLM_API_KEY = "mock-llm";
+
+    vi.spyOn(ZhihuClient.prototype, "getQuestionAnswers").mockResolvedValueOnce({
+      Items: [
+        {
+          ContentType: "Answer",
+          ContentToken: "1001",
+          Url: "https://www.zhihu.com/question/272058469/answer/1001",
+          Summary:
+            "我当年计算机考研二战落榜后犹豫了很久要不要继续三战，最后选择了直接去春招找后端工作，回头看那是最正确的止损决定。",
+        },
+      ],
+      Paging: { IsEnd: true },
+    });
+    vi.spyOn(LlmClient.prototype, "completeJson").mockResolvedValueOnce({
+      topicKind: "public_debate",
+      summary: "考研二战失利后，计算机学生该直接就业还是继续三战？",
+      options: ["直接求职就业", "继续三战考研"],
+      keyFactors: ["时间成本", "应届身份"],
+      searchQueries: ["计算机考研二战失利 找工作", "三战考研 后悔"],
+      followUpQuestions: ["你目前更担心哪一点？"],
+    });
+
+    try {
+      const res = await analyzeDilemma("https://www.zhihu.com/question/272058469");
+      expect(res.mode).toBe("llm");
+      expect(res.breakdown.topicKind).toBe("personal_choice");
+      expect(res.breakdown.summary).toContain("该直接就业还是继续三战");
+    } finally {
+      vi.restoreAllMocks();
+      if (prevZhihu !== undefined) process.env.ZHIHU_ACCESS_SECRET = prevZhihu;
+      else delete process.env.ZHIHU_ACCESS_SECRET;
+      if (prevLlm !== undefined) process.env.LLM_API_KEY = prevLlm;
+      else delete process.env.LLM_API_KEY;
+    }
+  });
 });
