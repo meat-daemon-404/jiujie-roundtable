@@ -6,6 +6,7 @@ import { findMatchingPreset, type PresetDilemma } from "../presets";
 import { isAllowedZhihuUrl, signRoundtableSeats } from "../seat-token";
 import { saveServerRoundtableSession } from "../session-store";
 import { enrichSeatSimilarity } from "../similarity";
+import { extractZhihuQuestionId } from "../url";
 import type {
   DilemmaBreakdown,
   EvidenceAudit,
@@ -273,6 +274,45 @@ export async function conveneRoundtable(
       }
     }
 
+    // Authority upgrade pass: when live search returns only low-vote (<20) posts,
+    // pull top answers directly from the best matched parent Zhihu question (1 cached call)
+    // so seats are backed by higher-authority Q&A rather than 1-5 vote fragments.
+    const highVoteCount = validCandidates.filter((c) => c.source.voteUpCount >= 20).length;
+    if (
+      !breakdown.sourceQuestionUrl &&
+      !hitRateLimit &&
+      directRecords.length === 0 &&
+      validCandidates.length > 0 &&
+      highVoteCount < 2
+    ) {
+      const qidScores = new Map<string, number>();
+      for (const c of validCandidates) {
+        const qid = extractZhihuQuestionId(c.source.url);
+        if (!qid) continue;
+        qidScores.set(qid, (qidScores.get(qid) ?? 0) + 1 + Math.log10((c.source.voteUpCount || 0) + 1));
+      }
+      const bestQid = Array.from(qidScores.entries()).sort((a, b) => b[1] - a[1])[0]?.[0];
+      if (bestQid) {
+        const parentQuestionUrl = `https://www.zhihu.com/question/${bestQid}`;
+        try {
+          const qa = await zhihu.getQuestionAnswers(parentQuestionUrl, 0, 12);
+          const qaItems = Array.isArray(qa?.Items) ? qa.Items : [];
+          if (qaItems.length > 0) {
+            directRawCount += qaItems.length;
+            directRecords = questionAnswersToRecords(
+              qaItems,
+              parentQuestionUrl,
+              breakdown.summary,
+              breakdown.options
+            );
+            validCandidates = collectValidCandidates(allItems);
+          }
+        } catch {
+          // Keep existing search candidates cleanly on error
+        }
+      }
+    }
+
     const rawFetched = directRawCount + allItems.length;
     if (validCandidates.length === 0 && lastSearchError) {
       throw lastSearchError;
@@ -311,6 +351,9 @@ export async function conveneRoundtable(
           sourceId: r.sourceId,
           title: r.source.title,
           votes: r.source.voteUpCount,
+          authority: r.source.authorityLevel,
+          badge: r.backgroundTag,
+          origin: r.source.origin,
           author: r.source.authorName,
           excerpt: r.quote.slice(0, 320),
         }));
@@ -333,13 +376,13 @@ export async function conveneRoundtable(
                 ? `你是「纠结圆桌」的席位聚类引擎。根据本场知乎热议议题和真实回答摘要列表，选出 3-4 个观点/判断有明显差异的“一线亲历者/不同观察立场”席位。
 严格要求：
 1. 只能使用输入里真实存在的 sourceId，每个席位绑定 1-3 个 sourceId，尽量不重复分配。
-2. 优先选择一线从业者、真实亲历者或论据扎实的业内答主，过滤营销号与培训班导流软文；不要强行套用“人生选择过来人”话术；如果原帖未明确交代事件结果，hasOutcome 填 false 且 outcomeTag 诚实标为“一线观察”，严禁编造结论。
+2. 在保证立场差异的前提下，优先挑选高赞同（votes 更高）、原问题直连（direct_question）或带行业认证/详实论据的深度回答，过滤营销号与培训班导流软文，尽量不要用 1-5 赞的零碎帖子替代高赞回答；如果原帖未明确交代事件结果，hasOutcome 填 false 且 outcomeTag 诚实标为“一线观察”，严禁编造结论。
 3. label、stanceTag、outcomeTag、personaSummary 必须严格忠实于所绑定原帖中作者真实写明的职业身份、背景与观点，严禁张冠李戴（例如原帖写后端转AI绝不可标成测试转AI）或编造原帖未提及的数字、年限、学历、在职/脱产状态或结论；3-4 个席位的 stanceTag 须尽量互不相同（至少 2 种对立/差异立场）。
 4. 输出 JSON: { "seats": [{ "label": "≤10字立场席位名", "stanceTag": "≤6字观察立场", "outcomeTag": "≤6字判断或一线观察", "hasOutcome": true/false, "personaSummary": "≤28字简介", "matchReason": "≤16字说明与用户关注焦点的契合点（无明显契合则留空）", "sourceIds": ["zh_..."] }] }`
                 : `你是「纠结圆桌」的席位聚类引擎。根据用户纠结和知乎真实回答摘要列表，选出 3-4 个观点/结局有明显差异的“过来人”席位。
 严格要求：
 1. 只能使用输入里真实存在的 sourceId，每个席位绑定 1-3 个 sourceId，尽量不重复分配。
-2. 优先选择亲历型、有结果交代、非营销号与非培训班导流的回答；如果原帖未明确交代最终结局，hasOutcome 填 false 且 outcomeTag 诚实标为“过程分享”，严禁编造结局。
+2. 在保证不同立场/结局的前提下，优先选择高赞同（votes 更高）、原问题直连（direct_question）、亲历详实、非营销号与非培训班导流的回答，尽量避免用 1-5 赞的碎片回复挤掉高赞深度亲历；如果原帖未明确交代最终结局，hasOutcome 填 false 且 outcomeTag 诚实标为“过程分享”，严禁编造结局。
 3. label、stanceTag、outcomeTag、personaSummary 必须严格忠实于所绑定原帖中作者实际写出的身份与转型轨迹，严禁张冠李戴或臆造原帖未写过的具体数字/次数/公司/岗位/状态（例如原帖写后端转AI绝不可标成“在职转行测试人”，原帖写一战绝不可标成三战，未写“在职”或“脱产半年”就绝不可硬安标签）；3-4 个席位的 stanceTag 须尽量互不相同（至少 2 种差异立场）。
 4. 输出 JSON: { "seats": [{ "label": "≤10字席位名", "stanceTag": "≤6字选择", "outcomeTag": "≤6字结局或过程分享", "hasOutcome": true/false, "personaSummary": "≤28字简介", "matchReason": "≤16字说明与用户背景的契合点（无明显契合则留空）", "sourceIds": ["zh_..."] }] }`,
             },

@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
 import {
   Armchair,
   BarChart3,
@@ -13,6 +13,7 @@ import {
   Ear,
   Eye,
   Flame,
+  HelpCircle,
   Lightbulb,
   Plus,
   Scale,
@@ -151,6 +152,27 @@ function BiasNudgeCard({
   );
 }
 
+const STAGE2_GUIDE_STORAGE_KEY = "jiujie_roundtable_stage2_guide_seen_v1";
+
+function subscribeStage2Guide(onChange: () => void) {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener("storage", onChange);
+  return () => window.removeEventListener("storage", onChange);
+}
+
+function getStage2GuideSeenSnapshot(): boolean {
+  if (typeof window === "undefined") return true;
+  try {
+    return Boolean(window.localStorage.getItem(STAGE2_GUIDE_STORAGE_KEY));
+  } catch {
+    return true;
+  }
+}
+
+function getStage2GuideSeenServerSnapshot(): boolean {
+  return true;
+}
+
 export function RoundtableStage({
   breakdown = null,
   topicSummary,
@@ -188,9 +210,27 @@ export function RoundtableStage({
 }: RoundtableStageProps) {
   const [viewMode, setViewMode] = useState<"spatial" | "compare">("spatial");
   const [showAuditDetails, setShowAuditDetails] = useState(false);
-  const [showShockSandbox, setShowShockSandbox] = useState(true);
+  const [showShockSandbox, setShowShockSandbox] = useState(() => Boolean(activeShockTitle?.trim()));
   const [showCustomShock, setShowCustomShock] = useState(false);
   const [customShockInput, setCustomShockInput] = useState("");
+  const guideSeen = useSyncExternalStore(
+    subscribeStage2Guide,
+    getStage2GuideSeenSnapshot,
+    getStage2GuideSeenServerSnapshot
+  );
+  const [guideOverride, setGuideOverride] = useState<boolean | null>(null);
+  const showQuickGuide = guideOverride ?? !guideSeen;
+
+  const dismissQuickGuide = () => {
+    setGuideOverride(false);
+    try {
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem(STAGE2_GUIDE_STORAGE_KEY, "1");
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  };
   const spatialTabRef = useRef<HTMLButtonElement>(null);
   const compareTabRef = useRef<HTMLButtonElement>(null);
   const stageUid = useId();
@@ -288,6 +328,19 @@ export function RoundtableStage({
         </div>
 
         <div className="flex flex-wrap items-center gap-1 text-xs">
+          <button
+            type="button"
+            aria-expanded={showQuickGuide}
+            onClick={() => (showQuickGuide ? dismissQuickGuide() : setGuideOverride(true))}
+            className={`tactile-btn inline-flex min-h-8 items-center gap-1 rounded-[4px] px-2 py-1 text-[11px] font-medium transition-colors ${
+              showQuickGuide
+                ? "bg-[#0066FF]/[0.08] text-[#0066FF]"
+                : "text-[#646A73] hover:bg-[#F6F7F9] hover:text-[#0066FF]"
+            }`}
+          >
+            <HelpCircle className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
+            <span>玩法</span>
+          </button>
           {contextTrigger}
           {evidenceAudit && (
             <button
@@ -364,6 +417,42 @@ export function RoundtableStage({
       </div>
 
       {contextDrawer}
+
+      {/* Dismissible 3-Step Novice Quick Guide (auto-shown once on 1st visit, reopenable via "玩法") */}
+      {showQuickGuide && (
+        <div className="stage-fade-in mb-2.5 rounded-md border border-[#DCE8FF] bg-[#F5F9FF] px-3.5 py-2.5 text-xs text-[#373A40]">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-semibold text-[#0066FF]">新手 3 步玩法 · 60 秒上手纠结圆桌</span>
+            <button
+              type="button"
+              onClick={dismissQuickGuide}
+              className="tactile-btn rounded-[4px] bg-white px-2 py-0.5 text-[11px] font-medium text-[#0066FF] shadow-2xs hover:bg-[#EAF2FF]"
+            >
+              知道了
+            </button>
+          </div>
+          <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
+            <div className="rounded-[4px] bg-white/90 px-2.5 py-1.5">
+              <p className="font-semibold text-[#191B1F]">① 看实录 · 核原帖</p>
+              <p className="mt-0.5 text-[11px] leading-relaxed text-[#646A73]">
+                右侧看 4 位过来人互相拆台，点任意发言里的「来源」核对知乎原帖。
+              </p>
+            </div>
+            <div className="rounded-[4px] bg-white/90 px-2.5 py-1.5">
+              <p className="font-semibold text-[#191B1F]">② 点席位 · 砸黑天鹅</p>
+              <p className="mt-0.5 text-[11px] leading-relaxed text-[#646A73]">
+                点下方任意席位单独追问，或展开「砸黑天鹅」测最坏情况退路。
+              </p>
+            </div>
+            <div className="rounded-[4px] bg-white/90 px-2.5 py-1.5">
+              <p className="font-semibold text-[#191B1F]">③ 带走决策卡</p>
+              <p className="mt-0.5 text-[11px] leading-relaxed text-[#646A73]">
+                聊 1–2 轮后点右下角「生成决策卡」，一键存成海报和行动清单。
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Expandable White-Box Evidence Funnel & Sentiment Distribution */}
       {showAuditDetails && evidenceAudit && (
@@ -455,14 +544,11 @@ export function RoundtableStage({
         <div id={spatialPanelId} role="tabpanel" aria-labelledby={spatialTabId}>
       {/* === ALWAYS-VISIBLE 0MS REALITY CONTEXT CHIPS SANDBOX STRIP === */}
       {quickContextChips.length > 0 && onToggleContextChip && (
-        <div className="mb-2.5 rounded-md border border-[#EBEBEB] bg-[#FAFBFD] px-3 py-2">
+        <div className="mb-2.5 rounded-md border border-[#EBEBEB] bg-[#FAFBFD] px-3 py-1.5">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#191B1F]">
               <Target className="h-3.5 w-3.5 shrink-0 text-[#0066FF]" strokeWidth={1.9} aria-hidden="true" />
-              <span>{isDebate ? "你最关心的视角" : "你的现实底牌"}</span>
-            </span>
-            <span className="hidden text-[11px] text-[#8590A6] sm:inline">
-              点选 0ms 重算匹配度
+              <span>{isDebate ? "关注视角" : "你的底牌"}</span>
             </span>
             <div className="flex flex-wrap items-center gap-1.5 sm:ml-1">
               {quickContextChips.map((chip) => {
@@ -530,41 +616,6 @@ export function RoundtableStage({
       {/* === SPATIAL CIRCULAR ROUNDTABLE (@container >= 620px) === */}
       <div className="roundtable-spatial">
         <div className="flex flex-col items-center gap-2">
-          {/* 12 o'clock: Compact Liu Kanshan Host Line */}
-          <div
-            className={`flex items-center gap-2.5 rounded-md border px-3 py-1.5 transition-[border-color,background-color] ${
-              isHostSpeaking
-                ? "border-[#0066FF]/40 bg-[#F8FBFF]"
-                : "border-[#EBEBEB] bg-[#F6F7F9]"
-            }`}
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={KANSHAN_MOOD_GIF[kanshanMood]}
-              alt="刘看山主持人"
-              width={32}
-              height={32}
-              className="h-8 w-8 shrink-0 rounded-md bg-white object-contain"
-            />
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-              <span className="text-xs font-semibold text-[#191B1F]">刘看山</span>
-              <span className="rounded-[4px] bg-[#0066FF]/[0.08] px-1.5 py-0.5 text-[11px] font-medium text-[#0066FF]">
-                {t.hostRole}
-              </span>
-              {isHostSpeaking && <VoiceBars colorClass="bg-[#0066FF]" />}
-              <span className="text-[#DCDFE6]" aria-hidden="true">·</span>
-              <span className="text-xs text-[#646A73]">
-                {isHostSpeaking
-                  ? "正在主持串场…"
-                  : preparingSpeaker
-                    ? `正在请「${preparingSpeaker.speakerName}」核校原帖回应…`
-                    : speakingSeat
-                      ? `正在倾听「${speakingSeat.label}」发言`
-                      : "点击四周席位可点名追问"}
-              </span>
-            </div>
-          </div>
-
           {/* 12 o'clock Anti-Confirmation-Bias Micro-Nudge */}
           {showBiasNudge && biasNudge && (
             <BiasNudgeCard
@@ -716,30 +767,17 @@ export function RoundtableStage({
             </div>
           </div>
 
-          {/* 6 o'clock: Quiet User Seat Strip */}
-          <div className="flex max-w-full items-center gap-2 rounded-full bg-[#F6F7F9] px-3 py-1 text-xs">
-            <span className="flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full bg-[#0066FF] text-[10px] font-semibold text-white">
-              {trimmedUserName ? trimmedUserName.slice(0, 1) : "你"}
-            </span>
-            <span className="max-w-[180px] truncate whitespace-nowrap font-medium text-[#191B1F]">
-              {trimmedUserName
-                ? `${trimmedUserName}（${isDebate ? "观战者" : "当事者"}）`
-                : isDebate
-                  ? "观战席位"
-                  : t.userSeatTitle}
-            </span>
-            <span className="text-[#DCDFE6]">·</span>
-            <span className="truncate text-[#646A73]">
-              {targetSeat ? (
-                <>
-                  正准备向{" "}
-                  <strong className="font-semibold text-[#0066FF]">「{targetSeat.label}」</strong> 追问
-                </>
-              ) : (
-                t.userSeatIdle
-              )}
-            </span>
-          </div>
+          {/* 6 o'clock: Only show active targeting pill when user clicks a seat */}
+          {targetSeat && (
+            <div className="stage-fade-in flex max-w-full items-center gap-2 rounded-full border border-[#DCE8FF] bg-[#F5F9FF] px-3 py-1 text-xs">
+              <span className="flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full bg-[#0066FF] text-[10px] font-semibold text-white">
+                {trimmedUserName ? trimmedUserName.slice(0, 1) : "你"}
+              </span>
+              <span className="truncate text-[#373A40]">
+                正准备向 <strong className="font-semibold text-[#0066FF]">「{targetSeat.label}」</strong> 追问
+              </span>
+            </div>
+          )}
         </div>
       </div>
 

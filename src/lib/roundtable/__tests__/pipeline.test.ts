@@ -1717,4 +1717,80 @@ describe("conveneRoundtable and generateDecisionCard edge hardening", () => {
       else delete process.env.LLM_API_KEY;
     }
   });
+
+  it("auto-upgrades low-vote search hits via parent question answers and warns honestly when votes stay low", async () => {
+    const prevZhihu = process.env.ZHIHU_ACCESS_SECRET;
+    const prevLlm = process.env.LLM_API_KEY;
+    process.env.ZHIHU_ACCESS_SECRET = "mock-zhihu";
+    delete process.env.LLM_API_KEY;
+
+    const lowVoteItems = [
+      {
+        ContentID: "low_1",
+        ContentType: "Answer",
+        Title: "AI 时代初级程序员岗位收紧怎么办 - 知乎",
+        Url: "https://www.zhihu.com/question/668899/answer/101",
+        AuthorName: "答主甲",
+        AuthorAvatar: "",
+        AuthorBadge: "",
+        AuthorBadgeText: "",
+        EditTime: 1735000010,
+        VoteUpCount: 5,
+        CommentCount: 1,
+        AuthorityLevel: "1",
+        ContentText:
+          "我过去一年基本靠 AI 写代码，确实省劲很多，但感觉初级岗位越来越难进，很多团队都不招纯写增删改查的新人了。",
+      },
+      {
+        ContentID: "low_2",
+        ContentType: "Answer",
+        Title: "AI 时代初级程序员岗位收紧怎么办 - 知乎",
+        Url: "https://www.zhihu.com/question/668899/answer/102",
+        AuthorName: "答主乙",
+        AuthorAvatar: "",
+        AuthorBadge: "",
+        AuthorBadgeText: "",
+        EditTime: 1735000020,
+        VoteUpCount: 2,
+        CommentCount: 0,
+        AuthorityLevel: "1",
+        ContentText:
+          "我认为行业不会五年内消失，但靠基础业务代码慢慢熬成资深工程师的路径已经收窄，建议尽早深入系统架构与业务闭环。",
+      },
+    ];
+
+    vi.spyOn(ZhihuClient.prototype, "zhihuSearch").mockResolvedValue({
+      HasMore: false,
+      Items: lowVoteItems,
+    });
+    const qaSpy = vi.spyOn(ZhihuClient.prototype, "getQuestionAnswers").mockResolvedValue({
+      Items: [],
+      Paging: { IsEnd: true },
+    });
+
+    try {
+      const res = await conveneRoundtable({
+        rawInput: "AI 时代初级程序员岗位收紧，年轻人该如何规划技术路线？",
+        summary: "AI 时代初级程序员岗位收紧如何规划",
+        topicKind: "public_debate",
+        userProfile: {},
+        options: ["转向 AI 应用与工具链", "夯实底层与业务深度"],
+        keyFactors: ["初级岗位变化", "技术护城河"],
+        followUpQuestions: [],
+        searchQueries: ["AI 初级程序员 岗位收紧"],
+      });
+
+      // Must attempt parent question upgrade when <2 high-vote hits exist
+      expect(qaSpy).toHaveBeenCalledWith("https://www.zhihu.com/question/668899", 0, 12);
+      // When parent upgrade returns empty and seated totalVotes < 30, surface honest low-authority notice
+      expect(res.evidenceAudit.totalVotes).toBeLessThan(30);
+      expect(res.evidenceAudit.sampleSkewWarning).toContain("参考提示");
+    } finally {
+      vi.restoreAllMocks();
+      if (prevZhihu !== undefined) process.env.ZHIHU_ACCESS_SECRET = prevZhihu;
+      else delete process.env.ZHIHU_ACCESS_SECRET;
+      if (prevLlm !== undefined) process.env.LLM_API_KEY = prevLlm;
+      else delete process.env.LLM_API_KEY;
+    }
+  });
 });

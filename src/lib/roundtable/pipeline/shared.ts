@@ -257,9 +257,18 @@ export function scoreAndClassifyHeuristic(
         return key.length >= 2 && text.includes(key);
       }) || options[records.length % Math.max(1, options.length)] || "亲历路径";
 
-    const voteBoost = Math.min(0.45, Math.log10((item.VoteUpCount || 0) + 1) * 0.16);
-    const commentBoost = Math.min(0.15, Math.log10((item.CommentCount || 0) + 1) * 0.08);
-    const fpBoost = isFirstPerson ? 0.3 : 0;
+    const votes = item.VoteUpCount || 0;
+    const voteMilestoneBonus = votes >= 200 ? 0.14 : votes >= 50 ? 0.08 : votes >= 15 ? 0.03 : 0;
+    const voteBoost = Math.min(0.55, Math.log10(votes + 1) * 0.21) + voteMilestoneBonus;
+    const commentBoost = Math.min(0.14, Math.log10((item.CommentCount || 0) + 1) * 0.07);
+    const authorityCode = String(item.AuthorityLevel || "").trim();
+    const authorityBoost =
+      votes >= 10 && (authorityCode === "4" || authorityCode === "3") ? 0.08 : 0;
+    const badgeBoost =
+      typeof item.AuthorBadgeText === "string" && item.AuthorBadgeText.trim().length > 0
+        ? 0.06
+        : 0;
+    const fpBoost = isFirstPerson ? 0.22 : 0;
     const answerBoost = item.ContentType === "Answer" ? 0.1 : 0;
 
     const fullCleanText = cleanExcerpt(item.ContentText || "");
@@ -279,7 +288,10 @@ export function scoreAndClassifyHeuristic(
       // P1-8: retain up to 800 chars server-side so veterans capture full outcomes & trade-offs
       quote: fullCleanText.slice(0, 800),
       credibilityScore: Number(
-        Math.max(0, voteBoost + commentBoost + fpBoost + answerBoost + temporalDecay).toFixed(3)
+        Math.max(
+          0,
+          voteBoost + commentBoost + authorityBoost + badgeBoost + fpBoost + answerBoost + temporalDecay
+        ).toFixed(3)
       ),
       source,
     });
@@ -490,7 +502,11 @@ export function buildEvidenceAudit(
       ? `本场有 ${olderCycleYears.length} 篇原帖提及较早年份（如 ${Math.min(...olderCycleYears)} 年），就业与行业周期可能已变化，建议结合近一年经历交叉验证`
       : undefined;
   const safeCandidates = Math.max(candidatesKept, uniqueSources.length);
-  const sampleSkewWarning = detectSampleSkewWarning(candidates);
+  const lowAuthorityWarning =
+    directSourceCount === 0 && totalVotes > 0 && totalVotes < 30
+      ? `参考提示：该议题实时检索到的多为近期新帖（共 ${totalVotes} 赞），社区高赞共识还在沉淀中；建议点开「来源」核对原帖，或直接粘贴高赞知乎问题链接直连原题答主。`
+      : undefined;
+  const sampleSkewWarning = detectSampleSkewWarning(candidates) ?? lowAuthorityWarning;
   return {
     rawFetched: Math.max(rawFetched, safeCandidates + Math.max(0, dedupOrFiltered)),
     dedupOrFiltered: Math.max(0, dedupOrFiltered),
