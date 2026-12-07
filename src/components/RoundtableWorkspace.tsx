@@ -10,10 +10,12 @@ import {
   ChevronUp,
   Link2,
   MonitorPlay,
+  Moon,
   Plus,
   RefreshCw,
   Search,
   Sparkles,
+  Sun,
   Target,
   UserCheck,
   UserRound,
@@ -45,6 +47,7 @@ export function RoundtableWorkspace() {
   const ctrl = useRoundtableController();
   const [oauthConfigured, setOauthConfigured] = useState<boolean | null>(null);
   const [showProfileModal, setShowProfileModal] = useState(false);
+  const [nightCompanion, setNightCompanion] = useState(false);
   const userProfile = useSyncExternalStore(
     subscribeUserProfile,
     getUserProfileSnapshot,
@@ -102,6 +105,25 @@ export function RoundtableWorkspace() {
       document.documentElement.classList.remove("demo-mode");
     };
   }, [ctrl.demoMode]);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("warm-night", nightCompanion);
+    return () => {
+      document.documentElement.classList.remove("warm-night");
+    };
+  }, [nightCompanion]);
+
+  const toggleNightCompanion = () => {
+    setNightCompanion((prev) => {
+      const next = !prev;
+      toast.success(
+        next
+          ? "已切换「深夜暖聊」：放慢节奏，先接住情绪再慢慢理清"
+          : "已切回「清醒拆账」：直击利弊与现实退路"
+      );
+      return next;
+    });
+  };
 
   const isPublicDebate =
     ctrl.stage === "card" && ctrl.card
@@ -221,6 +243,28 @@ export function RoundtableWorkspace() {
                   <span className="hidden sm:inline">退出演示</span>
                 </button>
               )}
+              <button
+                type="button"
+                aria-pressed={nightCompanion}
+                title={
+                  nightCompanion
+                    ? "当前为深夜暖聊氛围（暖色台灯纸感 + 温和陪聊语气），点击切回清醒拆账"
+                    : "切换到深夜暖聊氛围：暖色台灯护眼纸感 + 温和接住情绪的陪聊节奏"
+                }
+                onClick={toggleNightCompanion}
+                className={`tactile-btn hidden min-h-8 items-center gap-1 whitespace-nowrap rounded-md border px-2 py-1 text-xs font-medium sm:inline-flex sm:px-2.5 ${
+                  nightCompanion
+                    ? "border-[#E8C58E] bg-[#FFF8EB] text-[#9A5B00] hover:bg-[#FEF0D4]"
+                    : "border-[#EBEBEB] bg-white text-[#646A73] hover:border-[#0066FF]/40 hover:text-[#0066FF]"
+                }`}
+              >
+                {nightCompanion ? (
+                  <Sun className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+                ) : (
+                  <Moon className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
+                )}
+                <span>{nightCompanion ? "深夜暖聊中" : "深夜暖聊"}</span>
+              </button>
               <button
                 type="button"
                 onClick={() => setShowProfileModal(true)}
@@ -664,7 +708,18 @@ export function RoundtableWorkspace() {
                   onToggleResonate={ctrl.toggleResonate}
                   onChallengeTurn={ctrl.handleChallengeTurn}
                   onOpenSource={(src) => ctrl.setSourceModal({ sources: [src] })}
-                  onNextTurn={ctrl.handleNextTurn}
+                  onNextTurn={(customPrompt, mode, overrideTargetSeatId) => {
+                    if (nightCompanion && mode !== "clash") {
+                      const base = (customPrompt ?? ctrl.userFollowUp).trim();
+                      const warmCue =
+                        base.length > 0
+                          ? `${base}（请用深夜暖聊的温和口吻先接住情绪、减少焦虑压迫感，再结合真实经历慢慢给建议）`
+                          : "请各位用深夜暖聊的温和口吻，先接住此刻的内耗与焦虑，再结合各自真实经历聊聊最坏情况其实也没那么可怕。";
+                      ctrl.handleNextTurn(warmCue, mode, overrideTargetSeatId);
+                      return;
+                    }
+                    ctrl.handleNextTurn(customPrompt, mode, overrideTargetSeatId);
+                  }}
                   onGenerateCard={ctrl.handleGenerateCard}
                   reverseQuestion={deriveReverseQuestion(ctrl.breakdown, ctrl.seats, ctrl.turns)}
                   onAnswerReverseQuestion={(opt, seatId) => {

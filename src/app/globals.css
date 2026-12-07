@@ -484,6 +484,25 @@ dialog::backdrop {
   background: var(--zhihu-blue-hover) !important;
 }
 
+/* Warm Late-Night Companion Mode ("深夜暖聊"): cozy desk-lamp paper atmosphere, 100% WCAG contrast safe */
+html.warm-night {
+  --background: #f3ede2;
+  --surface-oak-wash: #efe7da;
+  --surface-inset: #f6f1e8;
+  --salon-paper: #fcf9f3;
+}
+
+html.warm-night body {
+  background:
+    radial-gradient(960px 360px at 50% -40px, rgba(255, 196, 107, 0.24), transparent 72%),
+    #f3ede2;
+}
+
+html.warm-night header {
+  background-color: rgba(255, 252, 246, 0.96);
+  border-bottom-color: #e6dccb;
+}
+
 /* Clean A4 / PDF handout printing for Personal Decision Card */
 @media print {
   @page {

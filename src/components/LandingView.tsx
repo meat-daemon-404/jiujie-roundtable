@@ -5,9 +5,11 @@ import {
   ArrowRight,
   Dices,
   Flame,
+  Headphones,
   Link2,
   LogIn,
   RotateCcw,
+  Square,
   UserCheck,
   UserRound,
 } from "lucide-react";
@@ -167,6 +169,13 @@ const FALLBACK_HOT_ENTRIES: ReadonlyArray<{
   },
 ];
 
+const SEAT_PREVIEW_VOICE_PROFILE = [
+  { rate: 1.06, pitch: 0.96 },
+  { rate: 1.0, pitch: 1.08 },
+  { rate: 1.04, pitch: 0.9 },
+  { rate: 0.97, pitch: 1.12 },
+] as const;
+
 function subscribeReducedMotion(onChange: () => void) {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
     return () => {};
@@ -263,11 +272,35 @@ export function LandingView({
   const [isFeaturedHovered, setIsFeaturedHovered] = useState(false);
   const [manualKanshanPose, setManualKanshanPose] = useState<number | null>(null);
   const [isShockHovered, setIsShockHovered] = useState(false);
+  const [speakingPreviewKey, setSpeakingPreviewKey] = useState<string | null>(null);
   const prefersReducedMotion = useSyncExternalStore(
     subscribeReducedMotion,
     getReducedMotionSnapshot,
     getReducedMotionServerSnapshot
   );
+
+  const stopPreviewSpeech = () => {
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // Ignore browser speech errors
+      }
+    }
+    setSpeakingPreviewKey(null);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        try {
+          window.speechSynthesis.cancel();
+        } catch {
+          // Ignore cleanup errors
+        }
+      }
+    };
+  }, []);
 
   const activeTopic = FEATURED_TOPICS[activeTopicIdx] ?? FEATURED_TOPICS[0];
   const activePreset = getPresetById(activeTopic.id);
@@ -282,11 +315,42 @@ export function LandingView({
   const activeExcerpt = (activeExp?.quote || activeExp?.source.excerpt || "").trim();
   const activeVotes = activeExp?.source.voteUpCount ?? 0;
   const activeSourceTitle = activeExp?.source.title ?? activePreset?.title ?? "";
+  const activePreviewKey = activeSeat ? `${activeTopic.id}_${activeSeat.seatId}` : "";
+  const isSpeakingThisPreview = Boolean(activePreviewKey) && speakingPreviewKey === activePreviewKey;
+
+  const handleTogglePreviewSpeech = () => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window) || !activeSeat) {
+      return;
+    }
+    if (isSpeakingThisPreview) {
+      stopPreviewSpeech();
+      return;
+    }
+    setIsAutoPlaying(false);
+    try {
+      window.speechSynthesis.cancel();
+      const spokenText = `${activeSeat.label}说：${activeExcerpt.slice(0, 120)}`;
+      const utter = new SpeechSynthesisUtterance(spokenText);
+      const profile = SEAT_PREVIEW_VOICE_PROFILE[safeSeatIdx % SEAT_PREVIEW_VOICE_PROFILE.length];
+      utter.lang = "zh-CN";
+      utter.rate = profile.rate;
+      utter.pitch = profile.pitch;
+      utter.onend = () => setSpeakingPreviewKey((cur) => (cur === activePreviewKey ? null : cur));
+      utter.onerror = () => setSpeakingPreviewKey((cur) => (cur === activePreviewKey ? null : cur));
+      setSpeakingPreviewKey(activePreviewKey);
+      window.speechSynthesis.speak(utter);
+    } catch {
+      setSpeakingPreviewKey(null);
+    }
+  };
+
   const activeKanshanPoseIdx = isShockHovered
     ? 4
-    : manualKanshanPose !== null
-      ? manualKanshanPose
-      : safeSeatIdx % 4;
+    : isSpeakingThisPreview
+      ? 1
+      : manualKanshanPose !== null
+        ? manualKanshanPose
+        : safeSeatIdx % 4;
   const activeKanshanPose = KANSHAN_3D_POSES[activeKanshanPoseIdx] ?? KANSHAN_3D_POSES[0];
 
   const isAmbientActive = isAutoPlaying && !prefersReducedMotion && rawInput.length === 0;
@@ -302,6 +366,7 @@ export function LandingView({
   }, [isAmbientActive, isFeaturedHovered, isBusy, seatCount]);
 
   const handleSelectFeaturedTopic = (idx: number) => {
+    stopPreviewSpeech();
     setIsAutoPlaying(false);
     setActiveTopicIdx(idx);
     setActiveSeatIdx(0);
@@ -578,6 +643,7 @@ export function LandingView({
                             type="button"
                             aria-pressed={isActive}
                             onClick={() => {
+                              stopPreviewSpeech();
                               setIsAutoPlaying(false);
                               setManualKanshanPose(null);
                               setActiveSeatIdx(idx);
@@ -662,6 +728,7 @@ export function LandingView({
                             type="button"
                             aria-pressed={isActive}
                             onClick={() => {
+                              stopPreviewSpeech();
                               setIsAutoPlaying(false);
                               setManualKanshanPose(null);
                               setActiveSeatIdx(idx);
@@ -716,11 +783,14 @@ export function LandingView({
                     </div>
 
                     {/* Native Zhihu Feed Bottom Action Row */}
-                    <div className="mt-3 flex flex-wrap items-center gap-2.5">
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
                       <button
                         type="button"
                         disabled={isBusy}
-                        onClick={() => onOpenStarter(activeTopic.id, true)}
+                        onClick={() => {
+                          stopPreviewSpeech();
+                          onOpenStarter(activeTopic.id, true);
+                        }}
                         className="tactile-btn inline-flex min-h-8 items-center gap-1.5 rounded-[3px] bg-[#0066FF]/[0.08] px-3 py-1 text-xs font-semibold text-[#0066FF] hover:bg-[#0066FF] hover:text-white disabled:opacity-50"
                       >
                         <span aria-hidden="true" className="text-[10px] leading-none">
@@ -730,18 +800,36 @@ export function LandingView({
                       </button>
                       <button
                         type="button"
+                        onClick={handleTogglePreviewSpeech}
+                        title="0ms 试听当前席位过来人亲口说出知乎原话"
+                        className={`tactile-btn inline-flex min-h-8 items-center gap-1 rounded-[3px] border px-2.5 py-1 text-xs font-medium ${
+                          isSpeakingThisPreview
+                            ? "border-[#0066FF] bg-[#0066FF] text-white"
+                            : "border-[#EBEBEB] bg-white text-[#373A40] hover:border-[#0066FF]/45 hover:text-[#0066FF]"
+                        }`}
+                      >
+                        {isSpeakingThisPreview ? (
+                          <Square className="h-3 w-3 shrink-0 fill-current" strokeWidth={2} aria-hidden="true" />
+                        ) : (
+                          <Headphones className="h-3.5 w-3.5 shrink-0 text-[#0066FF]" strokeWidth={2} aria-hidden="true" />
+                        )}
+                        <span>{isSpeakingThisPreview ? "停止试听" : "听一句"}</span>
+                      </button>
+                      <button
+                        type="button"
                         disabled={isBusy}
                         onMouseEnter={() => setIsShockHovered(true)}
                         onMouseLeave={() => setIsShockHovered(false)}
-                        onClick={() =>
+                        onClick={() => {
+                          stopPreviewSpeech();
                           onOpenStarter(activeTopic.id, true, {
                             initialShock: {
                               id: activeTopic.shock.id,
                               title: activeTopic.shock.title,
                               prompt: activeTopic.shock.prompt,
                             },
-                          })
-                        }
+                          });
+                        }}
                         className="tactile-btn inline-flex min-h-8 items-center gap-1 rounded-[3px] px-1.5 py-1 text-xs font-medium text-[#646A73] hover:bg-[#FFF6F0] hover:text-[#D94E00] disabled:opacity-50"
                       >
                         <Flame className="h-3.5 w-3.5 shrink-0 text-[#FF6A00]" strokeWidth={2} aria-hidden="true" />
