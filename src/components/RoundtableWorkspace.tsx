@@ -482,6 +482,12 @@ export function RoundtableWorkspace() {
                     onSelectSeat={ctrl.handleSelectSeat}
                     onOpenSources={(list, label) => ctrl.setSourceModal({ sources: list, seatLabel: label })}
                     onAskWithWeights={ctrl.handleAskWithWeights}
+                    onSimulateCommit={(chosen, other) => {
+                      const prompt = isPublicDebate
+                        ? `【模拟站队直觉测试】假如我现在坚定站在「${chosen}」这一边、暂时不信「${other}」——请支持这派的一线答主给我最硬核的底层依据，请对面答主直接点破我现在最容易盲从的盲区！`
+                        : `【模拟拍板直觉测试】假如我现在当场拍板选择「${chosen}」、彻底放弃「${other}」——请走过这条路的过来人给我入局第 1 周最实在的生存忠告，请另一边或踩过坑的过来人直接说出我半年后最可能后悔的那一幕！`;
+                      ctrl.handleNextTurn(prompt, "clash");
+                    }}
                     contextTrigger={
                       ctrl.breakdown ? (
                         <button

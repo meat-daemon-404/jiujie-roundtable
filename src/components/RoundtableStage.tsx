@@ -18,6 +18,7 @@ import {
   Plus,
   Scale,
   Search,
+  Sparkles,
   Swords,
   Target,
   TrendingDown,
@@ -84,6 +85,7 @@ interface RoundtableStageProps {
   onSelectSeat?: (seatId: string) => void;
   onOpenSources?: (sources: SourceReference[], seatLabel?: string) => void;
   onAskWithWeights?: (prompt: string, topSeatId?: string) => void;
+  onSimulateCommit?: (chosenOption: string, otherOption: string) => void;
   biasNudge?: BiasNudgeInfo | null;
   onAcceptBiasNudge?: (prompt: string, seatId: string) => void;
   onDismissBiasNudge?: () => void;
@@ -193,6 +195,7 @@ export function RoundtableStage({
   onSelectSeat,
   onOpenSources,
   onAskWithWeights,
+  onSimulateCommit,
   biasNudge = null,
   onAcceptBiasNudge,
   onDismissBiasNudge,
@@ -213,6 +216,12 @@ export function RoundtableStage({
   const [showShockSandbox, setShowShockSandbox] = useState(() => Boolean(activeShockTitle?.trim()));
   const [showCustomShock, setShowCustomShock] = useState(false);
   const [customShockInput, setCustomShockInput] = useState("");
+  const [simulatedChoice, setSimulatedChoice] = useState<{
+    side: "left" | "right";
+    label: string;
+    otherLabel: string;
+  } | null>(null);
+  const [gutVerdict, setGutVerdict] = useState<"relief" | "panic" | null>(null);
   const guideSeen = useSyncExternalStore(
     subscribeStage2Guide,
     getStage2GuideSeenSnapshot,
@@ -1092,7 +1101,109 @@ export function RoundtableStage({
               </div>
             </div>
           </div>
-          {showLeaningNudge && (
+          {onSimulateCommit ? (
+            <div className="mt-2 border-t border-[#EBEBEB] pt-2">
+              {!simulatedChoice ? (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-[#646A73]">
+                    <Sparkles className="h-3 w-3 shrink-0 text-[#0066FF]" strokeWidth={2} aria-hidden="true" />
+                    <span>{isDebate ? "试站队：" : "30秒直觉测试："}</span>
+                  </span>
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => {
+                      setSimulatedChoice({
+                        side: "left",
+                        label: leaning.leftOption,
+                        otherLabel: leaning.rightOption,
+                      });
+                      setGutVerdict(null);
+                      onChangeLeaning(20);
+                      onSimulateCommit(leaning.leftOption, leaning.rightOption);
+                    }}
+                    className="tactile-btn min-h-7 max-w-full truncate rounded-[4px] border border-[#DCE8FF] bg-white px-2 py-0.5 text-[11px] font-medium text-[#0066FF] hover:bg-[#0066FF] hover:text-white disabled:opacity-45"
+                  >
+                    {isDebate ? `假装站「${leaning.leftOption}」` : `假装拍板「${leaning.leftOption}」`}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => {
+                      setSimulatedChoice({
+                        side: "right",
+                        label: leaning.rightOption,
+                        otherLabel: leaning.leftOption,
+                      });
+                      setGutVerdict(null);
+                      onChangeLeaning(80);
+                      onSimulateCommit(leaning.rightOption, leaning.leftOption);
+                    }}
+                    className="tactile-btn min-h-7 max-w-full truncate rounded-[4px] border border-[#DCE8FF] bg-white px-2 py-0.5 text-[11px] font-medium text-[#0066FF] hover:bg-[#0066FF] hover:text-white disabled:opacity-45"
+                  >
+                    {isDebate ? `假装站「${leaning.rightOption}」` : `假装拍板「${leaning.rightOption}」`}
+                  </button>
+                </div>
+              ) : isBusy ? (
+                <p className="flex items-center gap-1.5 text-[11px] font-medium text-[#0066FF]">
+                  <Sparkles className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden="true" />
+                  <span>
+                    正在模拟{isDebate ? "站队" : "拍板"}「{simulatedChoice.label}」，听听双方过来人的忠告与冷水…
+                  </span>
+                </p>
+              ) : gutVerdict === "relief" ? (
+                <div className="stage-fade-in flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <span className="font-medium text-[#00875A]">
+                    直觉已校准：拍板「{simulatedChoice.label}」让你松了口气，可直接点右下角生成决策卡
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSimulatedChoice(null);
+                      setGutVerdict(null);
+                    }}
+                    className="text-[#8590A6] hover:text-[#0066FF]"
+                  >
+                    重测
+                  </button>
+                </div>
+              ) : (
+                <div className="stage-fade-in flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <span className="font-medium text-[#191B1F]">
+                    刚假装{isDebate ? "站队" : "拍板"}「{simulatedChoice.label}」，此刻心里是——
+                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setGutVerdict("relief");
+                        onChangeLeaning(simulatedChoice.side === "left" ? 15 : 85);
+                      }}
+                      className="tactile-btn min-h-7 rounded-[4px] bg-[#E6F7F0] px-2.5 py-0.5 font-semibold text-[#00875A] hover:bg-[#00875A] hover:text-white"
+                    >
+                      松了口气，踏实了
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => {
+                        const nextSide = simulatedChoice.side === "left" ? "right" : "left";
+                        const nextLabel = simulatedChoice.otherLabel;
+                        const nextOther = simulatedChoice.label;
+                        setSimulatedChoice({ side: nextSide, label: nextLabel, otherLabel: nextOther });
+                        setGutVerdict("panic");
+                        onChangeLeaning(nextSide === "left" ? 20 : 80);
+                        onSimulateCommit(nextLabel, nextOther);
+                      }}
+                      className="tactile-btn min-h-7 rounded-[4px] border border-[#EBEBEB] bg-white px-2.5 py-0.5 font-medium text-[#373A40] hover:border-[#0066FF] hover:text-[#0066FF]"
+                    >
+                      有点发慌，改试另一边
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : showLeaningNudge ? (
             <p className="mt-1.5 flex items-start gap-1.5 border-t border-[#EBEBEB] pt-1.5 text-[11px] leading-snug text-[#646A73]">
               <Lightbulb className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0066FF]" strokeWidth={1.9} aria-hidden="true" />
               <span>
@@ -1101,7 +1212,7 @@ export function RoundtableStage({
                   : "听完前两位交锋，拨动滑块记录你的心路轨迹"}
               </span>
             </p>
-          )}
+          ) : null}
         </div>
       )}
     </div>

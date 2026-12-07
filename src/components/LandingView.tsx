@@ -376,7 +376,7 @@ export function LandingView({
                 ·
               </span>
               <span className="text-xs font-normal text-[#646A73]">
-                请 4 位知乎过来人围桌聊透真话
+                请 4 位知乎过来人围桌聊透、当面把你问醒
               </span>
             </h2>
           </div>
