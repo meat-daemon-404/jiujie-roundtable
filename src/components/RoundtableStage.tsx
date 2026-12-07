@@ -678,6 +678,7 @@ export function RoundtableStage({
                 speakingSeatLabel={speakingSeat?.label}
                 isHostSpeaking={isHostSpeaking}
                 spotlightAngle={spotlightAngle}
+                kanshanSrc={KANSHAN_MOOD_GIF[kanshanMood]}
                 topicBadge={t.topicBadge}
                 spokenCount={spokenSeatIds ? spokenSeatIds.size : 0}
                 totalSeats={seats.length}

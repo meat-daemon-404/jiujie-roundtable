@@ -94,6 +94,14 @@ const FEATURED_TOPIC_ID_SET = new Set<string>(FEATURED_TOPICS.map((t) => t.id));
 /** Clockwise pointer angle (deg from 12 o'clock) for Top-Left / Top-Right / Bottom-Left / Bottom-Right */
 const SEAT_DIAL_ANGLES = [-45, 45, -135, 135] as const;
 
+const KANSHAN_3D_POSES: ReadonlyArray<{ src: string; label: string }> = [
+  { src: "/assets/kanshan/wave.gif", label: "刘看山主持 · 欢迎入座" },
+  { src: "/assets/kanshan/sway.gif", label: "刘看山主持 · 4 席对谈" },
+  { src: "/assets/kanshan/laptop.gif", label: "刘看山主持 · 核对原帖" },
+  { src: "/assets/kanshan/idle.gif", label: "刘看山主持 · 倾听真话" },
+  { src: "/assets/kanshan/dribble.gif", label: "刘看山主持 · 黑天鹅热身" },
+];
+
 const SENTIMENT_META: Record<
   ExperienceRecord["outcomeSentiment"],
   { label: string; badgeClass: string }
@@ -253,6 +261,8 @@ export function LandingView({
   const [activeSeatIdx, setActiveSeatIdx] = useState(0);
   const [isAutoPlaying, setIsAutoPlaying] = useState(true);
   const [isFeaturedHovered, setIsFeaturedHovered] = useState(false);
+  const [manualKanshanPose, setManualKanshanPose] = useState<number | null>(null);
+  const [isShockHovered, setIsShockHovered] = useState(false);
   const prefersReducedMotion = useSyncExternalStore(
     subscribeReducedMotion,
     getReducedMotionSnapshot,
@@ -272,6 +282,12 @@ export function LandingView({
   const activeExcerpt = (activeExp?.quote || activeExp?.source.excerpt || "").trim();
   const activeVotes = activeExp?.source.voteUpCount ?? 0;
   const activeSourceTitle = activeExp?.source.title ?? activePreset?.title ?? "";
+  const activeKanshanPoseIdx = isShockHovered
+    ? 4
+    : manualKanshanPose !== null
+      ? manualKanshanPose
+      : safeSeatIdx % 4;
+  const activeKanshanPose = KANSHAN_3D_POSES[activeKanshanPoseIdx] ?? KANSHAN_3D_POSES[0];
 
   const isAmbientActive = isAutoPlaying && !prefersReducedMotion && rawInput.length === 0;
 
@@ -348,13 +364,9 @@ export function LandingView({
           className="rounded-[4px] border border-[#EBEBEB] bg-white px-4 py-3.5 shadow-[0_1px_3px_rgba(18,18,18,0.08)] sm:px-5"
         >
           <div className="flex items-center gap-2">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/assets/kanshan/wave.gif"
-              alt="刘看山"
-              width={28}
-              height={28}
-              className="h-7 w-7 shrink-0 rounded-md border border-[#EBEBEB] bg-[#F6F7F9] object-contain p-0.5"
+            <span
+              aria-hidden="true"
+              className="h-2 w-2 shrink-0 rounded-full bg-[#0066FF]"
             />
             <h2 className="font-editorial flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 leading-snug">
               <span className="text-[16px] font-bold tracking-[-0.015em] text-[#191B1F]">
@@ -532,22 +544,22 @@ export function LandingView({
                   </div>
                 </div>
 
-                {/* Compact Native-Zhihu Circular Roundtable (Left) + Active Veteran Quote (Right) */}
+                {/* Compact Native-Zhihu 3D Liu Kanshan Circular Roundtable (Left) + Active Veteran Quote (Right) */}
                 <div className="mt-3 flex flex-col items-center gap-4 sm:flex-row sm:items-center">
-                  {/* Left: Compact 4-Seat Circular Roundtable Stage */}
-                  <div className="relative w-full max-w-[272px] shrink-0 sm:w-[258px]">
+                  {/* Left: 4-Seat Circular Roundtable with Large Pop-Out 3D Liu Kanshan */}
+                  <div className="relative w-full max-w-[280px] shrink-0 sm:w-[272px]">
                     {/* Subtle Circular Orbit Ring Connecting All 4 Seats Around the Table */}
                     <svg
                       aria-hidden="true"
-                      viewBox="0 0 258 176"
+                      viewBox="0 0 272 216"
                       fill="none"
                       className="pointer-events-none absolute inset-0 h-full w-full"
                     >
                       <circle
-                        cx="129"
-                        cy="88"
-                        r="68"
-                        stroke="#E2ECFF"
+                        cx="136"
+                        cy="108"
+                        r="84"
+                        stroke="#DCE9FF"
                         strokeWidth="1.25"
                         strokeDasharray="3 3"
                       />
@@ -567,6 +579,7 @@ export function LandingView({
                             aria-pressed={isActive}
                             onClick={() => {
                               setIsAutoPlaying(false);
+                              setManualKanshanPose(null);
                               setActiveSeatIdx(idx);
                             }}
                             className={`tactile-btn flex min-w-0 items-center gap-1.5 rounded-md border px-2 py-1.5 text-left transition-[border-color,background-color,box-shadow] ${
@@ -593,42 +606,51 @@ export function LandingView({
                       })}
                     </div>
 
-                    {/* Center Circular Round Table with Liu Kanshan + Directional Spotlight */}
-                    <div className="relative z-10 my-2 flex justify-center">
-                      <div className="relative flex h-[78px] w-[78px] flex-col items-center justify-center overflow-hidden rounded-full border border-[#0066FF]/25 bg-white text-center shadow-[0_2px_10px_-3px_rgba(0,102,255,0.18)]">
-                        <svg
-                          aria-hidden="true"
-                          viewBox="0 0 78 78"
-                          fill="none"
-                          className="pointer-events-none absolute inset-0 h-full w-full"
-                        >
-                          <circle cx="39" cy="39" r="34" stroke="#E8F0FF" strokeWidth="1" />
-                        </svg>
+                    {/* Center 3D Roundtable Pedestal + Big Transparent 3D Animated Liu Kanshan */}
+                    <div className="relative z-10 my-2 flex flex-col items-center justify-center">
+                      <button
+                        type="button"
+                        title="点击切换 3D 刘看山互动动作"
+                        onClick={() => {
+                          setIsAutoPlaying(false);
+                          setManualKanshanPose((prev) =>
+                            ((prev ?? activeKanshanPoseIdx) + 1) % KANSHAN_3D_POSES.length
+                          );
+                        }}
+                        className="group relative flex h-[112px] w-[112px] cursor-pointer items-center justify-center rounded-full border-2 border-[#0066FF]/20 border-b-[4px] border-b-[#C7DDFF] bg-[radial-gradient(circle_at_50%_30%,#FFFFFF_0%,#F4F8FF_74%,#E5F0FF_100%)] shadow-[0_12px_24px_-12px_rgba(0,102,255,0.34),inset_0_-6px_12px_rgba(0,102,255,0.06)] transition-transform duration-200 hover:scale-[1.03] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0066FF]"
+                      >
+                        {/* Rotating Zhihu-Blue Spotlight Beam Pointing Toward Speaking Seat */}
                         <div
                           aria-hidden="true"
-                          className="salon-spotlight pointer-events-none absolute inset-0 rounded-full"
+                          className="salon-spotlight pointer-events-none absolute inset-0 overflow-hidden rounded-full"
                           style={{
                             transform: `rotate(${SEAT_DIAL_ANGLES[safeSeatIdx] ?? 0}deg)`,
                             background:
-                              "conic-gradient(from -24deg at 50% 50%, rgba(0,102,255,0.22) 0deg, rgba(0,102,255,0.05) 36deg, transparent 52deg)",
+                              "conic-gradient(from -24deg at 50% 50%, rgba(0,102,255,0.22) 0deg, rgba(0,102,255,0.05) 38deg, transparent 54deg)",
                           }}
                         />
+                        {/* Subtle 3D Ground Contact Shadow Under Liu Kanshan's Feet */}
+                        <span
+                          aria-hidden="true"
+                          className="pointer-events-none absolute bottom-3 h-3 w-14 rounded-full bg-[#0066FF]/15 blur-[3px]"
+                        />
+                        {/* Large Hero 3D Official Animated Liu Kanshan (transparent alpha, pops cleanly above table) */}
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
-                          src="/assets/kanshan/wave.gif"
-                          alt="刘看山主持圆桌"
-                          width={28}
-                          height={28}
-                          className="relative z-10 h-7 w-7 rounded-full bg-[#F2F7FF] object-contain p-0.5 ring-1 ring-[#DCE9FF]"
+                          src={activeKanshanPose.src}
+                          alt={activeKanshanPose.label}
+                          width={92}
+                          height={92}
+                          className="relative z-10 -mt-3 h-[92px] w-[92px] object-contain drop-shadow-[0_8px_12px_rgba(0,102,255,0.2)] transition-transform duration-200 group-hover:-translate-y-0.5"
                         />
-                        <span className="relative z-10 mt-0.5 text-[10px] font-semibold leading-none text-[#0066FF]">
-                          4 席圆桌
+                        <span className="absolute -bottom-2 z-20 whitespace-nowrap rounded-full border border-[#DCE8FF] bg-white px-2 py-0.5 text-[10px] font-semibold leading-none text-[#0066FF] shadow-[0_1px_3px_rgba(0,102,255,0.12)]">
+                          {activeKanshanPose.label}
                         </span>
-                      </div>
+                      </button>
                     </div>
 
                     {/* Bottom 2 Seats */}
-                    <div className="relative z-10 grid grid-cols-2 gap-2">
+                    <div className="relative z-10 grid grid-cols-2 gap-2 pt-1">
                       {[2, 3].map((idx) => {
                         const seat = featuredSeats[idx];
                         if (!seat) return null;
@@ -641,6 +663,7 @@ export function LandingView({
                             aria-pressed={isActive}
                             onClick={() => {
                               setIsAutoPlaying(false);
+                              setManualKanshanPose(null);
                               setActiveSeatIdx(idx);
                             }}
                             className={`tactile-btn flex min-w-0 items-center gap-1.5 rounded-md border px-2 py-1.5 text-left transition-[border-color,background-color,box-shadow] ${
@@ -684,10 +707,10 @@ export function LandingView({
                           </span>
                         )}
                       </div>
-                      <p className="mt-1.5 line-clamp-3 text-[14px] leading-[1.68] text-[#191B1F]">
+                      <p className="mt-2 line-clamp-3 text-[14px] leading-[1.68] text-[#191B1F]">
                         “{activeExcerpt}”
                       </p>
-                      <p className="mt-1.5 truncate text-[11.5px] text-[#8590A6]">
+                      <p className="mt-2 truncate text-[11.5px] text-[#8590A6]">
                         源自知乎原帖：《{activeSourceTitle}》
                       </p>
                     </div>
@@ -708,6 +731,8 @@ export function LandingView({
                       <button
                         type="button"
                         disabled={isBusy}
+                        onMouseEnter={() => setIsShockHovered(true)}
+                        onMouseLeave={() => setIsShockHovered(false)}
                         onClick={() =>
                           onOpenStarter(activeTopic.id, true, {
                             initialShock: {

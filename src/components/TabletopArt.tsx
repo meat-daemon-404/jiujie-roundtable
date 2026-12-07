@@ -14,6 +14,7 @@ interface TabletopArtProps {
   totalSeats: number;
   activeShockTitle?: string | null;
   clashPair?: { fromIdx: number; toIdx: number; label?: string } | null;
+  kanshanSrc?: string;
 }
 
 const DIAL_ANGLES = [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330] as const;
@@ -43,6 +44,7 @@ export function TabletopArt({
   totalSeats,
   activeShockTitle = null,
   clashPair = null,
+  kanshanSrc,
 }: TabletopArtProps) {
   const uid = useId();
   const clashGradId = `${uid}-clash`;
@@ -220,8 +222,24 @@ export function TabletopArt({
         }}
       />
 
-      {/* Centered Zhihu Editorial Typography & 4-Dot Progress */}
-      <div className="relative z-10 flex w-full max-w-[136px] flex-col items-center">
+      {/* Centered 3D Liu Kanshan & Zhihu Editorial Typography & 4-Dot Progress */}
+      <div className="relative z-10 flex w-full max-w-[144px] flex-col items-center">
+        {kanshanSrc && (
+          <div className="relative mb-0.5 flex items-center justify-center">
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute bottom-0.5 h-2 w-10 rounded-full bg-[#0066FF]/15 blur-[2px]"
+            />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={kanshanSrc}
+              alt="刘看山主持圆桌"
+              width={64}
+              height={64}
+              className="relative z-10 h-16 w-16 object-contain drop-shadow-[0_6px_10px_rgba(0,102,255,0.18)]"
+            />
+          </div>
+        )}
         <div className="inline-flex max-w-full items-center gap-1.5">
           <span
             aria-hidden="true"
@@ -238,36 +256,30 @@ export function TabletopArt({
           </span>
         </div>
 
-        <p
-          className={`font-editorial ${
-            isShockMode && activeQuote ? "mt-1 line-clamp-2" : "mt-1.5 line-clamp-3"
-          } w-full text-[11px] font-semibold leading-[1.35] tracking-[-0.01em] text-[#191B1F]`}
-        >
+        <p className="font-editorial mt-0.5 line-clamp-2 w-full text-[11px] font-semibold leading-[1.3] tracking-[-0.01em] text-[#191B1F]">
           {topicSummary || "正在讨论中"}
         </p>
 
         {isShockMode && (
           <p
             title={trimmedShockTitle}
-            className="mt-1 line-clamp-1 max-w-full rounded-[4px] bg-[#FFF7E6] px-2 py-0.5 text-[11px] font-medium text-[#D46B08]"
+            className="mt-1 line-clamp-1 max-w-full rounded-[4px] bg-[#FFF7E6] px-2 py-0.5 text-[10px] font-medium text-[#D46B08]"
           >
             {trimmedShockTitle}
           </p>
         )}
 
-        {isLiveHighlight && activeQuote ? (
-          <p className="mt-1.5 line-clamp-2 w-full text-[11px] leading-[1.4] text-[#646A73]">
+        {isLiveHighlight && activeQuote && !kanshanSrc ? (
+          <p className="mt-1 line-clamp-2 w-full text-[11px] leading-[1.4] text-[#646A73]">
             “{activeQuote}”
           </p>
-        ) : !isShockMode ? (
-          <p className="mt-1 text-[11px] text-[#8590A6]">知乎真实原帖</p>
         ) : null}
 
         <div
           role="status"
           aria-label={`圆桌发言进度：已发言 ${clampedSpoken} / ${safeTotal} 席`}
           title={`已发言 ${clampedSpoken}/${safeTotal} 席`}
-          className="mt-2.5 inline-flex items-center gap-1.5"
+          className="mt-1.5 inline-flex items-center gap-1.5"
         >
           {Array.from({ length: safeTotal }).map((_, idx) => {
             const lit = idx < clampedSpoken;
