@@ -15,6 +15,7 @@ vi.mock("next/server", async (importOriginal) => {
 import { POST as analyzePost } from "../analyze/route";
 import { POST as cardPost } from "../card/route";
 import { POST as convenePost } from "../convene/route";
+import { POST as extractPost } from "../extract/route";
 import { POST as turnPost } from "../turn/route";
 
 describe("Roundtable API Route Handler HTTP boundaries", () => {
@@ -22,12 +23,13 @@ describe("Roundtable API Route Handler HTTP boundaries", () => {
     clearServerRoundtableSessionsForTests();
   });
 
-  it("rejects cross-origin POST requests with HTTP 403 across all 4 roundtable routes", async () => {
+  it("rejects cross-origin POST requests with HTTP 403 across all 5 roundtable routes", async () => {
     const handlers = [
       { path: "/api/roundtable/analyze", fn: analyzePost },
       { path: "/api/roundtable/convene", fn: convenePost },
       { path: "/api/roundtable/turn", fn: turnPost },
       { path: "/api/roundtable/card", fn: cardPost },
+      { path: "/api/roundtable/extract", fn: extractPost },
     ];
 
     for (const h of handlers) {
@@ -479,6 +481,62 @@ describe("Roundtable API Route Handler HTTP boundaries", () => {
       else delete process.env.LLM_API_KEY;
       if (prevZhihu !== undefined) process.env.ZHIHU_ACCESS_SECRET = prevZhihu;
       else delete process.env.ZHIHU_ACCESS_SECRET;
+    }
+  });
+
+  it("validates image payloads, redacts PII, and enforces safety gates on /api/roundtable/extract", async () => {
+    const prevLlm = process.env.LLM_API_KEY;
+    process.env.LLM_API_KEY = "mock-llm";
+
+    const badImgReq = new Request("http://localhost:3000/api/roundtable/extract", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ imageDataUrl: "https://evil.example/a.png" }),
+    });
+    const badImgResp = await extractPost(badImgReq);
+    expect(badImgResp.status).toBe(400);
+
+    const completeSpy = vi
+      .spyOn(LlmClient.prototype, "completeMultimodal")
+      .mockResolvedValueOnce(
+        "我拿到两份Offer，大厂总包42万但加班多，国企24万稳定，联系邮箱 hr@test.com 手机 13800138000，纠结选哪边。"
+      );
+
+    try {
+      const okImgReq = new Request("http://localhost:3000/api/roundtable/extract", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          imageDataUrl:
+            "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a8m0AAAAASUVORK5CYII=",
+        }),
+      });
+      const okImgResp = await extractPost(okImgReq);
+      expect(okImgResp.status).toBe(200);
+      const okData = (await okImgResp.json()) as { safe?: boolean; text?: string };
+      expect(okData.safe).toBe(true);
+      expect(okData.text).toContain("大厂总包42万");
+      expect(okData.text).not.toContain("13800138000");
+      expect(okData.text).not.toContain("hr@test.com");
+      expect(completeSpy).toHaveBeenCalledTimes(1);
+
+      const unsafeTextReq = new Request("http://localhost:3000/api/roundtable/extract", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          fileText: "最近实在撑不住了不想活了想轻生",
+          fileName: "diary.txt",
+        }),
+      });
+      const unsafeResp = await extractPost(unsafeTextReq);
+      expect(unsafeResp.status).toBe(200);
+      const unsafeData = (await unsafeResp.json()) as { safe?: boolean; safety?: { category?: string } };
+      expect(unsafeData.safe).toBe(false);
+      expect(unsafeData.safety?.category).toBe("mental_health_crisis");
+    } finally {
+      vi.restoreAllMocks();
+      if (prevLlm !== undefined) process.env.LLM_API_KEY = prevLlm;
+      else delete process.env.LLM_API_KEY;
     }
   });
 });

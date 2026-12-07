@@ -1,6 +1,15 @@
+export type LlmContentPart =
+  | { type: "text"; text: string }
+  | { type: "image_url"; image_url: { url: string } };
+
 export interface LlmMessage {
   role: "system" | "user" | "assistant";
   content: string;
+}
+
+export interface LlmMultimodalMessage {
+  role: "system" | "user" | "assistant";
+  content: string | LlmContentPart[];
 }
 
 export interface LlmCompletionOptions {
@@ -107,7 +116,7 @@ export class LlmClient {
 
   private async completeWithEndpoint(
     ep: LlmEndpointConfig,
-    messages: LlmMessage[],
+    messages: LlmMultimodalMessage[],
     options: LlmCompletionOptions
   ): Promise<string> {
     const body: Record<string, unknown> = {
@@ -176,6 +185,13 @@ export class LlmClient {
   }
 
   async complete(messages: LlmMessage[], options: LlmCompletionOptions = {}): Promise<string> {
+    return this.completeMultimodal(messages, options);
+  }
+
+  async completeMultimodal(
+    messages: LlmMultimodalMessage[],
+    options: LlmCompletionOptions = {}
+  ): Promise<string> {
     const endpoints = this.getOrderedEndpoints();
     if (endpoints.length === 0) {
       throw new LlmClientError("LLM_API_KEY is not configured", 503);

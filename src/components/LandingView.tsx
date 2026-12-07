@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   ArrowRight,
   Dices,
@@ -8,12 +8,22 @@ import {
   Headphones,
   Link2,
   LogIn,
+  Paperclip,
   RotateCcw,
   Square,
   UserCheck,
   UserRound,
 } from "lucide-react";
+import { toast } from "sonner";
 import { MESSAGES } from "@/lib/i18n/messages";
+import {
+  compressImageToDataUrl,
+  isSupportedImageFile,
+  isSupportedTextFile,
+  MAX_EXTRACTED_TEXT_CHARS,
+  MAX_IMAGE_FILE_BYTES,
+  MAX_TEXT_FILE_BYTES,
+} from "@/lib/roundtable/attachment";
 import { getPresetById, type StarterDilemmaMeta } from "@/lib/roundtable/presets";
 import type { ActiveRoundtableSession } from "@/lib/roundtable/session";
 import type { DecisionCard, ExperienceRecord, SavedRoundtableRecord } from "@/lib/roundtable/types";
@@ -277,6 +287,74 @@ export function LandingView({
   const [manualKanshanPose, setManualKanshanPose] = useState<number | null>(null);
   const [isShockHovered, setIsShockHovered] = useState(false);
   const [speakingPreviewKey, setSpeakingPreviewKey] = useState<string | null>(null);
+  const [isExtractingFile, setIsExtractingFile] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleAttachmentFile = async (file: File) => {
+    if (isBusy || isExtractingFile) return;
+    const isImg = isSupportedImageFile(file);
+    const isTxt = isSupportedTextFile(file);
+    if (!isImg && !isTxt) {
+      toast.error("暂仅支持 PNG/JPG/WebP 截图，或 TXT/MD/CSV/JSON 文本文件");
+      return;
+    }
+    if (isImg && file.size > MAX_IMAGE_FILE_BYTES) {
+      toast.error("图片请控制在 10MB 以内");
+      return;
+    }
+    if (isTxt && file.size > MAX_TEXT_FILE_BYTES) {
+      toast.error("文本文件请控制在 2MB 以内");
+      return;
+    }
+
+    setIsAutoPlaying(false);
+    setIsExtractingFile(true);
+    try {
+      const payload = isImg
+        ? { imageDataUrl: await compressImageToDataUrl(file) }
+        : {
+            fileText: (await file.text()).slice(0, MAX_EXTRACTED_TEXT_CHARS),
+            fileName: file.name,
+          };
+
+      const resp = await fetch("/api/roundtable/extract", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = (await resp.json().catch(() => ({}))) as {
+        safe?: boolean;
+        safety?: { guidance?: string };
+        text?: string;
+        error?: string;
+      };
+      if (!resp.ok) {
+        toast.error(data.error || "材料识别失败，请稍后重试");
+        return;
+      }
+      if (data.safe === false) {
+        toast.error(data.safety?.guidance || "当前内容触发安全保护提醒，请优先寻求专业支持");
+        return;
+      }
+      const extracted = typeof data.text === "string" ? data.text.trim() : "";
+      if (!extracted) {
+        toast.error("未识别到有效文字内容，请换一张清晰截图");
+        return;
+      }
+      const existing = rawInput.trim();
+      const merged = existing ? `${existing}\n${extracted}`.slice(0, 800) : extracted.slice(0, 800);
+      onChangeRawInput(merged);
+      toast.success("已提炼材料并自动脱敏，核对后即可开桌");
+      document.getElementById("dilemma-input")?.focus();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "材料识别失败，请稍后重试");
+    } finally {
+      setIsExtractingFile(false);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
+    }
+  };
   const prefersReducedMotion = useSyncExternalStore(
     subscribeReducedMotion,
     getReducedMotionSnapshot,
@@ -465,9 +543,18 @@ export function LandingView({
                 onChangeRawInput(e.target.value);
               }}
               onKeyDown={(e) => {
-                if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && !isBusy) {
+                if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && !isBusy && !isExtractingFile) {
                   e.preventDefault();
                   onAnalyze();
+                }
+              }}
+              onPaste={(e) => {
+                const pastedFile = Array.from(e.clipboardData?.files ?? []).find((f) =>
+                  isSupportedImageFile(f)
+                );
+                if (pastedFile) {
+                  e.preventDefault();
+                  void handleAttachmentFile(pastedFile);
                 }
               }}
               placeholder={ASK_STRIP_PLACEHOLDER}
@@ -475,9 +562,31 @@ export function LandingView({
             />
             <div className="mt-1.5 flex flex-col gap-2 border-t border-[#E6E8EE]/80 pt-2 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex flex-wrap items-center gap-1 sm:gap-1.5">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,.txt,.md,.markdown,.csv,.json"
+                  className="hidden"
+                  onChange={(e) => {
+                    const selected = e.target.files?.[0];
+                    if (selected) {
+                      void handleAttachmentFile(selected);
+                    }
+                  }}
+                />
                 <button
                   type="button"
-                  disabled={isBusy}
+                  disabled={isBusy || isExtractingFile}
+                  title="上传 Offer/聊天截图或 TXT/MD 文档（自动隐私脱敏，不保存原文件）"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="tactile-btn inline-flex min-h-8 items-center gap-1 rounded-[3px] px-2 py-1 text-xs font-medium text-[#646A73] hover:bg-[#EBEFF5] hover:text-[#0066FF] disabled:opacity-40"
+                >
+                  <Paperclip className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
+                  <span>{isExtractingFile ? "提炼中…" : "传截图/文档"}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isBusy || isExtractingFile}
                   title="填入真实知乎问题：一个二战失败的计算机学生如何求职？（zhihu.com/question/272058469）"
                   onClick={() => {
                     onChangeRawInput(SAMPLE_ZHIHU_QUESTION_INPUT);
