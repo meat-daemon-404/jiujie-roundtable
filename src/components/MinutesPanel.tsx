@@ -7,19 +7,25 @@ import {
   BellRing,
   FileCheck2,
   Hand,
+  Headphones,
+  MessageCircleQuestion,
   Mic,
   Paperclip,
-  Play,
   Send,
   SkipForward,
   Square,
   Swords,
   Volume2,
   VolumeX,
+  X,
   Zap,
 } from "lucide-react";
 import { MESSAGES } from "@/lib/i18n/messages";
 import { CITATION_ID, CITATION_SPLIT, SEAT_PALETTE } from "@/lib/roundtable/constants";
+import type {
+  ReverseQuestionCardData,
+  ReverseQuestionOption,
+} from "@/lib/roundtable/reverse-question";
 import { deriveSpokenSeatIds } from "@/lib/roundtable/roundtable-view-model";
 import type {
   ResonatedPoint,
@@ -76,6 +82,8 @@ interface MinutesPanelProps {
     overrideTargetSeatId?: string
   ) => void;
   onGenerateCard: () => void;
+  reverseQuestion?: ReverseQuestionCardData | null;
+  onAnswerReverseQuestion?: (option: ReverseQuestionOption, seatId: string) => void;
 }
 
 export function MinutesPanel({
@@ -106,10 +114,13 @@ export function MinutesPanel({
   onOpenSource,
   onNextTurn,
   onGenerateCard,
+  reverseQuestion = null,
+  onAnswerReverseQuestion,
 }: MinutesPanelProps) {
   const t = MESSAGES;
   const [speakerFilter, setSpeakerFilter] = useState<string>("all");
   const [showJumpLatest, setShowJumpLatest] = useState(false);
+  const [dismissedReverseQ, setDismissedReverseQ] = useState(false);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const stickToBottomRef = useRef(true);
   const isDebate = topicKind === "public_debate";
@@ -225,11 +236,11 @@ export function MinutesPanel({
             <button
               type="button"
               onClick={handlePlayAll}
-              title="一键像听播客一样连播本场圆桌全部发言"
-              className="tactile-btn inline-flex min-h-8 items-center gap-1 rounded-[4px] px-2 py-1 text-[11px] font-medium text-[#646A73] hover:bg-[#F6F7F9] hover:text-[#0066FF]"
+              title="戴上耳机，像听播客一样用差异化声线连播 4 位知乎过来人对话"
+              className="tactile-btn inline-flex min-h-8 items-center gap-1 rounded-full bg-[#0066FF]/[0.09] px-2.5 py-1 text-[11px] font-semibold text-[#0066FF] hover:bg-[#0066FF] hover:text-white"
             >
-              <Play className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden="true" />
-              <span>连播本场</span>
+              <Headphones className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+              <span>播客连播</span>
             </button>
           )}
           {voice.supported && (
@@ -679,6 +690,65 @@ export function MinutesPanel({
             </span>
           </div>
         )}
+
+        {/* Reverse Cross-Examination Card: Veteran turns the table and asks the user 1 pointed question */}
+        {reverseQuestion &&
+          onAnswerReverseQuestion &&
+          !dismissedReverseQ &&
+          !isRoundStreaming &&
+          !isBusy && (
+            <div
+              role="region"
+              aria-label="过来人当面反问"
+              className="stage-fade-in rounded-lg border border-[#CFE0FF] bg-[#F5F9FF] p-3.5 shadow-[0_2px_10px_-4px_rgba(0,102,255,0.16)]"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#0066FF] text-white">
+                    <MessageCircleQuestion className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
+                  </span>
+                  <span className="truncate text-xs font-bold text-[#0066FF]">
+                    「{reverseQuestion.seatLabel}」当面反问你
+                  </span>
+                  <span className="hidden rounded-[3px] bg-white px-1.5 py-0.5 text-[10px] font-medium text-[#646A73] sm:inline">
+                    点一句真话 · 全桌立刻接招
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  aria-label="暂时跳过反问"
+                  onClick={() => setDismissedReverseQ(true)}
+                  className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-[#8590A6] hover:bg-white hover:text-[#191B1F]"
+                >
+                  <X className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
+                </button>
+              </div>
+              <p className="mt-2 text-[13.5px] font-medium leading-[1.62] text-[#191B1F]">
+                “{reverseQuestion.question}”
+              </p>
+              <div className="mt-2.5 flex flex-col gap-1.5">
+                {reverseQuestion.options.map((opt) => (
+                  <button
+                    key={opt.label}
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => {
+                      setDismissedReverseQ(true);
+                      onAnswerReverseQuestion(opt, reverseQuestion.seatId);
+                    }}
+                    className="tactile-btn group flex min-h-9 w-full items-center justify-between gap-2 rounded-md border border-[#DCE8FF] bg-white px-3 py-1.5 text-left text-xs font-medium text-[#191B1F] transition-colors hover:border-[#0066FF] hover:bg-[#0066FF] hover:text-white disabled:opacity-45"
+                  >
+                    <span>{opt.label}</span>
+                    <ArrowRight
+                      className="h-3.5 w-3.5 shrink-0 text-[#0066FF] transition-colors group-hover:text-white"
+                      strokeWidth={2}
+                      aria-hidden="true"
+                    />
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
       </div>
       {showJumpLatest && (
         <button

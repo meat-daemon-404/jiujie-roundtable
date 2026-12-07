@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { MESSAGES } from "@/lib/i18n/messages";
+import { deriveReverseQuestion } from "@/lib/roundtable/reverse-question";
 import { useRoundtableController } from "@/lib/roundtable/useRoundtableController";
 import {
   clearUserProfile,
@@ -659,6 +660,17 @@ export function RoundtableWorkspace() {
                   onOpenSource={(src) => ctrl.setSourceModal({ sources: [src] })}
                   onNextTurn={ctrl.handleNextTurn}
                   onGenerateCard={ctrl.handleGenerateCard}
+                  reverseQuestion={deriveReverseQuestion(ctrl.breakdown, ctrl.seats, ctrl.turns)}
+                  onAnswerReverseQuestion={(opt, seatId) => {
+                    const existing = ctrl.userContext.trim();
+                    const nextCtx = existing
+                      ? existing.includes(opt.contextTag)
+                        ? existing
+                        : `${existing}；${opt.contextTag}`.slice(0, 280)
+                      : opt.contextTag;
+                    ctrl.applyUserContext(nextCtx);
+                    ctrl.handleNextTurn(opt.replyPrompt, "normal", seatId);
+                  }}
                 />
               </div>
             </>
