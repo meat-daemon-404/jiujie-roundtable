@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   cleanTextForSpeech,
   computeChunkWatchdogMs,
+  formatChineseVoiceLabel,
   pickVoiceForSpeaker,
+  resolveSpeechParams,
   selectChineseVoicePool,
   splitSpeechChunks,
 } from "../useRoundtableVoice";
@@ -76,5 +78,51 @@ describe("useRoundtableVoice helpers", () => {
     expect(computeChunkWatchdogMs(40, 1)).toBe(16_800);
     expect(computeChunkWatchdogMs(40, 1.5)).toBe(11_200);
     expect(computeChunkWatchdogMs(80, 1.25)).toBe(26_880);
+  });
+
+  it("formats OS Chinese voice names cleanly and resolves pinned voice + tone presets within safe bounds", () => {
+    expect(formatChineseVoiceLabel("Microsoft Xiaoxiao Online (Natural) - Chinese (Mainland)")).toBe(
+      "晓晓 · 自然"
+    );
+    expect(formatChineseVoiceLabel("Microsoft Yunxi Online (Natural)")).toBe("云希 · 自然");
+    expect(formatChineseVoiceLabel("Tingting")).toBe("婷婷");
+
+    const pool = selectChineseVoicePool([
+      { name: "Microsoft Xiaoxiao Online (Natural)", lang: "zh-CN" },
+      { name: "Microsoft Yunxi Online (Natural)", lang: "zh-CN" },
+      { name: "Microsoft Yunyang Online (Natural)", lang: "zh-CN" },
+    ]);
+
+    const autoRes = resolveSpeechParams({
+      pool,
+      speakerType: "seat",
+      seatIndex: 1,
+      preferredVoiceName: "auto",
+      tonePreset: "natural",
+      playbackRate: 1,
+    });
+    expect(autoRes.voice?.name).toBe("Microsoft Yunyang Online (Natural)");
+
+    const pinnedDeep = resolveSpeechParams({
+      pool,
+      speakerType: "seat",
+      seatIndex: 1,
+      preferredVoiceName: "Microsoft Yunxi Online (Natural)",
+      tonePreset: "deep",
+      playbackRate: 1.25,
+    });
+    expect(pinnedDeep.voice?.name).toBe("Microsoft Yunxi Online (Natural)");
+    expect(pinnedDeep.pitch).toBeLessThan(autoRes.pitch);
+    expect(pinnedDeep.pitch).toBeGreaterThanOrEqual(0.65);
+    expect(pinnedDeep.rate).toBeLessThanOrEqual(2);
+
+    const warmRes = resolveSpeechParams({
+      pool,
+      speakerType: "host",
+      preferredVoiceName: "auto",
+      tonePreset: "warm",
+      playbackRate: 1,
+    });
+    expect(warmRes.rate).toBeLessThan(1);
   });
 });

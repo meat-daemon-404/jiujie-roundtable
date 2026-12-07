@@ -22,11 +22,105 @@ const SEAT_VOICES: VoiceProfile[] = [
 
 export type PlaybackSpeed = 1 | 1.25 | 1.5;
 
+export type VoiceTonePreset = "natural" | "warm" | "crisp" | "deep";
+
+export interface VoiceToneMeta {
+  id: VoiceTonePreset;
+  label: string;
+  pitchOffset: number;
+  rateScale: number;
+}
+
+export const VOICE_TONE_PRESETS: readonly VoiceToneMeta[] = [
+  { id: "natural", label: "默认分饰", pitchOffset: 0, rateScale: 1 },
+  { id: "warm", label: "温和舒缓", pitchOffset: -0.06, rateScale: 0.92 },
+  { id: "crisp", label: "清亮明快", pitchOffset: 0.1, rateScale: 1.06 },
+  { id: "deep", label: "沉稳低音", pitchOffset: -0.14, rateScale: 0.96 },
+] as const;
+
+export interface VoiceOption {
+  name: string;
+  label: string;
+  lang: string;
+}
+
 export interface VoiceQueueItem {
   turnId: string;
   speakerType: "host" | "seat";
   seatIndex?: number;
   text: string;
+}
+
+const KNOWN_VOICE_LABELS: ReadonlyArray<[RegExp, string]> = [
+  [/xiaoxiao/i, "晓晓"],
+  [/yunxi/i, "云希"],
+  [/yunyang/i, "云扬"],
+  [/xiaoyi/i, "晓伊"],
+  [/yunjian/i, "云健"],
+  [/xiaochen/i, "晓辰"],
+  [/xiaohan/i, "晓涵"],
+  [/xiaomo/i, "晓墨"],
+  [/xiaoxuan/i, "晓萱"],
+  [/yunfeng/i, "云枫"],
+  [/yunze/i, "云泽"],
+  [/ting-?ting/i, "婷婷"],
+  [/meijia/i, "美嘉"],
+  [/sinji/i, "善怡"],
+  [/huihui/i, "慧慧"],
+  [/yaoyao/i, "瑶瑶"],
+  [/kangkang/i, "康康"],
+];
+
+export function formatChineseVoiceLabel(rawName: string): string {
+  const trimmed = rawName.trim();
+  if (!trimmed) return "系统中文语音";
+  const isNatural = /natural|neural|online/i.test(trimmed);
+  for (const [pattern, zhName] of KNOWN_VOICE_LABELS) {
+    if (pattern.test(trimmed)) {
+      return isNatural ? `${zhName} · 自然` : zhName;
+    }
+  }
+  const compact = trimmed
+    .replace(/^Microsoft\s+/i, "")
+    .replace(/\s*Online\s*\(Natural\)\s*/gi, " ")
+    .replace(/\s*-\s*Chinese\s*\([^)]*\)/gi, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return compact.length > 14 ? `${compact.slice(0, 14)}…` : compact || trimmed;
+}
+
+export function resolveSpeechParams<T extends Pick<SpeechSynthesisVoice, "name" | "lang">>(params: {
+  pool: readonly T[];
+  speakerType: "host" | "seat";
+  seatIndex?: number;
+  preferredVoiceName: string;
+  tonePreset: VoiceTonePreset;
+  playbackRate: PlaybackSpeed;
+}): { voice: T | null; pitch: number; rate: number } {
+  const { pool, speakerType, seatIndex, preferredVoiceName, tonePreset, playbackRate } = params;
+  const profile =
+    speakerType === "host"
+      ? HOST_VOICE
+      : SEAT_VOICES[Math.max(0, seatIndex ?? 0) % SEAT_VOICES.length];
+
+  const pinned =
+    preferredVoiceName && preferredVoiceName !== "auto"
+      ? pool.find((v) => v.name === preferredVoiceName) ?? null
+      : null;
+  const voice = pinned ?? pickVoiceForSpeaker(pool, speakerType, seatIndex);
+
+  const toneMeta =
+    VOICE_TONE_PRESETS.find((t) => t.id === tonePreset) ?? VOICE_TONE_PRESETS[0];
+  // When distinct neural voices are assigned per speaker (and user didn't pin one), soften pitch shift
+  const basePitch =
+    !pinned && pool.length >= 2 ? 1 + (profile.pitch - 1) * 0.45 : profile.pitch;
+  const pitch = Math.min(1.45, Math.max(0.65, Number((basePitch + toneMeta.pitchOffset).toFixed(2))));
+  const rate = Math.min(
+    2,
+    Math.max(0.7, Number((profile.rate * toneMeta.rateScale * playbackRate).toFixed(2)))
+  );
+
+  return { voice, pitch, rate };
 }
 
 export function cleanTextForSpeech(raw: string): string {
@@ -141,6 +235,27 @@ const noopSubscribe = () => () => {};
 const getSpeechSupported = () => typeof window !== "undefined" && "speechSynthesis" in window;
 const getServerSpeechSupported = () => false;
 
+const VOICE_NAME_STORAGE_KEY = "jiujie_voice_name_v1";
+const VOICE_TONE_STORAGE_KEY = "jiujie_voice_tone_v1";
+
+function readStoredString(key: string, fallback: string): string {
+  if (typeof window === "undefined") return fallback;
+  try {
+    return window.localStorage.getItem(key) || fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeStoredString(key: string, value: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // Ignore storage quota or private-mode failures
+  }
+}
+
 export function useRoundtableVoice() {
   const supported = useSyncExternalStore(
     noopSubscribe,
@@ -149,15 +264,33 @@ export function useRoundtableVoice() {
   );
   const [hasChineseVoice, setHasChineseVoice] = useState(true);
   const [distinctVoiceCount, setDistinctVoiceCount] = useState(1);
+  const [availableVoices, setAvailableVoices] = useState<VoiceOption[]>([]);
   const [voiceMode, setVoiceMode] = useState(false);
   const [speakingTurnId, setSpeakingTurnId] = useState<string | null>(null);
   const [playbackRate, setPlaybackRate] = useState<PlaybackSpeed>(1);
+  const [selectedVoiceName, setSelectedVoiceNameState] = useState<string>(() =>
+    readStoredString(VOICE_NAME_STORAGE_KEY, "auto")
+  );
+  const [tonePreset, setTonePresetState] = useState<VoiceTonePreset>(() => {
+    const raw = readStoredString(VOICE_TONE_STORAGE_KEY, "natural");
+    return VOICE_TONE_PRESETS.some((p) => p.id === raw) ? (raw as VoiceTonePreset) : "natural";
+  });
   const [queuedCount, setQueuedCount] = useState(0);
 
   const playbackRateRef = useRef<PlaybackSpeed>(1);
   useEffect(() => {
     playbackRateRef.current = playbackRate;
   }, [playbackRate]);
+
+  const selectedVoiceNameRef = useRef<string>(selectedVoiceName);
+  useEffect(() => {
+    selectedVoiceNameRef.current = selectedVoiceName;
+  }, [selectedVoiceName]);
+
+  const tonePresetRef = useRef<VoiceTonePreset>(tonePreset);
+  useEffect(() => {
+    tonePresetRef.current = tonePreset;
+  }, [tonePreset]);
 
   const voiceModeRef = useRef(false);
   useEffect(() => {
@@ -173,6 +306,13 @@ export function useRoundtableVoice() {
       const pool = selectChineseVoicePool(voices);
       setHasChineseVoice(pool.length > 0);
       setDistinctVoiceCount(pool.length);
+      setAvailableVoices(
+        pool.slice(0, 12).map((v) => ({
+          name: v.name,
+          label: formatChineseVoiceLabel(v.name),
+          lang: v.lang,
+        }))
+      );
     };
     check();
     synth.addEventListener?.("voiceschanged", check);
@@ -244,16 +384,15 @@ export function useRoundtableVoice() {
       const synth = window.speechSynthesis;
       const gen = ++playGenRef.current;
 
-      const profile =
-        next.speakerType === "host"
-          ? HOST_VOICE
-          : SEAT_VOICES[Math.max(0, next.seatIndex ?? 0) % SEAT_VOICES.length];
       const pool = selectChineseVoicePool(synth.getVoices());
-      const voice = pickVoiceForSpeaker(pool, next.speakerType, next.seatIndex);
-      // When distinct neural voices are assigned per speaker, soften artificial pitch shift so voices stay natural
-      const pitch =
-        pool.length >= 2 ? Number((1 + (profile.pitch - 1) * 0.45).toFixed(2)) : profile.pitch;
-      const rate = Math.min(2, Number((profile.rate * playbackRateRef.current).toFixed(2)));
+      const { voice, pitch, rate } = resolveSpeechParams({
+        pool,
+        speakerType: next.speakerType,
+        seatIndex: next.seatIndex,
+        preferredVoiceName: selectedVoiceNameRef.current,
+        tonePreset: tonePresetRef.current,
+        playbackRate: playbackRateRef.current,
+      });
 
       currentItemRef.current = next;
       isPlayingRef.current = true;
@@ -374,12 +513,7 @@ export function useRoundtableVoice() {
     schedulePumpAfterCancel(gen);
   }, [clearCancelResumeTimer, clearChunkWatchdog, schedulePumpAfterCancel]);
 
-  const cyclePlaybackRate = useCallback(() => {
-    const nextRate: PlaybackSpeed =
-      playbackRateRef.current === 1 ? 1.25 : playbackRateRef.current === 1.25 ? 1.5 : 1;
-    playbackRateRef.current = nextRate;
-    setPlaybackRate(nextRate);
-    // Apply speed immediately if an utterance is currently speaking, preserving remaining queue
+  const restartCurrentIfPlaying = useCallback(() => {
     if (
       isPlayingRef.current &&
       currentItemRef.current &&
@@ -398,6 +532,44 @@ export function useRoundtableVoice() {
       schedulePumpAfterCancel(gen);
     }
   }, [clearCancelResumeTimer, clearChunkWatchdog, schedulePumpAfterCancel]);
+
+  const cyclePlaybackRate = useCallback(() => {
+    const nextRate: PlaybackSpeed =
+      playbackRateRef.current === 1 ? 1.25 : playbackRateRef.current === 1.25 ? 1.5 : 1;
+    playbackRateRef.current = nextRate;
+    setPlaybackRate(nextRate);
+    restartCurrentIfPlaying();
+  }, [restartCurrentIfPlaying]);
+
+  const setPlaybackRateDirect = useCallback(
+    (nextRate: PlaybackSpeed) => {
+      playbackRateRef.current = nextRate;
+      setPlaybackRate(nextRate);
+      restartCurrentIfPlaying();
+    },
+    [restartCurrentIfPlaying]
+  );
+
+  const setSelectedVoiceName = useCallback(
+    (voiceName: string) => {
+      const normalized = voiceName.trim() || "auto";
+      selectedVoiceNameRef.current = normalized;
+      setSelectedVoiceNameState(normalized);
+      writeStoredString(VOICE_NAME_STORAGE_KEY, normalized);
+      restartCurrentIfPlaying();
+    },
+    [restartCurrentIfPlaying]
+  );
+
+  const setTonePreset = useCallback(
+    (preset: VoiceTonePreset) => {
+      tonePresetRef.current = preset;
+      setTonePresetState(preset);
+      writeStoredString(VOICE_TONE_STORAGE_KEY, preset);
+      restartCurrentIfPlaying();
+    },
+    [restartCurrentIfPlaying]
+  );
 
   const toggleVoiceMode = useCallback(() => {
     const next = !voiceModeRef.current;
@@ -426,12 +598,18 @@ export function useRoundtableVoice() {
   return {
     supported: supported && hasChineseVoice,
     distinctVoiceCount,
+    availableVoices,
+    selectedVoiceName,
+    tonePreset,
     voiceMode,
     speakingTurnId,
     playbackRate,
     queuedCount,
     toggleVoiceMode,
     cyclePlaybackRate,
+    setPlaybackRate: setPlaybackRateDirect,
+    setSelectedVoiceName,
+    setTonePreset,
     enqueue,
     speakNow,
     playAll,
