@@ -618,7 +618,7 @@ export function DecisionCardView({
           role="tablist"
           aria-label="深度复盘档案标签页"
           onKeyDown={handleTabKeyDown}
-          className="print-hide mt-3 flex flex-wrap items-center gap-6 border-b border-[#F0F2F7]"
+          className="print-hide no-scrollbar mt-3 flex flex-nowrap items-center gap-4 overflow-x-auto border-b border-[#F0F2F7] sm:gap-6"
         >
           <button
             ref={insightsTabRef}
@@ -629,14 +629,15 @@ export function DecisionCardView({
             aria-selected={detailTab === "insights"}
             aria-controls="decision-tab-panel-insights"
             onClick={() => setDetailTab("insights")}
-            className={`inline-flex min-h-10 items-center gap-1.5 border-b-[3px] pb-2.5 text-xs transition-colors ${
+            className={`inline-flex min-h-10 shrink-0 items-center gap-1.5 whitespace-nowrap border-b-[3px] pb-2.5 text-xs transition-colors ${
               detailTab === "insights"
                 ? "border-[#0066FF] font-semibold text-[#0066FF]"
                 : "border-transparent font-medium text-[#646A73] hover:text-[#191B1F]"
             }`}
           >
             <Clock className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
-            <span>观点与避坑深读</span>
+            <span className="sm:hidden">观点深读</span>
+            <span className="hidden sm:inline">观点与避坑深读</span>
             <span
               className={`rounded-[4px] px-1.5 py-0.5 text-[11px] font-medium tabular-nums ${
                 detailTab === "insights"
@@ -657,14 +658,15 @@ export function DecisionCardView({
             aria-selected={detailTab === "sources"}
             aria-controls="decision-tab-panel-sources"
             onClick={() => setDetailTab("sources")}
-            className={`inline-flex min-h-10 items-center gap-1.5 border-b-[3px] pb-2.5 text-xs transition-colors ${
+            className={`inline-flex min-h-10 shrink-0 items-center gap-1.5 whitespace-nowrap border-b-[3px] pb-2.5 text-xs transition-colors ${
               detailTab === "sources"
                 ? "border-[#0066FF] font-semibold text-[#0066FF]"
                 : "border-transparent font-medium text-[#646A73] hover:text-[#191B1F]"
             }`}
           >
             <Paperclip className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
-            <span className="tabular-nums">
+            <span className="tabular-nums sm:hidden">原帖溯源 ({card.sources.length})</span>
+            <span className="hidden tabular-nums sm:inline">
               原帖溯源 ({card.sources.length}) 与延伸讨论
             </span>
             {relatedCount > 0 && (

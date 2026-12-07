@@ -179,14 +179,14 @@ export function RoundtableWorkspace() {
       </a>
       {/* Sticky Full-Bleed Pure-White Zhihu Top Navigation Bar */}
       <header className="sticky top-0 z-30 w-full border-b border-[#EBEBEB] bg-white shadow-[0_1px_3px_rgba(18,18,18,0.08)]">
-        <div className={`mx-auto flex w-full ${shellWidth} flex-col px-4 sm:px-6`}>
-          <div className="flex min-h-[52px] flex-wrap items-center justify-between gap-3 py-1">
-            <div className="flex items-center gap-2.5">
+        <div className={`mx-auto flex w-full ${shellWidth} flex-col px-3 sm:px-6`}>
+          <div className="flex min-h-[48px] flex-nowrap items-center justify-between gap-2 py-1 sm:min-h-[52px] sm:gap-3">
+            <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
               <div
                 aria-hidden="true"
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-[#0066FF]"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] bg-[#0066FF] sm:h-8 sm:w-8 sm:rounded-[8px]"
               >
-                <svg viewBox="0 0 32 32" width={20} height={20} fill="none">
+                <svg viewBox="0 0 32 32" width={18} height={18} fill="none" className="sm:h-5 sm:w-5">
                   <circle cx="16" cy="16" r="10.5" stroke="#FFFFFF" strokeOpacity="0.32" strokeWidth="1.2" />
                   <circle cx="16" cy="16" r="5" stroke="#FFFFFF" strokeWidth="1.6" />
                   <circle cx="16" cy="4.2" r="1.7" fill="#FFFFFF" />
@@ -195,12 +195,12 @@ export function RoundtableWorkspace() {
                   <circle cx="4.2" cy="16" r="1.7" fill="#FFFFFF" />
                 </svg>
               </div>
-              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                <h1 className="font-editorial text-lg font-bold leading-[1.2] tracking-[-0.02em] text-[#191B1F] sm:text-[20px]">
+              <div className="flex min-w-0 items-baseline gap-x-2">
+                <h1 className="font-editorial truncate whitespace-nowrap text-[16px] font-bold leading-[1.2] tracking-[-0.02em] text-[#191B1F] sm:text-[20px]">
                   {t.brand}
                 </h1>
                 {ctrl.stage === "input" && (
-                  <span className="hidden text-xs font-normal text-[#8590A6] sm:inline">
+                  <span className="hidden text-xs font-normal text-[#8590A6] md:inline">
                     · {t.trackBadge}
                   </span>
                 )}
@@ -209,21 +209,23 @@ export function RoundtableWorkspace() {
 
             {renderStepper("hidden lg:flex items-center gap-4 text-[13px]")}
 
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex shrink-0 flex-nowrap items-center gap-1 sm:gap-1.5">
               {ctrl.demoMode && (
                 <button
                   type="button"
                   onClick={() => ctrl.setDemoMode(false)}
-                  className="tactile-btn inline-flex min-h-8 items-center gap-1.5 rounded-md bg-[#0066FF]/[0.08] px-2.5 py-1.5 text-xs font-medium text-[#0066FF] hover:bg-[#0066FF]/[0.14]"
+                  className="tactile-btn inline-flex min-h-8 items-center gap-1 rounded-md bg-[#0066FF]/[0.08] px-2 py-1 text-xs font-medium text-[#0066FF] hover:bg-[#0066FF]/[0.14] sm:px-2.5"
                 >
                   <MonitorPlay className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
-                  <span>退出演示</span>
+                  <span className="hidden sm:inline">退出演示</span>
                 </button>
               )}
               <button
                 type="button"
                 onClick={() => setShowProfileModal(true)}
-                className={`tactile-btn inline-flex min-h-8 items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium ${
+                className={`tactile-btn min-h-8 items-center gap-1 rounded-md border px-2 py-1 text-xs font-medium sm:gap-1.5 sm:px-2.5 ${
+                  ctrl.stage !== "input" ? "hidden sm:inline-flex" : "inline-flex"
+                } ${
                   userProfileSummary
                     ? "border-[#DCE8FF] bg-[#F5F9FF] text-[#0066FF] hover:bg-[#EAF2FF]"
                     : "border-[#EBEBEB] bg-white text-[#646A73] hover:border-[#0066FF]/40 hover:text-[#0066FF]"
@@ -234,9 +236,12 @@ export function RoundtableWorkspace() {
                 ) : (
                   <UserRound className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
                 )}
-                <span>{userProfileSummary ? "我的情况" : "个人档案"}</span>
+                <span className="sm:hidden">{userProfileSummary ? "底牌" : "档案"}</span>
+                <span className="hidden sm:inline">{userProfileSummary ? "我的情况" : "个人档案"}</span>
               </button>
-              <ZhihuAuthBadge onAuthChange={ctrl.handleAuthChange} />
+              <div className={ctrl.stage !== "input" ? "hidden sm:block" : "shrink-0"}>
+                <ZhihuAuthBadge onAuthChange={ctrl.handleAuthChange} />
+              </div>
               {ctrl.stage === "roundtable" && (
                 <button
                   type="button"
@@ -249,24 +254,26 @@ export function RoundtableWorkspace() {
                       }
                     });
                   }}
-                  className="tactile-btn inline-flex min-h-8 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium text-[#8590A6] hover:bg-[#0066FF]/[0.06] hover:text-[#0066FF]"
+                  className="tactile-btn inline-flex min-h-8 items-center gap-1 whitespace-nowrap rounded-md px-2 py-1 text-xs font-medium text-[#646A73] hover:bg-[#0066FF]/[0.06] hover:text-[#0066FF] sm:gap-1.5 sm:px-2.5 sm:text-[#8590A6]"
                 >
                   {ctrl.linkCopied ? (
                     <Check className="h-3.5 w-3.5 shrink-0 text-[#00875A]" strokeWidth={2} aria-hidden="true" />
                   ) : (
                     <Link2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
                   )}
-                  <span>{ctrl.linkCopied ? "已复制链接" : "分享本场"}</span>
+                  <span className="sm:hidden">{ctrl.linkCopied ? "已复制" : "分享"}</span>
+                  <span className="hidden sm:inline">{ctrl.linkCopied ? "已复制链接" : "分享本场"}</span>
                 </button>
               )}
               {ctrl.stage !== "input" && (
                 <button
                   type="button"
                   onClick={ctrl.stage === "card" ? ctrl.handleRestart : ctrl.handleEditDilemma}
-                  className="tactile-btn inline-flex min-h-8 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium text-[#8590A6] hover:bg-[#0066FF]/[0.06] hover:text-[#0066FF]"
+                  className="tactile-btn inline-flex min-h-8 items-center gap-1 whitespace-nowrap rounded-md px-2 py-1 text-xs font-medium text-[#646A73] hover:bg-[#0066FF]/[0.06] hover:text-[#0066FF] sm:gap-1.5 sm:px-2.5 sm:text-[#8590A6]"
                 >
                   <ArrowLeft className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
-                  <span>
+                  <span className="sm:hidden">换题</span>
+                  <span className="hidden sm:inline">
                     {ctrl.stage === "card"
                       ? isPublicDebate
                         ? "换个议题"
@@ -278,11 +285,11 @@ export function RoundtableWorkspace() {
             </div>
           </div>
 
-          {renderStepper("flex flex-wrap items-center gap-4 border-t border-[#F0F2F7] text-xs lg:hidden")}
+          {renderStepper("flex items-center justify-between gap-2 border-t border-[#F0F2F7] text-xs sm:justify-start sm:gap-5 lg:hidden")}
         </div>
       </header>
 
-      <div className={`mx-auto flex w-full ${shellWidth} flex-1 flex-col gap-4 px-4 py-4 sm:px-6`}>
+      <div className={`mx-auto flex w-full ${shellWidth} flex-1 flex-col gap-3 px-3 py-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:gap-4 sm:px-6 sm:py-4`}>
       <main id="main-content" className="flex flex-1 flex-col gap-4">
       {/* OAuth / Error / Safety Banner */}
       {ctrl.authNotice && (

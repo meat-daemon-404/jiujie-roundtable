@@ -770,9 +770,9 @@ export function MinutesPanel({
           </button>
         </div>
 
-        {/* Single Calm Utility Row */}
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-1.5">
-          <div className="flex flex-wrap items-center gap-1">
+        {/* Single Calm Utility Row (clean 2-row stack on mobile, 1 row on sm+) */}
+        <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-1.5">
+          <div className="no-scrollbar flex flex-nowrap items-center justify-between gap-1 overflow-x-auto sm:justify-start sm:overflow-visible">
             <button
               type="button"
               disabled={isBusy}
@@ -780,7 +780,7 @@ export function MinutesPanel({
                 if (targetSeatId) onClearTargetSeat();
                 onNextTurn("", "normal", "");
               }}
-              className="tactile-btn inline-flex min-h-8 items-center gap-1 whitespace-nowrap rounded-[4px] px-2 py-1 text-xs font-medium text-[#646A73] hover:bg-white hover:text-[#0066FF] disabled:opacity-40"
+              className="tactile-btn inline-flex min-h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-[4px] px-2 py-1 text-xs font-medium text-[#646A73] hover:bg-white hover:text-[#0066FF] disabled:opacity-40"
             >
               {unspokenCount > 0 && turns.length > 0 ? (
                 <>
@@ -795,10 +795,11 @@ export function MinutesPanel({
               type="button"
               disabled={isBusy || seats.length < 2}
               onClick={() => onNextTurn("", "clash")}
-              className="tactile-btn inline-flex min-h-8 items-center gap-1 whitespace-nowrap rounded-[4px] px-2 py-1 text-xs font-medium text-[#646A73] hover:bg-white hover:text-[#0066FF] disabled:opacity-40"
+              className="tactile-btn inline-flex min-h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-[4px] px-2 py-1 text-xs font-medium text-[#646A73] hover:bg-white hover:text-[#0066FF] disabled:opacity-40"
             >
               <Swords className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
-              <span>{t.clashBtn}</span>
+              <span className="sm:hidden">1v1 交锋</span>
+              <span className="hidden sm:inline">{t.clashBtn}</span>
             </button>
             <label
               title={
@@ -806,7 +807,7 @@ export function MinutesPanel({
                   ? "勾选后将在观点复盘卡中附带「知乎直答 · 理性补充视角」"
                   : "勾选后将在决策卡中附带「知乎直答 · 理性补充视角」"
               }
-              className="inline-flex min-h-8 cursor-pointer items-center gap-1 whitespace-nowrap rounded-[4px] px-2 py-1 text-[11px] text-[#8590A6] transition-colors hover:bg-white hover:text-[#191B1F]"
+              className="inline-flex min-h-8 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-[4px] px-2 py-1 text-[11px] text-[#8590A6] transition-colors hover:bg-white hover:text-[#191B1F]"
             >
               <input
                 type="checkbox"
@@ -821,7 +822,7 @@ export function MinutesPanel({
             type="button"
             disabled={isBusy}
             onClick={onGenerateCard}
-            className="tactile-btn ml-auto inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-[#0066FF] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#005CE6] disabled:opacity-50"
+            className="tactile-btn inline-flex min-h-9 w-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md bg-[#0066FF] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#005CE6] disabled:opacity-50 sm:ml-auto sm:w-auto"
           >
             <FileCheck2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
             <span>{isDebate ? "生成观点复盘卡" : t.generateCardBtn}</span>

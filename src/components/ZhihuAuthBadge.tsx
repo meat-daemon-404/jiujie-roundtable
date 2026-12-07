@@ -102,7 +102,7 @@ export function ZhihuAuthBadge({
     const showAvatar =
       Boolean(auth.user.avatarPath) && avatarFailedPath !== auth.user.avatarPath;
     return (
-      <div className="flex min-h-8 min-w-0 max-w-full items-center gap-2 text-xs">
+      <div className="flex min-h-8 min-w-0 max-w-full items-center gap-1.5 text-xs sm:gap-2">
         {showAvatar && auth.user.avatarPath && (
           // eslint-disable-next-line @next/next/no-img-element
           <img
@@ -116,7 +116,7 @@ export function ZhihuAuthBadge({
           />
         )}
         <span
-          className="min-w-0 max-w-[120px] truncate font-medium text-[#191B1F]"
+          className="min-w-0 max-w-[64px] truncate font-medium text-[#191B1F] sm:max-w-[120px]"
           title={auth.user.headline?.trim() ? auth.user.headline : auth.user.fullname}
         >
           {auth.user.fullname}
@@ -125,7 +125,7 @@ export function ZhihuAuthBadge({
           type="button"
           disabled={loggingOut}
           onClick={handleLogout}
-          className={`tactile-btn inline-flex min-h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2 py-1 disabled:opacity-40 ${
+          className={`tactile-btn inline-flex min-h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-1 disabled:opacity-40 sm:px-2 ${
             logoutError
               ? "font-medium text-rose-700 hover:bg-rose-50 hover:text-rose-800"
               : "text-[#8590A6] hover:bg-[#F6F7F9] hover:text-[#0066FF]"
@@ -143,10 +143,11 @@ export function ZhihuAuthBadge({
       <a
         href="/api/auth/zhihu/login"
         title="登录知乎账号：自动带入个人简介匹配过来人，并署名你的专属决策卡"
-        className="tactile-btn inline-flex min-h-8 items-center gap-1.5 rounded-md border border-[#0066FF] bg-white px-3 py-1.5 text-xs font-medium text-[#0066FF] hover:bg-[#0066FF]/[0.06]"
+        className="tactile-btn inline-flex min-h-8 items-center gap-1 whitespace-nowrap rounded-md border border-[#0066FF] bg-white px-2 py-1 text-xs font-medium text-[#0066FF] hover:bg-[#0066FF]/[0.06] sm:gap-1.5 sm:px-3 sm:py-1.5"
       >
         <LogIn className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
-        <span>知乎登录</span>
+        <span className="sm:hidden">登录</span>
+        <span className="hidden sm:inline">知乎登录</span>
       </a>
     );
   }

@@ -800,8 +800,8 @@ export function LandingView({
         </section>
       </div>
 
-      {/* === RIGHT STICKY SIDEBAR (4 cols): Starts at y=0, 100% Authentic Zhihu Right Rail === */}
-      <aside className="min-w-0 space-y-2.5 lg:sticky lg:top-[64px] lg:col-span-4">
+      {/* === RIGHT STICKY SIDEBAR (4 cols on lg+, 2-col balanced grid on md tablet): Authentic Zhihu Right Rail === */}
+      <aside className="grid min-w-0 grid-cols-1 items-start gap-2.5 md:grid-cols-2 lg:sticky lg:top-[64px] lg:col-span-4 lg:grid-cols-1">
         {/* Card 1: Compact Zhihu Right-Rail Personal Profile Card */}
         {onOpenUserProfile && (
           <section className="rounded-[4px] border border-[#EBEBEB] bg-white p-4 shadow-[0_1px_3px_rgba(18,18,18,0.08)]">
@@ -959,13 +959,15 @@ export function LandingView({
         </section>
 
         {/* Card 3: Saved Roundtable Archive (if user has saved cards) */}
-        <ArchiveSection
-          items={savedHistory}
-          title={t.archiveTitle}
-          onOpenCard={onOpenSavedCard}
-          onDelete={onDeleteSavedCard}
-          onCheckIn={onCheckInSavedCard}
-        />
+        <div className="md:col-span-2 lg:col-span-1">
+          <ArchiveSection
+            items={savedHistory}
+            title={t.archiveTitle}
+            onOpenCard={onOpenSavedCard}
+            onDelete={onDeleteSavedCard}
+            onCheckIn={onCheckInSavedCard}
+          />
+        </div>
       </aside>
     </div>
   );

@@ -310,7 +310,7 @@ export function RoundtableStage({
     null;
 
   return (
-    <div className="roundtable-arena-wrap salon-desk-card relative overflow-hidden rounded-lg border border-[#EBEBEB] bg-white px-4 py-3 shadow-[0_1px_3px_rgba(18,18,18,0.08)] sm:px-5 sm:py-3.5">
+    <div className="roundtable-arena-wrap salon-desk-card relative overflow-hidden rounded-lg border border-[#EBEBEB] bg-white px-3 py-2.5 shadow-[0_1px_3px_rgba(18,18,18,0.08)] sm:px-5 sm:py-3.5">
       {/* Zhihu Native Stage Status Bar */}
       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
@@ -542,15 +542,15 @@ export function RoundtableStage({
         </div>
       ) : (
         <div id={spatialPanelId} role="tabpanel" aria-labelledby={spatialTabId}>
-      {/* === ALWAYS-VISIBLE 0MS REALITY CONTEXT CHIPS SANDBOX STRIP === */}
+      {/* === ALWAYS-VISIBLE 0MS REALITY CONTEXT CHIPS SANDBOX STRIP (1-row horizontal scroll on mobile) === */}
       {quickContextChips.length > 0 && onToggleContextChip && (
-        <div className="mb-2.5 rounded-md border border-[#EBEBEB] bg-[#FAFBFD] px-3 py-1.5">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#191B1F]">
+        <div className="mb-2.5 rounded-md border border-[#EBEBEB] bg-[#FAFBFD] px-2.5 py-1.5 sm:px-3">
+          <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex-wrap sm:overflow-visible">
+            <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[11px] font-semibold text-[#191B1F]">
               <Target className="h-3.5 w-3.5 shrink-0 text-[#0066FF]" strokeWidth={1.9} aria-hidden="true" />
               <span>{isDebate ? "关注视角" : "你的底牌"}</span>
             </span>
-            <div className="flex flex-wrap items-center gap-1.5 sm:ml-1">
+            <div className="flex shrink-0 flex-nowrap items-center gap-1.5 sm:ml-1 sm:shrink sm:flex-wrap">
               {quickContextChips.map((chip) => {
                 const active = selectedContextParts.includes(chip);
                 return (
@@ -559,7 +559,7 @@ export function RoundtableStage({
                     type="button"
                     aria-pressed={active}
                     onClick={() => onToggleContextChip(chip)}
-                    className={`tactile-btn inline-flex min-h-8 items-center gap-1 rounded-[4px] border px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                    className={`tactile-btn inline-flex min-h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-[4px] border px-2 py-0.5 text-[11px] font-medium transition-colors ${
                       active
                         ? "border-[#0066FF] bg-[#0066FF] text-white"
                         : "border-[#EBEBEB] bg-white text-[#373A40] hover:border-[#0066FF]/40 hover:text-[#0066FF]"
