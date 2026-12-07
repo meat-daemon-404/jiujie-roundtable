@@ -873,7 +873,7 @@ export function LandingView({
 
                   {/* Right: Active Veteran Voice + Native Zhihu Action Row */}
                   <div className="flex min-w-0 w-full flex-1 flex-col justify-between self-stretch border-t border-[#F0F2F7] pt-3 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-4">
-                    <div key={`${activeTopic.id}_${activeSeat.seatId}`} className="clash-switch-fade">
+                    <div className="transition-opacity duration-150">
                       <div className="flex flex-wrap items-center gap-1.5 text-xs">
                         <span className="font-semibold text-[#191B1F]">{activeSeat.label}</span>
                         <span
@@ -1076,7 +1076,7 @@ export function LandingView({
               <span>{hotDilemmas.length > 0 ? "知乎热榜 · 值得上桌聊" : "知乎热议 · 值得上桌聊"}</span>
             </h3>
             <span className="text-[11px] text-[#8590A6]">
-              {hotDilemmas.length > 0 ? "直连答主" : "实时搜知乎"}
+              {hotDilemmas.length > 0 ? "直连答主" : "高赞精选"}
             </span>
           </div>
 

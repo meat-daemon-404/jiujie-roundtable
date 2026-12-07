@@ -314,9 +314,9 @@ export function MinutesPanel({
       {/* Collapsible minimalist voice timbre & speed bar */}
       {voice.supported && showVoiceSettings && (
         <div className="shrink-0 space-y-2 border-b border-[#EBEBEB] bg-[#F8FAFC] px-4 py-2.5 text-[11px] sm:px-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1">
-              <span className="mr-1 font-medium text-[#646A73]">风格</span>
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
+              <span className="mr-1 shrink-0 font-medium text-[#646A73]">风格</span>
               {VOICE_TONE_PRESETS.map((preset) => {
                 const active = (voice.tonePreset ?? "natural") === preset.id;
                 return (
@@ -325,7 +325,7 @@ export function MinutesPanel({
                     type="button"
                     aria-pressed={active}
                     onClick={() => voice.setTonePreset?.(preset.id)}
-                    className={`tactile-btn min-h-7 rounded-[4px] px-2 py-0.5 font-medium transition-colors ${
+                    className={`tactile-btn min-h-8 rounded-[4px] px-2.5 py-0.5 font-medium transition-colors sm:min-h-7 sm:px-2 ${
                       active
                         ? "bg-[#0066FF] text-white"
                         : "bg-white text-[#646A73] ring-1 ring-[#EBEBEB] hover:text-[#0066FF]"
@@ -340,20 +340,20 @@ export function MinutesPanel({
               type="button"
               onClick={() => setShowVoiceSettings(false)}
               aria-label="收起音色设置"
-              className="rounded p-1 text-[#8590A6] hover:bg-white hover:text-[#191B1F]"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded text-[#8590A6] hover:bg-white hover:text-[#191B1F] sm:h-7 sm:w-7"
             >
               <X className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="flex min-w-0 flex-1 items-center gap-1.5 text-[#646A73]">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <label className="flex w-full min-w-0 items-center gap-1.5 text-[#646A73] sm:flex-1">
               <span className="shrink-0 font-medium">音色</span>
               <select
                 aria-label="选择朗读系统音色"
                 value={voice.selectedVoiceName ?? "auto"}
                 onChange={(e) => voice.setSelectedVoiceName?.(e.target.value)}
-                className="min-h-7 min-w-0 flex-1 rounded-[4px] border border-[#DCDFE6] bg-white px-2 py-0.5 text-[11px] text-[#191B1F] focus:border-[#0066FF] focus:outline-none"
+                className="min-h-8 w-full min-w-0 flex-1 truncate rounded-[4px] border border-[#DCDFE6] bg-white px-2 py-1 text-[12px] text-[#191B1F] focus:border-[#0066FF] focus:outline-none sm:min-h-7 sm:py-0.5 sm:text-[11px]"
               >
                 <option value="auto">
                   {(voice.availableVoices?.length ?? 0) >= 2
@@ -368,7 +368,7 @@ export function MinutesPanel({
               </select>
             </label>
 
-            <div className="flex shrink-0 items-center gap-1">
+            <div className="flex flex-wrap items-center gap-1 sm:shrink-0 sm:flex-nowrap">
               <span className="font-medium text-[#646A73]">语速</span>
               {([1, 1.25, 1.5] as const).map((spd) => {
                 const active = voice.playbackRate === spd;
@@ -382,7 +382,7 @@ export function MinutesPanel({
                         ? voice.setPlaybackRate(spd)
                         : voice.cyclePlaybackRate()
                     }
-                    className={`tactile-btn min-h-7 rounded-[4px] px-2 py-0.5 font-medium tabular-nums ${
+                    className={`tactile-btn min-h-8 rounded-[4px] px-2.5 py-0.5 font-medium tabular-nums sm:min-h-7 sm:px-2 ${
                       active
                         ? "bg-[#0066FF] text-white"
                         : "bg-white text-[#646A73] ring-1 ring-[#EBEBEB] hover:text-[#0066FF]"
@@ -401,7 +401,7 @@ export function MinutesPanel({
                     text: "你好，我是纠结圆桌的刘看山，换完这个音色听起来舒服吗？",
                   })
                 }
-                className="tactile-btn ml-1 inline-flex min-h-7 items-center gap-1 rounded-[4px] bg-[#0066FF]/[0.09] px-2 py-0.5 font-semibold text-[#0066FF] hover:bg-[#0066FF] hover:text-white"
+                className="tactile-btn ml-auto inline-flex min-h-8 items-center gap-1 rounded-[4px] bg-[#0066FF]/[0.09] px-2.5 py-0.5 font-semibold text-[#0066FF] hover:bg-[#0066FF] hover:text-white sm:ml-1 sm:min-h-7 sm:px-2"
               >
                 <Volume2 className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden="true" />
                 <span>试听</span>
