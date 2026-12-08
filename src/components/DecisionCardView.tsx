@@ -288,8 +288,9 @@ export function DecisionCardView({
   };
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2 sm:space-y-3">
       {/* Lifted single-row utility bar outside the collectible magazine artifact */}
+      <div className="px-3 sm:px-0">
       {isDrafting ? (
         <div
           role="status"
@@ -340,8 +341,9 @@ export function DecisionCardView({
           onRestart={onRestart}
         />
       )}
+      </div>
 
-      <section className="decision-card-printable salon-desk-card relative overflow-hidden rounded-lg border border-[#EBEBEB] border-t-[3px] border-t-[#0066FF] bg-white p-5 shadow-[0_1px_3px_rgba(18,18,18,0.08)] sm:p-8">
+      <section className="decision-card-printable salon-desk-card relative overflow-hidden rounded-none border-x-0 border-y border-[#EBEBEB] border-t-[3px] border-t-[#0066FF] bg-white px-4 py-5 sm:rounded-lg sm:border sm:border-t-[3px] sm:border-t-[#0066FF] sm:p-8 sm:shadow-[0_1px_3px_rgba(18,18,18,0.08)]">
       {/* Authentic Zhihu Editorial Dossier Masthead */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F0F2F7] pb-3">
         <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.06em] text-[#0066FF] uppercase">
@@ -585,12 +587,12 @@ export function DecisionCardView({
 
           {card.nextStepActions && card.nextStepActions.length > 0 && (
             <div className="print-avoid-break mt-5 rounded-lg border border-[#EBEBEB] bg-white p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="inline-flex items-center gap-2 text-sm font-semibold text-[#191B1F]">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="inline-flex min-w-0 items-center gap-2 text-sm font-semibold text-[#191B1F]">
                   <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-[#0066FF]" />
-                  <span>{isDebate ? "一手信源核查与延伸观察" : t.nextStepTitle}</span>
+                  <span className="truncate">{isDebate ? "一手信源核查与延伸观察" : t.nextStepTitle}</span>
                 </h3>
-                <span className="rounded-[4px] bg-[#0066FF]/[0.08] px-2 py-0.5 text-[11px] font-medium tabular-nums text-[#0066FF]">
+                <span className="shrink-0 whitespace-nowrap rounded-[4px] bg-[#0066FF]/[0.08] px-2 py-0.5 text-[11px] font-medium tabular-nums text-[#0066FF]">
                   {completedIndices.length}/{card.nextStepActions.length} 已完成
                 </span>
               </div>

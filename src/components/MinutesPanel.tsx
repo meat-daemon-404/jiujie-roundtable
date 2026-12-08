@@ -229,7 +229,7 @@ export function MinutesPanel({
   };
 
   return (
-    <div className="salon-desk-card relative flex flex-col overflow-hidden rounded-lg border border-[#EBEBEB] bg-white shadow-[0_1px_3px_rgba(18,18,18,0.08)] min-[1140px]:col-span-5 min-[1140px]:min-h-[540px] min-[1140px]:max-h-[calc(100vh-112px)]">
+    <div className="salon-desk-card relative flex flex-col overflow-hidden rounded-none border-x-0 border-y border-[#EBEBEB] bg-white sm:rounded-lg sm:border sm:shadow-[0_1px_3px_rgba(18,18,18,0.08)] min-[1140px]:col-span-5 min-[1140px]:min-h-[540px] min-[1140px]:max-h-[calc(100vh-112px)]">
       {/* Screen-reader-only announcement once a turn completes (avoids per-token live-region spam) */}
       <div className="sr-only" aria-live="polite" aria-atomic="true">
         {latestDoneTurn ? `${latestDoneTurn.speakerName} 发言完毕。` : ""}
@@ -926,7 +926,7 @@ export function MinutesPanel({
                 title={q}
                 disabled={isBusy}
                 onClick={() => onNextTurn(q)}
-                className="tactile-btn min-h-8 shrink-0 whitespace-nowrap rounded-[4px] border border-[#EBEBEB] bg-white px-2.5 py-1 text-left text-xs text-[#646A73] hover:border-[#0066FF]/40 hover:text-[#0066FF] disabled:opacity-40"
+                className="tactile-btn min-h-8 max-w-[250px] shrink-0 truncate whitespace-nowrap rounded-[4px] border border-[#EBEBEB] bg-white px-2.5 py-1 text-left text-xs text-[#646A73] hover:border-[#0066FF]/40 hover:text-[#0066FF] disabled:opacity-40 sm:max-w-none"
               >
                 {q}
               </button>

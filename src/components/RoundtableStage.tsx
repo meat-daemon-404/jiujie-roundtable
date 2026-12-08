@@ -319,7 +319,7 @@ export function RoundtableStage({
     null;
 
   return (
-    <div className="roundtable-arena-wrap salon-desk-card relative overflow-hidden rounded-lg border border-[#EBEBEB] bg-white px-3 py-2.5 shadow-[0_1px_3px_rgba(18,18,18,0.08)] sm:px-5 sm:py-3.5">
+    <div className="roundtable-arena-wrap salon-desk-card relative overflow-hidden rounded-none border-x-0 border-y border-[#EBEBEB] bg-white px-4 py-3 sm:rounded-lg sm:border sm:px-5 sm:py-3.5 sm:shadow-[0_1px_3px_rgba(18,18,18,0.08)]">
       {/* Zhihu Native Stage Status Bar */}
       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
@@ -554,7 +554,8 @@ export function RoundtableStage({
       {/* === ALWAYS-VISIBLE 0MS REALITY CONTEXT CHIPS SANDBOX STRIP (1-row horizontal scroll on mobile) === */}
       {quickContextChips.length > 0 && onToggleContextChip && (
         <div className="mb-2.5 rounded-md border border-[#EBEBEB] bg-[#FAFBFD] px-2.5 py-1.5 sm:px-3">
-          <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex-wrap sm:overflow-visible">
+          <div className="relative">
+          <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto pr-7 sm:flex-wrap sm:overflow-visible sm:pr-0">
             <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[11px] font-semibold text-[#191B1F]">
               <Target className="h-3.5 w-3.5 shrink-0 text-[#0066FF]" strokeWidth={1.9} aria-hidden="true" />
               <span>{isDebate ? "关注视角" : "你的底牌"}</span>
@@ -584,6 +585,11 @@ export function RoundtableStage({
                 );
               })}
             </div>
+          </div>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-[#FAFBFD] via-[#FAFBFD]/85 to-transparent sm:hidden"
+          />
           </div>
           {selectedContextParts.length > 0 && topMatchedSeat && (
             <div className="stage-fade-in mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[#F0F2F7] pt-2 text-xs">
@@ -831,7 +837,12 @@ export function RoundtableStage({
           />
         )}
 
-        <div className="no-scrollbar flex snap-x snap-mandatory gap-2.5 overflow-x-auto pb-1 sm:grid sm:grid-cols-2 sm:overflow-visible sm:pb-0">
+        <div className="flex items-center justify-between text-[11px] text-[#8590A6] sm:hidden">
+          <span className="font-medium text-[#646A73]">{seats.length} 位入座知乎过来人</span>
+          <span>左右滑动切换 →</span>
+        </div>
+
+        <div className="no-scrollbar flex snap-x snap-mandatory items-stretch gap-2.5 overflow-x-auto pb-1 sm:grid sm:grid-cols-2 sm:overflow-visible sm:pb-0">
           {seats.map((seat, idx) => {
             const seatSpeaking = speakingSeatId === seat.seatId;
             const seatPreparing = Boolean(
@@ -840,7 +851,7 @@ export function RoundtableStage({
             return (
               <div
                 key={seat.seatId}
-                className="w-[78vw] max-w-[272px] shrink-0 snap-start sm:w-auto sm:max-w-none"
+                className="flex w-[78vw] max-w-[276px] shrink-0 snap-start sm:block sm:w-auto sm:max-w-none"
               >
                 <SeatChairCard
                   seat={seat}
@@ -1104,11 +1115,12 @@ export function RoundtableStage({
           {onSimulateCommit ? (
             <div className="mt-2 border-t border-[#EBEBEB] pt-2">
               {!simulatedChoice ? (
-                <div className="flex flex-wrap items-center gap-1.5">
+                <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-1.5">
                   <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-[#646A73]">
                     <Sparkles className="h-3 w-3 shrink-0 text-[#0066FF]" strokeWidth={2} aria-hidden="true" />
                     <span>{isDebate ? "试站队：" : "30秒直觉测试："}</span>
                   </span>
+                  <div className="grid grid-cols-2 gap-2 sm:contents">
                   <button
                     type="button"
                     disabled={isBusy}
@@ -1122,7 +1134,7 @@ export function RoundtableStage({
                       onChangeLeaning(20);
                       onSimulateCommit(leaning.leftOption, leaning.rightOption);
                     }}
-                    className="tactile-btn min-h-7 max-w-full truncate rounded-[4px] border border-[#DCE8FF] bg-white px-2 py-0.5 text-[11px] font-medium text-[#0066FF] hover:bg-[#0066FF] hover:text-white disabled:opacity-45"
+                    className="tactile-btn min-h-9 max-w-full truncate rounded-[4px] border border-[#DCE8FF] bg-white px-2.5 py-1 text-[11.5px] font-medium text-[#0066FF] hover:bg-[#0066FF] hover:text-white disabled:opacity-45 sm:min-h-7 sm:px-2 sm:py-0.5 sm:text-[11px]"
                   >
                     {isDebate ? `假装站「${leaning.leftOption}」` : `假装拍板「${leaning.leftOption}」`}
                   </button>
@@ -1139,10 +1151,11 @@ export function RoundtableStage({
                       onChangeLeaning(80);
                       onSimulateCommit(leaning.rightOption, leaning.leftOption);
                     }}
-                    className="tactile-btn min-h-7 max-w-full truncate rounded-[4px] border border-[#DCE8FF] bg-white px-2 py-0.5 text-[11px] font-medium text-[#0066FF] hover:bg-[#0066FF] hover:text-white disabled:opacity-45"
+                    className="tactile-btn min-h-9 max-w-full truncate rounded-[4px] border border-[#DCE8FF] bg-white px-2.5 py-1 text-[11.5px] font-medium text-[#0066FF] hover:bg-[#0066FF] hover:text-white disabled:opacity-45 sm:min-h-7 sm:px-2 sm:py-0.5 sm:text-[11px]"
                   >
                     {isDebate ? `假装站「${leaning.rightOption}」` : `假装拍板「${leaning.rightOption}」`}
                   </button>
+                  </div>
                 </div>
               ) : isBusy ? (
                 <p className="flex items-center gap-1.5 text-[11px] font-medium text-[#0066FF]">

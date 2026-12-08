@@ -237,7 +237,7 @@ export function RoundtableWorkspace() {
       </a>
       {/* Sticky Full-Bleed Pure-White Zhihu Top Navigation Bar */}
       <header className="sticky top-0 z-30 w-full border-b border-[#EBEBEB] bg-white shadow-[0_1px_3px_rgba(18,18,18,0.08)]">
-        <div className={`mx-auto flex w-full ${shellWidth} flex-col px-3 sm:px-6`}>
+        <div className={`mx-auto flex w-full ${shellWidth} flex-col px-3.5 sm:px-6`}>
           <div className="flex min-h-[48px] flex-nowrap items-center justify-between gap-2 py-1 sm:min-h-[52px] sm:gap-3">
             <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
               <div
@@ -278,6 +278,28 @@ export function RoundtableWorkspace() {
                   <span className="hidden sm:inline">退出演示</span>
                 </button>
               )}
+              <button
+                type="button"
+                aria-pressed={nightCompanion}
+                aria-label={nightCompanion ? "切回清醒拆账" : "切换到深夜暖聊"}
+                title={
+                  nightCompanion
+                    ? "当前为深夜暖聊氛围，点击切回清醒拆账"
+                    : "切换到深夜暖聊氛围"
+                }
+                onClick={toggleNightCompanion}
+                className={`tactile-btn inline-flex h-8 w-8 items-center justify-center rounded-md border sm:hidden ${
+                  nightCompanion
+                    ? "border-[#E8C58E] bg-[#FFF8EB] text-[#9A5B00]"
+                    : "border-[#EBEBEB] bg-white text-[#646A73]"
+                }`}
+              >
+                {nightCompanion ? (
+                  <Sun className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+                ) : (
+                  <Moon className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
+                )}
+              </button>
               <button
                 type="button"
                 aria-pressed={nightCompanion}
@@ -369,13 +391,13 @@ export function RoundtableWorkspace() {
         </div>
       </header>
 
-      <div className={`mx-auto flex w-full ${shellWidth} flex-1 flex-col gap-3 px-3 py-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:gap-4 sm:px-6 sm:py-4`}>
-      <main id="main-content" className="flex flex-1 flex-col gap-4">
+      <div className={`mx-auto flex w-full ${shellWidth} flex-1 flex-col gap-2 px-0 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] sm:gap-4 sm:px-6 sm:py-4`}>
+      <main id="main-content" className="flex flex-1 flex-col gap-2 sm:gap-4">
       {/* OAuth / Error / Safety Banner */}
       {ctrl.authNotice && (
         <div
           role="status"
-          className={`print-hide flex items-center justify-between gap-3 rounded-2xl border px-4 py-2 text-xs font-medium ${
+          className={`print-hide mx-3 flex items-center justify-between gap-3 rounded-2xl border px-4 py-2 text-xs font-medium sm:mx-0 ${
             ctrl.authNotice.ok ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-amber-200 bg-amber-50 text-amber-900"
           }`}
         >
@@ -394,7 +416,7 @@ export function RoundtableWorkspace() {
       {ctrl.errorMsg && (
         <div
           role="alert"
-          className="print-hide flex items-start justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
+          className="print-hide mx-3 flex items-start justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 sm:mx-0"
         >
           <span className="min-w-0 flex-1 leading-relaxed">{ctrl.errorMsg}</span>
           <button
@@ -411,7 +433,7 @@ export function RoundtableWorkspace() {
       {ctrl.safetyBlock && !ctrl.safetyBlock.safe && (
         <div
           role="alert"
-          className="print-hide rounded-2xl border border-amber-300 bg-amber-50 p-5 text-sm leading-relaxed text-amber-950"
+          className="print-hide mx-3 rounded-2xl border border-amber-300 bg-amber-50 p-5 text-sm leading-relaxed text-amber-950 sm:mx-0"
         >
           <div className="flex items-start justify-between gap-3">
             <p className="font-semibold">刘看山的特别提醒</p>
@@ -472,11 +494,11 @@ export function RoundtableWorkspace() {
 
       {/* === STAGE 2 (DIRECT): SPATIAL ROUNDTABLE STUDIO & WARM-UP LOBBY === */}
       {ctrl.stage === "roundtable" && (
-        <section className="stage-fade-in space-y-4">
+        <section className="stage-fade-in space-y-2 sm:space-y-4">
           {ctrl.fallbackTopicMismatch ? (
             <div
               role="status"
-              className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-[#EBEBEB] bg-white px-4 py-2.5 text-xs text-[#373A40] shadow-[0_1px_3px_rgba(18,18,18,0.08)]"
+              className="mx-3 flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-[#EBEBEB] bg-white px-4 py-2.5 text-xs text-[#373A40] shadow-[0_1px_3px_rgba(18,18,18,0.08)] sm:mx-0"
             >
               <div className="flex min-w-0 flex-1 items-start gap-2">
                 <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#8590A6]" strokeWidth={2} aria-hidden="true" />
@@ -507,7 +529,7 @@ export function RoundtableWorkspace() {
               </div>
             </div>
           ) : ctrl.degradedReason ? (
-            <div className="flex items-start gap-2 rounded-lg border border-[#EBEBEB] bg-white px-4 py-2 text-xs text-[#646A73] shadow-[0_1px_3px_rgba(18,18,18,0.06)]">
+            <div className="mx-3 flex items-start gap-2 rounded-lg border border-[#EBEBEB] bg-white px-4 py-2 text-xs text-[#646A73] shadow-[0_1px_3px_rgba(18,18,18,0.06)] sm:mx-0">
               <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#8590A6]" strokeWidth={2} aria-hidden="true" />
               <span>{ctrl.degradedReason}</span>
             </div>
@@ -525,7 +547,7 @@ export function RoundtableWorkspace() {
 
           {ctrl.seats.length > 0 && (
             <>
-              <div className="grid items-start gap-4 min-[1140px]:grid-cols-12">
+              <div className="grid items-start gap-2 sm:gap-4 min-[1140px]:grid-cols-12">
                 {/* LEFT: Sticky Spatial Circular Roundtable */}
                 <div className="min-[1140px]:sticky min-[1140px]:top-16 min-[1140px]:col-span-7">
                   <RoundtableStage
@@ -795,7 +817,7 @@ export function RoundtableWorkspace() {
       )}
       </main>
 
-      <footer className="mt-auto border-t border-[#EBEBEB] pt-4 pb-2 text-center text-[11px] leading-relaxed text-[#8590A6]">
+      <footer className="mt-auto border-t border-[#EBEBEB] px-4 pt-4 pb-2 text-center text-[11px] leading-relaxed text-[#8590A6] sm:px-0">
         2026 知乎黑客松 S3 · 纠结圆桌 · 内容基于知乎开放能力整理，仅供参考 · 刘看山形象版权归知乎所有
       </footer>
 

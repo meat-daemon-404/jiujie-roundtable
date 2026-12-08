@@ -469,12 +469,12 @@ export function LandingView({
     canCollapseStarters && !showAllStarters ? orderedStarters.slice(0, 4) : orderedStarters;
 
   return (
-    <div className="stage-fade-in mx-auto grid w-full max-w-[1000px] grid-cols-1 items-start gap-3 pb-6 lg:grid-cols-12">
+    <div className="stage-fade-in mx-auto grid w-full max-w-[1000px] grid-cols-1 items-start gap-2 pb-4 sm:gap-3 sm:pb-6 lg:grid-cols-12">
       {/* === LEFT MAIN COLUMN (8 cols): Native Zhihu Ask Box + Unified Tabbed Feed === */}
-      <div className="min-w-0 space-y-2.5 lg:col-span-8">
+      <div className="min-w-0 space-y-2 sm:space-y-2.5 lg:col-span-8">
         {/* Returning-User Active Session Resume Banner */}
         {activeSession && activeSession.seats.length > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-[4px] border border-[#EBEBEB] bg-white px-4 py-2.5 shadow-[0_1px_3px_rgba(18,18,18,0.08)]">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-none border-x-0 border-y border-[#EBEBEB] bg-white px-4 py-2.5 sm:rounded-[4px] sm:border sm:shadow-[0_1px_3px_rgba(18,18,18,0.08)]">
             <div className="flex min-w-0 items-center gap-2">
               <RotateCcw className="h-4 w-4 shrink-0 text-[#0066FF]" strokeWidth={1.9} aria-hidden="true" />
               <p className="min-w-0 truncate text-xs text-[#191B1F]">
@@ -509,12 +509,12 @@ export function LandingView({
         {/* Native Zhihu Quick-Ask Composer */}
         <section
           aria-label="发起你的圆桌"
-          className="rounded-[4px] border border-[#EBEBEB] bg-white px-4 py-3.5 shadow-[0_1px_3px_rgba(18,18,18,0.08)] sm:px-5"
+          className="rounded-none border-x-0 border-y border-[#EBEBEB] bg-white px-4 py-3.5 sm:rounded-[4px] sm:border sm:px-5 sm:shadow-[0_1px_3px_rgba(18,18,18,0.08)]"
         >
-          <div className="flex items-center gap-2">
+          <div className="flex items-start gap-2 sm:items-center">
             <span
               aria-hidden="true"
-              className="h-2 w-2 shrink-0 rounded-full bg-[#0066FF]"
+              className="mt-[7px] h-2 w-2 shrink-0 rounded-full bg-[#0066FF] sm:mt-0"
             />
             <h2 className="font-editorial flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 leading-snug">
               <span className="text-[16px] font-bold tracking-[-0.015em] text-[#191B1F]">
@@ -603,10 +603,11 @@ export function LandingView({
                   disabled={isBusy || isExtractingFile}
                   title="上传 Offer/聊天截图或 TXT/MD 文档（自动隐私脱敏，不保存原文件）"
                   onClick={() => fileInputRef.current?.click()}
-                  className="tactile-btn inline-flex min-h-8 items-center gap-1 rounded-[3px] px-2 py-1 text-xs font-medium text-[#646A73] hover:bg-[#EBEFF5] hover:text-[#0066FF] disabled:opacity-40"
+                  className="tactile-btn inline-flex min-h-8 items-center gap-1 rounded-[3px] px-1.5 py-1 text-xs font-medium text-[#646A73] hover:bg-[#EBEFF5] hover:text-[#0066FF] disabled:opacity-40 sm:px-2"
                 >
                   <Paperclip className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
-                  <span>{isExtractingFile ? "提炼中…" : "传截图/文档"}</span>
+                  <span className="sm:hidden">{isExtractingFile ? "提炼中…" : "传图/文档"}</span>
+                  <span className="hidden sm:inline">{isExtractingFile ? "提炼中…" : "传截图/文档"}</span>
                 </button>
                 <button
                   type="button"
@@ -616,19 +617,21 @@ export function LandingView({
                     onChangeRawInput(SAMPLE_ZHIHU_QUESTION_INPUT);
                     document.getElementById("dilemma-input")?.focus();
                   }}
-                  className="tactile-btn inline-flex min-h-8 items-center gap-1 rounded-[3px] px-2 py-1 text-xs font-medium text-[#646A73] hover:bg-[#EBEFF5] hover:text-[#0066FF] disabled:opacity-40"
+                  className="tactile-btn inline-flex min-h-8 items-center gap-1 rounded-[3px] px-1.5 py-1 text-xs font-medium text-[#646A73] hover:bg-[#EBEFF5] hover:text-[#0066FF] disabled:opacity-40 sm:px-2"
                 >
                   <Link2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
-                  <span>粘贴知乎链接试试</span>
+                  <span className="sm:hidden">知乎链接</span>
+                  <span className="hidden sm:inline">粘贴知乎链接试试</span>
                 </button>
                 <button
                   type="button"
                   disabled={isBusy}
                   onClick={onRandomStarter}
-                  className="tactile-btn inline-flex min-h-8 items-center gap-1 rounded-[3px] px-2 py-1 text-xs font-medium text-[#646A73] hover:bg-[#EBEFF5] hover:text-[#0066FF] disabled:opacity-40"
+                  className="tactile-btn inline-flex min-h-8 items-center gap-1 rounded-[3px] px-1.5 py-1 text-xs font-medium text-[#646A73] hover:bg-[#EBEFF5] hover:text-[#0066FF] disabled:opacity-40 sm:px-2"
                 >
                   <Dices className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
-                  <span>随机开一桌</span>
+                  <span className="sm:hidden">随机开桌</span>
+                  <span className="hidden sm:inline">随机开一桌</span>
                 </button>
                 {loadingText ? (
                   <span role="status" className="text-xs font-medium text-[#0066FF]">
@@ -645,7 +648,7 @@ export function LandingView({
                 type="button"
                 disabled={isBusy}
                 onClick={() => onAnalyze()}
-                className="tactile-btn inline-flex min-h-8 w-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[3px] bg-[#0066FF] px-4 py-1.5 text-[13px] font-semibold text-white hover:bg-[#005CE6] disabled:opacity-50 sm:w-auto"
+                className="tactile-btn inline-flex min-h-10 w-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md bg-[#0066FF] px-4 py-2 text-[14px] font-semibold text-white hover:bg-[#005CE6] disabled:opacity-50 sm:min-h-8 sm:w-auto sm:rounded-[3px] sm:py-1.5 sm:text-[13px]"
               >
                 <span>{loadingText ? t.analyzingCta : t.analyzeCta}</span>
                 {!loadingText && (
@@ -664,7 +667,7 @@ export function LandingView({
         </section>
 
         {/* Unified Native Zhihu Tabbed Feed Card */}
-        <section className="overflow-hidden rounded-[4px] border border-[#EBEBEB] bg-white shadow-[0_1px_3px_rgba(18,18,18,0.08)]">
+        <section className="overflow-hidden rounded-none border-x-0 border-y border-[#EBEBEB] bg-white sm:rounded-[4px] sm:border sm:shadow-[0_1px_3px_rgba(18,18,18,0.08)]">
           {/* Signature Zhihu 3px Bottom-Underline Tab Bar */}
           <div
             role="tablist"
@@ -722,7 +725,7 @@ export function LandingView({
                   <div
                     role="tablist"
                     aria-label="切换精选圆桌议题"
-                    className="flex shrink-0 items-center gap-1"
+                    className="flex shrink-0 items-center gap-1.5 sm:gap-1"
                   >
                     {FEATURED_TOPICS.map((topic, idx) => {
                       const isActive = idx === activeTopicIdx;
@@ -733,10 +736,10 @@ export function LandingView({
                           role="tab"
                           aria-selected={isActive}
                           onClick={() => handleSelectFeaturedTopic(idx)}
-                          className={`rounded-[3px] px-2 py-0.5 text-[11.5px] transition-colors ${
+                          className={`min-h-8 rounded-full px-2.5 py-1 text-xs transition-colors sm:min-h-0 sm:rounded-[3px] sm:px-2 sm:py-0.5 sm:text-[11.5px] ${
                             isActive
                               ? "bg-[#0066FF]/[0.10] font-semibold text-[#0066FF]"
-                              : "text-[#8590A6] hover:bg-[#F6F6F6] hover:text-[#191B1F]"
+                              : "bg-[#F6F6F6] text-[#646A73] hover:bg-[#EBEFF5] hover:text-[#191B1F] sm:bg-transparent sm:text-[#8590A6] sm:hover:bg-[#F6F6F6]"
                           }`}
                         >
                           {topic.tabLabel}
@@ -749,7 +752,7 @@ export function LandingView({
                 {/* Compact Native-Zhihu 3D Liu Kanshan Circular Roundtable (Left) + Active Veteran Quote (Right) */}
                 <div className="mt-3 flex flex-col items-center gap-4 sm:flex-row sm:items-center">
                   {/* Left: 4-Seat Circular Roundtable with Large Pop-Out 3D Liu Kanshan */}
-                  <div className="relative w-full max-w-[280px] shrink-0 sm:w-[272px]">
+                  <div className="relative w-full max-w-[320px] shrink-0 sm:w-[272px] sm:max-w-[280px]">
                     {/* Subtle Circular Orbit Ring Connecting All 4 Seats Around the Table */}
                     <svg
                       aria-hidden="true"
@@ -970,7 +973,10 @@ export function LandingView({
                         className="tactile-btn inline-flex min-h-8 items-center gap-1 rounded-[3px] px-1.5 py-1 text-xs font-medium text-[#646A73] hover:bg-[#FFF6F0] hover:text-[#D94E00] disabled:opacity-50"
                       >
                         <Flame className="h-3.5 w-3.5 shrink-0 text-[#FF6A00]" strokeWidth={2} aria-hidden="true" />
-                        <span>砸黑天鹅：{activeTopic.shock.shortTitle}</span>
+                        <span>
+                          砸黑天鹅
+                          <span className="hidden sm:inline">：{activeTopic.shock.shortTitle}</span>
+                        </span>
                       </button>
                     </div>
                   </div>
@@ -1026,10 +1032,10 @@ export function LandingView({
       </div>
 
       {/* === RIGHT STICKY SIDEBAR (4 cols on lg+, 2-col balanced grid on md tablet): Authentic Zhihu Right Rail === */}
-      <aside className="grid min-w-0 grid-cols-1 items-start gap-2.5 md:grid-cols-2 lg:sticky lg:top-[64px] lg:col-span-4 lg:grid-cols-1">
+      <aside className="grid min-w-0 grid-cols-1 items-start gap-2 sm:gap-2.5 md:grid-cols-2 lg:sticky lg:top-[64px] lg:col-span-4 lg:grid-cols-1">
         {/* Card 1: Compact Zhihu Right-Rail Personal Profile Card */}
         {onOpenUserProfile && (
-          <section className="rounded-[4px] border border-[#EBEBEB] bg-white p-4 shadow-[0_1px_3px_rgba(18,18,18,0.08)]">
+          <section className="rounded-none border-x-0 border-y border-[#EBEBEB] bg-white p-4 sm:rounded-[4px] sm:border sm:shadow-[0_1px_3px_rgba(18,18,18,0.08)]">
             <div className="flex items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-1.5">
                 {userProfileSummary ? (
@@ -1093,7 +1099,7 @@ export function LandingView({
         )}
 
         {/* Card 2: Authentic Numbered Zhihu Hot List — 100% Above the Fold */}
-        <section className="rounded-[4px] border border-[#EBEBEB] bg-white p-4 shadow-[0_1px_3px_rgba(18,18,18,0.08)]">
+        <section className="rounded-none border-x-0 border-y border-[#EBEBEB] bg-white p-4 sm:rounded-[4px] sm:border sm:shadow-[0_1px_3px_rgba(18,18,18,0.08)]">
           <div className="mb-2 flex items-center justify-between gap-2">
             <h3 className="inline-flex items-center gap-1.5 text-sm font-bold text-[#191B1F]">
               <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[#FF6A00]" />

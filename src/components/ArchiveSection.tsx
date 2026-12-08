@@ -33,7 +33,7 @@ export function ArchiveSection({
   if (items.length === 0) return null;
 
   return (
-    <section className="rounded-lg border border-[#EBEBEB] bg-white p-4 shadow-[0_1px_3px_rgba(18,18,18,0.08)] sm:p-5">
+    <section className="rounded-none border-x-0 border-y border-[#EBEBEB] bg-white p-4 sm:rounded-lg sm:border sm:p-5 sm:shadow-[0_1px_3px_rgba(18,18,18,0.08)]">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="inline-flex items-center gap-1.5 text-sm font-bold text-[#191B1F]">
           <Archive className="h-3.5 w-3.5 shrink-0 text-[#0066FF]" strokeWidth={1.9} aria-hidden="true" />

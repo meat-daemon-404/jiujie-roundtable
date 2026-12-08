@@ -98,7 +98,7 @@ export function SeatChairCard({
 
   return (
     <div
-      className={`relative rounded-lg border p-2.5 transition-[border-color,background-color,box-shadow,opacity] duration-200 ${
+      className={`relative flex h-full w-full flex-col rounded-lg border p-2.5 transition-[border-color,background-color,box-shadow,opacity] duration-200 ${
         isSpeaking
           ? "border-[#0066FF] bg-[#F8FBFF] ring-2 ring-[#0066FF]/[0.12]"
           : isTargeted
@@ -186,7 +186,7 @@ export function SeatChairCard({
         </div>
       )}
 
-      <div className="mt-2 flex items-center justify-between gap-2 border-t border-[#F0F2F7] pt-1.5">
+      <div className="mt-auto flex items-center justify-between gap-2 border-t border-[#F0F2F7] pt-2">
         {firstSrc ? (
           <button
             type="button"
