@@ -234,7 +234,7 @@ ${sourceContext}`,
       tier: "main",
       temperature: 0.45,
       maxTokens: 340,
-      timeoutMs: 16_000,
+      timeoutMs: 22_000,
       signal,
     });
   } catch (err) {
@@ -303,7 +303,7 @@ ${sourceContext}`,
             content: `原草稿：${finalSeatContent}\n\n【可用知乎原帖】：\n${sourceContext}`,
           },
         ],
-        { tier: "fast", temperature: 0.15, maxTokens: 340, timeoutMs: 8_000, signal }
+        { tier: "fast", temperature: 0.15, maxTokens: 340, timeoutMs: 11_000, signal }
       );
       const repairedTrimmed = repaired.trim();
       const repairedCheck = verifyCitations(repairedTrimmed, allowedIds);

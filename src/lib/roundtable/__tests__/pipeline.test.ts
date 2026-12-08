@@ -1930,4 +1930,68 @@ describe("conveneRoundtable and generateDecisionCard edge hardening", () => {
       else delete process.env.LLM_API_KEY;
     }
   });
+
+  it("supplements opposing Zhihu search views when direct question answers are one-sided (anti-echo-chamber)", async () => {
+    const prevZhihu = process.env.ZHIHU_ACCESS_SECRET;
+    const prevLlm = process.env.LLM_API_KEY;
+    process.env.ZHIHU_ACCESS_SECRET = "mock-zhihu";
+    delete process.env.LLM_API_KEY;
+
+    // 8 direct answers all arguing for "直接就业" (0 mentioning "继续三战")
+    const oneSidedDirect = Array.from({ length: 8 }, (_, idx) => ({
+      ContentType: "Answer",
+      ContentToken: `direct_${idx + 1}`,
+      Url: `https://www.zhihu.com/question/272058469/answer/${idx + 1}`,
+      Summary: `我二战失利后果断选择直接就业进入互联网公司做后端开发第 ${idx + 1} 年，工作攒下的实战项目经验和现金流比脱产备考划算得多，早日上班整个人心态也稳很多。`,
+    }));
+    vi.spyOn(ZhihuClient.prototype, "getQuestionAnswers").mockResolvedValueOnce({
+      Items: oneSidedDirect,
+      Paging: { IsEnd: true },
+    });
+    const searchSpy = vi.spyOn(ZhihuClient.prototype, "zhihuSearch").mockResolvedValueOnce({
+      HasMore: false,
+      Items: [
+        {
+          ContentID: "opposing_1",
+          ContentType: "Answer",
+          Title: "二战失利后继续三战上岸是什么体验 - 知乎",
+          Url: "https://www.zhihu.com/question/999111/answer/77",
+          AuthorName: "三战上岸过来人",
+          AuthorAvatar: "",
+          AuthorBadge: "",
+          AuthorBadgeText: "",
+          EditTime: 1735000050,
+          VoteUpCount: 185,
+          CommentCount: 22,
+          AuthorityLevel: "3",
+          ContentText:
+            "我当年咬牙继续三战，换了目标院校和专业课复习节奏，最后成功上岸985研究生，毕业后拿到了比本科高一截的研发岗位。",
+        },
+      ],
+    });
+
+    try {
+      const res = await conveneRoundtable({
+        rawInput: "https://www.zhihu.com/question/272058469",
+        summary: "考研二战失利后，该直接就业还是继续三战？",
+        topicKind: "personal_choice",
+        sourceQuestionUrl: "https://www.zhihu.com/question/272058469",
+        userProfile: {},
+        options: ["直接就业", "继续三战"],
+        keyFactors: ["时间成本", "学历门槛"],
+        followUpQuestions: [],
+        searchQueries: ["考研二战失利 直接就业", "继续三战 经历"],
+      });
+      // Must trigger 1 opposing search even though directRecords.length === 8
+      expect(searchSpy).toHaveBeenCalledTimes(1);
+      expect(searchSpy.mock.calls[0]?.[0]).toContain("继续三战");
+      expect(res.sources.some((s) => s.sourceId === "zh_opposing_1")).toBe(true);
+    } finally {
+      vi.restoreAllMocks();
+      if (prevZhihu !== undefined) process.env.ZHIHU_ACCESS_SECRET = prevZhihu;
+      else delete process.env.ZHIHU_ACCESS_SECRET;
+      if (prevLlm !== undefined) process.env.LLM_API_KEY = prevLlm;
+      else delete process.env.LLM_API_KEY;
+    }
+  });
 });

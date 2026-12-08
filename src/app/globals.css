@@ -499,8 +499,20 @@ html.warm-night body {
 }
 
 html.warm-night header {
-  background-color: rgba(255, 252, 246, 0.96);
-  border-bottom-color: #e6dccb;
+  background-color: rgba(252, 248, 240, 0.96);
+  border-bottom-color: #e4d9c6;
+}
+
+html.warm-night main section,
+html.warm-night .salon-desk-card,
+html.warm-night .decision-card-printable {
+  background-color: #fdfaf3;
+  border-color: #e8decb;
+}
+
+html.warm-night main .bg-\[\#F6F7F9\],
+html.warm-night main .bg-\[\#F6F6F6\] {
+  background-color: #f4eee2;
 }
 
 /* Clean A4 / PDF handout printing for Personal Decision Card */

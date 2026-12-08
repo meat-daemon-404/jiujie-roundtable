@@ -21,6 +21,21 @@ const NO_STORE_HEADERS = {
 
 const HOT_LIST_COOLDOWN_MS = 60_000;
 const HOT_LIST_QUOTA_COOLDOWN_MS = 30 * 60_000;
+const EDGE_CACHE_KEY = "https://jiujie-edge-cache.internal/api/hot-dilemmas/v2";
+const PUBLIC_HOT_CACHE_HEADER = "public, s-maxage=3600, stale-while-revalidate=7200";
+
+interface EdgeCacheStorage {
+  default?: Cache;
+}
+
+function getEdgeCache(): Cache | null {
+  try {
+    const cs = (globalThis as unknown as { caches?: EdgeCacheStorage }).caches;
+    return cs?.default ?? null;
+  } catch {
+    return null;
+  }
+}
 
 interface HotDilemmasCooldownState {
   until: number;
@@ -44,6 +59,26 @@ export async function GET(request: Request) {
   const zhihu = createZhihuClient();
   if (!zhihu.isConfigured) {
     return NextResponse.json({ items: [], source: "unconfigured" }, { headers: NO_STORE_HEADERS });
+  }
+
+  const edgeCache = getEdgeCache();
+  const edgeCacheReq = edgeCache ? new Request(EDGE_CACHE_KEY) : null;
+  if (edgeCache && edgeCacheReq) {
+    try {
+      const cachedResp = await edgeCache.match(edgeCacheReq);
+      if (cachedResp) {
+        const cachedBody = await cachedResp.text();
+        return new NextResponse(cachedBody, {
+          status: 200,
+          headers: {
+            "Content-Type": "application/json; charset=utf-8",
+            "Cache-Control": PUBLIC_HOT_CACHE_HEADER,
+          },
+        });
+      }
+    } catch {
+      // Ignore edge cache read failures and fall through to live fetch
+    }
   }
 
   const cooldown = globalForHotDilemmas.__jiujieHotDilemmasCooldown;
@@ -109,17 +144,29 @@ export async function GET(request: Request) {
     }
 
     delete globalForHotDilemmas.__jiujieHotDilemmasCooldown;
-    return NextResponse.json(
-      {
-        items,
-        source: "zhihu_hot_list",
+    const payload = {
+      items,
+      source: "zhihu_hot_list",
+    };
+    if (edgeCache && edgeCacheReq) {
+      await edgeCache
+        .put(
+          edgeCacheReq,
+          new Response(JSON.stringify(payload), {
+            status: 200,
+            headers: {
+              "Content-Type": "application/json; charset=utf-8",
+              "Cache-Control": "public, max-age=3600, s-maxage=3600",
+            },
+          })
+        )
+        .catch(() => {});
+    }
+    return NextResponse.json(payload, {
+      headers: {
+        "Cache-Control": PUBLIC_HOT_CACHE_HEADER,
       },
-      {
-        headers: {
-          "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=7200",
-        },
-      }
-    );
+    });
   } catch (err) {
     const isQuotaExceeded = err instanceof ZhihuApiError && err.code === 30002;
     globalForHotDilemmas.__jiujieHotDilemmasCooldown = {

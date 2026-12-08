@@ -288,6 +288,7 @@ export function LandingView({
   const [isShockHovered, setIsShockHovered] = useState(false);
   const [speakingPreviewKey, setSpeakingPreviewKey] = useState<string | null>(null);
   const [isExtractingFile, setIsExtractingFile] = useState(false);
+  const [isDragOverComposer, setIsDragOverComposer] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const handleAttachmentFile = async (file: File) => {
@@ -528,7 +529,30 @@ export function LandingView({
             </h2>
           </div>
 
-          <div className="mt-2.5 rounded-[4px] border border-[#EBEBEB] bg-[#F6F6F6] px-3 py-2 transition-[border-color,background-color] focus-within:border-[#0066FF] focus-within:bg-white">
+          <div
+            onDragOver={(e) => {
+              if (e.dataTransfer.types.includes("Files")) {
+                e.preventDefault();
+                setIsDragOverComposer(true);
+              }
+            }}
+            onDragLeave={() => setIsDragOverComposer(false)}
+            onDrop={(e) => {
+              setIsDragOverComposer(false);
+              const dropped = Array.from(e.dataTransfer.files ?? []).find(
+                (f) => isSupportedImageFile(f) || isSupportedTextFile(f)
+              );
+              if (dropped) {
+                e.preventDefault();
+                void handleAttachmentFile(dropped);
+              }
+            }}
+            className={`mt-2.5 rounded-[4px] border px-3 py-2 transition-[border-color,background-color] focus-within:border-[#0066FF] focus-within:bg-white ${
+              isDragOverComposer
+                ? "border-dashed border-[#0066FF] bg-[#F2F7FF]"
+                : "border-[#EBEBEB] bg-[#F6F6F6]"
+            }`}
+          >
             <label htmlFor="dilemma-input" className="sr-only">
               {t.inputLabel}
             </label>

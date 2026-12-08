@@ -178,17 +178,37 @@ export async function conveneRoundtable(
     }
 
     const usedDirectQuestionUrl = directRecords.length >= 4;
+    const directOptionCounts = new Map<string, number>();
+    for (const rec of directRecords) {
+      if (rec.chosenOption) {
+        directOptionCounts.set(rec.chosenOption, (directOptionCounts.get(rec.chosenOption) ?? 0) + 1);
+      }
+    }
+    const missingDirectOption =
+      usedDirectQuestionUrl && breakdown.options.length >= 2
+        ? breakdown.options.find((opt) => (directOptionCounts.get(opt) ?? 0) === 0)
+        : undefined;
+    const directIsOneSided = Boolean(missingDirectOption);
+
     const allItems: ZhihuSearchItem[] = [];
     let lastSearchError: unknown = null;
     const triedQueries = new Set<string>();
-    if (directRecords.length < 8) {
+    if (directRecords.length < 8 || directIsOneSided) {
       // 2 high-signal search queries yield ~20 real Zhihu posts — overlap network RTT while global pacer protects QPS
       const rawQueries = breakdown.searchQueries.filter((q) => typeof q === "string" && q.trim());
       const fallbackQuery = breakdown.summary.trim().slice(0, 24);
-      const queries = (rawQueries.length > 0 ? rawQueries : fallbackQuery ? [fallbackQuery] : []).slice(
-        0,
-        usedDirectQuestionUrl ? 1 : 2
-      );
+      const opposingQuery = missingDirectOption
+        ? `${missingDirectOption} ${breakdown.topicKind === "public_debate" ? "一线观点" : "过来人 经历"}`.slice(0, 40)
+        : "";
+      const baseQueries =
+        directIsOneSided && opposingQuery
+          ? [opposingQuery]
+          : rawQueries.length > 0
+            ? rawQueries
+            : fallbackQuery
+              ? [fallbackQuery]
+              : [];
+      const queries = baseQueries.slice(0, usedDirectQuestionUrl ? 1 : 2);
       queries.forEach((q) => triedQueries.add(q.trim()));
       const settled = await Promise.allSettled(queries.map((q) => zhihu.zhihuSearch(q, 10)));
       settled.forEach((outcome, idx) => {
@@ -347,7 +367,18 @@ export async function conveneRoundtable(
       throw lastSearchError;
     }
     const dedupOrFiltered = Math.max(0, rawFetched - validCandidates.length);
-    const ranked = validCandidates.slice(0, 14);
+    let ranked = validCandidates.slice(0, 14);
+    if (directIsOneSided && validCandidates.length > 14) {
+      // Reserve up to 4 candidate slots for supplemental opposing-stance search records so one-sided direct Q&A
+      // threads never crowd out genuine opposing Zhihu voices before LLM clustering.
+      const directPool = validCandidates.filter((c) => c.source.origin === "direct_question");
+      const searchPool = validCandidates.filter((c) => c.source.origin !== "direct_question");
+      if (searchPool.length > 0) {
+        const reservedSearch = searchPool.slice(0, 4);
+        const reservedDirect = directPool.slice(0, 14 - reservedSearch.length);
+        ranked = [...reservedDirect, ...reservedSearch];
+      }
+    }
 
     if (ranked.length === 0) {
       const fallback = findMatchingPreset(undefined, breakdown.rawInput);
@@ -406,13 +437,13 @@ export async function conveneRoundtable(
 严格要求：
 1. 只能使用输入里真实存在的 sourceId，每个席位绑定 1-3 个 sourceId，尽量不重复分配。
 2. 在保证立场差异的前提下，优先挑选高赞同（votes 更高）、原问题直连（direct_question）或带行业认证/详实论据的深度回答，过滤营销号与培训班导流软文，尽量不要用 1-5 赞的零碎帖子替代高赞回答；如果原帖未明确交代事件结果，hasOutcome 填 false 且 outcomeTag 诚实标为“一线观察”，严禁编造结论。
-3. label、stanceTag、outcomeTag、personaSummary 必须严格忠实于所绑定原帖中作者真实写明的职业身份、背景与观点，严禁张冠李戴（例如原帖写后端转AI绝不可标成测试转AI）或编造原帖未提及的数字、年限、学历、在职/脱产状态或结论；3-4 个席位的 stanceTag 须尽量互不相同（至少 2 种对立/差异立场）。
+3. label、stanceTag、outcomeTag、personaSummary 必须严格忠实于所绑定原帖中作者真实写明的职业身份、背景与观点，严禁张冠李戴（例如原帖写后端转AI绝不可标成测试转AI）或编造原帖未提及的数字、年限、学历、在职/脱产状态或结论；3-4 个席位的 stanceTag 须尽量互不相同（至少 2 种对立/差异立场），若候选回答覆盖了正反两面或不同选项，必须为对立双方各留至少 1 席，严禁 4 席一边倒变成回音室。
 4. 输出 JSON: { "seats": [{ "label": "≤10字立场席位名", "stanceTag": "≤6字观察立场", "outcomeTag": "≤6字判断或一线观察", "hasOutcome": true/false, "personaSummary": "≤28字简介", "matchReason": "≤16字说明与用户关注焦点的契合点（无明显契合则留空）", "sourceIds": ["zh_..."] }] }`
                 : `你是「纠结圆桌」的席位聚类引擎。根据用户纠结和知乎真实回答摘要列表，选出 3-4 个观点/结局有明显差异的“过来人”席位。
 严格要求：
 1. 只能使用输入里真实存在的 sourceId，每个席位绑定 1-3 个 sourceId，尽量不重复分配。
 2. 在保证不同立场/结局的前提下，优先选择高赞同（votes 更高）、原问题直连（direct_question）、亲历详实、非营销号与非培训班导流的回答，尽量避免用 1-5 赞的碎片回复挤掉高赞深度亲历；如果原帖未明确交代最终结局，hasOutcome 填 false 且 outcomeTag 诚实标为“过程分享”，严禁编造结局。
-3. label、stanceTag、outcomeTag、personaSummary 必须严格忠实于所绑定原帖中作者实际写出的身份与转型轨迹，严禁张冠李戴或臆造原帖未写过的具体数字/次数/公司/岗位/状态（例如原帖写后端转AI绝不可标成“在职转行测试人”，原帖写一战绝不可标成三战，未写“在职”或“脱产半年”就绝不可硬安标签）；3-4 个席位的 stanceTag 须尽量互不相同（至少 2 种差异立场）。
+3. label、stanceTag、outcomeTag、personaSummary 必须严格忠实于所绑定原帖中作者实际写出的身份与转型轨迹，严禁张冠李戴或臆造原帖未写过的具体数字/次数/公司/岗位/状态（例如原帖写后端转AI绝不可标成“在职转行测试人”，原帖写一战绝不可标成三战，未写“在职”或“脱产半年”就绝不可硬安标签）；3-4 个席位的 stanceTag 须尽量互不相同（至少 2 种差异立场），若候选回答覆盖了多个选项或正反两面，必须为对立两派各留至少 1 席，严禁 4 席一边倒变成回音室。
 4. 输出 JSON: { "seats": [{ "label": "≤10字席位名", "stanceTag": "≤6字选择", "outcomeTag": "≤6字结局或过程分享", "hasOutcome": true/false, "personaSummary": "≤28字简介", "matchReason": "≤16字说明与用户背景的契合点（无明显契合则留空）", "sourceIds": ["zh_..."] }] }`,
             },
             {
