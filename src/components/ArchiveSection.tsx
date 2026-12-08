@@ -47,7 +47,7 @@ export function ArchiveSection({
         </span>
       </div>
 
-      <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
+      <div className="mt-3 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-1">
         {items.map((item) => {
           const isDebate = item.card.topicKind === "public_debate";
           const isCheckingIn = checkInRecordId === item.id && Boolean(item.card.leaning);

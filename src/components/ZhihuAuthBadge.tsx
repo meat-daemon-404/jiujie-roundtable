@@ -102,7 +102,7 @@ export function ZhihuAuthBadge({
     const showAvatar =
       Boolean(auth.user.avatarPath) && avatarFailedPath !== auth.user.avatarPath;
     return (
-      <div className="flex min-h-8 min-w-0 max-w-full items-center gap-1.5 text-xs sm:gap-2">
+      <div className="flex min-h-8 min-w-0 max-w-full items-center gap-1 text-xs sm:gap-2">
         {showAvatar && auth.user.avatarPath && (
           // eslint-disable-next-line @next/next/no-img-element
           <img
@@ -116,7 +116,7 @@ export function ZhihuAuthBadge({
           />
         )}
         <span
-          className="min-w-0 max-w-[64px] truncate font-medium text-[#191B1F] sm:max-w-[120px]"
+          className="min-w-0 max-w-[56px] truncate font-medium text-[#191B1F] sm:max-w-[120px]"
           title={auth.user.headline?.trim() ? auth.user.headline : auth.user.fullname}
         >
           {auth.user.fullname}
@@ -124,15 +124,17 @@ export function ZhihuAuthBadge({
         <button
           type="button"
           disabled={loggingOut}
+          aria-label={loggingOut ? "退出中" : logoutError ? "重试退出" : "退出知乎账号"}
+          title={loggingOut ? "退出中…" : logoutError ? "重试退出" : "退出知乎账号"}
           onClick={handleLogout}
-          className={`tactile-btn inline-flex min-h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-1 disabled:opacity-40 sm:px-2 ${
+          className={`tactile-btn inline-flex min-h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md px-1.5 py-1 disabled:opacity-40 sm:px-2 ${
             logoutError
               ? "font-medium text-rose-700 hover:bg-rose-50 hover:text-rose-800"
               : "text-[#8590A6] hover:bg-[#F6F7F9] hover:text-[#0066FF]"
           }`}
         >
-          <LogOut className="h-3 w-3 shrink-0" strokeWidth={1.85} aria-hidden="true" />
-          <span>{loggingOut ? "退出中…" : logoutError ? "重试" : "退出"}</span>
+          <LogOut className="h-3.5 w-3.5 shrink-0 sm:h-3 sm:w-3" strokeWidth={1.85} aria-hidden="true" />
+          <span className="hidden sm:inline">{loggingOut ? "退出中…" : logoutError ? "重试" : "退出"}</span>
         </button>
       </div>
     );
