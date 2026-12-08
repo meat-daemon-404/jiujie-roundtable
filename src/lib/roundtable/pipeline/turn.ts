@@ -625,6 +625,15 @@ export async function* streamRoundtableTurns(params: {
         prefetchedTasks.set(nextIdx, launchSeatTask(targetSeats[nextIdx], nextIdx, []));
       }
     }
+  } else if (
+    roundIndex === 0 &&
+    mode === "normal" &&
+    history.length === 0 &&
+    targetSeats.length > 1 &&
+    !prefetchedTasks.has(1)
+  ) {
+    // Staggered opening prefetch: start Seat 1 right after Host finishes (peak concurrency stays <= 2)
+    prefetchedTasks.set(1, launchSeatTask(targetSeats[1], 1, [...emittedTurns]));
   }
 
   for (const [idx, seat] of targetSeats.entries()) {

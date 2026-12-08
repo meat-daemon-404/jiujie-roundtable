@@ -14,6 +14,7 @@ import {
   ChevronDown,
   Download,
   FileText,
+  Link2,
   Plus,
   Printer,
   RefreshCw,
@@ -27,6 +28,7 @@ interface DecisionExportBarProps {
   copied: boolean;
   onSavePng: () => void;
   onCopyShare: () => void;
+  onCopyCardLink?: () => void;
   onExportMarkdown: () => void;
   onExportIcs: () => void;
   onPrint: () => void;
@@ -41,6 +43,7 @@ export function DecisionExportBar({
   copied,
   onSavePng,
   onCopyShare,
+  onCopyCardLink,
   onExportMarkdown,
   onExportIcs,
   onPrint,
@@ -238,13 +241,30 @@ export function DecisionExportBar({
             <div
               role="menu"
               onKeyDown={handleExportMenuKeyDown}
-              className={`popover-enter absolute z-20 mt-1.5 flex w-44 max-w-[calc(100vw-2rem)] flex-col gap-0.5 rounded-lg border border-[#EBEBEB] bg-white p-1.5 shadow-[0_4px_16px_rgba(18,18,18,0.12)] ${
+              className={`popover-enter absolute z-20 mt-1.5 flex w-48 max-w-[calc(100vw-2rem)] flex-col gap-0.5 rounded-lg border border-[#EBEBEB] bg-white p-1.5 shadow-[0_4px_16px_rgba(18,18,18,0.12)] ${
                 menuAlign === "left" ? "left-0 origin-top-left" : "right-0 origin-top-right"
               }`}
             >
+              {onCopyCardLink && (
+                <button
+                  ref={(el) => {
+                    exportMenuItemRefs.current[0] = el;
+                  }}
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    onCopyCardLink();
+                    closeMenuAndRestoreFocus();
+                  }}
+                  className="flex items-center gap-2 rounded-md px-3 py-2 text-left text-xs font-medium text-[#0066FF] transition-colors hover:bg-[#0066FF]/[0.07]"
+                >
+                  <Link2 className="h-3.5 w-3.5 shrink-0 text-[#0066FF]" strokeWidth={1.9} aria-hidden="true" />
+                  <span>复制决策卡直达链接</span>
+                </button>
+              )}
               <button
                 ref={(el) => {
-                  exportMenuItemRefs.current[0] = el;
+                  exportMenuItemRefs.current[onCopyCardLink ? 1 : 0] = el;
                 }}
                 type="button"
                 role="menuitem"
@@ -259,7 +279,7 @@ export function DecisionExportBar({
               </button>
               <button
                 ref={(el) => {
-                  exportMenuItemRefs.current[1] = el;
+                  exportMenuItemRefs.current[onCopyCardLink ? 2 : 1] = el;
                 }}
                 type="button"
                 role="menuitem"
@@ -274,7 +294,7 @@ export function DecisionExportBar({
               </button>
               <button
                 ref={(el) => {
-                  exportMenuItemRefs.current[2] = el;
+                  exportMenuItemRefs.current[onCopyCardLink ? 3 : 2] = el;
                 }}
                 type="button"
                 role="menuitem"

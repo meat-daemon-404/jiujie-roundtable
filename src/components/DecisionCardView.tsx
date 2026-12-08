@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { MESSAGES } from "@/lib/i18n/messages";
+import { encodeSharedCardUrl } from "@/lib/roundtable/card-share";
 import { copyTextToClipboard } from "@/lib/roundtable/clipboard";
 import type { DecisionCard, RoundtableTurn } from "@/lib/roundtable/types";
 import { DecisionExportBar } from "./DecisionExportBar";
@@ -268,6 +269,24 @@ export function DecisionCardView({
     });
   };
 
+  const handleCopyCardLink = async () => {
+    const origin = typeof window !== "undefined" ? window.location.origin : "";
+    const url = encodeSharedCardUrl(origin, card);
+    if (!url) {
+      toast.error("生成直达链接失败，请尝试导出海报或复制想法");
+      return;
+    }
+    const ok = await copyTextToClipboard(url);
+    if (!ok) {
+      toast.error("复制失败，请稍后重试");
+      return;
+    }
+    toast.success("决策卡直达链接已复制", {
+      description: "好友点开即可直接查看完整卡片（纯前端 Hash 编码，不落服务器日志）",
+      duration: 4500,
+    });
+  };
+
   return (
     <div className="space-y-3">
       {/* Lifted single-row utility bar outside the collectible magazine artifact */}
@@ -302,6 +321,7 @@ export function DecisionCardView({
           copied={copied}
           onSavePng={() => void handleSavePng()}
           onCopyShare={handleCopyShare}
+          onCopyCardLink={() => void handleCopyCardLink()}
           onExportMarkdown={() => {
             void import("@/lib/roundtable/card-export").then(({ downloadMinutesMarkdown }) => {
               downloadMinutesMarkdown(card, turns, completedIndices);

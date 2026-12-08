@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useRef, type Dispatch, type MutableRefObject } from "react";
+import { toast } from "sonner";
 import type { HotDilemmaItem } from "@/components/LandingView";
+import { decodeSharedCardFromHash } from "./card-share";
 import { getPresetById } from "./presets";
 import type { RoundtableAction, RoundtableState } from "./roundtable-reducer";
 import { saveActiveSession } from "./session";
@@ -160,14 +162,18 @@ export function useRoundtableEffects({
     queueMicrotask(() => dispatch({ type: "PATCH", patch: { authNotice: nextNotice } }));
   }, [dispatch]);
 
-  // 3. Apply shareable deep links (?starter=, ?q=, ?demo=1) safely under React 19 Strict Mode
+  // 3. Apply shareable deep links (#card=, ?starter=, ?q=, ?demo=1) safely under React 19 Strict Mode
   useEffect(() => {
     if (deepLinkAppliedRef.current) return;
     const url = new URL(window.location.href);
+    const sharedHash = window.location.hash;
+    const sharedCard = sharedHash.startsWith("#card=")
+      ? decodeSharedCardFromHash(sharedHash)
+      : null;
     const starterParam = url.searchParams.get("starter")?.trim();
     const queryParam = url.searchParams.get("q")?.trim();
     const demoParam = url.searchParams.get("demo")?.trim();
-    if (!starterParam && !queryParam && demoParam !== "1") return;
+    if (!sharedCard && !starterParam && !queryParam && demoParam !== "1") return;
 
     let cancelled = false;
     const timer = setTimeout(() => {
@@ -176,6 +182,23 @@ export function useRoundtableEffects({
 
       if (demoParam === "1") {
         dispatch({ type: "PATCH", patch: { demoMode: true } });
+      }
+      if (sharedCard) {
+        window.history.replaceState({}, "", url.pathname + url.search);
+        dispatch({
+          type: "PATCH",
+          patch: {
+            stage: "card",
+            card: sharedCard,
+            turns: [],
+            breakdown: null,
+            seats: [],
+            selectedStarterId: undefined,
+            activeSavedRecordId: null,
+          },
+        });
+        toast.success("已打开好友分享的决策卡，可一键围绕同题重开圆桌");
+        return;
       }
       if (!starterParam && !queryParam) return;
 
