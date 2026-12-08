@@ -29,11 +29,6 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { MESSAGES } from "@/lib/i18n/messages";
-import {
-  downloadDecisionCardPng,
-  downloadMinutesMarkdown,
-  downloadReviewIcs,
-} from "@/lib/roundtable/card-export";
 import { copyTextToClipboard } from "@/lib/roundtable/clipboard";
 import type { DecisionCard, RoundtableTurn } from "@/lib/roundtable/types";
 import { DecisionExportBar } from "./DecisionExportBar";
@@ -166,6 +161,7 @@ export function DecisionCardView({
   }, []);
 
   const handleSavePng = async () => {
+    const { downloadDecisionCardPng } = await import("@/lib/roundtable/card-export");
     const ok = await downloadDecisionCardPng(card, completedIndices, zhihuUserName);
     if (ok) {
       toast.success("高清海报已保存到本地");
@@ -307,12 +303,16 @@ export function DecisionCardView({
           onSavePng={() => void handleSavePng()}
           onCopyShare={handleCopyShare}
           onExportMarkdown={() => {
-            downloadMinutesMarkdown(card, turns, completedIndices);
-            toast.success("Markdown 纪要已导出");
+            void import("@/lib/roundtable/card-export").then(({ downloadMinutesMarkdown }) => {
+              downloadMinutesMarkdown(card, turns, completedIndices);
+              toast.success("Markdown 纪要已导出");
+            });
           }}
           onExportIcs={() => {
-            downloadReviewIcs(card);
-            toast.success("7 日复盘日历已导出");
+            void import("@/lib/roundtable/card-export").then(({ downloadReviewIcs }) => {
+              downloadReviewIcs(card);
+              toast.success("7 日复盘日历已导出");
+            });
           }}
           onPrint={() => window.print()}
           onBackToRoundtable={onBackToRoundtable}

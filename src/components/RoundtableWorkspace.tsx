@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import dynamic from "next/dynamic";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -33,14 +34,33 @@ import {
   saveUserProfile,
   subscribeUserProfile,
 } from "@/lib/roundtable/user-profile";
-import { AgendaWarmupPanel } from "./AgendaWarmupPanel";
-import { DecisionCardView } from "./DecisionCardView";
 import { LandingView } from "./LandingView";
-import { MinutesPanel } from "./MinutesPanel";
-import { RoundtableStage } from "./RoundtableStage";
-import { SourceDialog } from "./SourceDialog";
-import { UserProfileModal } from "./UserProfileModal";
 import { ZhihuAuthBadge } from "./ZhihuAuthBadge";
+
+const AgendaWarmupPanel = dynamic(
+  () => import("./AgendaWarmupPanel").then((m) => m.AgendaWarmupPanel),
+  { ssr: false }
+);
+const RoundtableStage = dynamic(
+  () => import("./RoundtableStage").then((m) => m.RoundtableStage),
+  { ssr: false }
+);
+const MinutesPanel = dynamic(
+  () => import("./MinutesPanel").then((m) => m.MinutesPanel),
+  { ssr: false }
+);
+const DecisionCardView = dynamic(
+  () => import("./DecisionCardView").then((m) => m.DecisionCardView),
+  { ssr: false }
+);
+const SourceDialog = dynamic(
+  () => import("./SourceDialog").then((m) => m.SourceDialog),
+  { ssr: false }
+);
+const UserProfileModal = dynamic(
+  () => import("./UserProfileModal").then((m) => m.UserProfileModal),
+  { ssr: false }
+);
 
 export function RoundtableWorkspace() {
   const t = MESSAGES;
@@ -112,6 +132,21 @@ export function RoundtableWorkspace() {
       document.documentElement.classList.remove("warm-night");
     };
   }, [nightCompanion]);
+
+  // Idle-prefetch Stage 2 roundtable chunks after Stage 1 initial paint so clicking a starter stays instant
+  useEffect(() => {
+    if (ctrl.stage !== "input") return;
+    const prefetchStage2 = () => {
+      void import("./RoundtableStage");
+      void import("./MinutesPanel");
+    };
+    if (typeof window !== "undefined" && "requestIdleCallback" in window) {
+      const id = window.requestIdleCallback(prefetchStage2, { timeout: 2500 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const timer = setTimeout(prefetchStage2, 1800);
+    return () => clearTimeout(timer);
+  }, [ctrl.stage]);
 
   const toggleNightCompanion = () => {
     setNightCompanion((prev) => {
