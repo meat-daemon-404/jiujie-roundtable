@@ -799,7 +799,14 @@ export function RoundtableWorkspace() {
         2026 知乎黑客松 S3 · 纠结圆桌 · 内容基于知乎开放能力整理，仅供参考 · 刘看山形象版权归知乎所有
       </footer>
 
-      <SourceDialog payload={ctrl.sourceModal} onClose={() => ctrl.setSourceModal(null)} />
+      {ctrl.sourceModal && (
+        <SourceDialog
+          payload={ctrl.sourceModal}
+          dilemmaSummary={ctrl.breakdown?.summary}
+          userContext={ctrl.userContext || userProfileSummary}
+          onClose={() => ctrl.setSourceModal(null)}
+        />
+      )}
       {showProfileModal && (
         <UserProfileModal
           open={showProfileModal}

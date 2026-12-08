@@ -1,7 +1,10 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
-import { Clock, ExternalLink, Link2, Search, ShieldCheck, X } from "lucide-react";
+import { Check, Clock, ExternalLink, Link2, MessageSquarePlus, Search, ShieldCheck, X } from "lucide-react";
+import { toast } from "sonner";
+import { buildAuthorFollowUpDraft } from "@/lib/roundtable/author-reply";
+import { copyTextToClipboard } from "@/lib/roundtable/clipboard";
 import {
   auditSourceCredibility,
   OLDER_CYCLE_MAX_YEAR,
@@ -55,13 +58,19 @@ const SEGMENT_STYLE: Record<CredibilitySegment["kind"], string> = {
 
 export function SourceDialog({
   payload,
+  dilemmaSummary,
+  userContext,
   onClose,
 }: {
   payload: SourceModalPayload | null;
+  dilemmaSummary?: string;
+  userContext?: string;
   onClose: () => void;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [copiedReply, setCopiedReply] = useState(false);
   const titleId = useId();
   const tabsBaseId = useId();
   const [activeSelection, setActiveSelection] = useState<{
@@ -137,7 +146,38 @@ export function SourceDialog({
 
   const handleClose = () => {
     setActiveIdx(0);
+    setCopiedReply(false);
+    if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
     onClose();
+  };
+
+  useEffect(() => {
+    return () => {
+      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+    };
+  }, []);
+
+  const handleCopyAuthorFollowUp = async () => {
+    if (!current) return;
+    const draft = buildAuthorFollowUpDraft(current, dilemmaSummary, userContext);
+    const ok = await copyTextToClipboard(draft);
+    if (!ok) {
+      toast.error("复制失败，请稍后重试");
+      return;
+    }
+    setCopiedReply(true);
+    if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+    copiedTimerRef.current = setTimeout(() => setCopiedReply(false), 2600);
+    toast.success("已复制给答主的礼貌追问", {
+      description: "可直接粘贴到知乎原帖评论区，向这位过来人进一步请教",
+      duration: 5000,
+      action: {
+        label: "直达原帖评论区 ↗",
+        onClick: () => {
+          window.open(current.url, "_blank", "noopener,noreferrer");
+        },
+      },
+    });
   };
 
   return (
@@ -349,19 +389,34 @@ export function SourceDialog({
             )}
           </div>
 
-          <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-2.5">
             <span className="text-xs text-[#8590A6]">
-              本段仅作摘录核对，完整语境请直达知乎原文
+              完整语境与后续讨论请直达知乎原文
             </span>
-            <a
-              href={current.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-md bg-[#0066FF] px-4 py-2 text-sm font-medium text-white hover:bg-[#005CE6]"
-            >
-              <span>前往知乎阅读原帖</span>
-              <ExternalLink className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
-            </a>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void handleCopyAuthorFollowUp()}
+                title="结合你当前纠结与处境，一键生成并复制给这位知乎答主的礼貌追问"
+                className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-md border border-[#0066FF]/35 bg-[#0066FF]/[0.06] px-3 py-2 text-xs font-medium text-[#0066FF] hover:bg-[#0066FF]/[0.12]"
+              >
+                {copiedReply ? (
+                  <Check className="h-3.5 w-3.5 shrink-0" strokeWidth={2.2} aria-hidden="true" />
+                ) : (
+                  <MessageSquarePlus className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+                )}
+                <span>{copiedReply ? "已复制追问" : "复制追问请教答主"}</span>
+              </button>
+              <a
+                href={current.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-md bg-[#0066FF] px-4 py-2 text-sm font-medium text-white hover:bg-[#005CE6]"
+              >
+                <span>前往知乎阅读原帖</span>
+                <ExternalLink className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+              </a>
+            </div>
           </div>
           </div>
         </div>
