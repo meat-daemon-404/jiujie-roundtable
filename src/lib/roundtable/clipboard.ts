@@ -18,10 +18,24 @@ export async function copyTextToClipboard(text: string): Promise<boolean> {
   try {
     const area = document.createElement("textarea");
     area.value = text;
+    area.setAttribute("readonly", "");
+    area.readOnly = true;
     area.style.position = "fixed";
+    area.style.top = "0";
+    area.style.left = "0";
+    area.style.width = "1px";
+    area.style.height = "1px";
     area.style.opacity = "0";
+    area.style.fontSize = "16px";
+    area.style.pointerEvents = "none";
     document.body.appendChild(area);
+    area.focus({ preventScroll: true });
     area.select();
+    try {
+      area.setSelectionRange(0, text.length);
+    } catch {
+      // Ignore selection range errors on unsupported webviews
+    }
     const ok = document.execCommand("copy");
     document.body.removeChild(area);
     return ok;

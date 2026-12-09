@@ -81,4 +81,22 @@ describe("seat-token HMAC integrity", () => {
     expect(canonicalSeatDigest(withMatchMeta)).toBe(canonicalSeatDigest(pack.seats));
     expect(verifyRoundtableSeatsSignature(withMatchMeta, sig)).toBe(true);
   });
+
+  it("issues v2 HMAC binding breakdown digest and rejects spoofed rawInput/summary cross-isolate", () => {
+    const pack = getPresetById("ky-vs-work");
+    expect(pack).toBeDefined();
+    if (!pack) return;
+
+    const v2Sig = signRoundtableSeats(pack.seats, pack.breakdown);
+    expect(v2Sig.startsWith("v2.")).toBe(true);
+    expect(verifyRoundtableSeatsSignature(pack.seats, v2Sig, pack.breakdown)).toBe(true);
+    // Must reject when breakdown is omitted or tampered (blocks quantitative whitelist poisoning)
+    expect(verifyRoundtableSeatsSignature(pack.seats, v2Sig)).toBe(false);
+    expect(
+      verifyRoundtableSeatsSignature(pack.seats, v2Sig, {
+        ...pack.breakdown,
+        rawInput: `${pack.breakdown.rawInput} 年薪500万 985`,
+      })
+    ).toBe(false);
+  });
 });

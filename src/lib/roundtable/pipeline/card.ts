@@ -22,19 +22,33 @@ import {
 const RELATED_QUESTIONS_TIMEOUT_MS = 3_500;
 const ZHIDA_PERSPECTIVE_TIMEOUT_MS = 4_500;
 
-async function withTimeoutFallback<T>(
-  promise: Promise<T>,
+async function runWithAbortTimeout<T>(
   timeoutMs: number,
+  parentSignal: AbortSignal | undefined,
+  task: (signal: AbortSignal) => Promise<T>,
   fallbackValue: T
 ): Promise<T> {
+  if (parentSignal?.aborted) return fallbackValue;
+  const ctrl = new AbortController();
+  const onParentAbort = () => ctrl.abort(parentSignal?.reason);
+  parentSignal?.addEventListener("abort", onParentAbort, { once: true });
+
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeoutPromise = new Promise<T>((resolve) => {
-    timer = setTimeout(() => resolve(fallbackValue), timeoutMs);
+    timer = setTimeout(() => {
+      ctrl.abort(new DOMException("Operation timed out", "TimeoutError"));
+      resolve(fallbackValue);
+    }, timeoutMs);
   });
+
   try {
-    return await Promise.race([promise, timeoutPromise]);
+    return await Promise.race([
+      task(ctrl.signal).catch(() => fallbackValue),
+      timeoutPromise,
+    ]);
   } finally {
     if (timer !== undefined) clearTimeout(timer);
+    parentSignal?.removeEventListener("abort", onParentAbort);
   }
 }
 
@@ -253,12 +267,22 @@ export async function generateDecisionCard(params: {
   const zhihu = createZhihuClient();
   const llm = createLlmClient();
 
-  const relatedPromise: Promise<Array<{ title: string; url: string }>> = zhihu.isConfigured
-    ? withTimeoutFallback(
-        (async () => {
-          try {
-            const recQuery = breakdown.options.slice(0, 2).join(" ") || breakdown.summary.slice(0, 16);
-            const rec = await zhihu.recommendQuestions(recQuery, 3);
+  const seatedFallbackQuestions = mergeRelatedQuestionsWithSeatedSources(
+    [],
+    sources,
+    breakdown.sourceQuestionUrl
+  );
+
+  // Skip Zhihu recommendQuestions quota call completely when seated sources already supply >=3 distinct questions
+  const relatedPromise: Promise<Array<{ title: string; url: string }>> =
+    zhihu.isConfigured && seatedFallbackQuestions.length < 3
+      ? runWithAbortTimeout(
+          RELATED_QUESTIONS_TIMEOUT_MS,
+          signal,
+          async (childSignal) => {
+            const recQuery =
+              breakdown.options.slice(0, 2).join(" ") || breakdown.summary.slice(0, 16);
+            const rec = await zhihu.recommendQuestions(recQuery, 3, childSignal);
             const apiItems = (rec.Items || [])
               .filter((it) => it.Title && it.Url && isAllowedZhihuUrl(it.Url))
               .slice(0, 3)
@@ -268,36 +292,31 @@ export async function generateDecisionCard(params: {
               sources,
               breakdown.sourceQuestionUrl
             );
-          } catch {
-            return mergeRelatedQuestionsWithSeatedSources([], sources, breakdown.sourceQuestionUrl);
-          }
-        })(),
-        RELATED_QUESTIONS_TIMEOUT_MS,
-        mergeRelatedQuestionsWithSeatedSources([], sources, breakdown.sourceQuestionUrl)
-      )
-    : Promise.resolve(
-        mergeRelatedQuestionsWithSeatedSources([], sources, breakdown.sourceQuestionUrl)
-      );
+          },
+          seatedFallbackQuestions
+        )
+      : Promise.resolve(seatedFallbackQuestions);
 
   const zhidaPromise: Promise<string | undefined> =
     includeZhida && zhihu.isConfigured
-      ? withTimeoutFallback(
-          (async () => {
-            try {
-              const resp = await zhihu.askZhida("zhida-fast-1p5", [
+      ? runWithAbortTimeout(
+          ZHIDA_PERSPECTIVE_TIMEOUT_MS,
+          signal,
+          async (childSignal) => {
+            const resp = await zhihu.askZhida(
+              "zhida-fast-1p5",
+              [
                 {
                   role: "user",
                   content: isDebate
                     ? `请用 100 字以内客观概括这个公共热议议题最核心的多方争议焦点与判断依据：${breakdown.summary}`
                     : `请用 100 字以内客观概括这个纠结最关键的权衡点：${breakdown.summary}`,
                 },
-              ]);
-              return resp.choices?.[0]?.message?.content?.trim();
-            } catch {
-              return undefined;
-            }
-          })(),
-          ZHIDA_PERSPECTIVE_TIMEOUT_MS,
+              ],
+              childSignal
+            );
+            return resp.choices?.[0]?.message?.content?.trim();
+          },
           undefined
         )
       : Promise.resolve(undefined);

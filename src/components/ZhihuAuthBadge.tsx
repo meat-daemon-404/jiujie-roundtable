@@ -5,24 +5,66 @@ import { LogIn, LogOut } from "lucide-react";
 import { toast } from "sonner";
 import type { ZhihuUserProfile } from "@/lib/zhihu/oauth";
 
-interface AuthState {
+export interface ZhihuAuthStatus {
   loaded: boolean;
   configured: boolean;
   authenticated: boolean;
   user: ZhihuUserProfile | null;
 }
 
+const DEFAULT_AUTH_STATUS: ZhihuAuthStatus = {
+  loaded: false,
+  configured: false,
+  authenticated: false,
+  user: null,
+};
+
+let cachedAuthStatus: ZhihuAuthStatus | null = null;
+let inflightAuthRequest: Promise<ZhihuAuthStatus> | null = null;
+
+/**
+ * Module-level singleton loader for `/api/auth/zhihu/me` so multiple consumers
+ * (ZhihuAuthBadge + RoundtableWorkspace context drawer) never duplicate requests.
+ */
+export function fetchZhihuAuthStatus(): Promise<ZhihuAuthStatus> {
+  if (cachedAuthStatus) {
+    return Promise.resolve(cachedAuthStatus);
+  }
+  if (!inflightAuthRequest) {
+    inflightAuthRequest = fetch("/api/auth/zhihu/me")
+      .then((r) => (r.ok ? r.json() : null))
+      .then(
+        (
+          d: { configured?: boolean; authenticated?: boolean; user?: ZhihuUserProfile | null } | null
+        ): ZhihuAuthStatus => {
+          if (!d) {
+            return { ...DEFAULT_AUTH_STATUS, loaded: true };
+          }
+          const nextUser = d.authenticated && d.user ? d.user : null;
+          return {
+            loaded: true,
+            configured: Boolean(d.configured),
+            authenticated: Boolean(d.authenticated),
+            user: nextUser,
+          };
+        }
+      )
+      .catch((): ZhihuAuthStatus => ({ ...DEFAULT_AUTH_STATUS, loaded: true }))
+      .then((status) => {
+        cachedAuthStatus = status;
+        inflightAuthRequest = null;
+        return status;
+      });
+  }
+  return inflightAuthRequest;
+}
+
 export function ZhihuAuthBadge({
   onAuthChange,
 }: {
-  onAuthChange?: (user: ZhihuUserProfile | null) => void;
+  onAuthChange?: (user: ZhihuUserProfile | null, configured?: boolean) => void;
 } = {}) {
-  const [auth, setAuth] = useState<AuthState>({
-    loaded: false,
-    configured: false,
-    authenticated: false,
-    user: null,
-  });
+  const [auth, setAuth] = useState<ZhihuAuthStatus>(() => cachedAuthStatus ?? DEFAULT_AUTH_STATUS);
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState(false);
   const [avatarFailedPath, setAvatarFailedPath] = useState<string | null>(null);
@@ -33,36 +75,14 @@ export function ZhihuAuthBadge({
   }, [onAuthChange]);
 
   useEffect(() => {
-    const controller = new AbortController();
-    fetch("/api/auth/zhihu/me", { signal: controller.signal })
-      .then((r) => (r.ok ? r.json() : null))
-      .then(
-        (
-          d: { configured?: boolean; authenticated?: boolean; user?: ZhihuUserProfile | null } | null
-        ) => {
-          if (controller.signal.aborted) return;
-          if (!d) {
-            setAuth((prev) => ({ ...prev, loaded: true }));
-            onAuthChangeRef.current?.(null);
-            return;
-          }
-          const nextUser = d.authenticated && d.user ? d.user : null;
-          setAuth({
-            loaded: true,
-            configured: Boolean(d.configured),
-            authenticated: Boolean(d.authenticated),
-            user: nextUser,
-          });
-          onAuthChangeRef.current?.(nextUser);
-        }
-      )
-      .catch(() => {
-        if (controller.signal.aborted) return;
-        setAuth((prev) => ({ ...prev, loaded: true }));
-        onAuthChangeRef.current?.(null);
-      });
+    let cancelled = false;
+    void fetchZhihuAuthStatus().then((status) => {
+      if (cancelled) return;
+      setAuth(status);
+      onAuthChangeRef.current?.(status.user, status.configured);
+    });
     return () => {
-      controller.abort();
+      cancelled = true;
     };
   }, []);
 
@@ -77,8 +97,15 @@ export function ZhihuAuthBadge({
         toast.error("退出登录失败，请稍后重试");
         return;
       }
-      setAuth((prev) => ({ ...prev, authenticated: false, user: null }));
-      onAuthChangeRef.current?.(null);
+      const nextStatus: ZhihuAuthStatus = {
+        loaded: true,
+        configured: auth.configured,
+        authenticated: false,
+        user: null,
+      };
+      cachedAuthStatus = nextStatus;
+      setAuth(nextStatus);
+      onAuthChangeRef.current?.(null, auth.configured);
       toast.success("已退出知乎账号");
     } catch {
       // Keep authenticated badge intact when server logout fails so UI matches HttpOnly cookie

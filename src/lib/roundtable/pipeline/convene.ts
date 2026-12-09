@@ -111,7 +111,7 @@ export async function conveneRoundtable(
     | "preset_fallback";
 }> {
   const attachAuth = (targetSeats: RoundtableSeat[]) => ({
-    seatSignature: signRoundtableSeats(targetSeats),
+    seatSignature: signRoundtableSeats(targetSeats, breakdown),
     sessionId: saveServerRoundtableSession(targetSeats, breakdown),
   });
 
@@ -163,7 +163,9 @@ export async function conveneRoundtable(
     let directRecords: ExperienceRecord[] = [];
     if (breakdown.sourceQuestionUrl) {
       try {
-        const qa = await zhihu.getQuestionAnswers(breakdown.sourceQuestionUrl, 0, 20);
+        const qa = options?.signal
+          ? await zhihu.getQuestionAnswers(breakdown.sourceQuestionUrl, 0, 20, options.signal)
+          : await zhihu.getQuestionAnswers(breakdown.sourceQuestionUrl, 0, 20);
         const qaItems = Array.isArray(qa?.Items) ? qa.Items : [];
         directRawCount = qaItems.length;
         directRecords = questionAnswersToRecords(
@@ -210,7 +212,11 @@ export async function conveneRoundtable(
               : [];
       const queries = baseQueries.slice(0, usedDirectQuestionUrl ? 1 : 2);
       queries.forEach((q) => triedQueries.add(q.trim()));
-      const settled = await Promise.allSettled(queries.map((q) => zhihu.zhihuSearch(q, 10)));
+      const settled = await Promise.allSettled(
+        queries.map((q) =>
+          options?.signal ? zhihu.zhihuSearch(q, 10, options.signal) : zhihu.zhihuSearch(q, 10)
+        )
+      );
       settled.forEach((outcome, idx) => {
         if (outcome.status === "fulfilled") {
           allItems.push(...(outcome.value?.Items || []));
@@ -279,7 +285,9 @@ export async function conveneRoundtable(
       if (broadenedQuery && !triedQueries.has(broadenedQuery)) {
         triedQueries.add(broadenedQuery);
         try {
-          const broadened = await zhihu.zhihuSearch(broadenedQuery, 10);
+          const broadened = options?.signal
+            ? await zhihu.zhihuSearch(broadenedQuery, 10, options.signal)
+            : await zhihu.zhihuSearch(broadenedQuery, 10);
           if (Array.isArray(broadened?.Items) && broadened.Items.length > 0) {
             allItems.push(...broadened.Items);
             validCandidates = collectValidCandidates(allItems);
@@ -321,7 +329,9 @@ export async function conveneRoundtable(
       if (authorityQuery && !triedQueries.has(authorityQuery)) {
         triedQueries.add(authorityQuery);
         try {
-          const boosted = await zhihu.zhihuSearch(authorityQuery, 10);
+          const boosted = options?.signal
+            ? await zhihu.zhihuSearch(authorityQuery, 10, options.signal)
+            : await zhihu.zhihuSearch(authorityQuery, 10);
           if (Array.isArray(boosted?.Items) && boosted.Items.length > 0) {
             allItems.push(...boosted.Items);
             validCandidates = collectValidCandidates(allItems);
@@ -343,7 +353,9 @@ export async function conveneRoundtable(
         if (bestQid) {
           const parentQuestionUrl = `https://www.zhihu.com/question/${bestQid}`;
           try {
-            const qa = await zhihu.getQuestionAnswers(parentQuestionUrl, 0, 12);
+            const qa = options?.signal
+              ? await zhihu.getQuestionAnswers(parentQuestionUrl, 0, 20, options.signal)
+              : await zhihu.getQuestionAnswers(parentQuestionUrl, 0, 20);
             const qaItems = Array.isArray(qa?.Items) ? qa.Items : [];
             if (qaItems.length > 0) {
               directRawCount += qaItems.length;
@@ -407,15 +419,17 @@ export async function conveneRoundtable(
 
     if (llm.isConfigured && ranked.length >= 2) {
       try {
-        const compactList = ranked.map((r) => ({
+        // Slim clustering input to top 10 high-signal candidates x 220-char excerpt (~42% fewer tokens)
+        // so fast clustering completes reliably as live_llm without hitting timeout fallbacks.
+        const compactList = ranked.slice(0, 10).map((r) => ({
           sourceId: r.sourceId,
           title: r.source.title,
           votes: r.source.voteUpCount,
-          authority: r.source.authorityLevel,
-          badge: r.backgroundTag,
+          ...(r.source.authorityLevel ? { authority: r.source.authorityLevel } : {}),
+          ...(r.backgroundTag ? { badge: r.backgroundTag } : {}),
           origin: r.source.origin,
           author: r.source.authorName,
-          excerpt: r.quote.slice(0, 320),
+          excerpt: r.quote.slice(0, 220),
         }));
 
         const clustered = await llm.completeJson<{

@@ -1,6 +1,19 @@
 const ZHIHU_QUESTION_URL_RE =
   /https?:\/\/(?:www\.|m\.)?zhihu\.com\/question\/(\d+)(?:\/answer\/\d+)?(?:[/?#][^\s]*)?/i;
 
+const ZHIHU_QUESTION_URL_GLOBAL_RE =
+  /https?:\/\/(?:www\.|m\.)?zhihu\.com\/question\/(\d+)(?:\/answer\/\d+)?(?:[/?#][^\s]*)?/gi;
+
+const ALLOWED_ZHIHU_URL_RE = /^https:\/\/(?:www\.|zhuanlan\.|m\.)?zhihu\.com\//;
+
+/**
+ * Pure-JS validation that a single URL belongs to a legitimate Zhihu HTTPS origin.
+ * Kept free of Node built-ins (no `node:crypto`) so client bundles stay lean.
+ */
+export function isAllowedZhihuUrl(url: string | undefined | null): boolean {
+  return typeof url === "string" && ALLOWED_ZHIHU_URL_RE.test(url);
+}
+
 /**
  * Extracts and canonicalizes a Zhihu question URL from arbitrary user text.
  * Always normalizes to `https://www.zhihu.com/question/<id>` so the Zhihu
@@ -24,5 +37,5 @@ export function extractZhihuQuestionId(input: string): string | null {
  * Removes raw Zhihu URLs from user input to inspect any surrounding natural-language note.
  */
 export function stripZhihuUrls(input: string): string {
-  return input.replace(new RegExp(ZHIHU_QUESTION_URL_RE.source, "gi"), " ").replace(/\s+/g, " ").trim();
+  return input.replace(ZHIHU_QUESTION_URL_GLOBAL_RE, " ").replace(/\s+/g, " ").trim();
 }

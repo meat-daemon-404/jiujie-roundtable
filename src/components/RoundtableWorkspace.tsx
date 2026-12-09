@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
 import {
   AlertTriangle,
@@ -24,7 +24,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { MESSAGES } from "@/lib/i18n/messages";
-import { deriveReverseQuestion } from "@/lib/roundtable/reverse-question";
+import { preloadPresets } from "@/lib/roundtable/presets-meta";
+import type { SourceReference } from "@/lib/roundtable/types";
 import { useRoundtableController } from "@/lib/roundtable/useRoundtableController";
 import {
   clearUserProfile,
@@ -64,16 +65,19 @@ const UserProfileModal = dynamic(
 
 export function RoundtableWorkspace() {
   const t = MESSAGES;
-  const ctrl = useRoundtableController();
   const [oauthConfigured, setOauthConfigured] = useState<boolean | null>(null);
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [nightCompanion, setNightCompanion] = useState(false);
+  const ctrl = useRoundtableController({ isExternalModalOpen: showProfileModal });
   const userProfile = useSyncExternalStore(
     subscribeUserProfile,
     getUserProfileSnapshot,
     getServerUserProfileSnapshot
   );
-  const userProfileSummary = formatUserProfileSummary(userProfile);
+  const userProfileSummary = useMemo(
+    () => formatUserProfileSummary(userProfile),
+    [userProfile]
+  );
   const zhihuHeadlineSyncedRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -95,31 +99,6 @@ export function RoundtableWorkspace() {
   }, [ctrl.zhihuUser?.headline]);
 
   useEffect(() => {
-    if (
-      ctrl.stage !== "roundtable" ||
-      !ctrl.showContextDrawer ||
-      ctrl.zhihuUser ||
-      oauthConfigured !== null
-    ) {
-      return;
-    }
-    const controller = new AbortController();
-    fetch("/api/auth/zhihu/me", { signal: controller.signal })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d: { configured?: boolean } | null) => {
-        if (controller.signal.aborted) return;
-        setOauthConfigured(Boolean(d?.configured));
-      })
-      .catch(() => {
-        if (controller.signal.aborted) return;
-        setOauthConfigured(false);
-      });
-    return () => {
-      controller.abort();
-    };
-  }, [ctrl.stage, ctrl.showContextDrawer, ctrl.zhihuUser, oauthConfigured]);
-
-  useEffect(() => {
     document.documentElement.classList.toggle("demo-mode", ctrl.demoMode);
     return () => {
       document.documentElement.classList.remove("demo-mode");
@@ -133,20 +112,58 @@ export function RoundtableWorkspace() {
     };
   }, [nightCompanion]);
 
-  // Idle-prefetch Stage 2 roundtable chunks after Stage 1 initial paint so clicking a starter stays instant
+  // Idle-prefetch Stage 2 chunks & full preset JSON after Stage 1 initial paint so clicking a starter stays 0ms
   useEffect(() => {
     if (ctrl.stage !== "input") return;
     const prefetchStage2 = () => {
+      void preloadPresets().catch(() => {});
       void import("./RoundtableStage");
       void import("./MinutesPanel");
     };
     if (typeof window !== "undefined" && "requestIdleCallback" in window) {
-      const id = window.requestIdleCallback(prefetchStage2, { timeout: 2500 });
+      const id = window.requestIdleCallback(prefetchStage2, { timeout: 2200 });
       return () => window.cancelIdleCallback(id);
     }
-    const timer = setTimeout(prefetchStage2, 1800);
+    const timer = setTimeout(prefetchStage2, 1400);
     return () => clearTimeout(timer);
   }, [ctrl.stage]);
+
+  // Idle-prefetch Stage 3 DecisionCardView once Round 1 finishes so generating a card renders instantly
+  useEffect(() => {
+    if (ctrl.stage !== "roundtable" || ctrl.roundIndex < 1) return;
+    const prefetchStage3 = () => {
+      void import("./DecisionCardView");
+    };
+    if (typeof window !== "undefined" && "requestIdleCallback" in window) {
+      const id = window.requestIdleCallback(prefetchStage3, { timeout: 2500 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const timer = setTimeout(prefetchStage3, 1200);
+    return () => clearTimeout(timer);
+  }, [ctrl.stage, ctrl.roundIndex]);
+
+  const { setSourceModal, setTargetSeatId, handleAuthChange } = ctrl;
+  const handleOpenSingleSource = useCallback(
+    (src: SourceReference) => setSourceModal({ sources: [src] }),
+    [setSourceModal]
+  );
+  const handleClearTargetSeat = useCallback(
+    () => setTargetSeatId(""),
+    [setTargetSeatId]
+  );
+  const handleAuthBadgeChange = useCallback(
+    (user: Parameters<typeof handleAuthChange>[0], configured?: boolean) => {
+      handleAuthChange(user);
+      if (configured !== undefined) {
+        setOauthConfigured(configured);
+      }
+    },
+    [handleAuthChange]
+  );
+  const quickContextChipsTop3 = useMemo(
+    () => ctrl.contextChips.slice(0, 3),
+    [ctrl.contextChips]
+  );
 
   const toggleNightCompanion = () => {
     setNightCompanion((prev) => {
@@ -342,7 +359,7 @@ export function RoundtableWorkspace() {
                 <span className="hidden sm:inline">{userProfileSummary ? "我的情况" : "个人档案"}</span>
               </button>
               <div className={ctrl.stage !== "input" ? "hidden sm:block" : "shrink-0"}>
-                <ZhihuAuthBadge onAuthChange={ctrl.handleAuthChange} />
+                <ZhihuAuthBadge onAuthChange={handleAuthBadgeChange} />
               </div>
               {ctrl.stage === "roundtable" && (
                 <button
@@ -576,7 +593,7 @@ export function RoundtableWorkspace() {
                     clashPair={ctrl.clashPair}
                     seatShockTags={ctrl.seatShockTags}
                     activeUserName={ctrl.zhihuUser?.fullname || null}
-                    quickContextChips={ctrl.contextChips.slice(0, 3)}
+                    quickContextChips={quickContextChipsTop3}
                     selectedContextParts={ctrl.selectedContextParts}
                     onToggleContextChip={ctrl.toggleContextChip}
                     onChangeLeaning={ctrl.handleChangeLiveLeaning}
@@ -745,6 +762,7 @@ export function RoundtableWorkspace() {
                   seats={ctrl.seats}
                   seatIndexMap={ctrl.seatIndexMap}
                   sourceMap={ctrl.sourceMap}
+                  spokenSeatIds={ctrl.spokenSeatIds}
                   resonatedMap={ctrl.resonatedMap}
                   resonatedCount={ctrl.resonatedCount}
                   streamingTurnId={ctrl.streamingTurnId}
@@ -753,7 +771,7 @@ export function RoundtableWorkspace() {
                   roundIndex={ctrl.roundIndex}
                   isBusy={ctrl.isBusy}
                   targetSeatId={ctrl.targetSeatId}
-                  onClearTargetSeat={() => ctrl.setTargetSeatId("")}
+                  onClearTargetSeat={handleClearTargetSeat}
                   userFollowUp={ctrl.userFollowUp}
                   onChangeFollowUp={ctrl.setUserFollowUp}
                   followUpInputRef={ctrl.followUpInputRef}
@@ -764,7 +782,7 @@ export function RoundtableWorkspace() {
                   onInterruptStream={ctrl.handleInterruptStream}
                   onToggleResonate={ctrl.toggleResonate}
                   onChallengeTurn={ctrl.handleChallengeTurn}
-                  onOpenSource={(src) => ctrl.setSourceModal({ sources: [src] })}
+                  onOpenSource={handleOpenSingleSource}
                   onNextTurn={(customPrompt, mode, overrideTargetSeatId) => {
                     if (nightCompanion && mode !== "clash") {
                       const base = (customPrompt ?? ctrl.userFollowUp).trim();
@@ -778,7 +796,7 @@ export function RoundtableWorkspace() {
                     ctrl.handleNextTurn(customPrompt, mode, overrideTargetSeatId);
                   }}
                   onGenerateCard={ctrl.handleGenerateCard}
-                  reverseQuestion={deriveReverseQuestion(ctrl.breakdown, ctrl.seats, ctrl.turns)}
+                  reverseQuestion={ctrl.reverseQuestion}
                   onAnswerReverseQuestion={(opt, seatId) => {
                     const existing = ctrl.userContext.trim();
                     const nextCtx = existing

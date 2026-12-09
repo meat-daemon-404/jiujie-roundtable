@@ -490,4 +490,143 @@ describe("LLM client", () => {
       vi.unstubAllEnvs();
     }
   });
+
+  it("opens per-endpoint circuit breaker after 3 consecutive failures and routes directly to fallback", async () => {
+    vi.useFakeTimers();
+    try {
+      const calledHosts: string[] = [];
+      const mockFetch = vi.fn<typeof fetch>(async (url) => {
+        const host = new URL(String(url)).hostname;
+        calledHosts.push(host);
+        if (host === "primary.example.com") {
+          return new Response("down", { status: 503 });
+        }
+        return new Response(
+          JSON.stringify({ choices: [{ message: { content: "fallback-ok" } }] }),
+          { status: 200 }
+        );
+      });
+
+      const client = new LlmClient({
+        primary: {
+          baseUrl: "https://primary.example.com/v1",
+          apiKey: "k1",
+          mainModel: "m1",
+          fastModel: "m1",
+        },
+        fallback: {
+          baseUrl: "https://fallback.example.com/v1",
+          apiKey: "k2",
+          mainModel: "m2",
+          fastModel: "m2",
+        },
+        fetchImpl: mockFetch,
+      });
+
+      // First 3 requests fail over primary -> fallback (tripping circuit at failure #3)
+      for (let i = 0; i < 3; i++) {
+        expect(await client.complete([{ role: "user", content: "hi" }])).toBe("fallback-ok");
+      }
+      calledHosts.length = 0;
+
+      // 4th request skips broken primary completely (0ms stall)
+      expect(await client.complete([{ role: "user", content: "hi" }])).toBe("fallback-ok");
+      expect(calledHosts).toEqual(["fallback.example.com"]);
+
+      // After 30s cooldown, half-open probe retries primary first
+      vi.advanceTimersByTime(31_000);
+      calledHosts.length = 0;
+      expect(await client.complete([{ role: "user", content: "hi" }])).toBe("fallback-ok");
+      expect(calledHosts[0]).toBe("primary.example.com");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("races hedged fallback when primary stalls past hedgeDelayMs and aborts slow primary", async () => {
+    vi.useFakeTimers();
+    try {
+      let primaryAborted = false;
+      const mockFetch = vi.fn<typeof fetch>((url, init) => {
+        const target = String(url);
+        if (target.includes("primary.example.com")) {
+          return new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener("abort", () => {
+              primaryAborted = true;
+              reject(new DOMException("aborted", "AbortError"));
+            });
+          });
+        }
+        return Promise.resolve(
+          new Response(JSON.stringify({ choices: [{ message: { content: "hedged-winner" } }] }), {
+            status: 200,
+          })
+        );
+      });
+
+      const client = new LlmClient({
+        primary: {
+          baseUrl: "https://primary.example.com/v1",
+          apiKey: "k1",
+          mainModel: "m1",
+          fastModel: "m1",
+        },
+        fallback: {
+          baseUrl: "https://fallback.example.com/v1",
+          apiKey: "k2",
+          mainModel: "m2",
+          fastModel: "m2",
+        },
+        fetchImpl: mockFetch,
+      });
+
+      const promise = client.complete([{ role: "user", content: "hi" }], {
+        tier: "fast",
+        hedgeDelayMs: 4_500,
+      });
+      await vi.advanceTimersByTimeAsync(4_600);
+      expect(await promise).toBe("hedged-winner");
+      expect(primaryAborted).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("routes multimodal image calls directly to vision-capable fallback instead of text-only deepseek-chat", async () => {
+    const calledUrls: string[] = [];
+    const mockFetch = vi.fn<typeof fetch>(async (url) => {
+      calledUrls.push(String(url));
+      return new Response(JSON.stringify({ choices: [{ message: { content: "图片提炼结果" } }] }), {
+        status: 200,
+      });
+    });
+
+    const client = new LlmClient({
+      primary: {
+        baseUrl: "https://api.deepseek.com/v1",
+        apiKey: "k1",
+        mainModel: "deepseek-chat",
+        fastModel: "deepseek-chat",
+      },
+      fallback: {
+        baseUrl: "https://vision-gateway.example.com/v1",
+        apiKey: "k2",
+        mainModel: "qwen-vl-plus",
+        fastModel: "qwen-vl-plus",
+      },
+      fetchImpl: mockFetch,
+    });
+
+    const out = await client.completeMultimodal([
+      {
+        role: "user",
+        content: [
+          { type: "text", text: "看图" },
+          { type: "image_url", image_url: { url: "data:image/png;base64,AAAA" } },
+        ],
+      },
+    ]);
+    expect(out).toBe("图片提炼结果");
+    expect(calledUrls).toEqual(["https://vision-gateway.example.com/v1/chat/completions"]);
+  });
 });

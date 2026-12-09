@@ -1,4 +1,10 @@
 import { connection, NextResponse } from "next/server";
+import {
+  edgeCacheGetValue,
+  edgeCachePutValue,
+  getCloudflareEdgeCache,
+  resolveEdgeCacheOrigin,
+} from "@/lib/cache/edge-cache";
 import { checkRequestRateLimit } from "@/lib/cache/rate-limit";
 import { NO_STORE_HEADERS } from "@/lib/http/request-guard";
 import { createLlmClient } from "@/lib/llm/client";
@@ -13,6 +19,7 @@ interface QuotaSummaryItem {
 
 const QUOTA_CACHE_TTL_MS = 60_000;
 const QUOTA_ERROR_CACHE_TTL_MS = 15_000;
+const QUOTA_EDGE_TTL_SEC = 60;
 
 interface HealthQuotaState {
   quotaCache: { value: QuotaSummaryItem[] | null; expiresAt: number } | null;
@@ -34,7 +41,8 @@ function getHealthQuotaState(): HealthQuotaState {
 }
 
 async function getCachedQuotaSummary(
-  zhihu: ReturnType<typeof createZhihuClient>
+  zhihu: ReturnType<typeof createZhihuClient>,
+  origin: string
 ): Promise<QuotaSummaryItem[] | null> {
   const state = getHealthQuotaState();
   const now = Date.now();
@@ -48,6 +56,12 @@ async function getCachedQuotaSummary(
 
   state.inFlightQuotaFetch = (async () => {
     try {
+      const edgeHit = await edgeCacheGetValue<QuotaSummaryItem[]>("health_quota", "v1", origin);
+      if (edgeHit) {
+        state.quotaCache = { value: edgeHit, expiresAt: Date.now() + QUOTA_CACHE_TTL_MS };
+        return edgeHit;
+      }
+
       const items = await zhihu.getQuota([
         "zhihu_search",
         "hot_list",
@@ -60,6 +74,7 @@ async function getCachedQuotaSummary(
         total: q.TotalQuota,
       }));
       state.quotaCache = { value: summary, expiresAt: Date.now() + QUOTA_CACHE_TTL_MS };
+      edgeCachePutValue("health_quota", "v1", summary, QUOTA_EDGE_TTL_SEC, { origin });
       return summary;
     } catch {
       state.quotaCache = { value: null, expiresAt: Date.now() + QUOTA_ERROR_CACHE_TTL_MS };
@@ -98,8 +113,14 @@ export async function GET(request: Request) {
   let quotaSummary: QuotaSummaryItem[] | null = null;
 
   if (includeQuota && zhihu.isConfigured) {
-    quotaSummary = await getCachedQuotaSummary(zhihu);
+    quotaSummary = await getCachedQuotaSummary(zhihu, resolveEdgeCacheOrigin(request));
   }
+
+  const isCloudflareEdge = Boolean(getCloudflareEdgeCache());
+  const uptimeSec =
+    typeof process !== "undefined" && typeof process.uptime === "function"
+      ? Math.round(process.uptime())
+      : 0;
 
   return NextResponse.json(
     {
@@ -113,8 +134,8 @@ export async function GET(request: Request) {
       },
       cache: getZhihuCacheStats(),
       runtime: {
-        uptimeSec: Math.round(process.uptime()),
-        topology: "single-node-recommended",
+        uptimeSec,
+        topology: isCloudflareEdge ? "cloudflare-edge" : "node",
       },
       ...(includeQuota ? { quota: quotaSummary } : {}),
     },

@@ -1785,8 +1785,8 @@ describe("conveneRoundtable and generateDecisionCard edge hardening", () => {
         searchQueries: ["AI 初级程序员 岗位收紧"],
       });
 
-      // Must attempt parent question upgrade when <2 high-vote hits exist
-      expect(qaSpy).toHaveBeenCalledWith("https://www.zhihu.com/question/668899", 0, 12);
+      // Must attempt parent question upgrade when <2 high-vote hits exist (unified limit=20)
+      expect(qaSpy).toHaveBeenCalledWith("https://www.zhihu.com/question/668899", 0, 20);
       // When parent upgrade returns empty and seated totalVotes < 30, surface honest low-authority notice
       expect(res.evidenceAudit.totalVotes).toBeLessThan(30);
       expect(res.evidenceAudit.sampleSkewWarning).toContain("参考提示");

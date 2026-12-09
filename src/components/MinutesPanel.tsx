@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import {
   ArrowDown,
   ArrowRight,
@@ -68,6 +68,7 @@ interface MinutesPanelProps {
   seats: RoundtableSeat[];
   seatIndexMap: Map<string, number>;
   sourceMap: Map<string, SourceReference>;
+  spokenSeatIds?: ReadonlySet<string>;
   resonatedMap: Record<string, ResonatedPoint>;
   resonatedCount: number;
   streamingTurnId: string | null;
@@ -99,11 +100,349 @@ interface MinutesPanelProps {
   onAnswerReverseQuestion?: (option: ReverseQuestionOption, seatId: string) => void;
 }
 
+interface TurnCardItemProps {
+  turn: RoundtableTurn;
+  isStreamingThis: boolean;
+  seatIdx: number;
+  matchedSeatLabel?: string;
+  isResonated: boolean;
+  isVoiceSpeaking: boolean;
+  isAnimatedHost: boolean;
+  voiceSupported: boolean;
+  canChallenge: boolean;
+  isBusy: boolean;
+  isDebate: boolean;
+  sourceMap: Map<string, SourceReference>;
+  onOpenSource: (source: SourceReference) => void;
+  onToggleResonate: (turn: RoundtableTurn) => void;
+  onChallengeTurn: (turn: RoundtableTurn) => void;
+  onSpeakNow: (item: VoiceQueueItem) => void;
+  onStopVoice: () => void;
+}
+
+const MemoizedTurnCard = memo(function TurnCardItem({
+  turn,
+  isStreamingThis,
+  seatIdx,
+  matchedSeatLabel,
+  isResonated,
+  isVoiceSpeaking,
+  isAnimatedHost,
+  voiceSupported,
+  canChallenge,
+  isBusy,
+  isDebate,
+  sourceMap,
+  onOpenSource,
+  onToggleResonate,
+  onChallengeTurn,
+  onSpeakNow,
+  onStopVoice,
+}: TurnCardItemProps) {
+  const t = MESSAGES;
+  const seatStyle = seatIdx >= 0 ? SEAT_PALETTE[seatIdx % SEAT_PALETTE.length] : null;
+  const isUserShockTurn =
+    turn.speakerType === "user" &&
+    (turn.speakerName.includes("现实变数") || /^(?:💥\s*)?现实变数推演：/u.test(turn.content));
+  const isUserClashTurn =
+    turn.speakerType === "user" &&
+    !isUserShockTurn &&
+    (turn.speakerName.includes("点名追问") || /^(?:⚡\s*)?针对「/u.test(turn.content));
+  const displayTurnContent =
+    turn.speakerType === "user"
+      ? turn.content.replace(/^(?:⚡|💥)\s*/u, "")
+      : turn.content;
+
+  const renderedParts = useMemo(() => {
+    const parts = displayTurnContent.split(CITATION_SPLIT);
+    return parts.map((part, idx) => {
+      const match = part.match(CITATION_ID);
+      if (!match) return <span key={idx}>{part}</span>;
+      const srcId = match[1];
+      const src = sourceMap.get(srcId);
+      if (!src) return null;
+      return (
+        <button
+          key={`${srcId}_${idx}`}
+          type="button"
+          onClick={() => onOpenSource(src)}
+          className="mx-1 inline-flex items-center rounded-[4px] bg-[#0066FF]/[0.07] px-1.5 py-0.5 text-xs font-medium tabular-nums text-[#0066FF] transition-colors hover:bg-[#0066FF]/[0.14]"
+        >
+          {src.voteUpCount > 0
+            ? `来源 · ${src.voteUpCount}赞`
+            : src.origin === "direct_question"
+              ? "来源 · 原问题答主"
+              : "来源 · 知乎原帖"}
+        </button>
+      );
+    });
+  }, [displayTurnContent, sourceMap, onOpenSource]);
+
+  const hasActiveTurnAction = isResonated || isVoiceSpeaking;
+  const isDowngradedSeat = Boolean(turn.downgradedToSpeculation && matchedSeatLabel);
+  const resolvedSpeakerName =
+    isDowngradedSeat && turn.speakerName.includes("刘看山")
+      ? matchedSeatLabel!
+      : turn.speakerName;
+  const showHostAvatar = turn.speakerType === "host" && !isDowngradedSeat;
+
+  return (
+    <article
+      className={`group stage-fade-in transition-colors ${
+        turn.speakerType === "user"
+          ? "ml-6 rounded-lg bg-[#191B1F] p-3.5 text-white"
+          : showHostAvatar
+            ? "rounded-lg bg-[#F6F7F9] px-3.5 py-2.5 text-[#191B1F]"
+            : isResonated
+              ? "rounded-lg border border-[#0066FF]/20 bg-[#F8FBFF] p-3 text-[#191B1F]"
+              : "border-b border-[#F0F2F7] pb-3.5 text-[#191B1F] last:border-b-0"
+      }`}
+    >
+      <div className="mb-1.5 flex items-center justify-between gap-2 text-xs font-semibold">
+        <span className="flex min-w-0 items-center gap-2">
+          {isUserShockTurn && (
+            <Zap className="h-3.5 w-3.5 shrink-0 text-[#8590A6]" strokeWidth={2} aria-hidden="true" />
+          )}
+          {isUserClashTurn && (
+            <Swords className="h-3.5 w-3.5 shrink-0 text-[#8590A6]" strokeWidth={2} aria-hidden="true" />
+          )}
+          {showHostAvatar &&
+            (isAnimatedHost ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src="/assets/kanshan/sway.gif"
+                alt="刘看山"
+                width={22}
+                height={22}
+                className="h-[22px] w-[22px] shrink-0 rounded-full bg-white object-contain p-0.5"
+              />
+            ) : (
+              <span
+                aria-hidden="true"
+                className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full bg-[#0066FF] text-[11px] font-bold text-white"
+              >
+                山
+              </span>
+            ))}
+          {seatStyle && (
+            <span
+              aria-hidden="true"
+              className={`h-2 w-2 shrink-0 rounded-full ${seatStyle.dot}`}
+            />
+          )}
+          <span className="truncate">{resolvedSpeakerName}</span>
+        </span>
+        {turn.downgradedToSpeculation ? (
+          <span className="rounded-[4px] bg-[#F6F7F9] px-1.5 py-0.5 text-[11px] font-normal text-[#8590A6]">
+            推演参考
+          </span>
+        ) : isStreamingThis ? (
+          <span className="text-xs font-normal text-[#0066FF]">发言中…</span>
+        ) : turn.speakerType === "host" ? (
+          <span className="inline-flex items-center gap-1 text-[11px] font-normal text-[#8590A6]">
+            <Mic className="h-3 w-3 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+            <span>主持串场</span>
+          </span>
+        ) : turn.speakerType === "seat" && turn.citedSourceIds.length > 0 ? (
+          <span className="flex flex-wrap items-center gap-2 text-[11px] font-normal text-[#8590A6]">
+            {turn.repairedFromDraft && (
+              <span
+                title="系统检测到草稿含未核实细节或缺少出处标签，已按原帖自动核校重写"
+                className="text-[#0066FF]"
+              >
+                ✓ 已核校
+              </span>
+            )}
+            <span className="inline-flex items-center gap-1 tabular-nums text-[#646A73]">
+              <Paperclip className="h-3 w-3 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+              <span>依据 {turn.citedSourceIds.length} 篇原帖</span>
+            </span>
+          </span>
+        ) : null}
+      </div>
+      <p
+        className={`whitespace-pre-wrap text-[14px] leading-[1.68] ${
+          turn.speakerType === "user" ? "text-white" : "text-[#373A40]"
+        }`}
+      >
+        {renderedParts}
+        {isStreamingThis && (
+          <span
+            aria-hidden="true"
+            className="ml-0.5 inline-block h-3.5 w-1.5 animate-pulse bg-[#0066FF] align-middle motion-reduce:animate-none"
+          />
+        )}
+      </p>
+
+      {turn.downgradedToSpeculation && (
+        <p className="mt-2 border-t border-[#F0F2F7] pt-1.5 text-[11px] leading-relaxed text-[#8590A6]">
+          注：本段未匹配到直接知乎原帖数据，仅作经验推演参考。
+        </p>
+      )}
+
+      {turn.speakerType !== "user" && !isStreamingThis && (
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            {turn.speakerType === "seat" && (
+              <button
+                type="button"
+                aria-pressed={isResonated}
+                onClick={() => onToggleResonate(turn)}
+                className={`tactile-btn inline-flex min-h-8 items-center gap-1 rounded-[4px] px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                  isResonated
+                    ? "bg-[#0066FF] text-white"
+                    : "bg-[#0066FF]/[0.08] text-[#0066FF] hover:bg-[#0066FF]/[0.14]"
+                }`}
+              >
+                <span aria-hidden="true" className={`text-[10px] ${isResonated ? "like-pop" : ""}`}>
+                  ▲
+                </span>
+                <span>{isResonated ? t.resonatedBtn : t.resonateBtn}</span>
+              </button>
+            )}
+          </div>
+          <div
+            className={`flex flex-wrap items-center gap-1 transition-opacity ${
+              hasActiveTurnAction
+                ? "opacity-100"
+                : "sm:opacity-65 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
+            }`}
+          >
+            {voiceSupported && (
+              <button
+                type="button"
+                aria-pressed={isVoiceSpeaking}
+                onClick={() => {
+                  if (isVoiceSpeaking) {
+                    onStopVoice();
+                  } else {
+                    onSpeakNow({
+                      turnId: turn.turnId,
+                      speakerType: turn.speakerType as "host" | "seat",
+                      seatIndex: seatIdx >= 0 ? seatIdx : undefined,
+                      text: turn.content,
+                    });
+                  }
+                }}
+                className={`tactile-btn inline-flex min-h-8 items-center gap-1 rounded-[4px] px-2 py-0.5 text-[11px] font-medium ${
+                  isVoiceSpeaking
+                    ? "bg-[#0066FF] text-white"
+                    : "text-[#8590A6] hover:bg-[#F6F7F9] hover:text-[#191B1F]"
+                }`}
+              >
+                {isVoiceSpeaking ? (
+                  <Square className="h-3 w-3 shrink-0 fill-current" strokeWidth={1.8} aria-hidden="true" />
+                ) : (
+                  <Volume2 className="h-3 w-3 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+                )}
+                <span>{isVoiceSpeaking ? t.stopReading : t.readAloud}</span>
+              </button>
+            )}
+            {canChallenge && (
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => onChallengeTurn(turn)}
+                title={
+                  isDebate
+                    ? "让立场最对立的另一位知乎一线答主直接反驳这句话"
+                    : "让立场最对立的另一位知乎过来人直接反驳这句话"
+                }
+                className="tactile-btn inline-flex min-h-8 items-center gap-1 rounded-[4px] px-2 py-0.5 text-[11px] font-medium text-[#8590A6] hover:bg-[#F6F7F9] hover:text-[#0066FF] disabled:opacity-40"
+              >
+                <Swords className="h-3 w-3 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+                <span>找人反驳</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </article>
+  );
+});
+
+const MinutesComposer = memo(function MinutesComposer({
+  externalValue,
+  onSyncExternal,
+  followUpInputRef,
+  targetSeatLabel,
+  isDebate,
+  isBusy,
+  onSubmitDraft,
+}: {
+  externalValue: string;
+  onSyncExternal: (val: string) => void;
+  followUpInputRef: RefObject<HTMLInputElement | null>;
+  targetSeatLabel?: string;
+  isDebate: boolean;
+  isBusy: boolean;
+  onSubmitDraft: (draft: string) => void;
+}) {
+  const t = MESSAGES;
+  const [draft, setDraft] = useState(externalValue);
+  const prevExternalRef = useRef(externalValue);
+
+  // Sync only when controller restores a failed/blocked draft or resets externally
+  useEffect(() => {
+    if (externalValue !== prevExternalRef.current) {
+      prevExternalRef.current = externalValue;
+      setDraft(externalValue);
+    }
+  }, [externalValue]);
+
+  const handleSubmit = () => {
+    const trimmed = draft.trim();
+    if (!trimmed || isBusy) return;
+    if (prevExternalRef.current !== "") {
+      prevExternalRef.current = "";
+      onSyncExternal("");
+    }
+    setDraft("");
+    onSubmitDraft(trimmed);
+  };
+
+  return (
+    <div className="flex items-center gap-1.5 rounded-md border border-[#E6E8EE] bg-white p-1 pl-3 transition-[border-color,box-shadow] focus-within:border-[#0066FF] focus-within:ring-2 focus-within:ring-[#0066FF]/10">
+      <input
+        ref={followUpInputRef}
+        type="text"
+        aria-label="向圆桌插话或点名追问"
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.shiftKey && draft.trim() && !isBusy) {
+            e.preventDefault();
+            handleSubmit();
+          }
+        }}
+        placeholder={
+          targetSeatLabel
+            ? `向「${targetSeatLabel}」追问…`
+            : isDebate
+              ? "向圆桌追问观点或事实依据…"
+              : t.speakPlaceholder
+        }
+        className="min-w-0 flex-1 bg-transparent py-1.5 text-sm text-[#191B1F] placeholder:text-[#8590A6] focus:outline-none"
+      />
+      <button
+        type="button"
+        disabled={isBusy || !draft.trim()}
+        onClick={handleSubmit}
+        className="tactile-btn inline-flex min-h-8 shrink-0 items-center gap-1 rounded-[4px] bg-[#191B1F] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#0066FF] disabled:opacity-35"
+      >
+        <Send className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
+        <span>{t.speakBtn}</span>
+      </button>
+    </div>
+  );
+});
+
 export function MinutesPanel({
   turns,
   seats,
   seatIndexMap,
   sourceMap,
+  spokenSeatIds,
   resonatedMap,
   resonatedCount,
   streamingTurnId,
@@ -145,30 +484,62 @@ export function MinutesPanel({
     const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
     const nearBottom = distanceFromBottom < 96;
     stickToBottomRef.current = nearBottom;
-    setShowJumpLatest(!nearBottom && turns.length > 2);
+    const shouldShow = !nearBottom && turns.length > 2;
+    setShowJumpLatest((prev) => (prev === shouldShow ? prev : shouldShow));
   };
 
   useEffect(() => {
     const el = scrollContainerRef.current;
-    if (!el || (turns.length === 0 && !preparingSpeaker)) return;
-    if (stickToBottomRef.current) {
-      el.scrollTop = el.scrollHeight;
+    if (!el || (turns.length === 0 && !preparingSpeaker) || !stickToBottomRef.current) return;
+    if (typeof requestAnimationFrame === "function") {
+      const id = requestAnimationFrame(() => {
+        if (stickToBottomRef.current && scrollContainerRef.current) {
+          scrollContainerRef.current.scrollTop = scrollContainerRef.current.scrollHeight;
+        }
+      });
+      return () => cancelAnimationFrame(id);
     }
+    el.scrollTop = el.scrollHeight;
   }, [turns, preparingSpeaker]);
 
-  const lastHostTurnId = [...turns].reverse().find((item) => item.speakerType === "host")?.turnId;
+  const seatById = useMemo(() => new Map(seats.map((s) => [s.seatId, s])), [seats]);
 
-  const playableTurns = turns.filter((item) => item.speakerType !== "user" && item.content.trim().length > 0);
-  const spokenSeatIdSet = deriveSpokenSeatIds(turns, streamingTurnId);
-  const unspokenCount = seats.filter((s) => !spokenSeatIdSet.has(s.seatId)).length;
-  const hostTurnCount = turns.filter((item) => item.speakerType === "host").length;
-  const seatTurnCounts = new Map<string, number>();
-  for (const item of turns) {
-    if (item.speakerType === "seat" && item.seatId) {
-      seatTurnCounts.set(item.seatId, (seatTurnCounts.get(item.seatId) ?? 0) + 1);
+  const { lastHostTurnId, playableTurns, hostTurnCount, seatTurnCounts } = useMemo(() => {
+    let lastHost: string | undefined;
+    let hostCount = 0;
+    const playable: RoundtableTurn[] = [];
+    const counts = new Map<string, number>();
+    for (const item of turns) {
+      if (item.speakerType === "host") {
+        hostCount += 1;
+        lastHost = item.turnId;
+      } else if (item.speakerType === "seat" && item.seatId) {
+        counts.set(item.seatId, (counts.get(item.seatId) ?? 0) + 1);
+      }
+      if (item.speakerType !== "user" && item.content.trim().length > 0) {
+        playable.push(item);
+      }
     }
-  }
-  const filterableSeats = seats.filter((s) => (seatTurnCounts.get(s.seatId) ?? 0) > 0);
+    return {
+      lastHostTurnId: lastHost,
+      playableTurns: playable,
+      hostTurnCount: hostCount,
+      seatTurnCounts: counts,
+    };
+  }, [turns]);
+
+  const spokenSeatIdSet = useMemo(
+    () => spokenSeatIds ?? deriveSpokenSeatIds(turns, streamingTurnId),
+    [spokenSeatIds, turns, streamingTurnId]
+  );
+  const unspokenCount = useMemo(
+    () => seats.filter((s) => !spokenSeatIdSet.has(s.seatId)).length,
+    [seats, spokenSeatIdSet]
+  );
+  const filterableSeats = useMemo(
+    () => seats.filter((s) => (seatTurnCounts.get(s.seatId) ?? 0) > 0),
+    [seats, seatTurnCounts]
+  );
   const isValidFilter =
     speakerFilter === "all" ||
     (speakerFilter === "host" && hostTurnCount > 0) ||
@@ -176,19 +547,26 @@ export function MinutesPanel({
   const isRoundStreaming = isStreaming ?? Boolean(streamingTurnId);
   const effectiveFilter =
     isRoundStreaming || turns.length < 5 || !isValidFilter ? "all" : speakerFilter;
-  const visibleTurns =
-    effectiveFilter === "all"
-      ? turns
-      : effectiveFilter === "host"
-        ? turns.filter((item) => item.speakerType === "host")
-        : turns.filter(
-            (item) =>
-              item.speakerType === "seat" && `seat:${item.seatId}` === effectiveFilter
-          );
+  const visibleTurns = useMemo(
+    () =>
+      effectiveFilter === "all"
+        ? turns
+        : effectiveFilter === "host"
+          ? turns.filter((item) => item.speakerType === "host")
+          : turns.filter(
+              (item) =>
+                item.speakerType === "seat" && `seat:${item.seatId}` === effectiveFilter
+            ),
+    [effectiveFilter, turns]
+  );
   const latestDoneTurn = !streamingTurnId ? turns.at(-1) : undefined;
-  const activeVoiceTurn = voice.speakingTurnId
-    ? turns.find((item) => item.turnId === voice.speakingTurnId)
-    : undefined;
+  const activeVoiceTurn = useMemo(
+    () =>
+      voice.speakingTurnId
+        ? turns.find((item) => item.turnId === voice.speakingTurnId)
+        : undefined,
+    [voice.speakingTurnId, turns]
+  );
 
   const handlePlayAll = () => {
     const queue: VoiceQueueItem[] = playableTurns.map((item) => {
@@ -203,30 +581,12 @@ export function MinutesPanel({
     voice.playAll(queue);
   };
 
-  const renderTurnContent = (content: string) => {
-    const parts = content.split(CITATION_SPLIT);
-    return parts.map((part, idx) => {
-      const match = part.match(CITATION_ID);
-      if (!match) return <span key={idx}>{part}</span>;
-      const srcId = match[1];
-      const src = sourceMap.get(srcId);
-      if (!src) return null;
-      return (
-        <button
-          key={`${srcId}_${idx}`}
-          type="button"
-          onClick={() => onOpenSource(src)}
-          className="mx-1 inline-flex items-center rounded-[4px] bg-[#0066FF]/[0.07] px-1.5 py-0.5 text-xs font-medium tabular-nums text-[#0066FF] transition-colors hover:bg-[#0066FF]/[0.14]"
-        >
-          {src.voteUpCount > 0
-            ? `来源 · ${src.voteUpCount}赞`
-            : src.origin === "direct_question"
-              ? "来源 · 原问题答主"
-              : "来源 · 知乎原帖"}
-        </button>
-      );
-    });
-  };
+  const handleSubmitComposerDraft = useCallback(
+    (draft: string) => {
+      onNextTurn(draft);
+    },
+    [onNextTurn]
+  );
 
   return (
     <div className="salon-desk-card relative flex flex-col overflow-hidden rounded-none border-x-0 border-y border-[#EBEBEB] bg-white sm:rounded-lg sm:border sm:shadow-[0_1px_3px_rgba(18,18,18,0.08)] min-[1140px]:col-span-5 min-[1140px]:min-h-[540px] min-[1140px]:max-h-[calc(100vh-112px)]">
@@ -602,207 +962,33 @@ export function MinutesPanel({
           const isStreamingThis = streamingTurnId === turn.turnId;
           const sIdx = turn.seatId ? (seatIndexMap.get(turn.seatId) ?? -1) : -1;
           const isResonated = Boolean(resonatedMap[turn.turnId]);
+          const isVoiceSpeaking = voice.speakingTurnId === turn.turnId;
           const isAnimatedHost =
             turn.speakerType === "host" &&
-            (isStreamingThis || voice.speakingTurnId === turn.turnId || turn.turnId === lastHostTurnId);
-          const seatStyle = sIdx >= 0 ? SEAT_PALETTE[sIdx % SEAT_PALETTE.length] : null;
-
-          const isUserShockTurn =
-            turn.speakerType === "user" &&
-            (turn.speakerName.includes("现实变数") || /^(?:💥\s*)?现实变数推演：/u.test(turn.content));
-          const isUserClashTurn =
-            turn.speakerType === "user" &&
-            !isUserShockTurn &&
-            (turn.speakerName.includes("点名追问") || /^(?:⚡\s*)?针对「/u.test(turn.content));
-          const displayTurnContent =
-            turn.speakerType === "user"
-              ? turn.content.replace(/^(?:⚡|💥)\s*/u, "")
-              : turn.content;
-
-          const hasActiveTurnAction = isResonated || voice.speakingTurnId === turn.turnId;
-          const matchedSeat = turn.seatId ? seats.find((s) => s.seatId === turn.seatId) : undefined;
-          const isDowngradedSeat = Boolean(turn.downgradedToSpeculation && matchedSeat);
-          const resolvedSpeakerName =
-            isDowngradedSeat && turn.speakerName.includes("刘看山")
-              ? matchedSeat!.label
-              : turn.speakerName;
-          const showHostAvatar = turn.speakerType === "host" && !isDowngradedSeat;
+            (isStreamingThis || isVoiceSpeaking || turn.turnId === lastHostTurnId);
+          const matchedSeatLabel = turn.seatId ? seatById.get(turn.seatId)?.label : undefined;
 
           return (
-            <article
+            <MemoizedTurnCard
               key={turn.turnId}
-              className={`group stage-fade-in transition-colors ${
-                turn.speakerType === "user"
-                  ? "ml-6 rounded-lg bg-[#191B1F] p-3.5 text-white"
-                  : showHostAvatar
-                    ? "rounded-lg bg-[#F6F7F9] px-3.5 py-2.5 text-[#191B1F]"
-                    : isResonated
-                      ? "rounded-lg border border-[#0066FF]/20 bg-[#F8FBFF] p-3 text-[#191B1F]"
-                      : "border-b border-[#F0F2F7] pb-3.5 text-[#191B1F] last:border-b-0"
-              }`}
-            >
-              <div className="mb-1.5 flex items-center justify-between gap-2 text-xs font-semibold">
-                <span className="flex min-w-0 items-center gap-2">
-                  {isUserShockTurn && (
-                    <Zap className="h-3.5 w-3.5 shrink-0 text-[#8590A6]" strokeWidth={2} aria-hidden="true" />
-                  )}
-                  {isUserClashTurn && (
-                    <Swords className="h-3.5 w-3.5 shrink-0 text-[#8590A6]" strokeWidth={2} aria-hidden="true" />
-                  )}
-                  {showHostAvatar &&
-                    (isAnimatedHost ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src="/assets/kanshan/sway.gif"
-                        alt="刘看山"
-                        width={22}
-                        height={22}
-                        className="h-[22px] w-[22px] shrink-0 rounded-full bg-white object-contain p-0.5"
-                      />
-                    ) : (
-                      <span
-                        aria-hidden="true"
-                        className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full bg-[#0066FF] text-[11px] font-bold text-white"
-                      >
-                        山
-                      </span>
-                    ))}
-                  {seatStyle && (
-                    <span
-                      aria-hidden="true"
-                      className={`h-2 w-2 shrink-0 rounded-full ${seatStyle.dot}`}
-                    />
-                  )}
-                  <span className="truncate">{resolvedSpeakerName}</span>
-                </span>
-                {turn.downgradedToSpeculation ? (
-                  <span className="rounded-[4px] bg-[#F6F7F9] px-1.5 py-0.5 text-[11px] font-normal text-[#8590A6]">
-                    推演参考
-                  </span>
-                ) : isStreamingThis ? (
-                  <span className="text-xs font-normal text-[#0066FF]">发言中…</span>
-                ) : turn.speakerType === "host" ? (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-normal text-[#8590A6]">
-                    <Mic className="h-3 w-3 shrink-0" strokeWidth={1.9} aria-hidden="true" />
-                    <span>主持串场</span>
-                  </span>
-                ) : turn.speakerType === "seat" && turn.citedSourceIds.length > 0 ? (
-                  <span className="flex flex-wrap items-center gap-2 text-[11px] font-normal text-[#8590A6]">
-                    {turn.repairedFromDraft && (
-                      <span
-                        title="系统检测到草稿含未核实细节或缺少出处标签，已按原帖自动核校重写"
-                        className="text-[#0066FF]"
-                      >
-                        ✓ 已核校
-                      </span>
-                    )}
-                    <span className="inline-flex items-center gap-1 tabular-nums text-[#646A73]">
-                      <Paperclip className="h-3 w-3 shrink-0" strokeWidth={1.9} aria-hidden="true" />
-                      <span>依据 {turn.citedSourceIds.length} 篇原帖</span>
-                    </span>
-                  </span>
-                ) : null}
-              </div>
-              <p
-                className={`whitespace-pre-wrap text-[14px] leading-[1.68] ${
-                  turn.speakerType === "user" ? "text-white" : "text-[#373A40]"
-                }`}
-              >
-                {renderTurnContent(displayTurnContent)}
-                {isStreamingThis && (
-                  <span
-                    aria-hidden="true"
-                    className="ml-0.5 inline-block h-3.5 w-1.5 animate-pulse bg-[#0066FF] align-middle motion-reduce:animate-none"
-                  />
-                )}
-              </p>
-
-              {turn.downgradedToSpeculation && (
-                <p className="mt-2 border-t border-[#F0F2F7] pt-1.5 text-[11px] leading-relaxed text-[#8590A6]">
-                  注：本段未匹配到直接知乎原帖数据，仅作经验推演参考。
-                </p>
-              )}
-
-              {turn.speakerType !== "user" && !isStreamingThis && (
-                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    {turn.speakerType === "seat" && (
-                      <button
-                        type="button"
-                        aria-pressed={isResonated}
-                        onClick={() => onToggleResonate(turn)}
-                        className={`tactile-btn inline-flex min-h-8 items-center gap-1 rounded-[4px] px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                          isResonated
-                            ? "bg-[#0066FF] text-white"
-                            : "bg-[#0066FF]/[0.08] text-[#0066FF] hover:bg-[#0066FF]/[0.14]"
-                        }`}
-                      >
-                        <span aria-hidden="true" className={`text-[10px] ${isResonated ? "like-pop" : ""}`}>
-                          ▲
-                        </span>
-                        <span>{isResonated ? t.resonatedBtn : t.resonateBtn}</span>
-                      </button>
-                    )}
-                  </div>
-                  <div
-                    className={`flex flex-wrap items-center gap-1 transition-opacity ${
-                      hasActiveTurnAction
-                        ? "opacity-100"
-                        : "sm:opacity-65 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
-                    }`}
-                  >
-                    {voice.supported && (
-                      <button
-                        type="button"
-                        aria-pressed={voice.speakingTurnId === turn.turnId}
-                        onClick={() => {
-                          if (voice.speakingTurnId === turn.turnId) {
-                            voice.stop();
-                          } else {
-                            voice.speakNow({
-                              turnId: turn.turnId,
-                              speakerType: turn.speakerType as "host" | "seat",
-                              seatIndex: sIdx >= 0 ? sIdx : undefined,
-                              text: turn.content,
-                            });
-                          }
-                        }}
-                        className={`tactile-btn inline-flex min-h-8 items-center gap-1 rounded-[4px] px-2 py-0.5 text-[11px] font-medium ${
-                          voice.speakingTurnId === turn.turnId
-                            ? "bg-[#0066FF] text-white"
-                            : "text-[#8590A6] hover:bg-[#F6F7F9] hover:text-[#191B1F]"
-                        }`}
-                      >
-                        {voice.speakingTurnId === turn.turnId ? (
-                          <Square className="h-3 w-3 shrink-0 fill-current" strokeWidth={1.8} aria-hidden="true" />
-                        ) : (
-                          <Volume2 className="h-3 w-3 shrink-0" strokeWidth={1.9} aria-hidden="true" />
-                        )}
-                        <span>
-                          {voice.speakingTurnId === turn.turnId ? t.stopReading : t.readAloud}
-                        </span>
-                      </button>
-                    )}
-                    {turn.speakerType === "seat" && seats.length >= 2 && (
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() => onChallengeTurn(turn)}
-                        title={
-                          isDebate
-                            ? "让立场最对立的另一位知乎一线答主直接反驳这句话"
-                            : "让立场最对立的另一位知乎过来人直接反驳这句话"
-                        }
-                        className="tactile-btn inline-flex min-h-8 items-center gap-1 rounded-[4px] px-2 py-0.5 text-[11px] font-medium text-[#8590A6] hover:bg-[#F6F7F9] hover:text-[#0066FF] disabled:opacity-40"
-                      >
-                        <Swords className="h-3 w-3 shrink-0" strokeWidth={1.9} aria-hidden="true" />
-                        <span>找人反驳</span>
-                      </button>
-                    )}
-                  </div>
-                </div>
-              )}
-            </article>
+              turn={turn}
+              isStreamingThis={isStreamingThis}
+              seatIdx={sIdx}
+              matchedSeatLabel={matchedSeatLabel}
+              isResonated={isResonated}
+              isVoiceSpeaking={isVoiceSpeaking}
+              isAnimatedHost={isAnimatedHost}
+              voiceSupported={voice.supported}
+              canChallenge={turn.speakerType === "seat" && seats.length >= 2}
+              isBusy={isBusy}
+              isDebate={isDebate}
+              sourceMap={sourceMap}
+              onOpenSource={onOpenSource}
+              onToggleResonate={onToggleResonate}
+              onChallengeTurn={onChallengeTurn}
+              onSpeakNow={voice.speakNow}
+              onStopVoice={voice.stop}
+            />
           );
         })}
 
@@ -938,39 +1124,16 @@ export function MinutesPanel({
           />
         </div>
 
-        {/* Unified Zhihu Chat Composer */}
-        <div className="flex items-center gap-1.5 rounded-md border border-[#E6E8EE] bg-white p-1 pl-3 transition-[border-color,box-shadow] focus-within:border-[#0066FF] focus-within:ring-2 focus-within:ring-[#0066FF]/10">
-          <input
-            ref={followUpInputRef}
-            type="text"
-            aria-label="向圆桌插话或点名追问"
-            value={userFollowUp}
-            onChange={(e) => onChangeFollowUp(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey && userFollowUp.trim() && !isBusy) {
-                e.preventDefault();
-                onNextTurn();
-              }
-            }}
-            placeholder={
-              targetSeatId
-                ? `向「${seats.find((s) => s.seatId === targetSeatId)?.label}」追问…`
-                : isDebate
-                  ? "向圆桌追问观点或事实依据…"
-                  : t.speakPlaceholder
-            }
-            className="min-w-0 flex-1 bg-transparent py-1.5 text-sm text-[#191B1F] placeholder:text-[#8590A6] focus:outline-none"
-          />
-          <button
-            type="button"
-            disabled={isBusy || !userFollowUp.trim()}
-            onClick={() => onNextTurn()}
-            className="tactile-btn inline-flex min-h-8 shrink-0 items-center gap-1 rounded-[4px] bg-[#191B1F] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#0066FF] disabled:opacity-35"
-          >
-            <Send className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
-            <span>{t.speakBtn}</span>
-          </button>
-        </div>
+        {/* Unified Zhihu Chat Composer (isolated local draft state -> 0 root re-renders on keystroke) */}
+        <MinutesComposer
+          externalValue={userFollowUp}
+          onSyncExternal={onChangeFollowUp}
+          followUpInputRef={followUpInputRef}
+          targetSeatLabel={targetSeatId ? seatById.get(targetSeatId)?.label : undefined}
+          isDebate={isDebate}
+          isBusy={isBusy}
+          onSubmitDraft={handleSubmitComposerDraft}
+        />
 
         {/* Single Calm Utility Row (clean 2-row stack on mobile, 1 row on sm+) */}
         <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-1.5">

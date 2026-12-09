@@ -27,7 +27,7 @@ function resolveMetadataBase(): URL {
 const METADATA_BASE = resolveMetadataBase();
 
 export const viewport: Viewport = {
-  themeColor: "#f6f2ea",
+  themeColor: "#f6f6f6",
   width: "device-width",
   initialScale: 1,
 };
@@ -64,7 +64,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="zh-CN" className="h-full antialiased">
-      <body className="flex min-h-full flex-col bg-[#f6f2ea] text-[#1c1917]">
+      <body className="flex min-h-full flex-col bg-[#f6f6f6] text-[#191b1f]">
         {children}
         <Toaster
           theme="dark"

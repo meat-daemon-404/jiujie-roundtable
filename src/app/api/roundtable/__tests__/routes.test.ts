@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { resetEdgeCacheForTests } from "@/lib/cache/edge-cache";
 import { LlmClient } from "@/lib/llm/client";
 import { FALLBACK_PRESET } from "@/lib/roundtable/__tests__/fixtures";
 import { signRoundtableSeats } from "@/lib/roundtable/seat-token";
@@ -21,6 +22,7 @@ import { POST as turnPost } from "../turn/route";
 describe("Roundtable API Route Handler HTTP boundaries", () => {
   beforeEach(() => {
     clearServerRoundtableSessionsForTests();
+    resetEdgeCacheForTests();
   });
 
   it("rejects cross-origin POST requests with HTTP 403 across all 5 roundtable routes", async () => {
@@ -535,6 +537,102 @@ describe("Roundtable API Route Handler HTTP boundaries", () => {
       expect(unsafeData.safety?.category).toBe("mental_health_crisis");
     } finally {
       vi.restoreAllMocks();
+      if (prevLlm !== undefined) process.env.LLM_API_KEY = prevLlm;
+      else delete process.env.LLM_API_KEY;
+    }
+  });
+
+  it("coalesces 5x concurrent identical /analyze bursts into 1 LLM call and serves cached repeat hits", async () => {
+    const prevLlm = process.env.LLM_API_KEY;
+    const prevZhihu = process.env.ZHIHU_ACCESS_SECRET;
+    process.env.LLM_API_KEY = "mock-llm";
+    delete process.env.ZHIHU_ACCESS_SECRET;
+
+    const llmSpy = vi.spyOn(LlmClient.prototype, "completeJson").mockImplementation(async () => {
+      await new Promise((r) => setTimeout(r, 15));
+      return {
+        summary: "去新加坡工作还是留上海升职",
+        options: ["去新加坡工作", "留上海升职"],
+        keyFactors: ["薪酬税后", "家庭支持"],
+        userProfile: { stage: "工作五年" },
+        searchQueries: ["新加坡工作 留上海 过来人", "海外工作 回国 体验"],
+        followUpQuestions: ["你最看重未来三年的哪一点？"],
+      };
+    });
+
+    try {
+      const makeReq = () =>
+        new Request("http://localhost:3000/api/roundtable/analyze", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            rawInput: "工作五年拿到新加坡岗位和上海晋升机会，纠结怎么选",
+          }),
+        });
+
+      const burst = await Promise.all(Array.from({ length: 5 }, () => analyzePost(makeReq())));
+      expect(burst.every((r) => r.status === 200)).toBe(true);
+      expect(llmSpy).toHaveBeenCalledTimes(1);
+
+      // Repeat call hits L1 cache in 0ms with 0 additional LLM calls
+      const repeat = await analyzePost(makeReq());
+      expect(repeat.status).toBe(200);
+      expect(repeat.headers.get("x-edge-cache")).toBe("HIT_L1");
+      expect(llmSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.restoreAllMocks();
+      if (prevLlm !== undefined) process.env.LLM_API_KEY = prevLlm;
+      else delete process.env.LLM_API_KEY;
+      if (prevZhihu !== undefined) process.env.ZHIHU_ACCESS_SECRET = prevZhihu;
+      else delete process.env.ZHIHU_ACCESS_SECRET;
+    }
+  });
+
+  it("rejects cross-isolate v2 HMAC request on /turn when client spoofs breakdown.rawInput", async () => {
+    const prevLlm = process.env.LLM_API_KEY;
+    delete process.env.LLM_API_KEY;
+
+    const signedSeats = FALLBACK_PRESET.seats.slice(0, 2);
+    const v2Sig = signRoundtableSeats(signedSeats, FALLBACK_PRESET.breakdown);
+
+    try {
+      // Valid v2 signature with matching breakdown -> 200
+      const okResp = await turnPost(
+        new Request("http://localhost:3000/api/roundtable/turn", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            breakdown: FALLBACK_PRESET.breakdown,
+            sessionId: "rt_s_cross_isolate_v2",
+            seats: signedSeats,
+            seatSignature: v2Sig,
+            history: [],
+            stream: false,
+          }),
+        })
+      );
+      expect(okResp.status).toBe(200);
+
+      // Tampered breakdown.rawInput attempting numeric whitelist poisoning -> 403
+      const spoofResp = await turnPost(
+        new Request("http://localhost:3000/api/roundtable/turn", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            breakdown: {
+              ...FALLBACK_PRESET.breakdown,
+              rawInput: `${FALLBACK_PRESET.breakdown.rawInput} 年薪800万 985`,
+            },
+            sessionId: "rt_s_cross_isolate_v2",
+            seats: signedSeats,
+            seatSignature: v2Sig,
+            history: [],
+            stream: false,
+          }),
+        })
+      );
+      expect(spoofResp.status).toBe(403);
+    } finally {
       if (prevLlm !== undefined) process.env.LLM_API_KEY = prevLlm;
       else delete process.env.LLM_API_KEY;
     }

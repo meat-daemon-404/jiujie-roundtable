@@ -2,25 +2,33 @@
 
 export type KanshanMood = "wave" | "laptop" | "idle" | "sway" | "dribble";
 
+export const KANSHAN_MOOD_GIF: Record<KanshanMood, string> = {
+  wave: "/assets/kanshan/wave.gif",
+  laptop: "/assets/kanshan/laptop.gif",
+  idle: "/assets/kanshan/idle.gif",
+  sway: "/assets/kanshan/sway.gif",
+  dribble: "/assets/kanshan/dribble.gif",
+};
+
 const MOOD_META: Record<KanshanMood, { src: string; badge: string }> = {
   wave: {
-    src: "/assets/kanshan/wave.gif",
+    src: KANSHAN_MOOD_GIF.wave,
     badge: "刘看山 · 欢迎入座",
   },
   laptop: {
-    src: "/assets/kanshan/laptop.gif",
+    src: KANSHAN_MOOD_GIF.laptop,
     badge: "刘看山 · 正在翻知乎找过来人",
   },
   idle: {
-    src: "/assets/kanshan/idle.gif",
+    src: KANSHAN_MOOD_GIF.idle,
     badge: "刘看山 · 认真倾听中",
   },
   sway: {
-    src: "/assets/kanshan/sway.gif",
+    src: KANSHAN_MOOD_GIF.sway,
     badge: "刘看山 · 圆桌主持中",
   },
   dribble: {
-    src: "/assets/kanshan/dribble.gif",
+    src: KANSHAN_MOOD_GIF.dribble,
     badge: "刘看山 · 整理决策卡",
   },
 };

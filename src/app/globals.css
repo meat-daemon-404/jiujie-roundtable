@@ -209,40 +209,9 @@ body {
   }
 }
 
-/* Container-query driven Roundtable Arena & Landing Preview */
-.roundtable-arena-wrap,
-.preview-arena-wrap {
+/* Container context for Roundtable Arena */
+.roundtable-arena-wrap {
   container-type: inline-size;
-}
-
-.roundtable-spatial,
-.preview-spatial {
-  display: none;
-}
-
-.roundtable-compact,
-.preview-compact {
-  display: block;
-}
-
-@container (min-width: 620px) {
-  .roundtable-spatial {
-    display: block;
-  }
-
-  .roundtable-compact {
-    display: none;
-  }
-}
-
-@container (min-width: 350px) {
-  .preview-spatial {
-    display: block;
-  }
-
-  .preview-compact {
-    display: none;
-  }
 }
 
 /* Zhihu native roundtable centerpiece disc */
@@ -401,8 +370,7 @@ html.demo-mode .max-w-7xl {
 }
 
 /* Shield fixed 208x208 oak tabletop interior from 11px -> 13px bump so nameplate/summary never clip */
-.demo-mode .salon-tabletop [class*="text-[11px]"],
-.demo-mode .preview-spatial [class*="text-[11px]"] {
+.demo-mode .salon-tabletop [class*="text-[11px]"] {
   font-size: 11px;
 }
 

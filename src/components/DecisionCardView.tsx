@@ -25,6 +25,7 @@ import {
   Search,
   ShieldCheck,
   Sparkles,
+  X,
   Zap,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -146,6 +147,7 @@ export function DecisionCardView({
   onReopenTopic?: (title: string) => void;
 }) {
   const [copied, setCopied] = useState(false);
+  const [posterPreviewUrl, setPosterPreviewUrl] = useState<string | null>(null);
   const [detailTab, setDetailTab] = useState<"insights" | "sources">("insights");
   const [checkedActions, setCheckedActions] = useState<Record<number, boolean>>(() =>
     Object.fromEntries(initialCompletedActions.map((i) => [i, true]))
@@ -162,12 +164,19 @@ export function DecisionCardView({
   }, []);
 
   const handleSavePng = async () => {
-    const { downloadDecisionCardPng } = await import("@/lib/roundtable/card-export");
-    const ok = await downloadDecisionCardPng(card, completedIndices, zhihuUserName);
-    if (ok) {
-      toast.success("高清海报已保存到本地");
-    } else {
-      toast.error("海报导出失败，请稍后重试");
+    try {
+      const { exportDecisionCardPoster } = await import("@/lib/roundtable/card-poster");
+      const res = await exportDecisionCardPoster(card, completedIndices, zhihuUserName);
+      if (res.ok && res.mode === "preview" && res.dataUrl) {
+        setPosterPreviewUrl(res.dataUrl);
+        toast.success("海报已生成，请长按图片保存到相册");
+      } else if (res.ok) {
+        toast.success("高清海报已保存到本地");
+      } else {
+        toast.error("海报导出失败，请稍后重试");
+      }
+    } catch {
+      toast.error("海报模块加载失败，请刷新页面后重试");
     }
   };
 
@@ -324,16 +333,24 @@ export function DecisionCardView({
           onCopyShare={handleCopyShare}
           onCopyCardLink={() => void handleCopyCardLink()}
           onExportMarkdown={() => {
-            void import("@/lib/roundtable/card-export").then(({ downloadMinutesMarkdown }) => {
-              downloadMinutesMarkdown(card, turns, completedIndices);
-              toast.success("Markdown 纪要已导出");
-            });
+            void import("@/lib/roundtable/card-markdown")
+              .then(({ downloadMinutesMarkdown }) => {
+                downloadMinutesMarkdown(card, turns, completedIndices);
+                toast.success("Markdown 纪要已导出");
+              })
+              .catch(() => {
+                toast.error("导出模块加载失败，请刷新后重试");
+              });
           }}
           onExportIcs={() => {
-            void import("@/lib/roundtable/card-export").then(({ downloadReviewIcs }) => {
-              downloadReviewIcs(card);
-              toast.success("7 日复盘日历已导出");
-            });
+            void import("@/lib/roundtable/card-markdown")
+              .then(({ downloadReviewIcs }) => {
+                downloadReviewIcs(card);
+                toast.success("7 日复盘日历已导出");
+              })
+              .catch(() => {
+                toast.error("日历导出模块加载失败，请刷新后重试");
+              });
           }}
           onPrint={() => window.print()}
           onBackToRoundtable={onBackToRoundtable}
@@ -909,6 +926,42 @@ export function DecisionCardView({
         </>
       )}
     </section>
+
+    {posterPreviewUrl && (
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="长按保存决策卡海报"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) setPosterPreviewUrl(null);
+        }}
+        className="print-hide fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-[2px]"
+      >
+        <div className="stage-fade-in flex max-h-[90dvh] w-full max-w-[440px] flex-col overflow-hidden rounded-xl border border-[#EBEBEB] bg-white shadow-2xl">
+          <div className="flex items-center justify-between border-b border-[#F0F2F7] px-4 py-3">
+            <span className="text-xs font-semibold text-[#191B1F]">
+              长按下方海报即可保存到手机相册
+            </span>
+            <button
+              type="button"
+              aria-label="关闭海报预览"
+              onClick={() => setPosterPreviewUrl(null)}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#8590A6] hover:bg-[#F6F7F9] hover:text-[#191B1F]"
+            >
+              <X className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+            </button>
+          </div>
+          <div className="overflow-y-auto bg-[#F6F6F6] p-3">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={posterPreviewUrl}
+              alt={`${card.dilemmaTitle} 决策卡海报`}
+              className="mx-auto w-full rounded-lg shadow-sm"
+            />
+          </div>
+        </div>
+      </div>
+    )}
     </div>
   );
 }

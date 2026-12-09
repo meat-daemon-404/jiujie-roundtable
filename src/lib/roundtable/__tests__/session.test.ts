@@ -274,4 +274,16 @@ describe("active roundtable session persistence", () => {
 
     unsubscribe();
   });
+
+  it("supports silent self-writes via notifySubscribers: false without triggering redundant renders", () => {
+    const onChange = vi.fn();
+    const unsubscribe = subscribeActiveSession(onChange);
+
+    const session = createSampleSession(new Date().toISOString());
+    saveActiveSession(session, { notifySubscribers: false });
+    expect(onChange).toHaveBeenCalledTimes(0);
+    expect(getActiveSessionSnapshot()).toEqual(session);
+
+    unsubscribe();
+  });
 });

@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { edgeCacheGetValue, edgeCachePutValue } from "@/lib/cache/edge-cache";
 
 export interface ZhihuOAuthConfig {
   appId: string;
@@ -401,12 +402,39 @@ export function getSession(sessionId: string | undefined): AuthSession | null {
   };
 }
 
+export async function isSessionRevokedAtEdge(sessionId: string | undefined): Promise<boolean> {
+  if (!sessionId) return false;
+  const now = Date.now();
+  const fp = tokenFingerprint(sessionId);
+  const revokedUntil = revokedMap.get(fp);
+  if (revokedUntil !== undefined) {
+    if (revokedUntil > now) return true;
+    revokedMap.delete(fp);
+  }
+  const edgeRevoked = await edgeCacheGetValue<boolean>("oauth_revoked", fp);
+  return edgeRevoked === true;
+}
+
+export async function getSessionVerifiedCrossIsolate(
+  sessionId: string | undefined
+): Promise<AuthSession | null> {
+  const session = getSession(sessionId);
+  if (!session) return null;
+  if (await isSessionRevokedAtEdge(sessionId)) {
+    return null;
+  }
+  return session;
+}
+
 export function deleteSession(sessionId: string | undefined): void {
   if (!sessionId) return;
   const now = Date.now();
   const stateless = decodeStatelessSession(sessionId, now);
   if (stateless && stateless.expiresAt > now) {
     pruneRevoked(now);
-    revokedMap.set(tokenFingerprint(sessionId), stateless.expiresAt);
+    const fp = tokenFingerprint(sessionId);
+    revokedMap.set(fp, stateless.expiresAt);
+    const remainingSec = Math.max(60, Math.ceil((stateless.expiresAt - now) / 1000));
+    edgeCachePutValue("oauth_revoked", fp, true, remainingSec);
   }
 }

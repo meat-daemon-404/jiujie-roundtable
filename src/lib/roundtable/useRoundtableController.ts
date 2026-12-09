@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useReducer, useRef, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import type { KanshanMood } from "@/components/KanshanHost";
 import type { CategoryFilter } from "@/components/LandingView";
@@ -33,11 +33,18 @@ import {
   subscribeRoundtableHistory,
   updateSavedCardActionsById,
 } from "@/lib/roundtable/history";
-import { getPresetById, STARTER_DILEMMAS } from "@/lib/roundtable/presets";
+import {
+  getLoadedPresetById,
+  isKnownStarterId,
+  loadPresetById,
+  STARTER_DILEMMAS,
+} from "@/lib/roundtable/presets-meta";
+import { deriveReverseQuestion } from "@/lib/roundtable/reverse-question";
 import {
   INITIAL_ROUNDTABLE_STATE,
   roundtableReducer,
   type RoundtableStageKey,
+  type RoundtableState,
 } from "@/lib/roundtable/roundtable-reducer";
 import {
   clearActiveSession,
@@ -78,6 +85,54 @@ export interface OpenStarterOptions {
 const ANALYZE_TIMEOUT_MS = 20_000;
 const CONVENE_TIMEOUT_MS = 25_000;
 const CARD_TIMEOUT_MS = 30_000;
+const CLIENT_CACHE_TTL_MS = 5 * 60 * 1000;
+const CLIENT_CACHE_MAX_ENTRIES = 16;
+const CONTEXT_ENRICH_DEBOUNCE_MS = 160;
+
+interface CacheEntry<T> {
+  expiresAt: number;
+  value: T;
+}
+
+const analyzeClientCache = new Map<string, CacheEntry<DilemmaBreakdown>>();
+const conveneClientCache = new Map<string, CacheEntry<Record<string, unknown>>>();
+
+function readClientCache<T>(map: Map<string, CacheEntry<T>>, key: string): T | null {
+  const entry = map.get(key);
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAt) {
+    map.delete(key);
+    return null;
+  }
+  // Refresh LRU recency
+  map.delete(key);
+  map.set(key, entry);
+  return entry.value;
+}
+
+function writeClientCache<T>(map: Map<string, CacheEntry<T>>, key: string, value: T): void {
+  if (map.has(key)) {
+    map.delete(key);
+  } else if (map.size >= CLIENT_CACHE_MAX_ENTRIES) {
+    const oldestKey = map.keys().next().value;
+    if (oldestKey !== undefined) {
+      map.delete(oldestKey);
+    }
+  }
+  map.set(key, { expiresAt: Date.now() + CLIENT_CACHE_TTL_MS, value });
+}
+
+function buildAnalyzeCacheKey(
+  rawInput: string,
+  questionUrl?: string,
+  preferredTopicKind?: string
+): string {
+  return `${preferredTopicKind ?? ""}|${questionUrl ?? ""}|${rawInput.trim().toLowerCase().replace(/\s+/g, " ")}`;
+}
+
+function buildConveneCacheKey(bd: DilemmaBreakdown, preferPresetId?: string): string {
+  return `${preferPresetId ?? ""}|${bd.sourceQuestionUrl ?? ""}|${bd.summary.trim().toLowerCase()}|${bd.options.join(",")}`;
+}
 
 function createTimedFetchSignal(userController: AbortController, timeoutMs: number): {
   signal: AbortSignal;
@@ -145,7 +200,7 @@ function deriveContextChips(bd: DilemmaBreakdown | null): string[] {
  * Top-level client orchestration hook backed by the atomic `roundtableReducer` FSM.
  * Delegates SSE streaming to `useRoundtableStream` and lifecycle side-effects to `useRoundtableEffects`.
  */
-export function useRoundtableController() {
+export function useRoundtableController(options?: { isExternalModalOpen?: boolean }) {
   const [state, dispatch] = useReducer(roundtableReducer, INITIAL_ROUNDTABLE_STATE);
   const {
     demoMode,
@@ -215,6 +270,7 @@ export function useRoundtableController() {
   const cardAbortRef = useRef<AbortController | null>(null);
   const linkCopyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const focusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const contextEnrichTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const userContextRef = useRef(userContext);
   const leaningRef = useRef(leaning);
   const userTurnSeqRef = useRef(0);
@@ -240,6 +296,7 @@ export function useRoundtableController() {
       cardAbortRef.current?.abort();
       if (linkCopyTimerRef.current) clearTimeout(linkCopyTimerRef.current);
       if (focusTimerRef.current) clearTimeout(focusTimerRef.current);
+      if (contextEnrichTimerRef.current) clearTimeout(contextEnrichTimerRef.current);
       voiceStopRef.current();
     };
   }, []);
@@ -260,6 +317,7 @@ export function useRoundtableController() {
     onInterruptStreamRef: interruptStreamRef,
     deepLinkAppliedRef,
     openStarterRef,
+    isExternalModalOpen: options?.isExternalModalOpen,
   });
 
   const beginNewSessionEpoch = () => {
@@ -360,9 +418,9 @@ export function useRoundtableController() {
 
   const activeQuote = useMemo(() => deriveActiveQuote(turns), [turns]);
 
-  const toggleResonate = (turn: RoundtableTurn) => {
+  const toggleResonate = useCallback((turn: RoundtableTurn) => {
     dispatch({ type: "TOGGLE_RESONATE", turn });
-  };
+  }, []);
 
   const handleInterruptStream = () => {
     streamAbortRef.current?.abort();
@@ -408,16 +466,31 @@ export function useRoundtableController() {
     [userContext]
   );
 
-  const applyUserContext = (nextNote: string) => {
+  const applyUserContext = (nextNote: string, immediate = false) => {
     userContextRef.current = nextNote;
     dispatch({ type: "PATCH", patch: { userContext: nextNote } });
+    if (contextEnrichTimerRef.current) {
+      clearTimeout(contextEnrichTimerRef.current);
+      contextEnrichTimerRef.current = null;
+    }
     if (breakdown && seats.length > 0) {
-      const trimmed = nextNote.trim();
-      const updated = enrichSeatSimilarity(seats, breakdown, {
-        followUpNote: trimmed,
-        hasUserBackground: trimmed.length >= 2 || (!selectedStarterId && breakdown.rawInput.length >= 10),
-      });
-      dispatch({ type: "UPDATE_SEATS_LIVE", seats: updated });
+      const runEnrich = () => {
+        const trimmed = userContextRef.current.trim();
+        const updated = enrichSeatSimilarity(seats, breakdown, {
+          followUpNote: trimmed,
+          hasUserBackground:
+            trimmed.length >= 2 || (!selectedStarterId && breakdown.rawInput.length >= 10),
+        });
+        dispatch({ type: "UPDATE_SEATS_LIVE", seats: updated });
+      };
+      if (immediate || nextNote.trim().length === 0) {
+        runEnrich();
+      } else {
+        contextEnrichTimerRef.current = setTimeout(() => {
+          contextEnrichTimerRef.current = null;
+          runEnrich();
+        }, CONTEXT_ENRICH_DEBOUNCE_MS);
+      }
     }
   };
 
@@ -428,7 +501,7 @@ export function useRoundtableController() {
       .filter(Boolean);
     const exists = parts.includes(chip);
     const nextParts = exists ? parts.filter((p) => p !== chip) : [...parts, chip];
-    applyUserContext(nextParts.join("；"));
+    applyUserContext(nextParts.join("；"), true);
   };
 
   const runConveneAndStream = async (
@@ -437,6 +510,7 @@ export function useRoundtableController() {
       preferPresetId?: string;
       initialLeaning?: UserLeaningSnapshot;
       epoch?: number;
+      bypassCache?: boolean;
     }
   ) => {
     const epoch = opts?.epoch ?? beginNewSessionEpoch();
@@ -449,27 +523,48 @@ export function useRoundtableController() {
     const timed = createTimedFetchSignal(controller, CONVENE_TIMEOUT_MS);
 
     try {
-      const conveneResp = await fetch("/api/roundtable/convene", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          breakdown: bd,
-          followUpNote: userContextRef.current,
-          preferPresetId: opts?.preferPresetId,
-        }),
-        signal: timed.signal,
-      });
-      timed.cleanup();
-      const convened = await conveneResp.json().catch(() => ({}));
-      if (epoch !== sessionEpochRef.current || controller.signal.aborted) return;
-      if (convened?.safety?.safe === false) {
-        dispatch({
-          type: "PATCH",
-          patch: { safetyBlock: convened.safety, isConvening: false, loadingText: null },
+      const conveneCacheKey = buildConveneCacheKey(bd, opts?.preferPresetId);
+      const cachedConvened = opts?.bypassCache
+        ? null
+        : readClientCache(conveneClientCache, conveneCacheKey);
+
+      let convened: Record<string, unknown>;
+      if (cachedConvened) {
+        timed.cleanup();
+        convened = cachedConvened;
+      } else {
+        const conveneResp = await fetch("/api/roundtable/convene", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            breakdown: bd,
+            followUpNote: userContextRef.current,
+            preferPresetId: opts?.preferPresetId,
+          }),
+          signal: timed.signal,
         });
-        return;
+        timed.cleanup();
+        convened = (await conveneResp.json().catch(() => ({}))) as Record<string, unknown>;
+        if (epoch !== sessionEpochRef.current || controller.signal.aborted) return;
+        const safetyObj = convened?.safety as { safe?: boolean } | undefined;
+        if (safetyObj?.safe === false) {
+          dispatch({
+            type: "PATCH",
+            patch: {
+              safetyBlock: convened.safety as RoundtableState["safetyBlock"],
+              isConvening: false,
+              loadingText: null,
+            },
+          });
+          return;
+        }
+        if (!conveneResp.ok) {
+          throw new Error(typeof convened.error === "string" ? convened.error : "召集失败");
+        }
+        if (!convened.degraded && !convened.fallbackTopicMismatch) {
+          writeClientCache(conveneClientCache, conveneCacheKey, convened);
+        }
       }
-      if (!conveneResp.ok) throw new Error(convened.error || "召集失败");
 
       const latestNote = userContextRef.current.trim();
       const rawSeats = (convened.seats as RoundtableSeat[] | undefined) || [];
@@ -482,13 +577,13 @@ export function useRoundtableController() {
       dispatch({
         type: "SEATS_READY",
         seats: enrichedSeats,
-        seatSignature: convened.seatSignature || undefined,
-        serverSessionId: convened.sessionId || undefined,
-        sources: convened.sources || [],
-        evidenceAudit: convened.evidenceAudit ?? null,
-        degradedReason: convened.degraded ? convened.degradedReason : null,
+        seatSignature: (convened.seatSignature as string | undefined) || undefined,
+        serverSessionId: (convened.sessionId as string | undefined) || undefined,
+        sources: (convened.sources as RoundtableState["sources"]) || [],
+        evidenceAudit: (convened.evidenceAudit as RoundtableState["evidenceAudit"]) ?? null,
+        degradedReason: convened.degraded ? ((convened.degradedReason as string | null) ?? null) : null,
         fallbackTopicMismatch: Boolean(convened.fallbackTopicMismatch),
-        runtimeMode: convened.mode || "",
+        runtimeMode: (convened.mode as string | undefined) || "",
       });
 
       const streamRes = await consumeTurnStream(
@@ -496,8 +591,8 @@ export function useRoundtableController() {
           breakdown: bd,
           seats: enrichedSeats,
           presetId: convened.mode === "preset_instant" ? opts?.preferPresetId : undefined,
-          sessionId: convened.sessionId || undefined,
-          seatSignature: convened.seatSignature || undefined,
+          sessionId: (convened.sessionId as string | undefined) || undefined,
+          seatSignature: (convened.seatSignature as string | undefined) || undefined,
           history: [],
           roundIndex: 0,
           leaning: leaningRef.current ?? opts?.initialLeaning,
@@ -576,27 +671,40 @@ export function useRoundtableController() {
 
     const timed = createTimedFetchSignal(controller, ANALYZE_TIMEOUT_MS);
     try {
-      const resp = await fetch("/api/roundtable/analyze", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          rawInput: text,
-          questionUrl: qUrl,
-          preferredTopicKind,
-        }),
-        signal: timed.signal,
-      });
-      timed.cleanup();
-      const data = await resp.json().catch(() => ({}));
-      if (epoch !== sessionEpochRef.current || controller.signal.aborted) return;
-      if (!resp.ok) throw new Error(data.error || "拆解失败");
+      const analyzeCacheKey = buildAnalyzeCacheKey(text, qUrl, preferredTopicKind);
+      const cachedBreakdown = readClientCache(analyzeClientCache, analyzeCacheKey);
+      let bd: DilemmaBreakdown;
 
-      if (data.safe === false) {
-        dispatch({ type: "PATCH", patch: { safetyBlock: data.safety, loadingText: null } });
-        return;
+      if (cachedBreakdown) {
+        timed.cleanup();
+        bd = cachedBreakdown;
+      } else {
+        const resp = await fetch("/api/roundtable/analyze", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            rawInput: text,
+            questionUrl: qUrl,
+            preferredTopicKind,
+          }),
+          signal: timed.signal,
+        });
+        timed.cleanup();
+        const data = await resp.json().catch(() => ({}));
+        if (epoch !== sessionEpochRef.current || controller.signal.aborted) return;
+        if (!resp.ok) throw new Error(data.error || "拆解失败");
+
+        if (data.safe === false) {
+          dispatch({ type: "PATCH", patch: { safetyBlock: data.safety, loadingText: null } });
+          return;
+        }
+
+        bd = data.breakdown as DilemmaBreakdown;
+        if (Array.isArray(bd?.searchQueries) && bd.searchQueries.length > 0) {
+          writeClientCache(analyzeClientCache, analyzeCacheKey, bd);
+        }
       }
 
-      const bd = data.breakdown as DilemmaBreakdown;
       const hasSearchQueries =
         Array.isArray(bd.searchQueries) &&
         bd.searchQueries.some((q) => typeof q === "string" && q.trim().length > 0);
@@ -679,14 +787,18 @@ export function useRoundtableController() {
     directConvene: boolean,
     opts?: OpenStarterOptions
   ) => {
-    const pack = getPresetById(starterId);
     const starter = STARTER_DILEMMAS.find((s) => s.id === starterId);
+    let pack = getLoadedPresetById(starterId);
+    const epoch = beginNewSessionEpoch();
+    if (!pack && isKnownStarterId(starterId)) {
+      pack = await loadPresetById(starterId);
+      if (epoch !== sessionEpochRef.current) return;
+    }
     if (!pack || !starter) {
       if (starter) await handleAnalyze(starter.prompt, starter.id);
       return;
     }
 
-    const epoch = beginNewSessionEpoch();
     const keepContext = Boolean(opts?.preserveContext);
     const savedProfileNote = formatUserProfileSummary(getUserProfileSnapshot());
     const activeNote = keepContext ? userContextRef.current.trim() : savedProfileNote;
@@ -910,13 +1022,14 @@ export function useRoundtableController() {
 
   const handleConvene = async (forceLive = false) => {
     if (!breakdown) return;
-    if (!forceLive && selectedStarterId && getPresetById(selectedStarterId)) {
+    if (!forceLive && selectedStarterId && isKnownStarterId(selectedStarterId)) {
       await handleOpenStarter(selectedStarterId, true, { preserveContext: true });
       return;
     }
     await runConveneAndStream(breakdown, {
       preferPresetId: forceLive ? undefined : selectedStarterId,
       initialLeaning: leaning,
+      bypassCache: forceLive,
     });
   };
 
@@ -1337,19 +1450,39 @@ export function useRoundtableController() {
     dispatch({ type: "RESET_ALL" });
   };
 
-  const setDemoMode = (val: boolean) => dispatch({ type: "PATCH", patch: { demoMode: val } });
-  const setStage = (next: RoundtableStageKey) => dispatch({ type: "PATCH", patch: { stage: next } });
-  const setCategoryFilter = (cat: CategoryFilter) =>
-    dispatch({ type: "PATCH", patch: { categoryFilter: cat } });
-  const setUserFollowUp = (val: string) => dispatch({ type: "PATCH", patch: { userFollowUp: val } });
-  const setTargetSeatId = (id: string) => dispatch({ type: "PATCH", patch: { targetSeatId: id } });
-  const setIncludeZhida = (val: boolean) => dispatch({ type: "PATCH", patch: { includeZhida: val } });
-  const setSourceModal = (payload: SourceModalPayload | null) =>
-    dispatch({ type: "PATCH", patch: { sourceModal: payload } });
-  const setAuthNotice = (notice: { ok: boolean; text: string } | null) =>
-    dispatch({ type: "PATCH", patch: { authNotice: notice } });
+  const setDemoMode = useCallback((val: boolean) => dispatch({ type: "PATCH", patch: { demoMode: val } }), []);
+  const setStage = useCallback((next: RoundtableStageKey) => dispatch({ type: "PATCH", patch: { stage: next } }), []);
+  const setCategoryFilter = useCallback(
+    (cat: CategoryFilter) => dispatch({ type: "PATCH", patch: { categoryFilter: cat } }),
+    []
+  );
+  const setUserFollowUp = useCallback(
+    (val: string) => dispatch({ type: "PATCH", patch: { userFollowUp: val } }),
+    []
+  );
+  const setTargetSeatId = useCallback(
+    (id: string) => dispatch({ type: "PATCH", patch: { targetSeatId: id } }),
+    []
+  );
+  const setIncludeZhida = useCallback(
+    (val: boolean) => dispatch({ type: "PATCH", patch: { includeZhida: val } }),
+    []
+  );
+  const setSourceModal = useCallback(
+    (payload: SourceModalPayload | null) =>
+      dispatch({ type: "PATCH", patch: { sourceModal: payload } }),
+    []
+  );
+  const setAuthNotice = useCallback(
+    (notice: { ok: boolean; text: string } | null) =>
+      dispatch({ type: "PATCH", patch: { authNotice: notice } }),
+    []
+  );
 
-  const handleChangeRawInput = (value: string) => dispatch({ type: "CHANGE_RAW_INPUT", value });
+  const handleChangeRawInput = useCallback(
+    (value: string) => dispatch({ type: "CHANGE_RAW_INPUT", value }),
+    []
+  );
   const handleOpenSavedCard = (savedCard: DecisionCard, recordId?: string) => {
     beginNewSessionEpoch();
     const resolvedId =
@@ -1362,12 +1495,22 @@ export function useRoundtableController() {
       savedRecordId: resolvedId,
     });
   };
-  const handleChangeInitialLeaning = (value: number) =>
-    dispatch({ type: "SET_INITIAL_LEANING", value });
-  const handleChangeLiveLeaning = (value: number) => dispatch({ type: "SET_LIVE_LEANING", value });
-  const handleSelectSeat = (seatId: string) => dispatch({ type: "TOGGLE_SELECT_SEAT", seatId });
-  const handleToggleContextDrawer = () =>
-    dispatch({ type: "PATCH", patch: { showContextDrawer: !showContextDrawer } });
+  const handleChangeInitialLeaning = useCallback(
+    (value: number) => dispatch({ type: "SET_INITIAL_LEANING", value }),
+    []
+  );
+  const handleChangeLiveLeaning = useCallback(
+    (value: number) => dispatch({ type: "SET_LIVE_LEANING", value }),
+    []
+  );
+  const handleSelectSeat = useCallback(
+    (seatId: string) => dispatch({ type: "TOGGLE_SELECT_SEAT", seatId }),
+    []
+  );
+  const handleToggleContextDrawer = useCallback(
+    () => dispatch({ type: "PATCH", patch: { showContextDrawer: !showContextDrawer } }),
+    [showContextDrawer]
+  );
   const handleAskWithWeights = (prompt: string, topSeatId?: string) => {
     void handleNextTurn(prompt, "normal", topSeatId);
   };
@@ -1447,23 +1590,40 @@ export function useRoundtableController() {
   const stageKeys: Array<"input" | "roundtable" | "card"> = ["input", "roundtable", "card"];
   const currentStepIdx = stage === "input" ? 0 : stage === "card" ? 2 : 1;
   const resonatedCount = Object.keys(resonatedMap).length;
-  const handleAuthChange = (user: ZhihuUserProfile | null) =>
-    dispatch({ type: "PATCH", patch: { zhihuUser: user } });
+  const handleAuthChange = useCallback(
+    (user: ZhihuUserProfile | null) => dispatch({ type: "PATCH", patch: { zhihuUser: user } }),
+    []
+  );
+
+  const challengeTurnRef = useRef(handleChallengeTurn);
+  useEffect(() => {
+    challengeTurnRef.current = handleChallengeTurn;
+  });
+  const stableChallengeTurn = useCallback((turn: RoundtableTurn) => {
+    challengeTurnRef.current(turn);
+  }, []);
 
   const shockScenarios = useMemo(() => deriveShockScenarios(breakdown), [breakdown]);
   const rawBiasNudge = useMemo(
     () =>
-      detectConfirmationBias({
-        seats,
-        turns,
-        resonatedMap,
-        leaning,
-        breakdown,
-      }),
-    [seats, turns, resonatedMap, leaning, breakdown]
+      isBusy
+        ? null
+        : detectConfirmationBias({
+            seats,
+            turns,
+            resonatedMap,
+            leaning,
+            breakdown,
+          }),
+    [isBusy, seats, turns, resonatedMap, leaning, breakdown]
   );
   const biasNudge =
     rawBiasNudge && !dismissedBiasKeys.includes(rawBiasNudge.key) ? rawBiasNudge : null;
+
+  const reverseQuestion = useMemo(
+    () => (isBusy ? null : deriveReverseQuestion(breakdown, seats, turns)),
+    [isBusy, breakdown, seats, turns]
+  );
 
   const showLeaningNudge = Boolean(
     leaning &&
@@ -1508,8 +1668,11 @@ export function useRoundtableController() {
     [stage, selectedStarterId, breakdown, card]
   );
 
-  const clearError = () => dispatch({ type: "PATCH", patch: { errorMsg: null } });
-  const clearSafetyBlock = () => dispatch({ type: "PATCH", patch: { safetyBlock: null } });
+  const clearError = useCallback(() => dispatch({ type: "PATCH", patch: { errorMsg: null } }), []);
+  const clearSafetyBlock = useCallback(
+    () => dispatch({ type: "PATCH", patch: { safetyBlock: null } }),
+    []
+  );
 
   const initialCompletedActions = card
     ? ((activeSavedRecordId
@@ -1574,6 +1737,7 @@ export function useRoundtableController() {
     seatShockTags,
     shockScenarios,
     biasNudge,
+    reverseQuestion,
     shareDeepLink,
     handleDismissBiasNudge,
     handleAcceptBiasNudge,
@@ -1603,7 +1767,7 @@ export function useRoundtableController() {
     handleOpenStarter,
     handleConvene,
     handleNextTurn,
-    handleChallengeTurn,
+    handleChallengeTurn: stableChallengeTurn,
     handleGenerateCard,
     handleBackToRoundtable,
     handleResumeActiveSession,

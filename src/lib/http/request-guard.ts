@@ -21,9 +21,12 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+const UTF8_ENCODER = new TextEncoder();
+
 /**
  * Reads and parses a JSON object request body with strict byte-size enforcement.
- * Checks both declared Content-Length and actual UTF-8 byte length while reading.
+ * Checks both declared Content-Length and actual UTF-8 byte length while streaming
+ * via native Web `TextDecoder` (zero Node Buffer copies on Cloudflare Workers).
  */
 export async function readJsonWithLimit<T>(
   request: Request,
@@ -38,11 +41,13 @@ export async function readJsonWithLimit<T>(
   }
 
   let text = "";
+  let totalBytes = 0;
+  let streamed = false;
   try {
     if (request.body && typeof request.body.getReader === "function") {
+      streamed = true;
       const reader = request.body.getReader();
-      const chunks: Buffer[] = [];
-      let totalBytes = 0;
+      const decoder = new TextDecoder("utf-8");
 
       while (true) {
         const { done, value } = await reader.read();
@@ -54,10 +59,10 @@ export async function readJsonWithLimit<T>(
           await reader.cancel().catch(() => undefined);
           return { ok: false, status: 413, error: PAYLOAD_TOO_LARGE_ERROR };
         }
-        chunks.push(Buffer.from(value));
+        text += decoder.decode(value, { stream: true });
       }
 
-      text = Buffer.concat(chunks).toString("utf8");
+      text += decoder.decode();
     } else {
       text = await request.text();
     }
@@ -65,7 +70,7 @@ export async function readJsonWithLimit<T>(
     return { ok: false, status: 400, error: INVALID_JSON_OBJECT_ERROR };
   }
 
-  if (Buffer.byteLength(text, "utf8") > maxBytes) {
+  if (!streamed && UTF8_ENCODER.encode(text).byteLength > maxBytes) {
     return { ok: false, status: 413, error: PAYLOAD_TOO_LARGE_ERROR };
   }
 

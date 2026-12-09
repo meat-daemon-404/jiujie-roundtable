@@ -132,7 +132,7 @@ export function sanitizeVerifiedClientSeats(seats: RoundtableSeat[]): Roundtable
 }
 
 const SESSION_ID_PREFIX = "rt_s_";
-const SESSION_CACHE_MAX_ENTRIES = 400;
+const SESSION_CACHE_MAX_ENTRIES = 120;
 const SESSION_CACHE_TTL_MS = 4 * 60 * 60 * 1000;
 
 export interface ServerRoundtableSessionEntry {
@@ -212,6 +212,7 @@ export function resolveVerifiedRoundtableSeats(params: {
   sessionId?: unknown;
   seats?: RoundtableSeat[];
   seatSignature?: unknown;
+  breakdown?: DilemmaBreakdown;
   emptySeatsMessage?: string;
   invalidUrlMessage?: string;
 }): VerifiedSeatsResolution {
@@ -248,9 +249,15 @@ export function resolveVerifiedRoundtableSeats(params: {
       }
       if (
         typeof params.seatSignature === "string" &&
-        verifyRoundtableSeatsSignature(clientSeats, params.seatSignature)
+        verifyRoundtableSeatsSignature(clientSeats, params.seatSignature, params.breakdown)
       ) {
-        return { ok: true, seats: sanitizeVerifiedClientSeats(clientSeats), trustSource: "hmac" };
+        const verifiedV2 = params.seatSignature.startsWith("v2.") && Boolean(params.breakdown);
+        return {
+          ok: true,
+          seats: sanitizeVerifiedClientSeats(clientSeats),
+          ...(verifiedV2 && params.breakdown ? { authoritativeBreakdown: params.breakdown } : {}),
+          trustSource: "hmac",
+        };
       }
       return {
         ok: false,
@@ -281,9 +288,15 @@ export function resolveVerifiedRoundtableSeats(params: {
       }
       if (
         typeof params.seatSignature === "string" &&
-        verifyRoundtableSeatsSignature(clientSeats, params.seatSignature)
+        verifyRoundtableSeatsSignature(clientSeats, params.seatSignature, params.breakdown)
       ) {
-        return { ok: true, seats: sanitizeVerifiedClientSeats(clientSeats), trustSource: "hmac" };
+        const verifiedV2 = params.seatSignature.startsWith("v2.") && Boolean(params.breakdown);
+        return {
+          ok: true,
+          seats: sanitizeVerifiedClientSeats(clientSeats),
+          ...(verifiedV2 && params.breakdown ? { authoritativeBreakdown: params.breakdown } : {}),
+          trustSource: "hmac",
+        };
       }
       return {
         ok: false,
@@ -312,7 +325,7 @@ export function resolveVerifiedRoundtableSeats(params: {
   if (
     typeof params.seatSignature !== "string" ||
     !params.seatSignature ||
-    !verifyRoundtableSeatsSignature(clientSeats, params.seatSignature)
+    !verifyRoundtableSeatsSignature(clientSeats, params.seatSignature, params.breakdown)
   ) {
     return {
       ok: false,
@@ -321,5 +334,11 @@ export function resolveVerifiedRoundtableSeats(params: {
     };
   }
 
-  return { ok: true, seats: sanitizeVerifiedClientSeats(clientSeats), trustSource: "hmac" };
+  const verifiedV2 = params.seatSignature.startsWith("v2.") && Boolean(params.breakdown);
+  return {
+    ok: true,
+    seats: sanitizeVerifiedClientSeats(clientSeats),
+    ...(verifiedV2 && params.breakdown ? { authoritativeBreakdown: params.breakdown } : {}),
+    trustSource: "hmac",
+  };
 }

@@ -142,11 +142,7 @@ function parseChineseNumeral(cn: string): string {
   return cn;
 }
 
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-function normalizeQuantitativeCorpus(raw: string): string {
+export function normalizeQuantitativeCorpus(raw: string): string {
   let text = raw.toLowerCase();
 
   // Split fused university tier shorthand like "985211" into separate tokens
@@ -229,26 +225,45 @@ function normalizeQuantitativeCorpus(raw: string): string {
   return text;
 }
 
+const C9_BOUNDARY_RE = /(?<![a-z0-9])c9(?![a-z0-9])/;
+const U985_BOUNDARY_RE = /(?<![0-9])985(?![0-9])/;
+const U211_BOUNDARY_RE = /(?<![0-9])211(?![0-9])/;
+
+function isDigitOrDot(ch: string | undefined): boolean {
+  if (!ch) return false;
+  const code = ch.charCodeAt(0);
+  return (code >= 48 && code <= 57) || code === 46;
+}
+
 function isClaimSupportedInCorpus(canonicalClaim: string, normalizedCorpus: string): boolean {
   if (!canonicalClaim) return true;
 
   if (canonicalClaim === "c9") {
-    return /(?<![a-z0-9])c9(?![a-z0-9])/.test(normalizedCorpus);
+    return C9_BOUNDARY_RE.test(normalizedCorpus);
   }
-  if (canonicalClaim === "985" || canonicalClaim === "211") {
-    return new RegExp(`(?<![0-9])${canonicalClaim}(?![0-9])`).test(normalizedCorpus);
+  if (canonicalClaim === "985") {
+    return U985_BOUNDARY_RE.test(normalizedCorpus);
+  }
+  if (canonicalClaim === "211") {
+    return U211_BOUNDARY_RE.test(normalizedCorpus);
   }
 
-  const rightBoundary =
-    canonicalClaim.endsWith("千") || canonicalClaim.endsWith("百")
-      ? "(?!万)"
-      : canonicalClaim.endsWith("分")
-        ? "(?!钟)"
-        : "";
+  const forbidWan = canonicalClaim.endsWith("千") || canonicalClaim.endsWith("百");
+  const forbidZhong = canonicalClaim.endsWith("分");
+  const claimLen = canonicalClaim.length;
 
-  return new RegExp(`(?<![0-9.])${escapeRegExp(canonicalClaim)}${rightBoundary}`).test(
-    normalizedCorpus
-  );
+  let searchFrom = 0;
+  while (searchFrom <= normalizedCorpus.length - claimLen) {
+    const idx = normalizedCorpus.indexOf(canonicalClaim, searchFrom);
+    if (idx === -1) return false;
+    const prevChar = idx > 0 ? normalizedCorpus[idx - 1] : undefined;
+    const nextChar = normalizedCorpus[idx + claimLen];
+    const leftOk = !isDigitOrDot(prevChar);
+    const rightOk = !(forbidWan && nextChar === "万") && !(forbidZhong && nextChar === "钟");
+    if (leftOk && rightOk) return true;
+    searchFrom = idx + 1;
+  }
+  return false;
 }
 
 /**
@@ -261,13 +276,18 @@ export function findUnsupportedQuantitativeClaims(
   content: string,
   sourceQuotes: string[],
   userContext?: string,
-  peerVerifiedTexts?: string[]
+  peerVerifiedTexts?: string[],
+  preNormalizedEvidenceCorpus?: string
 ): string[] {
   const cleanedContent = content.replace(STRIP_CITATION_REGEX, " ");
-  const peerCorpus = Array.isArray(peerVerifiedTexts) ? peerVerifiedTexts.join(" ") : "";
-  const evidenceCorpus = normalizeQuantitativeCorpus(
-    `${sourceQuotes.join(" ")} ${userContext ?? ""} ${peerCorpus}`
-  );
+  const evidenceCorpus =
+    preNormalizedEvidenceCorpus !== undefined
+      ? preNormalizedEvidenceCorpus
+      : normalizeQuantitativeCorpus(
+          `${sourceQuotes.join(" ")} ${userContext ?? ""} ${
+            Array.isArray(peerVerifiedTexts) ? peerVerifiedTexts.join(" ") : ""
+          }`
+        );
 
   const unsupported: string[] = [];
   const seenCanonical = new Set<string>();

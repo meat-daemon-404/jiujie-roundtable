@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
 import {
   Armchair,
   BarChart3,
@@ -36,9 +36,8 @@ import type {
   UserLeaningSnapshot,
 } from "@/lib/roundtable/types";
 import { FocusLensPanel } from "./FocusLensPanel";
-import type { KanshanMood } from "./KanshanHost";
+import { KANSHAN_MOOD_GIF, type KanshanMood } from "./KanshanHost";
 import { SeatChairCard, VoiceBars, type SeatShockTag } from "./SeatChairCard";
-import { KANSHAN_MOOD_GIF } from "./StagePreviewCard";
 import { TabletopArt } from "./TabletopArt";
 
 interface BiasNudgeInfo {
@@ -240,6 +239,34 @@ export function RoundtableStage({
       // Ignore storage errors
     }
   };
+  const arenaWrapRef = useRef<HTMLDivElement>(null);
+  const [isSpatialLayout, setIsSpatialLayout] = useState<boolean>(() =>
+    typeof window !== "undefined" ? window.innerWidth >= 700 : true
+  );
+
+  useEffect(() => {
+    const el = arenaWrapRef.current;
+    if (!el) return;
+    const sync = (width: number) => {
+      const next = width >= 620;
+      setIsSpatialLayout((prev) => (prev === next ? prev : next));
+    };
+    sync(el.getBoundingClientRect().width);
+    if (typeof ResizeObserver === "undefined") {
+      const onResize = () => sync(el.getBoundingClientRect().width);
+      window.addEventListener("resize", onResize);
+      return () => window.removeEventListener("resize", onResize);
+    }
+    const observer = new ResizeObserver((entries) => {
+      const width = entries[0]?.contentRect.width;
+      if (typeof width === "number" && width > 0) {
+        sync(width);
+      }
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   const spatialTabRef = useRef<HTMLButtonElement>(null);
   const compareTabRef = useRef<HTMLButtonElement>(null);
   const stageUid = useId();
@@ -318,8 +345,19 @@ export function RoundtableStage({
     seats[0] ??
     null;
 
+  const parsedCustomShock = useMemo(
+    () =>
+      showShockSandbox && showCustomShock && customShockInput.trim().length > 0
+        ? buildCustomShockScenario(customShockInput, isDebate)
+        : null,
+    [showShockSandbox, showCustomShock, customShockInput, isDebate]
+  );
+
   return (
-    <div className="roundtable-arena-wrap salon-desk-card relative overflow-hidden rounded-none border-x-0 border-y border-[#EBEBEB] bg-white px-4 py-3 sm:rounded-lg sm:border sm:px-5 sm:py-3.5 sm:shadow-[0_1px_3px_rgba(18,18,18,0.08)]">
+    <div
+      ref={arenaWrapRef}
+      className="roundtable-arena-wrap salon-desk-card relative overflow-hidden rounded-none border-x-0 border-y border-[#EBEBEB] bg-white px-4 py-3 sm:rounded-lg sm:border sm:px-5 sm:py-3.5 sm:shadow-[0_1px_3px_rgba(18,18,18,0.08)]"
+    >
       {/* Zhihu Native Stage Status Bar */}
       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
@@ -628,8 +666,9 @@ export function RoundtableStage({
           )}
         </div>
       )}
-      {/* === SPATIAL CIRCULAR ROUNDTABLE (@container >= 620px) === */}
-      <div className="roundtable-spatial">
+      {/* === SPATIAL CIRCULAR ROUNDTABLE (>= 620px) OR COMPACT MOBILE RING (< 620px): mounts ONLY active 4 chairs === */}
+      {isSpatialLayout ? (
+      <div className="block">
         <div className="flex flex-col items-center gap-2">
           {/* 12 o'clock Anti-Confirmation-Bias Micro-Nudge */}
           {showBiasNudge && biasNudge && (
@@ -795,9 +834,9 @@ export function RoundtableStage({
           )}
         </div>
       </div>
-
-      {/* === COMPACT MOBILE RING (@container < 620px) === */}
-      <div className="roundtable-compact space-y-2.5">
+      ) : (
+      /* === COMPACT MOBILE RING (< 620px) === */
+      <div className="block space-y-2.5">
         <div className="flex items-center gap-3 rounded-lg border border-[#EBEBEB] bg-[#F6F7F9] p-2.5">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
@@ -876,13 +915,13 @@ export function RoundtableStage({
           })}
         </div>
       </div>
+      )}
 
       {/* === COLLAPSIBLE WHAT-IF REALITY SHOCK PRESSURE SANDBOX === */}
       {effectiveViewMode === "spatial" && shockScenarios && shockScenarios.length > 0 && onTriggerShock && (() => {
         const isCustomShockActive =
           Boolean(trimmedShockTitle) &&
           !shockScenarios.some((s) => s.title === trimmedShockTitle);
-        const parsedCustomShock = buildCustomShockScenario(customShockInput, isDebate);
         return (
           <div className="mt-2 rounded-md border border-[#EBEBEB] bg-[#F6F7F9] px-3 py-1">
             <div className="flex flex-wrap items-center justify-between gap-2">

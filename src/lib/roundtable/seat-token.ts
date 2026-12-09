@@ -1,5 +1,8 @@
 import crypto from "node:crypto";
-import type { RoundtableSeat } from "./types";
+import type { DilemmaBreakdown, RoundtableSeat } from "./types";
+import { isAllowedZhihuUrl } from "./url";
+
+export { isAllowedZhihuUrl };
 
 const globalForSeatSecret = globalThis as unknown as {
   __jiujieEphemeralSeatSecret?: string;
@@ -79,39 +82,75 @@ export function canonicalSeatDigest(seats: RoundtableSeat[]): string {
     .digest("hex");
 }
 
+export type BreakdownDigestInput = Pick<DilemmaBreakdown, "rawInput" | "summary" | "options">;
+
+const SEAT_SIG_V2_PREFIX = "v2.";
+
 /**
- * Produces an HMAC-SHA256 signature binding server-convened seats and their
- * Zhihu source URLs so clients cannot forge fabricated Zhihu attributions.
+ * Canonical SHA-256 digest of the breakdown fields used in prompts and quantitative whitelists.
+ * Binding this into v2 seat signatures prevents cross-isolate breakdown spoofing.
  */
-export function signRoundtableSeats(seats: RoundtableSeat[]): string {
+export function canonicalBreakdownDigest(breakdown: BreakdownDigestInput): string {
+  const canonical = {
+    rawInput: String(breakdown?.rawInput ?? "").trim().slice(0, 1200),
+    summary: String(breakdown?.summary ?? "").trim().slice(0, 200),
+    options: (Array.isArray(breakdown?.options) ? breakdown.options : [])
+      .filter((x): x is string => typeof x === "string" && x.trim().length > 0)
+      .slice(0, 4)
+      .map((x) => x.trim().slice(0, 40)),
+  };
+  return crypto
+    .createHash("sha256")
+    .update(JSON.stringify(canonical), "utf8")
+    .digest("hex");
+}
+
+function hmacSign(payload: string): string {
   return crypto
     .createHmac("sha256", getSigningSecret())
-    .update(canonicalSeatDigest(seats))
+    .update(payload)
     .digest("base64url");
 }
 
 /**
+ * Produces an HMAC-SHA256 signature binding server-convened seats (and, when supplied,
+ * the authoritative breakdown digest in `v2.` format) so clients cannot forge Zhihu
+ * attributions or spoof `breakdown.rawInput` to poison quantitative whitelists cross-isolate.
+ */
+export function signRoundtableSeats(
+  seats: RoundtableSeat[],
+  breakdown?: BreakdownDigestInput
+): string {
+  const seatDigest = canonicalSeatDigest(seats);
+  if (breakdown) {
+    const bdDigest = canonicalBreakdownDigest(breakdown);
+    return `${SEAT_SIG_V2_PREFIX}${hmacSign(`${seatDigest}:${bdDigest}`)}`;
+  }
+  return hmacSign(seatDigest);
+}
+
+/**
  * Verifies a seat signature in constant time.
+ * - `v2.` signatures bind both `seats` and `breakdown` (requires matching `breakdown`).
+ * - Legacy v1 signatures remain supported for backward compatibility with in-flight clients.
  */
 export function verifyRoundtableSeatsSignature(
   seats: RoundtableSeat[],
-  signature: string | undefined
+  signature: string | undefined,
+  breakdown?: BreakdownDigestInput
 ): boolean {
   if (!signature || !Array.isArray(seats) || seats.length === 0) return false;
-  const expected = signRoundtableSeats(seats);
+  let expected: string;
+  if (signature.startsWith(SEAT_SIG_V2_PREFIX)) {
+    if (!breakdown) return false;
+    expected = signRoundtableSeats(seats, breakdown);
+  } else {
+    expected = signRoundtableSeats(seats);
+  }
   const a = Buffer.from(expected, "utf8");
   const b = Buffer.from(signature, "utf8");
   if (a.length !== b.length) return false;
   return crypto.timingSafeEqual(a, b);
-}
-
-const ALLOWED_ZHIHU_URL_RE = /^https:\/\/(?:www\.|zhuanlan\.|m\.)?zhihu\.com\//;
-
-/**
- * Validates that a single URL belongs to a legitimate Zhihu HTTPS origin.
- */
-export function isAllowedZhihuUrl(url: string | undefined | null): boolean {
-  return typeof url === "string" && ALLOWED_ZHIHU_URL_RE.test(url);
 }
 
 /**

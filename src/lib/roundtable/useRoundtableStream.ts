@@ -122,8 +122,69 @@ export async function executeRoundtableTurnStream(
   let timedOut = false;
   let idleTimer: ReturnType<typeof setTimeout> | null = null;
   let totalTimer: ReturnType<typeof setTimeout> | null = null;
+  const pendingDeltas = new Map<string, string>();
+  let flushRafId: number | null = null;
+  let flushTimerId: ReturnType<typeof setTimeout> | null = null;
+  let lastFlushTs = 0;
+  const FRAME_BUDGET_MS = 32;
+
+  const cancelScheduledFlush = () => {
+    if (flushRafId !== null && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(flushRafId);
+      flushRafId = null;
+    }
+    if (flushTimerId !== null) {
+      clearTimeout(flushTimerId);
+      flushTimerId = null;
+    }
+  };
+
+  const flushPendingDeltas = (dispatchUpdate = true) => {
+    cancelScheduledFlush();
+    if (pendingDeltas.size === 0) return;
+    if (expectedEpoch !== sessionEpochRef.current || controller.signal.aborted) {
+      pendingDeltas.clear();
+      return;
+    }
+    workingTurns = workingTurns.map((item) => {
+      const buffered = pendingDeltas.get(item.turnId);
+      return buffered ? { ...item, content: item.content + buffered } : item;
+    });
+    pendingDeltas.clear();
+    lastFlushTs = typeof performance !== "undefined" ? performance.now() : Date.now();
+    if (dispatchUpdate) {
+      dispatch({ type: "STREAM_TURNS_UPDATE", turns: workingTurns });
+    }
+  };
+
+  const scheduleDeltaFlush = () => {
+    if (flushRafId !== null || flushTimerId !== null) return;
+    const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+    const elapsed = now - lastFlushTs;
+    const isHidden = typeof document !== "undefined" && document.hidden;
+    if (!isHidden && typeof requestAnimationFrame === "function" && elapsed >= FRAME_BUDGET_MS) {
+      flushRafId = requestAnimationFrame(() => {
+        flushRafId = null;
+        flushPendingDeltas(true);
+      });
+    } else {
+      const delay = isHidden ? 64 : Math.max(16, FRAME_BUDGET_MS - elapsed);
+      flushTimerId = setTimeout(() => {
+        flushTimerId = null;
+        if (!isHidden && typeof requestAnimationFrame === "function") {
+          flushRafId = requestAnimationFrame(() => {
+            flushRafId = null;
+            flushPendingDeltas(true);
+          });
+        } else {
+          flushPendingDeltas(true);
+        }
+      }, delay);
+    }
+  };
 
   const clearTimers = () => {
+    cancelScheduledFlush();
     if (idleTimer !== null) {
       clearTimeout(idleTimer);
       idleTimer = null;
@@ -166,12 +227,14 @@ export async function executeRoundtableTurnStream(
     }
 
     if (event.type === "turn_preparing") {
+      flushPendingDeltas(true);
       dispatch({
         type: "STREAM_TURN_PREPARING",
         seatId: event.seatId,
         speakerName: event.speakerName,
       });
     } else if (event.type === "turn_start") {
+      flushPendingDeltas(false);
       deps.onAssistantTurn?.();
       const placeholder: RoundtableTurn = {
         turnId: event.turnId,
@@ -184,11 +247,10 @@ export async function executeRoundtableTurnStream(
       workingTurns = [...workingTurns, placeholder];
       dispatch({ type: "STREAM_TURN_START", turn: placeholder, turns: workingTurns });
     } else if (event.type === "turn_delta") {
-      workingTurns = workingTurns.map((item) =>
-        item.turnId === event.turnId ? { ...item, content: item.content + event.delta } : item
-      );
-      dispatch({ type: "STREAM_TURNS_UPDATE", turns: workingTurns });
+      pendingDeltas.set(event.turnId, (pendingDeltas.get(event.turnId) ?? "") + event.delta);
+      scheduleDeltaFlush();
     } else if (event.type === "turn_done") {
+      flushPendingDeltas(false);
       workingTurns = workingTurns.map((item) =>
         item.turnId === event.turn.turnId ? event.turn : item
       );
@@ -218,16 +280,19 @@ export async function executeRoundtableTurnStream(
         });
       }
     } else if (event.type === "safety_block") {
+      flushPendingDeltas(false);
       voiceStop();
       safetyBlocked = true;
       sawDone = true;
       dispatch({ type: "STREAM_SAFETY_BLOCK", safety: event.safety });
       return true;
     } else if (event.type === "done") {
+      flushPendingDeltas(true);
       sawDone = true;
       dispatch({ type: "STREAM_END" });
       return true;
     } else if (event.type === "error") {
+      flushPendingDeltas(true);
       throw new Error(event.message);
     }
     return false;
@@ -309,6 +374,7 @@ export async function executeRoundtableTurnStream(
       if (buffer.trim()) {
         processEventChunk(buffer);
       }
+      flushPendingDeltas(true);
       if (!sawDone && !aborted && !safetyBlocked && expectedEpoch === sessionEpochRef.current) {
         throw new Error(
           workingTurns.length > baseTurns.length

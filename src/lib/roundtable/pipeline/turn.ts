@@ -3,6 +3,7 @@ import { pickClashSeatIndices } from "../bias-mirror";
 import {
   enforceTurnGrounding,
   findUnsupportedQuantitativeClaims,
+  normalizeQuantitativeCorpus,
   verifyCitations,
 } from "../citation";
 import { CITATION_SPLIT } from "../constants";
@@ -14,8 +15,6 @@ import type {
 } from "../types";
 import { type RoundtableStreamEvent, sanitizeContextForEvidenceWhitelist } from "./shared";
 
-const VERIFIED_DELTA_CHUNK_SIZE = 7;
-const VERIFIED_DELTA_DELAY_MS = 26;
 const HOST_HISTORY_EXCERPT_MAX_CHARS = 65;
 
 function truncateByCodePoints(text: string, maxChars: number): string {
@@ -75,21 +74,6 @@ function getSentimentVoiceGuidance(
   return "声线风格：冷静务实、爱算现实账，直接拆解这条路光鲜背后的折中代价与触发边界。";
 }
 
-function sleepWithAbort(ms: number, signal?: AbortSignal): Promise<void> {
-  if (ms <= 0 || signal?.aborted) return Promise.resolve();
-  return new Promise((resolve) => {
-    const onAbort = () => {
-      clearTimeout(timer);
-      resolve();
-    };
-    const timer = setTimeout(() => {
-      signal?.removeEventListener("abort", onAbort);
-      resolve();
-    }, ms);
-    signal?.addEventListener("abort", onAbort, { once: true });
-  });
-}
-
 async function* emitVerifiedTurn(
   turn: RoundtableTurn,
   signal?: AbortSignal
@@ -106,14 +90,8 @@ async function* emitVerifiedTurn(
     speakerName: turn.speakerName,
   };
 
-  const chars = Array.from(turn.content);
-  for (let offset = 0; offset < chars.length; offset += VERIFIED_DELTA_CHUNK_SIZE) {
-    if (signal?.aborted) return;
-    const delta = chars.slice(offset, offset + VERIFIED_DELTA_CHUNK_SIZE).join("");
-    yield { type: "turn_delta", turnId: turn.turnId, delta };
-    if (offset + VERIFIED_DELTA_CHUNK_SIZE < chars.length) {
-      await sleepWithAbort(VERIFIED_DELTA_DELAY_MS, signal);
-    }
+  if (turn.content.length > 0) {
+    yield { type: "turn_delta", turnId: turn.turnId, delta: turn.content };
   }
 
   if (signal?.aborted) return;
@@ -137,6 +115,7 @@ interface GenerateAndVerifySeatTurnParams {
   userContext?: string;
   contextHint: string;
   leaningHint: string;
+  preNormalizedRoundCorpus?: string;
   signal?: AbortSignal;
 }
 
@@ -165,6 +144,7 @@ async function generateAndVerifySeatTurn(
     userContext,
     contextHint,
     leaningHint,
+    preNormalizedRoundCorpus,
     signal,
   } = params;
 
@@ -262,25 +242,43 @@ ${sourceContext}`,
   ]
     .filter(Boolean)
     .join(" ");
-  const peerVerifiedTexts = [
-    ...(allSeats ?? targetSeats)
-      .filter((s) => s.seatId !== seat.seatId)
-      .flatMap((s) => s.experiences.map((e) => `${e.source.title} ${e.quote}`)),
-    ...[...history, ...priorTurns]
-      .filter(
-        (t) =>
-          t.speakerType === "seat" &&
-          t.seatId !== seat.seatId &&
-          !t.downgradedToSpeculation &&
-          t.citedSourceIds.length > 0
-      )
-      .map((t) => t.content),
-  ];
+  const priorVerifiedTurnsText = priorTurns
+    .filter(
+      (t) =>
+        t.speakerType === "seat" &&
+        t.seatId !== seat.seatId &&
+        !t.downgradedToSpeculation &&
+        t.citedSourceIds.length > 0
+    )
+    .map((t) => t.content)
+    .join(" ");
+  const normalizedEvidenceCorpus =
+    preNormalizedRoundCorpus !== undefined
+      ? `${preNormalizedRoundCorpus} ${normalizeQuantitativeCorpus(
+          `${seatEvidenceQuotes.join(" ")} ${priorVerifiedTurnsText}`
+        )}`
+      : normalizeQuantitativeCorpus(
+          `${seatEvidenceQuotes.join(" ")} ${userEvidenceContext} ${[
+            ...(allSeats ?? targetSeats)
+              .filter((s) => s.seatId !== seat.seatId)
+              .flatMap((s) => s.experiences.map((e) => `${e.source.title} ${e.quote}`)),
+            ...[...history, ...priorTurns]
+              .filter(
+                (t) =>
+                  t.speakerType === "seat" &&
+                  t.seatId !== seat.seatId &&
+                  !t.downgradedToSpeculation &&
+                  t.citedSourceIds.length > 0
+              )
+              .map((t) => t.content),
+          ].join(" ")}`
+        );
   const unsupportedClaims = findUnsupportedQuantitativeClaims(
     finalSeatContent,
     seatEvidenceQuotes,
     userEvidenceContext,
-    peerVerifiedTexts
+    undefined,
+    normalizedEvidenceCorpus
   );
   let remainingUnsupported = unsupportedClaims;
   let repairedFromDraft = false;
@@ -311,7 +309,8 @@ ${sourceContext}`,
         repairedTrimmed,
         seatEvidenceQuotes,
         userEvidenceContext,
-        peerVerifiedTexts
+        undefined,
+        normalizedEvidenceCorpus
       );
       if (
         repairedCheck.isGrounded &&
@@ -508,6 +507,27 @@ export async function* streamRoundtableTurns(params: {
 
   const emittedTurns: RoundtableTurn[] = [];
 
+  // Hoist quantitative corpus normalization once per round (shared across all seats & self-repair passes)
+  const hoistedRoundCorpus = normalizeQuantitativeCorpus(
+    [
+      sanitizeContextForEvidenceWhitelist(breakdown.rawInput),
+      sanitizeContextForEvidenceWhitelist(breakdown.summary),
+      sanitizeContextForEvidenceWhitelist(userMessage),
+      sanitizeContextForEvidenceWhitelist(userContext),
+      ...seats.flatMap((s) => s.experiences.map((e) => `${e.source.title} ${e.quote}`)),
+      ...history
+        .filter(
+          (t) =>
+            t.speakerType === "seat" &&
+            !t.downgradedToSpeculation &&
+            t.citedSourceIds.length > 0
+        )
+        .map((t) => t.content),
+    ]
+      .filter(Boolean)
+      .join(" ")
+  );
+
   // 1. Host turn (true token streaming) + parallel prefetch/verification of seat 0
   // (plus seat 1 during full-table reality shock, keeping peak concurrency <= 3 for single-endpoint QPS safety).
   const launchSeatTask = (
@@ -533,6 +553,7 @@ export async function* streamRoundtableTurns(params: {
       userContext,
       contextHint,
       leaningHint,
+      preNormalizedRoundCorpus: hoistedRoundCorpus,
       signal,
     }).catch((err) => {
       capturedErr = err;
@@ -629,11 +650,15 @@ export async function* streamRoundtableTurns(params: {
     roundIndex === 0 &&
     mode === "normal" &&
     history.length === 0 &&
-    targetSeats.length > 1 &&
-    !prefetchedTasks.has(1)
+    targetSeats.length > 1
   ) {
-    // Staggered opening prefetch: start Seat 1 right after Host finishes (peak concurrency stays <= 2)
-    prefetchedTasks.set(1, launchSeatTask(targetSeats[1], 1, [...emittedTurns]));
+    // Staggered opening prefetch: launch remaining opening seats right after Host finishes
+    const prefetchLimit = openingSeatCount >= 4 ? targetSeats.length : 2;
+    for (let nextIdx = 1; nextIdx < Math.min(prefetchLimit, targetSeats.length); nextIdx += 1) {
+      if (!prefetchedTasks.has(nextIdx)) {
+        prefetchedTasks.set(nextIdx, launchSeatTask(targetSeats[nextIdx], nextIdx, [...emittedTurns]));
+      }
+    }
   }
 
   for (const [idx, seat] of targetSeats.entries()) {
@@ -678,6 +703,7 @@ export async function* streamRoundtableTurns(params: {
         userContext,
         contextHint,
         leaningHint,
+        preNormalizedRoundCorpus: hoistedRoundCorpus,
         signal,
       });
     }

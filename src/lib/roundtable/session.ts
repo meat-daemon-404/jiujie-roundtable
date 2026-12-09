@@ -299,8 +299,12 @@ export function getServerActiveSessionSnapshot(): null {
   return null;
 }
 
-export function saveActiveSession(session: ActiveRoundtableSessionInput): void {
+export function saveActiveSession(
+  session: ActiveRoundtableSessionInput,
+  options?: { notifySubscribers?: boolean }
+): void {
   if (typeof window === "undefined") return;
+  const shouldNotify = options?.notifySubscribers ?? true;
   const normalized: ActiveRoundtableSession = {
     ...session,
     savedAt:
@@ -316,13 +320,17 @@ export function saveActiveSession(session: ActiveRoundtableSessionInput): void {
     storage.setItem(ACTIVE_SESSION_STORAGE_KEY, serialized);
     cachedRaw = serialized;
     cachedParsed = normalized;
-    notify();
+    if (shouldNotify) {
+      notify();
+    }
   } catch {
     // Clear stale session so quota or restricted storage failures never leave an outdated topic behind
     safeRemoveStorageItem();
     cachedRaw = null;
     cachedParsed = null;
-    notify();
+    if (shouldNotify) {
+      notify();
+    }
   }
 }
 

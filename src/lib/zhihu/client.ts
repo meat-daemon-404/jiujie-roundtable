@@ -1,3 +1,4 @@
+import { edgeCacheGetValue, edgeCachePutValue } from "@/lib/cache/edge-cache";
 import { LruTtlCache } from "@/lib/cache/lru";
 import type {
   HotListData,
@@ -61,10 +62,52 @@ function getZhihuState(): ZhihuGlobalState {
 }
 
 const EMPTY_SEARCH_TTL_MS = 2 * 60 * 1000;
+const EDGE_SEARCH_TTL_SEC = 30 * 60;
+const EDGE_EMPTY_TTL_SEC = 2 * 60;
+const EDGE_HOT_LIST_TTL_SEC = 60 * 60;
+const EDGE_ANSWERS_TTL_SEC = 30 * 60;
+const EDGE_ZHIDA_TTL_SEC = 30 * 60;
 const MIN_REQUEST_INTERVAL_MS = 650;
 const MAX_PACER_WAIT_MS = 8_000;
 
-async function waitForZhihuSlot(): Promise<void> {
+function createAbortError(signal?: AbortSignal): Error {
+  if (signal?.reason instanceof Error) return signal.reason;
+  return new DOMException("The operation was aborted.", "AbortError");
+}
+
+function sleepAbortable(ms: number, signal?: AbortSignal): Promise<void> {
+  if (ms <= 0) {
+    return signal?.aborted ? Promise.reject(createAbortError(signal)) : Promise.resolve();
+  }
+  if (signal?.aborted) {
+    return Promise.reject(createAbortError(signal));
+  }
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(createAbortError(signal));
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+function jitteredRetryBackoffMs(): number {
+  return 800 + Math.floor(Math.random() * 600);
+}
+
+function buildZhihuSignal(signal: AbortSignal | undefined, timeoutMs: number): AbortSignal {
+  const timeoutSignal = AbortSignal.timeout(timeoutMs);
+  return signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
+}
+
+async function waitForZhihuSlot(signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) {
+    throw createAbortError(signal);
+  }
   const state = getZhihuState();
   const now = Date.now();
   const waitMs = Math.max(0, state.lastZhihuRequestAt + MIN_REQUEST_INTERVAL_MS - now);
@@ -73,7 +116,7 @@ async function waitForZhihuSlot(): Promise<void> {
   }
   state.lastZhihuRequestAt = now + waitMs;
   if (waitMs > 0) {
-    await new Promise((resolve) => setTimeout(resolve, waitMs));
+    await sleepAbortable(waitMs, signal);
   }
 }
 
@@ -159,7 +202,8 @@ export class ZhihuClient {
   private async getJson<T>(
     path: string,
     params?: Record<string, string | number | undefined>,
-    attempt: number = 0
+    attempt: number = 0,
+    signal?: AbortSignal
   ): Promise<T> {
     const url = new URL(path, ZHIHU_BASE_URL);
     if (params) {
@@ -170,30 +214,32 @@ export class ZhihuClient {
       }
     }
 
-    await waitForZhihuSlot();
+    await waitForZhihuSlot(signal);
 
     const resp = await this.fetchImpl(url.toString(), {
       method: "GET",
       headers: this.buildHeaders(),
-      signal: AbortSignal.timeout(10_000),
+      signal: buildZhihuSignal(signal, 10_000),
       cache: "no-store",
     });
 
     if (!resp.ok) {
       await resp.body?.cancel().catch(() => {});
       if (resp.status === 429 && attempt < 1) {
-        pushBackPacer(1200);
-        await new Promise((resolve) => setTimeout(resolve, 1200));
-        return this.getJson<T>(path, params, attempt + 1);
+        const backoff = jitteredRetryBackoffMs();
+        pushBackPacer(backoff);
+        await sleepAbortable(backoff, signal);
+        return this.getJson<T>(path, params, attempt + 1, signal);
       }
       throw new ZhihuApiError(`Zhihu HTTP error ${resp.status}`, resp.status, resp.status, resp.status === 429);
     }
 
     const payload = await parseJsonSafely<ZhihuApiResponse<T>>(resp, path);
     if (payload.Code === 30001 && attempt < 1) {
-      pushBackPacer(1200);
-      await new Promise((resolve) => setTimeout(resolve, 1200));
-      return this.getJson<T>(path, params, attempt + 1);
+      const backoff = jitteredRetryBackoffMs();
+      pushBackPacer(backoff);
+      await sleepAbortable(backoff, signal);
+      return this.getJson<T>(path, params, attempt + 1, signal);
     }
 
     if (payload.Code !== 0) {
@@ -208,7 +254,7 @@ export class ZhihuClient {
     return payload.Data;
   }
 
-  async zhihuSearch(query: string, count: number = 10): Promise<ZhihuSearchData> {
+  async zhihuSearch(query: string, count: number = 10, signal?: AbortSignal): Promise<ZhihuSearchData> {
     const { searchCache } = getZhihuState();
     const normalizedQuery = query.trim();
     const clampedCount = Math.min(Math.max(1, count), 10);
@@ -217,22 +263,35 @@ export class ZhihuClient {
     if (cached) return cached;
 
     return runSingleflight(`search:${cacheKey}`, async () => {
-      const rawData = await this.getJson<ZhihuSearchData>("/api/v1/content/zhihu_search", {
-        Query: normalizedQuery,
-        Count: clampedCount,
-      });
+      const edgeHit = await edgeCacheGetValue<ZhihuSearchData>("zhihu_search", cacheKey);
+      if (edgeHit) {
+        searchCache.set(cacheKey, edgeHit);
+        return edgeHit;
+      }
+
+      const rawData = await this.getJson<ZhihuSearchData>(
+        "/api/v1/content/zhihu_search",
+        {
+          Query: normalizedQuery,
+          Count: clampedCount,
+        },
+        0,
+        signal
+      );
       const data = normalizeItemsUrls(rawData);
       if (Array.isArray(data?.Items) && data.Items.length > 0) {
         searchCache.set(cacheKey, data);
+        edgeCachePutValue("zhihu_search", cacheKey, data, EDGE_SEARCH_TTL_SEC);
       } else if (data && typeof data === "object") {
         // Short 2-min negative cache prevents repeated quota burn on genuinely empty queries
         searchCache.set(cacheKey, data, EMPTY_SEARCH_TTL_MS);
+        edgeCachePutValue("zhihu_search", cacheKey, data, EDGE_EMPTY_TTL_SEC);
       }
       return data;
     });
   }
 
-  async getHotList(limit: number = 30): Promise<HotListData> {
+  async getHotList(limit: number = 30, signal?: AbortSignal): Promise<HotListData> {
     const { hotListCache } = getZhihuState();
     const clampedLimit = Math.min(Math.max(1, limit), 30);
     const cacheKey = `hot::${clampedLimit}`;
@@ -240,12 +299,22 @@ export class ZhihuClient {
     if (cached) return cached;
 
     return runSingleflight(`hot:${cacheKey}`, async () => {
-      const rawData = await this.getJson<HotListData>("/api/v1/content/hot_list", {
-        Limit: clampedLimit,
-      });
+      const edgeHit = await edgeCacheGetValue<HotListData>("zhihu_hot_list", cacheKey);
+      if (edgeHit) {
+        hotListCache.set(cacheKey, edgeHit);
+        return edgeHit;
+      }
+
+      const rawData = await this.getJson<HotListData>(
+        "/api/v1/content/hot_list",
+        { Limit: clampedLimit },
+        0,
+        signal
+      );
       const data = normalizeItemsUrls(rawData);
       if (Array.isArray(data?.Items) && data.Items.length > 0) {
         hotListCache.set(cacheKey, data);
+        edgeCachePutValue("zhihu_hot_list", cacheKey, data, EDGE_HOT_LIST_TTL_SEC);
       }
       return data;
     });
@@ -254,7 +323,8 @@ export class ZhihuClient {
   async getQuestionAnswers(
     questionUrl: string,
     offset: number = 0,
-    limit: number = 20
+    limit: number = 20,
+    signal?: AbortSignal
   ): Promise<QuestionAnswersData> {
     const { answersCache } = getZhihuState();
     const clampedOffset = Math.max(0, Math.floor(offset));
@@ -264,23 +334,40 @@ export class ZhihuClient {
     if (cached) return cached;
 
     return runSingleflight(`answers:${cacheKey}`, async () => {
-      const rawData = await this.getJson<QuestionAnswersData>("/api/v1/content/question_answers", {
-        QuestionUrl: questionUrl,
-        Offset: clampedOffset,
-        Limit: clampedLimit,
-      });
+      const edgeHit = await edgeCacheGetValue<QuestionAnswersData>("zhihu_answers", cacheKey);
+      if (edgeHit) {
+        answersCache.set(cacheKey, edgeHit);
+        return edgeHit;
+      }
+
+      const rawData = await this.getJson<QuestionAnswersData>(
+        "/api/v1/content/question_answers",
+        {
+          QuestionUrl: questionUrl,
+          Offset: clampedOffset,
+          Limit: clampedLimit,
+        },
+        0,
+        signal
+      );
       const data = normalizeItemsUrls(rawData);
       if (Array.isArray(data?.Items) && data.Items.length > 0) {
         answersCache.set(cacheKey, data);
+        edgeCachePutValue("zhihu_answers", cacheKey, data, EDGE_ANSWERS_TTL_SEC);
       } else if (data && typeof data === "object") {
         // Short 2-min negative cache prevents /analyze + /convene from double-burning quota on 0-answer questions
         answersCache.set(cacheKey, data, EMPTY_SEARCH_TTL_MS);
+        edgeCachePutValue("zhihu_answers", cacheKey, data, EDGE_EMPTY_TTL_SEC);
       }
       return data;
     });
   }
 
-  async recommendQuestions(query?: string, count: number = 5): Promise<QuestionRecommendationData> {
+  async recommendQuestions(
+    query?: string,
+    count: number = 5,
+    signal?: AbortSignal
+  ): Promise<QuestionRecommendationData> {
     const { recommendCache } = getZhihuState();
     const clampedCount = Math.min(Math.max(1, count), 20);
     const trimmed = (query || "").trim();
@@ -289,48 +376,70 @@ export class ZhihuClient {
     if (cached) return cached;
 
     return runSingleflight(`rec:${cacheKey}`, async () => {
+      const edgeHit = await edgeCacheGetValue<QuestionRecommendationData>("zhihu_rec", cacheKey);
+      if (edgeHit) {
+        recommendCache.set(cacheKey, edgeHit);
+        return edgeHit;
+      }
+
       const rawData = await this.getJson<QuestionRecommendationData>(
         "/api/v1/user/question_recommendations",
         {
           Query: trimmed || undefined,
           Count: clampedCount,
-        }
+        },
+        0,
+        signal
       );
       const data = normalizeItemsUrls(rawData);
       if (Array.isArray(data?.Items) && data.Items.length > 0) {
         recommendCache.set(cacheKey, data);
+        edgeCachePutValue("zhihu_rec", cacheKey, data, EDGE_SEARCH_TTL_SEC);
       }
       return data;
     });
   }
 
-  async getQuota(apiIds?: QuotaApiId[]): Promise<QuotaItem[]> {
-    return this.getJson<QuotaItem[]>("/api/v1/quota", {
-      APIIDs: apiIds?.join(","),
-    });
+  async getQuota(apiIds?: QuotaApiId[], signal?: AbortSignal): Promise<QuotaItem[]> {
+    return this.getJson<QuotaItem[]>(
+      "/api/v1/quota",
+      { APIIDs: apiIds?.join(",") },
+      0,
+      signal
+    );
   }
 
-  async askZhida(model: ZhidaModel, messages: ZhidaMessage[]): Promise<ZhidaChatResponse> {
+  async askZhida(
+    model: ZhidaModel,
+    messages: ZhidaMessage[],
+    signal?: AbortSignal
+  ): Promise<ZhidaChatResponse> {
     const { zhidaCache } = getZhihuState();
     const cacheKey = `${model}::${messages.map((m) => `${m.role}:${m.content.trim()}`).join("|")}`;
     const cached = zhidaCache.get(cacheKey);
     if (cached) return cached;
 
     return runSingleflight(`zhida:${cacheKey}`, async () => {
-      await waitForZhihuSlot();
+      const edgeHit = await edgeCacheGetValue<ZhidaChatResponse>("zhihu_zhida", cacheKey);
+      if (edgeHit) {
+        zhidaCache.set(cacheKey, edgeHit);
+        return edgeHit;
+      }
+
+      await waitForZhihuSlot(signal);
       const url = new URL("/v1/chat/completions", ZHIHU_BASE_URL);
       const resp = await this.fetchImpl(url.toString(), {
         method: "POST",
         headers: this.buildHeaders(),
         body: JSON.stringify({ model, messages, stream: false }),
-        signal: AbortSignal.timeout(15_000),
+        signal: buildZhihuSignal(signal, 15_000),
         cache: "no-store",
       });
 
       if (!resp.ok) {
         await resp.body?.cancel().catch(() => {});
         if (resp.status === 429) {
-          pushBackPacer(1200);
+          pushBackPacer(jitteredRetryBackoffMs());
         }
         throw new ZhihuApiError(`Zhida HTTP error ${resp.status}`, resp.status, resp.status, resp.status === 429);
       }
@@ -338,6 +447,7 @@ export class ZhihuClient {
       const data = await parseJsonSafely<ZhidaChatResponse>(resp, "zhida");
       if (data?.choices?.[0]?.message?.content?.trim()) {
         zhidaCache.set(cacheKey, data);
+        edgeCachePutValue("zhihu_zhida", cacheKey, data, EDGE_ZHIDA_TTL_SEC);
       }
       return data;
     });

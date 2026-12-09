@@ -1,4 +1,4 @@
-import { isAllowedZhihuUrl } from "./seat-token";
+import { isAllowedZhihuUrl } from "./url";
 import type { DecisionCard, SourceReference, UserLeaningSnapshot } from "./types";
 
 const HASH_PREFIX = "#card=";

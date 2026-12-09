@@ -129,10 +129,10 @@ const SEGMENT_RULES: ReadonlyArray<{
   pattern: RegExp;
   priority: number;
 }> = [
-  { kind: "absolute", pattern: ABSOLUTE_RE, priority: 4 },
-  { kind: "first_person", pattern: FIRST_PERSON_RE, priority: 3 },
-  { kind: "hedge", pattern: HEDGED_RE, priority: 2 },
-  { kind: "data", pattern: CONCRETE_DATA_RE, priority: 1 },
+  { kind: "absolute", pattern: new RegExp(ABSOLUTE_RE.source, "g"), priority: 4 },
+  { kind: "first_person", pattern: new RegExp(FIRST_PERSON_RE.source, "g"), priority: 3 },
+  { kind: "hedge", pattern: new RegExp(HEDGED_RE.source, "g"), priority: 2 },
+  { kind: "data", pattern: new RegExp(CONCRETE_DATA_RE.source, "g"), priority: 1 },
 ];
 
 /**
@@ -146,10 +146,8 @@ export function segmentCredibilityExcerpt(text: string): CredibilitySegment[] {
   const candidates: MatchCandidate[] = [];
 
   for (const rule of SEGMENT_RULES) {
-    const flags = rule.pattern.flags.includes("g")
-      ? rule.pattern.flags
-      : `${rule.pattern.flags}g`;
-    const regex = new RegExp(rule.pattern.source, flags);
+    const regex = rule.pattern;
+    regex.lastIndex = 0;
     let match: RegExpExecArray | null;
     while ((match = regex.exec(text)) !== null) {
       if (match[0].length === 0) {

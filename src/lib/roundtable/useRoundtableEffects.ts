@@ -3,10 +3,45 @@
 import { useEffect, useRef, type Dispatch, type MutableRefObject } from "react";
 import { toast } from "sonner";
 import type { HotDilemmaItem } from "@/components/LandingView";
-import { decodeSharedCardFromHash } from "./card-share";
-import { getPresetById } from "./presets";
+import { isKnownStarterId } from "./presets-meta";
 import type { RoundtableAction, RoundtableState } from "./roundtable-reducer";
-import { saveActiveSession } from "./session";
+import { saveActiveSession, type ActiveRoundtableSessionInput } from "./session";
+
+const HOT_DILEMMAS_CACHE_KEY = "jiujie_hot_dilemmas_swr_v1";
+const HOT_DILEMMAS_TTL_MS = 10 * 60 * 1000;
+const SESSION_SAVE_DEBOUNCE_MS = 500;
+
+interface CachedHotDilemmas {
+  savedAt: number;
+  items: HotDilemmaItem[];
+}
+
+function readCachedHotDilemmas(): CachedHotDilemmas | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage?.getItem(HOT_DILEMMAS_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<CachedHotDilemmas>;
+    if (typeof parsed.savedAt !== "number" || !Array.isArray(parsed.items) || parsed.items.length === 0) {
+      return null;
+    }
+    return { savedAt: parsed.savedAt, items: parsed.items };
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedHotDilemmas(items: HotDilemmaItem[]): void {
+  if (typeof window === "undefined" || items.length === 0) return;
+  try {
+    window.sessionStorage?.setItem(
+      HOT_DILEMMAS_CACHE_KEY,
+      JSON.stringify({ savedAt: Date.now(), items })
+    );
+  } catch {
+    // Ignore storage quota or private-mode failures
+  }
+}
 
 export interface RoundtableEffectsParams {
   state: RoundtableState;
@@ -16,6 +51,7 @@ export interface RoundtableEffectsParams {
   onInterruptStreamRef?: MutableRefObject<() => void>;
   deepLinkAppliedRef: MutableRefObject<boolean>;
   openStarterRef: MutableRefObject<(starterId: string, directConvene: boolean) => void>;
+  isExternalModalOpen?: boolean;
 }
 
 /**
@@ -35,6 +71,7 @@ export function useRoundtableEffects({
   onInterruptStreamRef,
   deepLinkAppliedRef,
   openStarterRef,
+  isExternalModalOpen = false,
 }: RoundtableEffectsParams) {
   const {
     stage,
@@ -68,7 +105,8 @@ export function useRoundtableEffects({
     targetSeatId,
   } = state;
 
-  // 1. Persist active roundtable session across refreshes (supports preset, sessionId, or HMAC)
+  // 1. Debounced active roundtable session persistence (500ms + pagehide flush, silent self-write)
+  const pendingSessionRef = useRef<ActiveRoundtableSessionInput | null>(null);
   useEffect(() => {
     const hasAuthHandle = Boolean(selectedStarterId || serverSessionId || seatSignature);
     if (
@@ -80,9 +118,10 @@ export function useRoundtableEffects({
       streamingTurnId ||
       loadingText
     ) {
+      pendingSessionRef.current = null;
       return;
     }
-    saveActiveSession({
+    const payload: ActiveRoundtableSessionInput = {
       stage: "roundtable",
       rawInput,
       selectedStarterId,
@@ -106,7 +145,29 @@ export function useRoundtableEffects({
       testedShocks,
       clashPair,
       dismissedBiasKeys,
-    });
+    };
+    pendingSessionRef.current = payload;
+
+    const flushNow = () => {
+      const pending = pendingSessionRef.current;
+      if (!pending) return;
+      pendingSessionRef.current = null;
+      saveActiveSession(pending, { notifySubscribers: false });
+    };
+
+    const timer = setTimeout(flushNow, SESSION_SAVE_DEBOUNCE_MS);
+    const onVisibilityChange = () => {
+      if (document.hidden) flushNow();
+    };
+    window.addEventListener("pagehide", flushNow);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("pagehide", flushNow);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      // Flush latest pending snapshot on unmount or before stage changes away from roundtable
+      flushNow();
+    };
   }, [
     stage,
     breakdown,
@@ -167,51 +228,64 @@ export function useRoundtableEffects({
     if (deepLinkAppliedRef.current) return;
     const url = new URL(window.location.href);
     const sharedHash = window.location.hash;
-    const sharedCard = sharedHash.startsWith("#card=")
-      ? decodeSharedCardFromHash(sharedHash)
-      : null;
+    const hasSharedCardHash = sharedHash.startsWith("#card=");
     const starterParam = url.searchParams.get("starter")?.trim();
     const queryParam = url.searchParams.get("q")?.trim();
     const demoParam = url.searchParams.get("demo")?.trim();
-    if (!sharedCard && !starterParam && !queryParam && demoParam !== "1") return;
+    if (!hasSharedCardHash && !starterParam && !queryParam && demoParam !== "1") return;
 
     let cancelled = false;
     const timer = setTimeout(() => {
-      if (cancelled || deepLinkAppliedRef.current) return;
-      deepLinkAppliedRef.current = true;
+      void (async () => {
+        if (cancelled || deepLinkAppliedRef.current) return;
 
-      if (demoParam === "1") {
-        dispatch({ type: "PATCH", patch: { demoMode: true } });
-      }
-      if (sharedCard) {
-        window.history.replaceState({}, "", url.pathname + url.search);
-        dispatch({
-          type: "PATCH",
-          patch: {
-            stage: "card",
-            card: sharedCard,
-            turns: [],
-            breakdown: null,
-            seats: [],
-            selectedStarterId: undefined,
-            activeSavedRecordId: null,
-          },
-        });
-        toast.success("已打开好友分享的决策卡，可一键围绕同题重开圆桌");
-        return;
-      }
-      if (!starterParam && !queryParam) return;
+        let sharedCard = null;
+        if (hasSharedCardHash) {
+          try {
+            const { decodeSharedCardFromHash } = await import("./card-share");
+            sharedCard = decodeSharedCardFromHash(sharedHash);
+          } catch {
+            sharedCard = null;
+          }
+          if (cancelled || deepLinkAppliedRef.current) return;
+        }
+        if (!sharedCard && !starterParam && !queryParam && demoParam !== "1") return;
 
-      const cleanUrl = new URL(window.location.href);
-      cleanUrl.searchParams.delete("starter");
-      cleanUrl.searchParams.delete("q");
-      window.history.replaceState({}, "", cleanUrl.pathname + cleanUrl.search);
+        deepLinkAppliedRef.current = true;
 
-      if (starterParam && getPresetById(starterParam)) {
-        openStarterRef.current(starterParam, true);
-      } else if (queryParam) {
-        dispatch({ type: "CHANGE_RAW_INPUT", value: queryParam.slice(0, 800) });
-      }
+        if (demoParam === "1") {
+          dispatch({ type: "PATCH", patch: { demoMode: true } });
+        }
+        if (sharedCard) {
+          window.history.replaceState({}, "", url.pathname + url.search);
+          dispatch({
+            type: "PATCH",
+            patch: {
+              stage: "card",
+              card: sharedCard,
+              turns: [],
+              breakdown: null,
+              seats: [],
+              selectedStarterId: undefined,
+              activeSavedRecordId: null,
+            },
+          });
+          toast.success("已打开好友分享的决策卡，可一键围绕同题重开圆桌");
+          return;
+        }
+        if (!starterParam && !queryParam) return;
+
+        const cleanUrl = new URL(window.location.href);
+        cleanUrl.searchParams.delete("starter");
+        cleanUrl.searchParams.delete("q");
+        window.history.replaceState({}, "", cleanUrl.pathname + cleanUrl.search);
+
+        if (starterParam && isKnownStarterId(starterParam)) {
+          openStarterRef.current(starterParam, true);
+        } else if (queryParam) {
+          dispatch({ type: "CHANGE_RAW_INPUT", value: queryParam.slice(0, 800) });
+        }
+      })();
     }, 0);
 
     return () => {
@@ -224,7 +298,7 @@ export function useRoundtableEffects({
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      if (sourceModal) return;
+      if (sourceModal || isExternalModalOpen) return;
       if (showContextDrawer) {
         dispatch({ type: "PATCH", patch: { showContextDrawer: false } });
       } else if (targetSeatId) {
@@ -240,6 +314,7 @@ export function useRoundtableEffects({
   }, [
     dispatch,
     sourceModal,
+    isExternalModalOpen,
     targetSeatId,
     showContextDrawer,
     voiceSpeakingTurnId,
@@ -249,13 +324,23 @@ export function useRoundtableEffects({
     onInterruptStreamRef,
   ]);
 
-  // 5. Load Zhihu hot-list dilemmas once with clean unmount abort
+  // 5. Load Zhihu hot-list dilemmas with 0ms sessionStorage SWR cache + background revalidation
   useEffect(() => {
+    const cached = readCachedHotDilemmas();
+    if (cached) {
+      queueMicrotask(() => {
+        dispatch({ type: "PATCH", patch: { hotDilemmas: cached.items } });
+      });
+      if (Date.now() - cached.savedAt < HOT_DILEMMAS_TTL_MS) {
+        return;
+      }
+    }
     const controller = new AbortController();
     fetch("/api/hot-dilemmas", { signal: controller.signal })
       .then((r) => (r.ok ? r.json() : null))
       .then((d: { items?: HotDilemmaItem[] } | null) => {
         if (!controller.signal.aborted && d && Array.isArray(d.items)) {
+          writeCachedHotDilemmas(d.items);
           dispatch({ type: "PATCH", patch: { hotDilemmas: d.items } });
         }
       })

@@ -24,9 +24,14 @@ import {
   MAX_IMAGE_FILE_BYTES,
   MAX_TEXT_FILE_BYTES,
 } from "@/lib/roundtable/attachment";
-import { getPresetById, type StarterDilemmaMeta } from "@/lib/roundtable/presets";
+import {
+  getFeaturedPresetPreview,
+  preloadPresets,
+  type StarterDilemmaMeta,
+} from "@/lib/roundtable/presets-meta";
 import type { ActiveRoundtableSession } from "@/lib/roundtable/session";
 import type { DecisionCard, ExperienceRecord, SavedRoundtableRecord } from "@/lib/roundtable/types";
+import { speakPreviewUtterance } from "@/lib/roundtable/useRoundtableVoice";
 import { ArchiveSection } from "./ArchiveSection";
 import type { KanshanMood } from "./KanshanHost";
 import { SeatAvatar } from "./SeatAvatar";
@@ -289,7 +294,28 @@ export function LandingView({
   const [speakingPreviewKey, setSpeakingPreviewKey] = useState<string | null>(null);
   const [isExtractingFile, setIsExtractingFile] = useState(false);
   const [isDragOverComposer, setIsDragOverComposer] = useState(false);
+  const [isPageHidden, setIsPageHidden] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const extractAbortRef = useRef<AbortController | null>(null);
+  const stopPreviewCancelRef = useRef<(() => void) | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    const onVisibility = () => {
+      setIsPageHidden(typeof document !== "undefined" && document.hidden);
+    };
+    onVisibility();
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      mountedRef.current = false;
+      document.removeEventListener("visibilitychange", onVisibility);
+      extractAbortRef.current?.abort();
+      extractAbortRef.current = null;
+      stopPreviewCancelRef.current?.();
+      stopPreviewCancelRef.current = null;
+    };
+  }, []);
 
   const handleAttachmentFile = async (file: File) => {
     if (isBusy || isExtractingFile) return;
@@ -310,6 +336,10 @@ export function LandingView({
 
     setIsAutoPlaying(false);
     setIsExtractingFile(true);
+    extractAbortRef.current?.abort();
+    const controller = new AbortController();
+    extractAbortRef.current = controller;
+    const timeoutId = setTimeout(() => controller.abort(), 25_000);
     try {
       const payload = isImg
         ? { imageDataUrl: await compressImageToDataUrl(file) }
@@ -317,18 +347,22 @@ export function LandingView({
             fileText: (await file.text()).slice(0, MAX_EXTRACTED_TEXT_CHARS),
             fileName: file.name,
           };
+      if (controller.signal.aborted || !mountedRef.current) return;
 
       const resp = await fetch("/api/roundtable/extract", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
+        signal: controller.signal,
       });
+      if (controller.signal.aborted || !mountedRef.current) return;
       const data = (await resp.json().catch(() => ({}))) as {
         safe?: boolean;
         safety?: { guidance?: string };
         text?: string;
         error?: string;
       };
+      if (controller.signal.aborted || !mountedRef.current) return;
       if (!resp.ok) {
         toast.error(data.error || "材料识别失败，请稍后重试");
         return;
@@ -348,11 +382,22 @@ export function LandingView({
       toast.success("已提炼材料并自动脱敏，核对后即可开桌");
       document.getElementById("dilemma-input")?.focus();
     } catch (err) {
+      if (!mountedRef.current) return;
+      if (err instanceof DOMException && err.name === "AbortError") {
+        toast.error("材料识别超时，请重试或换一张更清晰的截图");
+        return;
+      }
       toast.error(err instanceof Error ? err.message : "材料识别失败，请稍后重试");
     } finally {
-      setIsExtractingFile(false);
-      if (fileInputRef.current) {
-        fileInputRef.current.value = "";
+      clearTimeout(timeoutId);
+      if (extractAbortRef.current === controller) {
+        extractAbortRef.current = null;
+      }
+      if (mountedRef.current) {
+        setIsExtractingFile(false);
+        if (fileInputRef.current) {
+          fileInputRef.current.value = "";
+        }
       }
     }
   };
@@ -363,41 +408,23 @@ export function LandingView({
   );
 
   const stopPreviewSpeech = () => {
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      try {
-        window.speechSynthesis.cancel();
-      } catch {
-        // Ignore browser speech errors
-      }
-    }
+    stopPreviewCancelRef.current?.();
+    stopPreviewCancelRef.current = null;
     setSpeakingPreviewKey(null);
   };
 
-  useEffect(() => {
-    return () => {
-      if (typeof window !== "undefined" && "speechSynthesis" in window) {
-        try {
-          window.speechSynthesis.cancel();
-        } catch {
-          // Ignore cleanup errors
-        }
-      }
-    };
-  }, []);
-
   const activeTopic = FEATURED_TOPICS[activeTopicIdx] ?? FEATURED_TOPICS[0];
-  const activePreset = getPresetById(activeTopic.id);
-  const featuredSeats = activePreset ? activePreset.seats.slice(0, 4) : [];
+  const activePreview = getFeaturedPresetPreview(activeTopic.id);
+  const featuredSeats = activePreview ? activePreview.seats : [];
   const seatCount = featuredSeats.length;
   const safeSeatIdx = activeSeatIdx < seatCount ? activeSeatIdx : 0;
   const activeSeat = featuredSeats[safeSeatIdx];
-  const activeExp = activeSeat?.experiences[0];
-  const activeSentiment = activeExp
-    ? SENTIMENT_META[activeExp.outcomeSentiment]
+  const activeSentiment = activeSeat
+    ? SENTIMENT_META[activeSeat.outcomeSentiment]
     : SENTIMENT_META.mixed;
-  const activeExcerpt = (activeExp?.quote || activeExp?.source.excerpt || "").trim();
-  const activeVotes = activeExp?.source.voteUpCount ?? 0;
-  const activeSourceTitle = activeExp?.source.title ?? activePreset?.title ?? "";
+  const activeExcerpt = (activeSeat?.quote || "").trim();
+  const activeVotes = activeSeat?.voteUpCount ?? 0;
+  const activeSourceTitle = activeSeat?.sourceTitle ?? activePreview?.title ?? "";
   const activePreviewKey = activeSeat ? `${activeTopic.id}_${activeSeat.seatId}` : "";
   const isSpeakingThisPreview = Boolean(activePreviewKey) && speakingPreviewKey === activePreviewKey;
 
@@ -410,21 +437,20 @@ export function LandingView({
       return;
     }
     setIsAutoPlaying(false);
-    try {
-      window.speechSynthesis.cancel();
-      const spokenText = `${activeSeat.label}说：${activeExcerpt.slice(0, 120)}`;
-      const utter = new SpeechSynthesisUtterance(spokenText);
-      const profile = SEAT_PREVIEW_VOICE_PROFILE[safeSeatIdx % SEAT_PREVIEW_VOICE_PROFILE.length];
-      utter.lang = "zh-CN";
-      utter.rate = profile.rate;
-      utter.pitch = profile.pitch;
-      utter.onend = () => setSpeakingPreviewKey((cur) => (cur === activePreviewKey ? null : cur));
-      utter.onerror = () => setSpeakingPreviewKey((cur) => (cur === activePreviewKey ? null : cur));
-      setSpeakingPreviewKey(activePreviewKey);
-      window.speechSynthesis.speak(utter);
-    } catch {
-      setSpeakingPreviewKey(null);
-    }
+    stopPreviewCancelRef.current?.();
+    const profile = SEAT_PREVIEW_VOICE_PROFILE[safeSeatIdx % SEAT_PREVIEW_VOICE_PROFILE.length];
+    const targetKey = activePreviewKey;
+    setSpeakingPreviewKey(targetKey);
+    stopPreviewCancelRef.current = speakPreviewUtterance({
+      text: `${activeSeat.label}说：${activeExcerpt.slice(0, 120)}`,
+      rate: profile.rate,
+      pitch: profile.pitch,
+      onEnd: () => {
+        if (mountedRef.current) {
+          setSpeakingPreviewKey((cur) => (cur === targetKey ? null : cur));
+        }
+      },
+    });
   };
 
   const activeKanshanPoseIdx = isShockHovered
@@ -436,7 +462,8 @@ export function LandingView({
         : safeSeatIdx % 4;
   const activeKanshanPose = KANSHAN_3D_POSES[activeKanshanPoseIdx] ?? KANSHAN_3D_POSES[0];
 
-  const isAmbientActive = isAutoPlaying && !prefersReducedMotion && rawInput.length === 0;
+  const isAmbientActive =
+    isAutoPlaying && !prefersReducedMotion && !isPageHidden && rawInput.length === 0;
 
   useEffect(() => {
     if (!isAmbientActive || isFeaturedHovered || isBusy || seatCount <= 1) {
@@ -447,6 +474,10 @@ export function LandingView({
     }, 5200);
     return () => window.clearInterval(timer);
   }, [isAmbientActive, isFeaturedHovered, isBusy, seatCount]);
+
+  const warmPresetsOnIntent = () => {
+    void preloadPresets().catch(() => {});
+  };
 
   const handleSelectFeaturedTopic = (idx: number) => {
     stopPreviewSpeech();
@@ -715,6 +746,8 @@ export function LandingView({
                   <button
                     type="button"
                     disabled={isBusy}
+                    onMouseEnter={warmPresetsOnIntent}
+                    onFocus={warmPresetsOnIntent}
                     onClick={() => onOpenStarter(activeTopic.id, true)}
                     className="min-w-0 flex-1 text-left"
                   >
@@ -776,7 +809,7 @@ export function LandingView({
                         const seat = featuredSeats[idx];
                         if (!seat) return null;
                         const isActive = idx === safeSeatIdx;
-                        const votes = seat.experiences[0]?.source.voteUpCount ?? 0;
+                        const votes = seat.voteUpCount ?? 0;
                         return (
                           <button
                             key={seat.seatId}
@@ -861,7 +894,7 @@ export function LandingView({
                         const seat = featuredSeats[idx];
                         if (!seat) return null;
                         const isActive = idx === safeSeatIdx;
-                        const votes = seat.experiences[0]?.source.voteUpCount ?? 0;
+                        const votes = seat.voteUpCount ?? 0;
                         return (
                           <button
                             key={seat.seatId}
@@ -927,6 +960,8 @@ export function LandingView({
                       <button
                         type="button"
                         disabled={isBusy}
+                        onMouseEnter={warmPresetsOnIntent}
+                        onFocus={warmPresetsOnIntent}
                         onClick={() => {
                           stopPreviewSpeech();
                           onOpenStarter(activeTopic.id, true);
@@ -990,6 +1025,8 @@ export function LandingView({
                 key={item.id}
                 type="button"
                 disabled={isBusy}
+                onMouseEnter={warmPresetsOnIntent}
+                onFocus={warmPresetsOnIntent}
                 onClick={() => onOpenStarter(item.id, true)}
                 className="group block w-full cursor-pointer px-4 py-4 text-left transition-colors hover:bg-[#FAFBFD] disabled:cursor-not-allowed disabled:opacity-40 sm:px-5"
               >

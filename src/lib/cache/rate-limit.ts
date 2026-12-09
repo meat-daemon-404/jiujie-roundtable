@@ -111,23 +111,19 @@ function pruneExpiredOrEvictFifo(now: number): void {
     }
   }
 
-  // Pass 2: if still at or above MAX_BUCKETS, evict down to 90% preferring lowest-hit / earliest-expiring non-global buckets
+  // Pass 2: O(N) zero-allocation eviction down to 90%, shedding lowest-hit buckets first
+  // (protects active high-hit abusers & __global__ circuit breakers without O(N log N) sorting).
   if (globalBuckets.size >= MAX_BUCKETS) {
     const targetSize = Math.floor(MAX_BUCKETS * 0.9);
-    const candidates: Array<{ key: string; hits: number; expiresAt: number }> = [];
-    for (const [candidateKey, record] of globalBuckets.entries()) {
-      if (candidateKey.startsWith("__global__:")) continue;
-      const latestTs = record.timestamps[record.timestamps.length - 1] ?? 0;
-      candidates.push({
-        key: candidateKey,
-        hits: record.timestamps.length,
-        expiresAt: latestTs + record.windowMs,
-      });
-    }
-    candidates.sort((a, b) => a.hits - b.hits || a.expiresAt - b.expiresAt);
-    for (const candidate of candidates) {
+    for (const maxHitsToDrop of [1, 2, Number.POSITIVE_INFINITY]) {
       if (globalBuckets.size <= targetSize) break;
-      globalBuckets.delete(candidate.key);
+      for (const [candidateKey, record] of globalBuckets.entries()) {
+        if (globalBuckets.size <= targetSize) break;
+        if (candidateKey.startsWith("__global__:")) continue;
+        if (record.timestamps.length <= maxHitsToDrop) {
+          globalBuckets.delete(candidateKey);
+        }
+      }
     }
   }
 }

@@ -1,8 +1,25 @@
 import { connection, NextResponse } from "next/server";
+import { loadWithEdgeCache, resolveEdgeCacheOrigin } from "@/lib/cache/edge-cache";
 import { checkRequestRateLimit } from "@/lib/cache/rate-limit";
 import { isSameOriginRequest, readJsonWithLimit } from "@/lib/http/request-guard";
 import { analyzeDilemma } from "@/lib/roundtable/pipeline";
 import { checkDilemmaSafety, checkDilemmaSafetyFields } from "@/lib/roundtable/safety";
+import type { DilemmaBreakdown } from "@/lib/roundtable/types";
+
+const ANALYZE_CACHE_FRESH_MS = 60 * 60 * 1000;
+const ANALYZE_CACHE_STALE_MS = 2 * 60 * 60 * 1000;
+
+function getBreakdownSafetyFields(breakdown: DilemmaBreakdown): Array<string | undefined> {
+  return [
+    breakdown.summary,
+    ...breakdown.options,
+    ...breakdown.searchQueries,
+    ...breakdown.followUpQuestions,
+    ...(breakdown.shockScenarios ?? []),
+    breakdown.userProfile.background,
+    ...(breakdown.userProfile.constraints ?? []),
+  ];
+}
 
 export async function POST(request: Request) {
   await connection();
@@ -56,32 +73,44 @@ export async function POST(request: Request) {
       });
     }
 
-    const { breakdown, mode } = await analyzeDilemma(
-      rawInput,
-      questionUrl,
-      preferredTopicKind,
-      { signal: request.signal }
+    const normalizedKey = [
+      rawInput.toLowerCase().replace(/\s+/g, " "),
+      (questionUrl ?? "").toLowerCase(),
+      preferredTopicKind ?? "",
+    ].join("|");
+
+    const { value: analyzed, cacheStatus } = await loadWithEdgeCache(
+      {
+        namespace: "analyze_v1",
+        key: normalizedKey,
+        freshTtlMs: ANALYZE_CACHE_FRESH_MS,
+        staleTtlMs: ANALYZE_CACHE_STALE_MS,
+        origin: resolveEdgeCacheOrigin(request),
+        shouldCache: (res) =>
+          res.mode === "llm" && checkDilemmaSafetyFields(getBreakdownSafetyFields(res.breakdown)).safe,
+      },
+      () =>
+        analyzeDilemma(rawInput, questionUrl, preferredTopicKind, {
+          signal: request.signal,
+        })
     );
-    const postSafety = checkDilemmaSafetyFields([
-      breakdown.summary,
-      ...breakdown.options,
-      ...breakdown.searchQueries,
-      ...breakdown.followUpQuestions,
-      ...(breakdown.shockScenarios ?? []),
-      breakdown.userProfile.background,
-      ...(breakdown.userProfile.constraints ?? []),
-    ]);
+
+    const { breakdown, mode } = analyzed;
+    const postSafety = checkDilemmaSafetyFields(getBreakdownSafetyFields(breakdown));
     if (!postSafety.safe) {
       return NextResponse.json({
         safe: false,
         safety: postSafety,
       });
     }
-    return NextResponse.json({
-      safe: true,
-      mode,
-      breakdown,
-    });
+    return NextResponse.json(
+      {
+        safe: true,
+        mode,
+        breakdown,
+      },
+      { headers: { "X-Edge-Cache": cacheStatus } }
+    );
   } catch (err) {
     console.error("[/api/roundtable/analyze] error:", err instanceof Error ? err.message : err);
     return NextResponse.json({ error: "拆解纠结时发生异常，请稍后重试。" }, { status: 500 });

@@ -1,5 +1,6 @@
 "use client";
 
+import { memo } from "react";
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -58,7 +59,7 @@ export function VoiceBars({ colorClass }: { colorClass: string }) {
   );
 }
 
-export function SeatChairCard({
+export const SeatChairCard = memo(function SeatChairCard({
   seat,
   idx,
   isSpeaking,
@@ -231,4 +232,4 @@ export function SeatChairCard({
       </div>
     </div>
   );
-}
+});

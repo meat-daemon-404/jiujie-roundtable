@@ -1,5 +1,6 @@
 import { createLlmClient } from "@/lib/llm/client";
 import { createZhihuClient } from "@/lib/zhihu/client";
+import { getPresetById, STARTER_DILEMMAS } from "../presets";
 import type { DilemmaBreakdown } from "../types";
 import { extractZhihuQuestionUrl, stripZhihuUrls } from "../url";
 import {
@@ -44,9 +45,34 @@ export async function analyzeDilemma(
   mode: "llm" | "heuristic";
 }> {
   const signal = options?.signal;
+  const trimmedRawInput = rawInput.trim();
   const detectedUrl =
     (explicitQuestionUrl ? extractZhihuQuestionUrl(explicitQuestionUrl) : null) ??
     extractZhihuQuestionUrl(rawInput);
+
+  // 0ms deterministic fast-path when input matches an exact curated starter dilemma prompt/title
+  if (!detectedUrl) {
+    const exactStarter = STARTER_DILEMMAS.find(
+      (s) => s.prompt.trim() === trimmedRawInput || s.title.trim() === trimmedRawInput
+    );
+    if (exactStarter) {
+      const pack = getPresetById(exactStarter.id);
+      if (
+        pack &&
+        (!preferredTopicKind ||
+          (pack.breakdown.topicKind ?? "personal_choice") === preferredTopicKind)
+      ) {
+        return {
+          breakdown: {
+            ...structuredClone(pack.breakdown),
+            rawInput: trimmedRawInput,
+          },
+          mode: "llm",
+        };
+      }
+    }
+  }
+
   const noteWithoutUrl = stripZhihuUrls(rawInput);
   const isBareUrlInput = Boolean(detectedUrl && noteWithoutUrl.length < 4);
 
@@ -57,8 +83,10 @@ export async function analyzeDilemma(
     if (zhihu.isConfigured) {
       zhihuAttempted = true;
       try {
-        // Align limit=20 with conveneRoundtable so URL-direct flows hit the 30-min LRU cache in 0ms
-        const qa = await zhihu.getQuestionAnswers(detectedUrl, 0, 20);
+        // Align limit=20 with conveneRoundtable so URL-direct flows hit L1+L2 edge cache in ~0ms
+        const qa = signal
+          ? await zhihu.getQuestionAnswers(detectedUrl, 0, 20, signal)
+          : await zhihu.getQuestionAnswers(detectedUrl, 0, 20);
         questionAnswerSnippets = (qa.Items || [])
           .map((item) => cleanExcerpt(item.Summary || ""))
           .filter((s) => s.length >= 40)

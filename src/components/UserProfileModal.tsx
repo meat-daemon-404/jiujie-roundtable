@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, Copy, LogIn, Sparkles, Trash2, UserRound, X } from "lucide-react";
 import { toast } from "sonner";
 import { copyTextToClipboard } from "@/lib/roundtable/clipboard";
@@ -36,6 +36,13 @@ export function UserProfileModal({
   const [priorityTag, setPriorityTag] = useState(initialProfile.priorityTag);
   const [customBio, setCustomBio] = useState(initialProfile.customBio);
   const [promptCopied, setPromptCopied] = useState(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -58,7 +65,8 @@ export function UserProfileModal({
       toast.success("已复制导出提示词", {
         description: "发给你常用的 AI（如 ChatGPT / DeepSeek / 豆包），把生成的个人简介粘贴到下方即可。",
       });
-      setTimeout(() => setPromptCopied(false), 2500);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setPromptCopied(false), 2500);
     } else {
       toast.error("复制失败，请手动输入个人情况");
     }

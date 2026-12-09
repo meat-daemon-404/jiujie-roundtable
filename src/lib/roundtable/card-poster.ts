@@ -146,9 +146,39 @@ function drawRoundedRect(
   h: number,
   r: number
 ) {
+  const radius = Math.max(0, Math.min(r, w / 2, h / 2));
   ctx.beginPath();
-  ctx.roundRect(x, y, w, h, r);
+  if (typeof ctx.roundRect === "function") {
+    ctx.roundRect(x, y, w, h, radius);
+  } else {
+    // Fallback for older WeChat X5 / Safari < 15.4 where CanvasRenderingContext2D.roundRect is absent
+    ctx.moveTo(x + radius, y);
+    ctx.lineTo(x + w - radius, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+    ctx.lineTo(x + w, y + h - radius);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+    ctx.lineTo(x + radius, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+    ctx.lineTo(x, y + radius);
+    ctx.quadraticCurveTo(x, y, x + radius, y);
+  }
   ctx.closePath();
+}
+
+export function isInlinePosterPreviewPreferred(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const ua = navigator.userAgent || "";
+  // WeChat / QQ / DingTalk / Weibo / iOS in-app WebViews silently ignore programmatic <a download>
+  const isRestrictedWebView = /MicroMessenger|MQQBrowser|QQ\/|DingTalk|Weibo/i.test(ua);
+  const isIosWebView =
+    /iPhone|iPad|iPod/i.test(ua) && !/Safari\//i.test(ua);
+  return isRestrictedWebView || isIosWebView;
+}
+
+export interface PosterExportResult {
+  ok: boolean;
+  mode: "download" | "preview" | "error";
+  dataUrl?: string;
 }
 
 function drawBorderedBox(
@@ -356,11 +386,12 @@ function layoutPillRows(
   return rows;
 }
 
-export async function downloadDecisionCardPng(
+export async function exportDecisionCardPoster(
   card: DecisionCard,
   completedActionIndices: number[] = [],
-  zhihuUserName?: string | null
-): Promise<boolean> {
+  zhihuUserName?: string | null,
+  preferInlinePreview = isInlinePosterPreviewPreferred()
+): Promise<PosterExportResult> {
   const scale = 2;
   const width = 900;
   const padding = 54;
@@ -375,7 +406,7 @@ export async function downloadDecisionCardPng(
   if (!mctx) {
     measureCanvas.width = 0;
     measureCanvas.height = 0;
-    return false;
+    return { ok: false, mode: "error" };
   }
 
   const blocks: PosterBlock[] = [];
@@ -1300,7 +1331,7 @@ export async function downloadDecisionCardPng(
     canvas.width = Math.ceil(width * effectiveScale);
     canvas.height = Math.ceil(height * effectiveScale);
     const ctx = canvas.getContext("2d");
-    if (!ctx) return false;
+    if (!ctx) return { ok: false, mode: "error" };
 
     ctx.scale(effectiveScale, effectiveScale);
 
@@ -1375,6 +1406,14 @@ export async function downloadDecisionCardPng(
       ? `纠结圆桌-多方观点复盘卡-${Date.now()}.png`
       : `纠结圆桌-决策卡-${Date.now()}.png`;
 
+    if (preferInlinePreview) {
+      const dataUrl = canvas.toDataURL("image/png");
+      if (dataUrl.startsWith("data:image/png;base64,") && dataUrl.length > 64) {
+        return { ok: true, mode: "preview", dataUrl };
+      }
+      return { ok: false, mode: "error" };
+    }
+
     if (typeof canvas.toBlob === "function") {
       const blob = await new Promise<Blob | null>((resolve) =>
         canvas.toBlob((result) => resolve(result), "image/png")
@@ -1388,12 +1427,12 @@ export async function downloadDecisionCardPng(
         link.click();
         link.remove();
         setTimeout(() => URL.revokeObjectURL(objectUrl), 15_000);
-        return true;
+        return { ok: true, mode: "download" };
       }
     }
     const dataUrl = canvas.toDataURL("image/png");
     if (!dataUrl.startsWith("data:image/png;base64,") || dataUrl.length <= 64) {
-      return false;
+      return { ok: false, mode: "error" };
     }
     const link = document.createElement("a");
     link.download = filename;
@@ -1401,14 +1440,23 @@ export async function downloadDecisionCardPng(
     document.body.appendChild(link);
     link.click();
     link.remove();
-    return true;
+    return { ok: true, mode: "download" };
   } catch (err) {
     console.error("Failed to export decision card PNG:", err);
-    return false;
+    return { ok: false, mode: "error" };
   } finally {
     canvas.width = 0;
     canvas.height = 0;
     measureCanvas.width = 0;
     measureCanvas.height = 0;
   }
+}
+
+export async function downloadDecisionCardPng(
+  card: DecisionCard,
+  completedActionIndices: number[] = [],
+  zhihuUserName?: string | null
+): Promise<boolean> {
+  const res = await exportDecisionCardPoster(card, completedActionIndices, zhihuUserName, false);
+  return res.ok;
 }
