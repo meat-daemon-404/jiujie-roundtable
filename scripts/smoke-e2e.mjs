@@ -140,8 +140,12 @@ await runCheck("5. 召集 4 席 + 签名 + 白盒漏斗 (POST /api/roundtable/co
   assert(res.status === 200, `Expected 200, got ${res.status}`);
   const data = await res.json();
   assert(Array.isArray(data.seats) && data.seats.length === 4, `Expected 4 seats, got ${data.seats?.length}`);
-  assert(typeof data.seatSignature === "string" && data.seatSignature.length > 16, "Missing seatSignature");
-  assert(typeof data.sessionId === "string" && data.sessionId.startsWith("rt_s_"), "Missing server sessionId");
+  assert(
+    typeof data.seatSignature === "string" &&
+      data.seatSignature.startsWith("v2.") &&
+      data.seatSignature.length > 20,
+    "Missing stateless v2 seatSignature"
+  );
   assert(data.evidenceAudit?.rawFetched >= data.evidenceAudit?.candidatesKept, "Invalid funnel counts");
   assert(data.evidenceAudit?.seatSourceCount > 0, "Zero seat sources");
   convenedPayload = { breakdown, ...data };
