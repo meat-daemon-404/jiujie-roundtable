@@ -184,7 +184,7 @@ export function StageHeaderBar({
             <div className="rounded-[4px] bg-white/90 px-2.5 py-1.5">
               <p className="font-semibold text-[#191B1F]">① 看实录 · 核原帖</p>
               <p className="mt-0.5 text-[11px] leading-relaxed text-[#646A73]">
-                右侧看 4 位过来人互相拆台，点任意发言里的「来源」核对知乎原帖。
+                在圆桌实录区看 4 位过来人互相拆台，点任意发言里的「来源」核对知乎原帖。
               </p>
             </div>
             <div className="rounded-[4px] bg-white/90 px-2.5 py-1.5">
@@ -196,7 +196,7 @@ export function StageHeaderBar({
             <div className="rounded-[4px] bg-white/90 px-2.5 py-1.5">
               <p className="font-semibold text-[#191B1F]">③ 带走决策卡</p>
               <p className="mt-0.5 text-[11px] leading-relaxed text-[#646A73]">
-                聊 1–2 轮后点右下角「生成决策卡」，一键存成海报和行动清单。
+                聊 1–2 轮后点实录区底部的「生成决策卡」，一键存成海报和行动清单。
               </p>
             </div>
           </div>

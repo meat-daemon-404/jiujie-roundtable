@@ -16,6 +16,12 @@
       "id": "7eaf5edcf8e54d58af7ee87c201c4fad"
     }
   ],
+  "r2_buckets": [
+    {
+      "binding": "JIUJIE_R2",
+      "bucket_name": "jiujie-media"
+    }
+  ],
   "observability": {
     "enabled": true
   }

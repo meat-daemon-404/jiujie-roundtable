@@ -117,6 +117,7 @@ function main() {
   // Assert required static deliverables exist and are non-empty
   const requiredFiles = [
     "index.html",
+    "demo.html",
     "9f43195e371087d3851dc52bef644346.txt",
     "og-cover.png",
     "manifest.webmanifest",

@@ -170,18 +170,38 @@ export function findBestSeatForOption(
   return seats[fallbackIdx] ?? seats[0];
 }
 
+function isRelatedQuestionRelevant(title: string, breakdown: DilemmaBreakdown): boolean {
+  const clean = title.toLowerCase();
+  const anchorText = [breakdown.summary, ...breakdown.options, ...breakdown.keyFactors]
+    .join(" ")
+    .toLowerCase();
+  // Extract 2-char CJK bigrams and >=3-char ASCII words from dilemma anchors
+  const cjk = anchorText.replace(/[^\u4e00-\u9fa5]/g, "");
+  for (let i = 0; i < cjk.length - 1; i++) {
+    const bg = cjk.slice(i, i + 2);
+    if (bg === "如何" || bg === "还是" || bg === "应该" || bg === "怎么" || bg === "选择" || bg === "值得") {
+      continue;
+    }
+    if (clean.includes(bg)) return true;
+  }
+  const ascii = anchorText.match(/[a-z0-9]{3,}/g) ?? [];
+  return ascii.some((tok) => clean.includes(tok));
+}
+
 function mergeRelatedQuestionsWithSeatedSources(
   apiItems: Array<{ title: string; url: string }>,
   sources: SourceReference[],
-  sourceQuestionUrl?: string
+  sourceQuestionUrl?: string,
+  breakdown?: DilemmaBreakdown
 ): Array<{ title: string; url: string }> {
   const result: Array<{ title: string; url: string }> = [];
   const seenKeys = new Set<string>();
   const primaryQid = sourceQuestionUrl ? extractZhihuQuestionId(sourceQuestionUrl) : null;
 
-  const pushUnique = (title: string, url: string) => {
+  const pushUnique = (title: string, url: string, checkRelevance: boolean) => {
     const cleanTitle = title.replace(/\s*[-—–|｜]\s*知乎\s*$/, "").trim();
     if (!cleanTitle || !isAllowedZhihuUrl(url)) return;
+    if (checkRelevance && breakdown && !isRelatedQuestionRelevant(cleanTitle, breakdown)) return;
     const qid = extractZhihuQuestionId(url);
     const key = qid ? `q:${qid}` : `u:${url.trim()}`;
     if (seenKeys.has(key)) return;
@@ -190,7 +210,7 @@ function mergeRelatedQuestionsWithSeatedSources(
   };
 
   for (const item of apiItems) {
-    pushUnique(item.title, item.url);
+    pushUnique(item.title, item.url, true);
     if (result.length >= 3) return result;
   }
 
@@ -198,7 +218,7 @@ function mergeRelatedQuestionsWithSeatedSources(
   for (const src of sortedSources) {
     const qid = extractZhihuQuestionId(src.url);
     if (!qid || qid === primaryQid) continue;
-    pushUnique(src.title, `https://www.zhihu.com/question/${qid}`);
+    pushUnique(src.title, `https://www.zhihu.com/question/${qid}`, false);
     if (result.length >= 3) break;
   }
 
@@ -293,7 +313,8 @@ export async function generateDecisionCard(params: {
             return mergeRelatedQuestionsWithSeatedSources(
               apiItems,
               sources,
-              breakdown.sourceQuestionUrl
+              breakdown.sourceQuestionUrl,
+              breakdown
             );
           },
           seatedFallbackQuestions
@@ -618,9 +639,10 @@ export async function generateDecisionCard(params: {
 - futureLetters: Array<{ option: string, title: string, letter: string, groundedSeatLabel: string, sourceIds: string[] }>（恰好 2 条「一线亲历者代表性提醒」，分别对应前 2 个核心立场；70-105 字，严格忠实 seatEvidence 知乎原帖，绝不编造原帖未提及的数值，sourceIds 只能填 seatEvidence 中存在的 sourceId）
 - nextStepActions: string[]（2-3条低成本核查一手信源或延伸阅读的具体行动，每条≤32字，呼应 testedShocks 若有）`
       : `你是刘看山，请根据圆桌讨论与 seatEvidence 生成「个人决策卡」后半部分 JSON（仅输出以下 2 个字段）：
+严格约束：所有内容必须紧扣用户的核心议题（dilemma）与两个核心备选路径（options[0]、options[1]）。如果某位答主原帖里顺带提到了与用户议题无关的副业/兼职/建站教程等枝节，严禁把这些跑题细节塞进行动清单或时间胶囊里！
 字段：
-- futureLetters: Array<{ option: string, title: string, letter: string, groundedSeatLabel: string, sourceIds: string[] }>（恰好 2 条「过来人时间胶囊 · 回望提醒」，分别对应前 2 个备选路径。严禁假扮“未来的用户本人”！以对应席位知乎过来人的坦诚口吻写 70-105 字，交代回到当年最想提醒后来者的 1 件事，忌模板收尾，绝不编造原帖未提及的数值，sourceIds 只能填 seatEvidence 中存在的 sourceId）
-- nextStepActions: string[]（2-3条今晚花15分钟就能立刻做的低成本验证行动，每条≤32字，呼应 userContext 与 testedShocks 若有）`;
+- futureLetters: Array<{ option: string, title: string, letter: string, groundedSeatLabel: string, sourceIds: string[] }>（恰好 2 条「过来人时间胶囊 · 回望提醒」，分别严格对应 options[0] 与 options[1]。严禁假扮“未来的用户本人”！优先挑选立场最贴合该路径的席位答主口吻写 70-105 字，交代回到当年最想提醒后来者的 1 件事，忌模板收尾，绝不编造原帖未提及的数值，sourceIds 只能填 seatEvidence 中存在的 sourceId）
+- nextStepActions: string[]（2-3条今晚花15分钟就能立刻做、且直接服务于权衡 options[0] vs options[1] 的低成本验证行动，每条≤32字，呼应 userContext 与 testedShocks 若有，严禁出现与用户议题无关的技能教程或兼职动作）`;
 
     const runSingleCallFallback = (): Promise<Partial<DecisionCard>> =>
       llm.completeJson<Partial<DecisionCard>>(

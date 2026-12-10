@@ -303,7 +303,6 @@ export function SourceDialog({
                   : "来源：知乎站内回答"}
             </span>
             {current.commentCount > 0 && <span>评论：{current.commentCount}</span>}
-            <span className="font-mono text-[11px] text-[#8590A6]">{current.sourceId}</span>
           </div>
 
           {audit && (

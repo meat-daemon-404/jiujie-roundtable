@@ -205,25 +205,95 @@ export async function conveneRoundtable(
         ? options.preFetchedQueries.map((q) => q.trim()).filter(Boolean)
         : []
     );
-    const hasRichPreFetched = allItems.length >= 6;
-    if ((directRecords.length < 8 || directIsOneSided) && !hasRichPreFetched) {
+    // Helper: check whether a candidate pool has at least 1 distinctive match for an option
+    // (using option-specific CJK bigrams / ASCII tokens that aren't shared with the rival option).
+    const STOP_BIGRAMS = new Set(["继续", "现在", "选择", "直接", "还是", "不要", "应该", "是否", "考虑", "准备"]);
+    const extractDistinctiveTokens = (opt: string, otherOpts: string[]): string[] => {
+      const otherText = otherOpts.join(" ").toLowerCase();
+      const tokens: string[] = [];
+      const cjk = opt.replace(/[^\u4e00-\u9fa5]/g, "");
+      for (let i = 0; i < cjk.length - 1; i++) {
+        const bg = cjk.slice(i, i + 2);
+        if (!STOP_BIGRAMS.has(bg) && !otherText.includes(bg)) {
+          tokens.push(bg);
+        }
+      }
+      const ascii = opt.toLowerCase().match(/[a-z0-9]{3,}/g) ?? [];
+      for (const tok of ascii) {
+        if (!otherText.includes(tok)) tokens.push(tok);
+      }
+      return tokens;
+    };
+    const countDistinctiveHits = (
+      texts: Array<{ chosenOption?: string; text: string }>,
+      opt: string,
+      otherOpts: string[]
+    ): number => {
+      const optLower = opt.toLowerCase();
+      const distinctive = extractDistinctiveTokens(opt, otherOpts);
+      let hits = 0;
+      for (const entry of texts) {
+        if (entry.chosenOption === opt) {
+          hits += 1;
+          continue;
+        }
+        const hay = entry.text.toLowerCase();
+        if (hay.includes(optLower) || distinctive.some((t) => hay.includes(t))) {
+          hits += 1;
+        }
+      }
+      return hits;
+    };
+
+    // Always verify pre-fetched speculative items cover BOTH sides of a two-sided dilemma.
+    // Never let a single-side speculative search skip LLM-crafted opposing search queries!
+    const preTexts = allItems.map((it) => ({
+      text: `${it.Title ?? ""} ${it.ContentText ?? ""}`,
+    }));
+    const missingPreOption =
+      allItems.length > 0 && breakdown.options.length >= 2
+        ? breakdown.options
+            .slice(0, 2)
+            .find((opt, i) =>
+              countDistinctiveHits(
+                preTexts,
+                opt,
+                breakdown.options.filter((_, j) => j !== i)
+              ) === 0
+            )
+        : undefined;
+    const hasBalancedPreFetched = allItems.length >= 6 && !missingPreOption;
+
+    if ((directRecords.length < 8 || directIsOneSided) && !hasBalancedPreFetched) {
       // 2 high-signal search queries yield ~20 real Zhihu posts — overlap network RTT while global pacer protects QPS
       const rawQueries = breakdown.searchQueries.filter((q) => typeof q === "string" && q.trim());
       const fallbackQuery = breakdown.summary.trim().slice(0, 24);
       const opposingQuery = missingDirectOption
         ? `${missingDirectOption} ${breakdown.topicKind === "public_debate" ? "一线观点" : "过来人 经历"}`.slice(0, 40)
-        : "";
+        : missingPreOption
+          ? `${missingPreOption} ${breakdown.topicKind === "public_debate" ? "真实观点" : "过来人 经历"}`.slice(0, 40)
+          : "";
       const baseQueries =
         directIsOneSided && opposingQuery
           ? [opposingQuery]
-          : rawQueries.length > 0
-            ? rawQueries
-            : fallbackQuery
-              ? [fallbackQuery]
-              : [];
+          : missingPreOption && opposingQuery
+            ? [
+                ...rawQueries.filter((q) =>
+                  extractDistinctiveTokens(
+                    missingPreOption,
+                    breakdown.options.filter((o) => o !== missingPreOption)
+                  ).some((t) => q.toLowerCase().includes(t))
+                ),
+                opposingQuery,
+              ]
+            : rawQueries.length > 0
+              ? rawQueries
+              : fallbackQuery
+                ? [fallbackQuery]
+                : [];
       const queries = baseQueries
         .filter((q) => !triedQueries.has(q.trim()))
-        .slice(0, usedDirectQuestionUrl ? 1 : allItems.length > 0 ? 1 : 2);
+        .slice(0, usedDirectQuestionUrl || missingPreOption ? 1 : allItems.length > 0 ? 1 : 2);
       queries.forEach((q) => triedQueries.add(q.trim()));
       const settled = await Promise.allSettled(
         queries.map((q) =>
@@ -262,12 +332,16 @@ export async function conveneRoundtable(
           if (seenCanonicalUrls.has(urlKey)) continue;
           seenCanonicalUrls.add(urlKey);
         }
-        const adjustedRecord = isLowVoteZhuanlan(r)
-          ? {
-              ...r,
-              credibilityScore: Number(Math.max(0.05, r.credibilityScore - 0.45).toFixed(3)),
-            }
-          : r;
+        const isUltraStale =
+          typeof r.source.mentionedYear === "number" && r.source.mentionedYear <= 2017;
+        const penalty = (isLowVoteZhuanlan(r) ? 0.45 : 0) + (isUltraStale ? 0.22 : 0);
+        const adjustedRecord =
+          penalty > 0
+            ? {
+                ...r,
+                credibilityScore: Number(Math.max(0.05, r.credibilityScore - penalty).toFixed(3)),
+              }
+            : r;
         mergedMap.set(r.sourceId, adjustedRecord);
       }
       const candidates = Array.from(mergedMap.values());
@@ -382,6 +456,42 @@ export async function conveneRoundtable(
             }
           } catch {
             // Keep existing search candidates cleanly on error
+          }
+        }
+      }
+    }
+
+    // Post-authority two-sided balance guard: if a rich candidate pool (>=3 posts) still completely
+    // misses one side of an A-vs-B dilemma, run 1 targeted search for the missing option.
+    if (breakdown.options.length >= 2 && validCandidates.length >= 3 && !hitRateLimit) {
+      const candidateTexts = validCandidates.map((c) => ({
+        chosenOption: c.chosenOption,
+        text: `${c.source.title} ${c.quote}`,
+      }));
+      const missingSide = breakdown.options
+        .slice(0, 2)
+        .find((opt, i) =>
+          countDistinctiveHits(
+            candidateTexts,
+            opt,
+            breakdown.options.filter((_, j) => j !== i)
+          ) === 0
+        );
+      if (missingSide) {
+        const suffix = breakdown.topicKind === "public_debate" ? "一线观点" : "过来人 真实体验";
+        const balanceQuery = `${missingSide} ${suffix}`.slice(0, 40).trim();
+        if (balanceQuery && !triedQueries.has(balanceQuery)) {
+          triedQueries.add(balanceQuery);
+          try {
+            const balanced = options?.signal
+              ? await zhihu.zhihuSearch(balanceQuery, 10, options.signal)
+              : await zhihu.zhihuSearch(balanceQuery, 10);
+            if (Array.isArray(balanced?.Items) && balanced.Items.length > 0) {
+              allItems.push(...balanced.Items);
+              validCandidates = collectValidCandidates(allItems);
+            }
+          } catch {
+            // Keep existing candidates cleanly
           }
         }
       }
