@@ -153,7 +153,8 @@ export class LlmClient {
 
   constructor(options: LlmClientOptions = {}) {
     const rt = options.rt ?? getActiveRuntimeContext();
-    this.fetchImpl = options.fetchImpl ?? fetch;
+    this.fetchImpl =
+      options.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
     const useSharedCircuit = options.sharedCircuitBreaker ?? options.fetchImpl === undefined;
     this.circuitMap = useSharedCircuit
       ? getGlobalCircuitMap()
@@ -324,7 +325,8 @@ export class LlmClient {
       body.response_format = { type: "json_object" };
     }
 
-    const resp = await this.fetchImpl(`${ep.baseUrl}/chat/completions`, {
+    const fetchFn = this.fetchImpl;
+    const resp = await fetchFn(`${ep.baseUrl}/chat/completions`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${ep.apiKey}`,
@@ -579,7 +581,8 @@ export class LlmClient {
             ttftCtrl?.signal
           );
 
-          const candidate = await this.fetchImpl(`${ep.baseUrl}/chat/completions`, {
+          const fetchFn = this.fetchImpl;
+          const candidate = await fetchFn(`${ep.baseUrl}/chat/completions`, {
             method: "POST",
             headers: {
               Authorization: `Bearer ${ep.apiKey}`,

@@ -254,7 +254,7 @@ export function parseZhihuUserLossless(rawJson: string): ZhihuUserProfile | null
 export async function exchangeAuthorizationCode(
   config: ZhihuOAuthConfig,
   authorizationCode: string,
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = (input, init) => globalThis.fetch(input, init)
 ): Promise<{ accessToken: string; expiresInSec: number }> {
   const form = new URLSearchParams();
   form.set("app_id", config.appId);
@@ -312,7 +312,7 @@ export async function exchangeAuthorizationCode(
 
 export async function fetchZhihuUserProfile(
   accessToken: string,
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = (input, init) => globalThis.fetch(input, init)
 ): Promise<ZhihuUserProfile> {
   const resp = await fetchImpl(USER_URL, {
     method: "GET",

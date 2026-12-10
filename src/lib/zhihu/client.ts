@@ -174,7 +174,8 @@ export class ZhihuClient {
     this.rt = options.rt ?? getActiveRuntimeContext();
     this.accessSecret =
       options.accessSecret ?? getRuntimeEnv("ZHIHU_ACCESS_SECRET", this.rt) ?? "";
-    this.fetchImpl = options.fetchImpl ?? fetch;
+    this.fetchImpl =
+      options.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
   }
 
   get isConfigured(): boolean {
@@ -209,7 +210,8 @@ export class ZhihuClient {
 
     await waitForZhihuSlot(signal);
 
-    const resp = await this.fetchImpl(url.toString(), {
+    const fetchFn = this.fetchImpl;
+    const resp = await fetchFn(url.toString(), {
       method: "GET",
       headers: this.buildHeaders(),
       signal: buildZhihuSignal(signal, 10_000),
@@ -423,7 +425,8 @@ export class ZhihuClient {
       async (sharedSignal) => {
         await waitForZhihuSlot(sharedSignal);
         const url = new URL("/v1/chat/completions", ZHIHU_BASE_URL);
-        const resp = await this.fetchImpl(url.toString(), {
+        const fetchFn = this.fetchImpl;
+        const resp = await fetchFn(url.toString(), {
           method: "POST",
           headers: this.buildHeaders(),
           body: JSON.stringify({ model, messages, stream: false }),
