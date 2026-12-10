@@ -28,7 +28,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/components/ToastHost";
 import { MESSAGES } from "@/lib/i18n/messages";
 import { encodeSharedCardUrl } from "@/lib/roundtable/card-share";
 import { copyTextToClipboard } from "@/lib/roundtable/clipboard";
@@ -155,6 +155,8 @@ export function DecisionCardView({
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const insightsTabRef = useRef<HTMLButtonElement | null>(null);
   const sourcesTabRef = useRef<HTMLButtonElement | null>(null);
+  const posterCloseBtnRef = useRef<HTMLButtonElement | null>(null);
+  const posterTriggerFocusRef = useRef<HTMLElement | null>(null);
   const t = MESSAGES;
 
   useEffect(() => {
@@ -162,6 +164,35 @@ export function DecisionCardView({
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
     };
   }, []);
+
+  // Accessible poster preview modal: Escape key handler, focus management & body scroll-lock
+  useEffect(() => {
+    if (!posterPreviewUrl) return;
+    posterTriggerFocusRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    posterCloseBtnRef.current?.focus();
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        setPosterPreviewUrl(null);
+      } else if (event.key === "Tab") {
+        // Only the close button is focusable inside the modal; keep focus trapped cleanly
+        event.preventDefault();
+        posterCloseBtnRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+      document.body.style.overflow = prevOverflow;
+      posterTriggerFocusRef.current?.focus();
+      posterTriggerFocusRef.current = null;
+    };
+  }, [posterPreviewUrl]);
 
   const handleSavePng = async () => {
     try {
@@ -521,7 +552,7 @@ export function DecisionCardView({
             <div className="flex items-center gap-3.5">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src="/assets/kanshan/dribble.gif"
+                src="/assets/kanshan/dribble.webp"
                 alt="刘看山正在整理决策卡"
                 width={48}
                 height={48}
@@ -943,6 +974,7 @@ export function DecisionCardView({
               长按下方海报即可保存到手机相册
             </span>
             <button
+              ref={posterCloseBtnRef}
               type="button"
               aria-label="关闭海报预览"
               onClick={() => setPosterPreviewUrl(null)}

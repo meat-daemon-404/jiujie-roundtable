@@ -10,6 +10,70 @@ import path from "node:path";
 const ROOT = process.cwd();
 const ENV_LOCAL = path.join(ROOT, ".env.local");
 const OUT_PATH = path.join(ROOT, "data", "presets", "starters.json");
+const META_PATH = path.join(ROOT, "src", "lib", "roundtable", "presets-meta.ts");
+const FEATURED_PREVIEW_IDS = ["ky-vs-work", "bigtech-vs-soe", "sz-vs-hometown"];
+
+/**
+ * Verifies that `src/lib/roundtable/presets-meta.ts` stays in sync with
+ * `data/presets/starters.json` (all starter IDs, titles, prompts, and featured seat labels/votes).
+ */
+function verifyPresetsMetaSync() {
+  if (!fs.existsSync(OUT_PATH)) {
+    throw new Error(`Missing ${path.relative(ROOT, OUT_PATH)}`);
+  }
+  if (!fs.existsSync(META_PATH)) {
+    throw new Error(`Missing ${path.relative(ROOT, META_PATH)}`);
+  }
+  const packs = JSON.parse(fs.readFileSync(OUT_PATH, "utf8"));
+  const metaSrc = fs.readFileSync(META_PATH, "utf8");
+  const errors = [];
+
+  if (!Array.isArray(packs) || packs.length === 0) {
+    throw new Error("data/presets/starters.json must contain a non-empty array");
+  }
+
+  for (const pack of packs) {
+    if (!metaSrc.includes(`id: "${pack.id}"`)) {
+      errors.push(`presets-meta.ts missing starter id "${pack.id}"`);
+    }
+    if (!metaSrc.includes(`title: ${JSON.stringify(pack.title)}`)) {
+      errors.push(`presets-meta.ts title mismatch for "${pack.id}"`);
+    }
+    if (!metaSrc.includes(`prompt: ${JSON.stringify(pack.rawInput)}`)) {
+      errors.push(`presets-meta.ts prompt mismatch for "${pack.id}"`);
+    }
+  }
+
+  for (const featuredId of FEATURED_PREVIEW_IDS) {
+    const pack = packs.find((p) => p.id === featuredId);
+    if (!pack) {
+      errors.push(`starters.json missing featured preset "${featuredId}"`);
+      continue;
+    }
+    if (!metaSrc.includes(`"${featuredId}": {`)) {
+      errors.push(`presets-meta.ts FEATURED_PRESET_PREVIEWS missing "${featuredId}"`);
+      continue;
+    }
+    for (const seat of (pack.seats || []).slice(0, 4)) {
+      if (!metaSrc.includes(`label: ${JSON.stringify(seat.label)}`)) {
+        errors.push(`presets-meta.ts missing featured seat label "${seat.label}" for "${featuredId}"`);
+      }
+      const firstExp = seat.experiences?.[0];
+      if (firstExp?.source?.voteUpCount !== undefined) {
+        if (!metaSrc.includes(`voteUpCount: ${firstExp.source.voteUpCount}`)) {
+          errors.push(
+            `presets-meta.ts voteUpCount mismatch (${firstExp.source.voteUpCount}) for "${featuredId}/${seat.seatId}"`
+          );
+        }
+      }
+    }
+  }
+
+  if (errors.length > 0) {
+    throw new Error(`presets-meta.ts out of sync with starters.json:\n- ${errors.join("\n- ")}`);
+  }
+  console.log(`✅ presets-meta.ts verified in sync with ${packs.length} presets in starters.json`);
+}
 
 function loadEnvLocal() {
   if (!fs.existsSync(ENV_LOCAL)) return;
@@ -163,6 +227,10 @@ async function llmJson(messages) {
 }
 
 async function main() {
+  if (process.argv.includes("--verify-meta") || process.argv.includes("--check")) {
+    verifyPresetsMetaSync();
+    return;
+  }
   loadEnvLocal();
   const secret = process.env.ZHIHU_ACCESS_SECRET?.trim();
   const llmKey = process.env.LLM_API_KEY?.trim();
@@ -334,6 +402,7 @@ async function main() {
   fs.mkdirSync(path.dirname(OUT_PATH), { recursive: true });
   fs.writeFileSync(OUT_PATH, JSON.stringify(packs, null, 2), "utf8");
   console.log(`\n🎉 ${packs.length} 份真实知乎预置包已写入：${path.relative(ROOT, OUT_PATH)}`);
+  verifyPresetsMetaSync();
 }
 
 main().catch((err) => {

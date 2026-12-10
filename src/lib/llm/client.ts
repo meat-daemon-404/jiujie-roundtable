@@ -1,3 +1,5 @@
+import { getActiveRuntimeContext, getRuntimeEnv, type RuntimeContext } from "@/server/runtime";
+
 export type LlmContentPart =
   | { type: "text"; text: string }
   | { type: "image_url"; image_url: { url: string } };
@@ -19,8 +21,8 @@ export interface LlmCompletionOptions {
   jsonMode?: boolean;
   signal?: AbortSignal;
   timeoutMs?: number;
-  /** Optional override for hedged fallback delay (ms) when dual endpoints are configured. Set 0 to disable hedging. */
-  hedgeDelayMs?: number;
+  /** Optional TTFT budget (ms) before aborting primary stream and failing over to fallback. Defaults to client setting (8000ms). Set 0 to disable. */
+  streamTtftFailoverMs?: number;
 }
 
 export class LlmClientError extends Error {
@@ -36,6 +38,15 @@ export class LlmClientError extends Error {
 export interface LlmEndpointConfig {
   baseUrl: string;
   apiKey: string;
+  model?: string;
+  mainModel?: string;
+  fastModel?: string;
+  visionModel?: string;
+}
+
+interface NormalizedEndpointConfig {
+  baseUrl: string;
+  apiKey: string;
   mainModel: string;
   fastModel: string;
   visionModel?: string;
@@ -47,6 +58,10 @@ export interface LlmClientOptions {
   fetchImpl?: typeof fetch;
   /** Share circuit breaker across instances (defaults to true when using global fetch). */
   sharedCircuitBreaker?: boolean;
+  /** Default TTFT budget (ms) for streamComplete primary->fallback failover (default 8000ms). */
+  streamTtftFailoverMs?: number;
+  /** Optional RuntimeContext for Cloudflare Workers env bindings. */
+  rt?: RuntimeContext;
 }
 
 interface EndpointCircuitRecord {
@@ -56,8 +71,7 @@ interface EndpointCircuitRecord {
 
 const CIRCUIT_FAILURE_THRESHOLD = 3;
 const CIRCUIT_OPEN_MS = 30_000;
-const DEFAULT_FAST_HEDGE_DELAY_MS = 4_500;
-const DEFAULT_MAIN_HEDGE_DELAY_MS = 6_500;
+const DEFAULT_STREAM_TTFT_FAILOVER_MS = 8_000;
 
 const globalForLlmCircuit = globalThis as unknown as {
   __jiujieLlmCircuitMap?: Map<string, EndpointCircuitRecord>;
@@ -82,7 +96,7 @@ function hasImageContentParts(messages: LlmMultimodalMessage[]): boolean {
   );
 }
 
-function isLikelyTextOnlyEndpoint(ep: LlmEndpointConfig, model: string): boolean {
+function isLikelyTextOnlyEndpoint(ep: NormalizedEndpointConfig, model: string): boolean {
   if (ep.visionModel && ep.visionModel.trim().length > 0) return false;
   return (
     /(?:^|\/\/)(?:api\.)?deepseek\.com\b/i.test(ep.baseUrl) &&
@@ -90,57 +104,101 @@ function isLikelyTextOnlyEndpoint(ep: LlmEndpointConfig, model: string): boolean
   );
 }
 
+function normalizeEndpointConfig(ep: LlmEndpointConfig): NormalizedEndpointConfig {
+  const mainModel = (ep.mainModel || ep.model || "deepseek-chat").trim();
+  const fastModel = (ep.fastModel || ep.model || mainModel).trim();
+  const visionModel = ep.visionModel?.trim() || undefined;
+  return {
+    baseUrl: ep.baseUrl.replace(/\/+$/, "").trim(),
+    apiKey: ep.apiKey.trim(),
+    mainModel,
+    fastModel,
+    ...(visionModel ? { visionModel } : {}),
+  };
+}
+
+function isRetryableTransientError(err: unknown): { retryable: boolean; isRateLimit: boolean } {
+  if (err instanceof DOMException && err.name === "TimeoutError") {
+    return { retryable: false, isRateLimit: false };
+  }
+  if (err instanceof LlmClientError) {
+    if (err.status === 429) {
+      return { retryable: true, isRateLimit: true };
+    }
+    if (err.status >= 400 && err.status < 500 && err.status !== 408) {
+      return { retryable: false, isRateLimit: false };
+    }
+    return { retryable: true, isRateLimit: false };
+  }
+  return { retryable: true, isRateLimit: false };
+}
+
 interface EndpointCompletionMeta {
   content: string;
   finishReason?: string;
-  endpoint: LlmEndpointConfig;
+  endpoint: NormalizedEndpointConfig;
 }
 
 /**
  * Server-only OpenAI-compatible dual-model LLM client (non-streaming + SSE streaming)
- * with per-endpoint circuit breaking, hedged tail-latency fallback racing, and automatic
- * primary -> fallback failover for high-availability edge deployments.
+ * with per-endpoint circuit breaking, zero-double-billing sequential primary -> fallback
+ * failover, 8s stream TTFT failover, and optional Cloudflare AI Gateway base URL support.
  */
 export class LlmClient {
-  private readonly primary: LlmEndpointConfig;
-  private readonly fallback: LlmEndpointConfig | null;
+  private readonly primary: NormalizedEndpointConfig;
+  private readonly fallback: NormalizedEndpointConfig | null;
   private readonly fetchImpl: typeof fetch;
   private readonly circuitMap: Map<string, EndpointCircuitRecord>;
+  private readonly defaultStreamTtftFailoverMs: number;
 
   constructor(options: LlmClientOptions = {}) {
+    const rt = options.rt ?? getActiveRuntimeContext();
     this.fetchImpl = options.fetchImpl ?? fetch;
     const useSharedCircuit = options.sharedCircuitBreaker ?? options.fetchImpl === undefined;
     this.circuitMap = useSharedCircuit
       ? getGlobalCircuitMap()
       : new Map<string, EndpointCircuitRecord>();
+    this.defaultStreamTtftFailoverMs =
+      options.streamTtftFailoverMs ?? DEFAULT_STREAM_TTFT_FAILOVER_MS;
 
-    const primaryMain = (process.env.LLM_MODEL_MAIN || "deepseek-chat").trim();
-    const primaryVision = (process.env.LLM_MODEL_VISION || "").trim() || undefined;
-    this.primary = options.primary ?? {
-      baseUrl: (process.env.LLM_BASE_URL || "https://api.deepseek.com/v1").replace(/\/+$/, ""),
-      apiKey: (process.env.LLM_API_KEY || "").trim(),
-      mainModel: primaryMain,
-      fastModel: (process.env.LLM_MODEL_FAST || primaryMain).trim(),
-      ...(primaryVision ? { visionModel: primaryVision } : {}),
-    };
+    const gatewayBase = (getRuntimeEnv("LLM_GATEWAY_BASE_URL", rt) || "").replace(/\/+$/, "").trim();
+    const rawPrimaryBase = (
+      gatewayBase ||
+      getRuntimeEnv("LLM_BASE_URL", rt) ||
+      "https://api.deepseek.com/v1"
+    )
+      .replace(/\/+$/, "")
+      .trim();
+
+    const primaryMain = (getRuntimeEnv("LLM_MODEL_MAIN", rt) || "deepseek-chat").trim();
+    const primaryVision = (getRuntimeEnv("LLM_MODEL_VISION", rt) || "").trim() || undefined;
+    this.primary = options.primary
+      ? normalizeEndpointConfig(options.primary)
+      : {
+          baseUrl: rawPrimaryBase,
+          apiKey: (getRuntimeEnv("LLM_API_KEY", rt) || "").trim(),
+          mainModel: primaryMain,
+          fastModel: (getRuntimeEnv("LLM_MODEL_FAST", rt) || primaryMain).trim(),
+          ...(primaryVision ? { visionModel: primaryVision } : {}),
+        };
 
     if (options.fallback !== undefined) {
-      this.fallback = options.fallback;
+      this.fallback = options.fallback ? normalizeEndpointConfig(options.fallback) : null;
     } else {
-      const fbKey = (process.env.LLM_FALLBACK_API_KEY || "").trim();
-      const fbBase = (process.env.LLM_FALLBACK_BASE_URL || "").replace(/\/+$/, "").trim();
-      const fbLegacyModel = (process.env.LLM_FALLBACK_MODEL || "").trim();
+      const fbKey = (getRuntimeEnv("LLM_FALLBACK_API_KEY", rt) || "").trim();
+      const fbBase = (getRuntimeEnv("LLM_FALLBACK_BASE_URL", rt) || "").replace(/\/+$/, "").trim();
+      const fbLegacyModel = (getRuntimeEnv("LLM_FALLBACK_MODEL", rt) || "").trim();
       const fbMainModel = (
-        process.env.LLM_FALLBACK_MODEL_MAIN ||
+        getRuntimeEnv("LLM_FALLBACK_MODEL_MAIN", rt) ||
         fbLegacyModel ||
         this.primary.mainModel
       ).trim();
       const fbFastModel = (
-        process.env.LLM_FALLBACK_MODEL_FAST ||
+        getRuntimeEnv("LLM_FALLBACK_MODEL_FAST", rt) ||
         fbLegacyModel ||
         fbMainModel
       ).trim();
-      const fbVisionModel = (process.env.LLM_FALLBACK_MODEL_VISION || "").trim() || undefined;
+      const fbVisionModel = (getRuntimeEnv("LLM_FALLBACK_MODEL_VISION", rt) || "").trim() || undefined;
       this.fallback =
         fbKey && fbBase
           ? {
@@ -167,7 +225,7 @@ export class LlmClient {
   }
 
   private resolveModel(
-    ep: LlmEndpointConfig,
+    ep: NormalizedEndpointConfig,
     tier: "main" | "fast" | "vision" = "main",
     multimodal = false
   ): string {
@@ -177,27 +235,34 @@ export class LlmClient {
     return tier === "fast" ? ep.fastModel : ep.mainModel;
   }
 
-  private isCircuitOpen(ep: LlmEndpointConfig, now = Date.now()): boolean {
+  private isCircuitOpen(ep: NormalizedEndpointConfig, now = Date.now()): boolean {
     const rec = this.circuitMap.get(ep.baseUrl);
     return Boolean(rec && rec.openUntil > now);
   }
 
-  private recordEndpointSuccess(ep: LlmEndpointConfig): void {
+  private recordEndpointSuccess(ep: NormalizedEndpointConfig): void {
     const rec = this.circuitMap.get(ep.baseUrl);
     if (rec && (rec.failures > 0 || rec.openUntil > 0)) {
       this.circuitMap.set(ep.baseUrl, { failures: 0, openUntil: 0 });
     }
   }
 
-  private recordEndpointFailure(ep: LlmEndpointConfig, err: unknown): void {
+  private recordEndpointFailure(ep: NormalizedEndpointConfig, err: unknown): void {
     // Client-side 400 validation errors shouldn't trip endpoint health circuit breaker
-    if (err instanceof LlmClientError && err.status >= 400 && err.status < 500 && err.status !== 408 && err.status !== 429) {
+    if (
+      err instanceof LlmClientError &&
+      err.status >= 400 &&
+      err.status < 500 &&
+      err.status !== 408 &&
+      err.status !== 429
+    ) {
       return;
     }
     const now = Date.now();
     const prev = this.circuitMap.get(ep.baseUrl) ?? { failures: 0, openUntil: 0 };
     const failures = prev.failures + 1;
-    const openUntil = failures >= CIRCUIT_FAILURE_THRESHOLD ? now + CIRCUIT_OPEN_MS : prev.openUntil;
+    const openUntil =
+      failures >= CIRCUIT_FAILURE_THRESHOLD ? now + CIRCUIT_OPEN_MS : prev.openUntil;
     this.circuitMap.set(ep.baseUrl, { failures, openUntil });
   }
 
@@ -215,8 +280,8 @@ export class LlmClient {
   private getOrderedEndpoints(options?: {
     multimodal?: boolean;
     tier?: "main" | "fast" | "vision";
-  }): LlmEndpointConfig[] {
-    const list: LlmEndpointConfig[] = [];
+  }): NormalizedEndpointConfig[] {
+    const list: NormalizedEndpointConfig[] = [];
     if (this.primary.apiKey.length > 0) list.push(this.primary);
     if (this.fallback && this.fallback.apiKey.length > 0) list.push(this.fallback);
     if (list.length <= 1) return list;
@@ -241,7 +306,7 @@ export class LlmClient {
   }
 
   private async completeWithEndpointMeta(
-    ep: LlmEndpointConfig,
+    ep: NormalizedEndpointConfig,
     messages: LlmMultimodalMessage[],
     options: LlmCompletionOptions,
     extraSignal?: AbortSignal
@@ -316,106 +381,12 @@ export class LlmClient {
     return new DOMException("The operation was aborted.", "AbortError");
   }
 
-  private async runHedgedDualEndpoint(
-    first: LlmEndpointConfig,
-    second: LlmEndpointConfig,
-    messages: LlmMultimodalMessage[],
-    options: LlmCompletionOptions,
-    hedgeDelayMs: number
-  ): Promise<EndpointCompletionMeta> {
-    const firstCtrl = new AbortController();
-    const secondCtrl = new AbortController();
-
-    return new Promise<EndpointCompletionMeta>((resolve, reject) => {
-      let settled = false;
-      let hedgeStarted = false;
-      let firstFailed = false;
-      let secondFailed = false;
-      let lastErr: unknown;
-      let hedgeTimer: ReturnType<typeof setTimeout> | null = null;
-
-      const cleanup = () => {
-        if (hedgeTimer !== null) {
-          clearTimeout(hedgeTimer);
-          hedgeTimer = null;
-        }
-      };
-
-      const finishWin = (winner: EndpointCompletionMeta, loserCtrl: AbortController) => {
-        if (settled) return;
-        settled = true;
-        cleanup();
-        this.recordEndpointSuccess(winner.endpoint);
-        loserCtrl.abort();
-        resolve(winner);
-      };
-
-      const startSecond = () => {
-        if (settled || hedgeStarted) return;
-        if (options.signal?.aborted) {
-          settled = true;
-          cleanup();
-          reject(this.createAbortError(options.signal));
-          return;
-        }
-        hedgeStarted = true;
-        this.completeWithEndpointMeta(second, messages, options, secondCtrl.signal).then(
-          (res) => finishWin(res, firstCtrl),
-          (err) => {
-            if (settled) return;
-            if (options.signal?.aborted) {
-              settled = true;
-              cleanup();
-              firstCtrl.abort();
-              reject(err);
-              return;
-            }
-            this.recordEndpointFailure(second, err);
-            secondFailed = true;
-            lastErr = err;
-            if (firstFailed) {
-              settled = true;
-              cleanup();
-              reject(lastErr);
-            }
-          }
-        );
-      };
-
-      if (hedgeDelayMs > 0 && hedgeDelayMs < (options.timeoutMs ?? 22_000)) {
-        hedgeTimer = setTimeout(startSecond, hedgeDelayMs);
-      }
-
-      this.completeWithEndpointMeta(first, messages, options, firstCtrl.signal).then(
-        (res) => finishWin(res, secondCtrl),
-        (err) => {
-          if (settled) return;
-          if (options.signal?.aborted) {
-            settled = true;
-            cleanup();
-            secondCtrl.abort();
-            reject(err);
-            return;
-          }
-          this.recordEndpointFailure(first, err);
-          firstFailed = true;
-          lastErr = err;
-          if (hedgeTimer !== null) {
-            clearTimeout(hedgeTimer);
-            hedgeTimer = null;
-          }
-          if (!hedgeStarted) {
-            startSecond();
-          } else if (secondFailed) {
-            settled = true;
-            cleanup();
-            reject(lastErr);
-          }
-        }
-      );
-    });
-  }
-
+  /**
+   * Zero-double-billing sequential endpoint execution with circuit breaker:
+   * - Single endpoint: up to 1 retry on transient 5xx, up to 2 retries on 429.
+   * - Dual endpoints: Pass 1 tries primary -> immediate failover to fallback on error (strictly 1 call when primary succeeds).
+   *   If all endpoints failed with transient 5xx/429 in Pass 1, executes 1 retry per transient endpoint in Pass 2.
+   */
   private async completeMultimodalMeta(
     messages: LlmMultimodalMessage[],
     options: LlmCompletionOptions = {}
@@ -426,19 +397,38 @@ export class LlmClient {
       throw new LlmClientError("LLM_API_KEY is not configured", 503);
     }
 
-    // Dual-endpoint hedged racing: protects against primary tail stalls while failing over
-    // immediately on primary error and cancelling the losing request cleanly.
-    if (endpoints.length >= 2) {
-      const defaultHedge =
-        options.tier === "fast" ? DEFAULT_FAST_HEDGE_DELAY_MS : DEFAULT_MAIN_HEDGE_DELAY_MS;
-      const hedgeDelayMs = options.hedgeDelayMs ?? defaultHedge;
-      return this.runHedgedDualEndpoint(endpoints[0], endpoints[1], messages, options, hedgeDelayMs);
+    if (endpoints.length === 1) {
+      let lastErr: unknown;
+      const ep = endpoints[0];
+      const maxAttemptsPerEndpoint = 3;
+      for (let attempt = 0; attempt < maxAttemptsPerEndpoint; attempt++) {
+        try {
+          const res = await this.completeWithEndpointMeta(ep, messages, options);
+          this.recordEndpointSuccess(ep);
+          return res;
+        } catch (err) {
+          if (options.signal?.aborted) throw err;
+          this.recordEndpointFailure(ep, err);
+          lastErr = err;
+          const { retryable, isRateLimit } = isRetryableTransientError(err);
+          const maxForError = isRateLimit ? maxAttemptsPerEndpoint : 2;
+          if (!retryable || attempt >= maxForError - 1) break;
+          const backoffMs = isRateLimit ? 1100 * (attempt + 1) : 320;
+          await this.sleepWithAbort(backoffMs, options.signal);
+          if (options.signal?.aborted) {
+            throw this.createAbortError(options.signal);
+          }
+        }
+      }
+      throw lastErr;
     }
 
+    // Dual-endpoint path: Pass 1 tries each endpoint once (fast failover, zero double-billing);
+    // Pass 2 retries endpoints that hit transient 5xx/429 once if Pass 1 failed across all endpoints.
     let lastErr: unknown;
-    const ep = endpoints[0];
-    const maxAttemptsPerEndpoint = 3;
-    for (let attempt = 0; attempt < maxAttemptsPerEndpoint; attempt++) {
+    const retryCandidates: Array<{ ep: NormalizedEndpointConfig; isRateLimit: boolean }> = [];
+
+    for (const ep of endpoints) {
       try {
         const res = await this.completeWithEndpointMeta(ep, messages, options);
         this.recordEndpointSuccess(ep);
@@ -447,23 +437,30 @@ export class LlmClient {
         if (options.signal?.aborted) throw err;
         this.recordEndpointFailure(ep, err);
         lastErr = err;
-        const isRateLimit = err instanceof LlmClientError && err.status === 429;
-        const isNonRetryable4xx =
-          err instanceof LlmClientError &&
-          err.status >= 400 &&
-          err.status < 500 &&
-          err.status !== 408 &&
-          !isRateLimit;
-        const isTimeout = err instanceof DOMException && err.name === "TimeoutError";
-        const maxForError = isRateLimit ? maxAttemptsPerEndpoint : Math.min(2, maxAttemptsPerEndpoint);
-        if (isNonRetryable4xx || isTimeout || attempt >= maxForError - 1) break;
-        const backoffMs = isRateLimit ? 1100 * (attempt + 1) : 320;
-        await this.sleepWithAbort(backoffMs, options.signal);
-        if (options.signal?.aborted) {
-          throw this.createAbortError(options.signal);
+        const { retryable, isRateLimit } = isRetryableTransientError(err);
+        if (retryable) {
+          retryCandidates.push({ ep, isRateLimit });
         }
       }
     }
+
+    for (const candidate of retryCandidates) {
+      const backoffMs = candidate.isRateLimit ? 1100 : 320;
+      await this.sleepWithAbort(backoffMs, options.signal);
+      if (options.signal?.aborted) {
+        throw this.createAbortError(options.signal);
+      }
+      try {
+        const res = await this.completeWithEndpointMeta(candidate.ep, messages, options);
+        this.recordEndpointSuccess(candidate.ep);
+        return res;
+      } catch (err) {
+        if (options.signal?.aborted) throw err;
+        this.recordEndpointFailure(candidate.ep, err);
+        lastErr = err;
+      }
+    }
+
     throw lastErr;
   }
 
@@ -490,6 +487,7 @@ export class LlmClient {
 
     let lastErr: unknown;
     const streamTimeoutMs = options.timeoutMs ?? 28_000;
+    const ttftBudgetMs = options.streamTtftFailoverMs ?? this.defaultStreamTtftFailoverMs;
     const maxAttemptsPerEndpoint = endpoints.length === 1 ? 2 : 1;
 
     const extractDelta = (
@@ -530,7 +528,6 @@ export class LlmClient {
           choices?: Array<{ delta?: { content?: string | null } }>;
         };
       } catch {
-        // Ignore malformed keep-alive fragments
         return { done: false };
       }
       if (parsed && typeof parsed === "object" && parsed.error) {
@@ -545,10 +542,43 @@ export class LlmClient {
       return { done: false };
     };
 
-    for (const ep of endpoints) {
+    for (let epIndex = 0; epIndex < endpoints.length; epIndex += 1) {
+      const ep = endpoints[epIndex];
+      const hasNextEndpoint = epIndex < endpoints.length - 1;
+      const enableTtftFailover =
+        hasNextEndpoint && ttftBudgetMs > 0 && ttftBudgetMs < streamTimeoutMs;
+
       for (let attempt = 0; attempt < maxAttemptsPerEndpoint; attempt++) {
         let yieldedAny = false;
+        const ttftCtrl = enableTtftFailover ? new AbortController() : null;
+        let ttftTimer: ReturnType<typeof setTimeout> | null = null;
+        const clearTtftTimer = () => {
+          if (ttftTimer !== null) {
+            clearTimeout(ttftTimer);
+            ttftTimer = null;
+          }
+        };
+
         try {
+          if (ttftCtrl) {
+            ttftTimer = setTimeout(() => {
+              if (!yieldedAny) {
+                ttftCtrl.abort(
+                  new DOMException(
+                    `LLM stream TTFT exceeded ${ttftBudgetMs}ms`,
+                    "TimeoutError"
+                  )
+                );
+              }
+            }, ttftBudgetMs);
+          }
+
+          const fetchSignal = this.buildSignal(
+            options.signal,
+            streamTimeoutMs,
+            ttftCtrl?.signal
+          );
+
           const candidate = await this.fetchImpl(`${ep.baseUrl}/chat/completions`, {
             method: "POST",
             headers: {
@@ -562,7 +592,7 @@ export class LlmClient {
               max_tokens: options.maxTokens ?? 1000,
               stream: true,
             }),
-            signal: this.buildSignal(options.signal, streamTimeoutMs),
+            signal: fetchSignal,
             cache: "no-store",
           });
           if (!candidate.ok) {
@@ -581,10 +611,36 @@ export class LlmClient {
           let buffer = "";
           let nonDataBuffer = "";
 
+          const readNextChunk = (): Promise<ReadableStreamReadResult<Uint8Array>> => {
+            if (!ttftCtrl || yieldedAny) {
+              return reader.read();
+            }
+            if (ttftCtrl.signal.aborted) {
+              return Promise.reject(this.createAbortError(ttftCtrl.signal));
+            }
+            return new Promise<ReadableStreamReadResult<Uint8Array>>((resolve, reject) => {
+              const onAbort = () => {
+                void reader.cancel().catch(() => {});
+                reject(this.createAbortError(ttftCtrl.signal));
+              };
+              ttftCtrl.signal.addEventListener("abort", onAbort, { once: true });
+              reader.read().then(
+                (result) => {
+                  ttftCtrl.signal.removeEventListener("abort", onAbort);
+                  resolve(result);
+                },
+                (readErr) => {
+                  ttftCtrl.signal.removeEventListener("abort", onAbort);
+                  reject(readErr);
+                }
+              );
+            });
+          };
+
           try {
             let sawDone = false;
             while (true) {
-              const { done, value } = await reader.read();
+              const { done, value } = await readNextChunk();
               if (done) {
                 buffer += decoder.decode();
                 if (buffer.trim()) {
@@ -598,7 +654,10 @@ export class LlmClient {
                       break;
                     }
                     if (res.delta) {
-                      yieldedAny = true;
+                      if (!yieldedAny) {
+                        yieldedAny = true;
+                        clearTtftTimer();
+                      }
                       yield res.delta;
                     }
                   }
@@ -620,13 +679,17 @@ export class LlmClient {
                   break;
                 }
                 if (res.delta) {
-                  yieldedAny = true;
+                  if (!yieldedAny) {
+                    yieldedAny = true;
+                    clearTtftTimer();
+                  }
                   yield res.delta;
                 }
               }
               if (sawDone) break;
             }
           } finally {
+            clearTtftTimer();
             await reader.cancel().catch(() => {});
             reader.releaseLock();
           }
@@ -656,18 +719,12 @@ export class LlmClient {
           this.recordEndpointSuccess(ep);
           return;
         } catch (err) {
+          clearTtftTimer();
           if (yieldedAny || options.signal?.aborted) throw err;
           this.recordEndpointFailure(ep, err);
           lastErr = err;
-          const isRateLimit = err instanceof LlmClientError && err.status === 429;
-          const isNonRetryable4xx =
-            err instanceof LlmClientError &&
-            err.status >= 400 &&
-            err.status < 500 &&
-            err.status !== 408 &&
-            !isRateLimit;
-          const isTimeout = err instanceof DOMException && err.name === "TimeoutError";
-          if (isNonRetryable4xx || isTimeout || attempt >= maxAttemptsPerEndpoint - 1) break;
+          const { retryable, isRateLimit } = isRetryableTransientError(err);
+          if (!retryable || attempt >= maxAttemptsPerEndpoint - 1) break;
           const backoffMs = isRateLimit ? 1100 : 320;
           await this.sleepWithAbort(backoffMs, options.signal);
           if (options.signal?.aborted) {
@@ -681,28 +738,38 @@ export class LlmClient {
   }
 
   async completeJson<T>(messages: LlmMessage[], options: LlmCompletionOptions = {}): Promise<T> {
+    const invokeEndpointTracked = async (
+      ep: NormalizedEndpointConfig,
+      effectiveOptions: LlmCompletionOptions
+    ): Promise<EndpointCompletionMeta> => {
+      try {
+        const res = await this.completeWithEndpointMeta(ep, messages, effectiveOptions);
+        this.recordEndpointSuccess(ep);
+        return res;
+      } catch (err) {
+        if (!effectiveOptions.signal?.aborted) {
+          this.recordEndpointFailure(ep, err);
+        }
+        throw err;
+      }
+    };
+
     const requestJson = async (
-      ep?: LlmEndpointConfig,
+      ep?: NormalizedEndpointConfig,
       overrideOptions?: LlmCompletionOptions
     ): Promise<EndpointCompletionMeta> => {
       const effectiveOptions = overrideOptions ? { ...options, ...overrideOptions } : options;
       try {
         return ep
-          ? await this.completeWithEndpointMeta(ep, messages, { ...effectiveOptions, jsonMode: true })
+          ? await invokeEndpointTracked(ep, { ...effectiveOptions, jsonMode: true })
           : await this.completeMultimodalMeta(messages, { ...effectiveOptions, jsonMode: true });
       } catch (err) {
         if (effectiveOptions.signal?.aborted) throw err;
         // Some OpenAI-compatible gateways reject response_format=json_object with HTTP 400; retry once in plain mode.
         if (err instanceof LlmClientError && err.status === 400) {
           return ep
-            ? await this.completeWithEndpointMeta(ep, messages, {
-                ...effectiveOptions,
-                jsonMode: false,
-              })
-            : await this.completeMultimodalMeta(messages, {
-                ...effectiveOptions,
-                jsonMode: false,
-              });
+            ? await invokeEndpointTracked(ep, { ...effectiveOptions, jsonMode: false })
+            : await this.completeMultimodalMeta(messages, { ...effectiveOptions, jsonMode: false });
         }
         throw err;
       }
@@ -715,14 +782,12 @@ export class LlmClient {
       if (options.signal?.aborted || !(err instanceof SyntaxError)) {
         throw err;
       }
-      // If truncated due to max_tokens, expand token budget slightly on retry so JSON closes cleanly
       const retryOverrides: LlmCompletionOptions =
         first.finishReason === "length"
           ? {
               maxTokens: Math.min(2400, Math.round((options.maxTokens ?? 1600) * 1.35)),
             }
           : {};
-      // Never retry the exact same endpoint that just failed when a distinct second endpoint exists
       const otherEndpoint = this.getOrderedEndpoints({ tier: options.tier }).find(
         (candidate) => candidate !== first.endpoint
       );
@@ -758,6 +823,6 @@ export function parseLooseJson<T>(raw: string): T {
   }
 }
 
-export function createLlmClient(): LlmClient {
-  return new LlmClient();
+export function createLlmClient(rt?: RuntimeContext): LlmClient {
+  return new LlmClient({ rt });
 }

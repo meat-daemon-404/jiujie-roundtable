@@ -1,5 +1,9 @@
-import { edgeCacheGetValue, edgeCachePutValue } from "@/lib/cache/edge-cache";
-import { LruTtlCache } from "@/lib/cache/lru";
+import {
+  getEdgeStoreNamespaceSize,
+  loadWithEdgeStore,
+  resetEdgeStoreForTest,
+} from "@/lib/cache/edge-store";
+import { getActiveRuntimeContext, getRuntimeEnv, type RuntimeContext } from "@/server/runtime";
 import type {
   HotListData,
   QuestionAnswersData,
@@ -30,15 +34,10 @@ export class ZhihuApiError extends Error {
 export interface ZhihuClientOptions {
   accessSecret?: string;
   fetchImpl?: typeof fetch;
+  rt?: RuntimeContext;
 }
 
 interface ZhihuGlobalState {
-  searchCache: LruTtlCache<ZhihuSearchData>;
-  hotListCache: LruTtlCache<HotListData>;
-  answersCache: LruTtlCache<QuestionAnswersData>;
-  recommendCache: LruTtlCache<QuestionRecommendationData>;
-  zhidaCache: LruTtlCache<ZhidaChatResponse>;
-  inFlightRequests: Map<string, Promise<unknown>>;
   lastZhihuRequestAt: number;
 }
 
@@ -49,12 +48,6 @@ const globalForZhihu = globalThis as unknown as {
 function getZhihuState(): ZhihuGlobalState {
   if (!globalForZhihu.__jiujieZhihuClientState) {
     globalForZhihu.__jiujieZhihuClientState = {
-      searchCache: new LruTtlCache<ZhihuSearchData>(200, 30 * 60 * 1000),
-      hotListCache: new LruTtlCache<HotListData>(10, 60 * 60 * 1000),
-      answersCache: new LruTtlCache<QuestionAnswersData>(100, 30 * 60 * 1000),
-      recommendCache: new LruTtlCache<QuestionRecommendationData>(100, 30 * 60 * 1000),
-      zhidaCache: new LruTtlCache<ZhidaChatResponse>(80, 30 * 60 * 1000),
-      inFlightRequests: new Map<string, Promise<unknown>>(),
       lastZhihuRequestAt: 0,
     };
   }
@@ -62,13 +55,21 @@ function getZhihuState(): ZhihuGlobalState {
 }
 
 const EMPTY_SEARCH_TTL_MS = 2 * 60 * 1000;
-const EDGE_SEARCH_TTL_SEC = 30 * 60;
-const EDGE_EMPTY_TTL_SEC = 2 * 60;
-const EDGE_HOT_LIST_TTL_SEC = 60 * 60;
-const EDGE_ANSWERS_TTL_SEC = 30 * 60;
-const EDGE_ZHIDA_TTL_SEC = 30 * 60;
+const SEARCH_FRESH_TTL_MS = 30 * 60 * 1000;
+const HOT_LIST_FRESH_TTL_MS = 60 * 60 * 1000;
+const ANSWERS_FRESH_TTL_MS = 30 * 60 * 1000;
+const RECOMMEND_FRESH_TTL_MS = 30 * 60 * 1000;
+const ZHIDA_FRESH_TTL_MS = 30 * 60 * 1000;
+const ERROR_STALE_SHADOW_MS = 24 * 60 * 60 * 1000;
+
 const MIN_REQUEST_INTERVAL_MS = 650;
 const MAX_PACER_WAIT_MS = 8_000;
+
+const NS_SEARCH = "zhihu_search";
+const NS_HOT_LIST = "zhihu_hot_list";
+const NS_ANSWERS = "zhihu_answers";
+const NS_RECOMMEND = "zhihu_rec";
+const NS_ZHIDA = "zhihu_zhida";
 
 function createAbortError(signal?: AbortSignal): Error {
   if (signal?.reason instanceof Error) return signal.reason;
@@ -164,23 +165,15 @@ async function parseJsonSafely<T>(resp: Response, label: string): Promise<T> {
   }
 }
 
-function runSingleflight<T>(key: string, fn: () => Promise<T>): Promise<T> {
-  const { inFlightRequests } = getZhihuState();
-  const existing = inFlightRequests.get(key) as Promise<T> | undefined;
-  if (existing) return existing;
-  const promise = fn().finally(() => {
-    inFlightRequests.delete(key);
-  });
-  inFlightRequests.set(key, promise);
-  return promise;
-}
-
 export class ZhihuClient {
   private readonly accessSecret: string;
   private readonly fetchImpl: typeof fetch;
+  private readonly rt?: RuntimeContext;
 
   constructor(options: ZhihuClientOptions = {}) {
-    this.accessSecret = options.accessSecret ?? process.env.ZHIHU_ACCESS_SECRET ?? "";
+    this.rt = options.rt ?? getActiveRuntimeContext();
+    this.accessSecret =
+      options.accessSecret ?? getRuntimeEnv("ZHIHU_ACCESS_SECRET", this.rt) ?? "";
     this.fetchImpl = options.fetchImpl ?? fetch;
   }
 
@@ -255,69 +248,68 @@ export class ZhihuClient {
   }
 
   async zhihuSearch(query: string, count: number = 10, signal?: AbortSignal): Promise<ZhihuSearchData> {
-    const { searchCache } = getZhihuState();
     const normalizedQuery = query.trim();
     const clampedCount = Math.min(Math.max(1, count), 10);
     const cacheKey = `${normalizedQuery}::${clampedCount}`;
-    const cached = searchCache.get(cacheKey);
-    if (cached) return cached;
 
-    return runSingleflight(`search:${cacheKey}`, async () => {
-      const edgeHit = await edgeCacheGetValue<ZhihuSearchData>("zhihu_search", cacheKey);
-      if (edgeHit) {
-        searchCache.set(cacheKey, edgeHit);
-        return edgeHit;
+    const { value } = await loadWithEdgeStore<ZhihuSearchData>(
+      {
+        namespace: NS_SEARCH,
+        key: cacheKey,
+        freshTtlMs: SEARCH_FRESH_TTL_MS,
+        errorStaleTtlMs: ERROR_STALE_SHADOW_MS,
+        useKv: true,
+        callerSignal: signal,
+        rt: this.rt,
+        shouldCache: (data) => Boolean(data && typeof data === "object"),
+        resolveTtlMs: (data) =>
+          Array.isArray(data?.Items) && data.Items.length > 0
+            ? SEARCH_FRESH_TTL_MS
+            : EMPTY_SEARCH_TTL_MS,
+      },
+      async (sharedSignal) => {
+        const rawData = await this.getJson<ZhihuSearchData>(
+          "/api/v1/content/zhihu_search",
+          {
+            Query: normalizedQuery,
+            Count: clampedCount,
+          },
+          0,
+          sharedSignal
+        );
+        return normalizeItemsUrls(rawData);
       }
-
-      const rawData = await this.getJson<ZhihuSearchData>(
-        "/api/v1/content/zhihu_search",
-        {
-          Query: normalizedQuery,
-          Count: clampedCount,
-        },
-        0,
-        signal
-      );
-      const data = normalizeItemsUrls(rawData);
-      if (Array.isArray(data?.Items) && data.Items.length > 0) {
-        searchCache.set(cacheKey, data);
-        edgeCachePutValue("zhihu_search", cacheKey, data, EDGE_SEARCH_TTL_SEC);
-      } else if (data && typeof data === "object") {
-        // Short 2-min negative cache prevents repeated quota burn on genuinely empty queries
-        searchCache.set(cacheKey, data, EMPTY_SEARCH_TTL_MS);
-        edgeCachePutValue("zhihu_search", cacheKey, data, EDGE_EMPTY_TTL_SEC);
-      }
-      return data;
-    });
+    );
+    return value;
   }
 
   async getHotList(limit: number = 30, signal?: AbortSignal): Promise<HotListData> {
-    const { hotListCache } = getZhihuState();
     const clampedLimit = Math.min(Math.max(1, limit), 30);
     const cacheKey = `hot::${clampedLimit}`;
-    const cached = hotListCache.get(cacheKey);
-    if (cached) return cached;
 
-    return runSingleflight(`hot:${cacheKey}`, async () => {
-      const edgeHit = await edgeCacheGetValue<HotListData>("zhihu_hot_list", cacheKey);
-      if (edgeHit) {
-        hotListCache.set(cacheKey, edgeHit);
-        return edgeHit;
+    const { value } = await loadWithEdgeStore<HotListData>(
+      {
+        namespace: NS_HOT_LIST,
+        key: cacheKey,
+        freshTtlMs: HOT_LIST_FRESH_TTL_MS,
+        errorStaleTtlMs: ERROR_STALE_SHADOW_MS,
+        useKv: true,
+        l1MaxEntries: 10,
+        callerSignal: signal,
+        rt: this.rt,
+        shouldCache: (data) => Array.isArray(data?.Items) && data.Items.length > 0,
+      },
+      async (sharedSignal) => {
+        const rawData = await this.getJson<HotListData>(
+          "/api/v1/content/hot_list",
+          { Limit: clampedLimit },
+          0,
+          sharedSignal
+        );
+        return normalizeItemsUrls(rawData);
       }
-
-      const rawData = await this.getJson<HotListData>(
-        "/api/v1/content/hot_list",
-        { Limit: clampedLimit },
-        0,
-        signal
-      );
-      const data = normalizeItemsUrls(rawData);
-      if (Array.isArray(data?.Items) && data.Items.length > 0) {
-        hotListCache.set(cacheKey, data);
-        edgeCachePutValue("zhihu_hot_list", cacheKey, data, EDGE_HOT_LIST_TTL_SEC);
-      }
-      return data;
-    });
+    );
+    return value;
   }
 
   async getQuestionAnswers(
@@ -326,41 +318,41 @@ export class ZhihuClient {
     limit: number = 20,
     signal?: AbortSignal
   ): Promise<QuestionAnswersData> {
-    const { answersCache } = getZhihuState();
     const clampedOffset = Math.max(0, Math.floor(offset));
     const clampedLimit = Math.min(Math.max(1, limit), 50);
     const cacheKey = `${questionUrl}::${clampedOffset}::${clampedLimit}`;
-    const cached = answersCache.get(cacheKey);
-    if (cached) return cached;
 
-    return runSingleflight(`answers:${cacheKey}`, async () => {
-      const edgeHit = await edgeCacheGetValue<QuestionAnswersData>("zhihu_answers", cacheKey);
-      if (edgeHit) {
-        answersCache.set(cacheKey, edgeHit);
-        return edgeHit;
+    const { value } = await loadWithEdgeStore<QuestionAnswersData>(
+      {
+        namespace: NS_ANSWERS,
+        key: cacheKey,
+        freshTtlMs: ANSWERS_FRESH_TTL_MS,
+        errorStaleTtlMs: ERROR_STALE_SHADOW_MS,
+        useKv: true,
+        l1MaxEntries: 100,
+        callerSignal: signal,
+        rt: this.rt,
+        shouldCache: (data) => Boolean(data && typeof data === "object"),
+        resolveTtlMs: (data) =>
+          Array.isArray(data?.Items) && data.Items.length > 0
+            ? ANSWERS_FRESH_TTL_MS
+            : EMPTY_SEARCH_TTL_MS,
+      },
+      async (sharedSignal) => {
+        const rawData = await this.getJson<QuestionAnswersData>(
+          "/api/v1/content/question_answers",
+          {
+            QuestionUrl: questionUrl,
+            Offset: clampedOffset,
+            Limit: clampedLimit,
+          },
+          0,
+          sharedSignal
+        );
+        return normalizeItemsUrls(rawData);
       }
-
-      const rawData = await this.getJson<QuestionAnswersData>(
-        "/api/v1/content/question_answers",
-        {
-          QuestionUrl: questionUrl,
-          Offset: clampedOffset,
-          Limit: clampedLimit,
-        },
-        0,
-        signal
-      );
-      const data = normalizeItemsUrls(rawData);
-      if (Array.isArray(data?.Items) && data.Items.length > 0) {
-        answersCache.set(cacheKey, data);
-        edgeCachePutValue("zhihu_answers", cacheKey, data, EDGE_ANSWERS_TTL_SEC);
-      } else if (data && typeof data === "object") {
-        // Short 2-min negative cache prevents /analyze + /convene from double-burning quota on 0-answer questions
-        answersCache.set(cacheKey, data, EMPTY_SEARCH_TTL_MS);
-        edgeCachePutValue("zhihu_answers", cacheKey, data, EDGE_EMPTY_TTL_SEC);
-      }
-      return data;
-    });
+    );
+    return value;
   }
 
   async recommendQuestions(
@@ -368,36 +360,36 @@ export class ZhihuClient {
     count: number = 5,
     signal?: AbortSignal
   ): Promise<QuestionRecommendationData> {
-    const { recommendCache } = getZhihuState();
     const clampedCount = Math.min(Math.max(1, count), 20);
     const trimmed = (query || "").trim();
     const cacheKey = `${trimmed || "__profile__"}::${clampedCount}`;
-    const cached = recommendCache.get(cacheKey);
-    if (cached) return cached;
 
-    return runSingleflight(`rec:${cacheKey}`, async () => {
-      const edgeHit = await edgeCacheGetValue<QuestionRecommendationData>("zhihu_rec", cacheKey);
-      if (edgeHit) {
-        recommendCache.set(cacheKey, edgeHit);
-        return edgeHit;
+    const { value } = await loadWithEdgeStore<QuestionRecommendationData>(
+      {
+        namespace: NS_RECOMMEND,
+        key: cacheKey,
+        freshTtlMs: RECOMMEND_FRESH_TTL_MS,
+        errorStaleTtlMs: ERROR_STALE_SHADOW_MS,
+        useKv: true,
+        l1MaxEntries: 100,
+        callerSignal: signal,
+        rt: this.rt,
+        shouldCache: (data) => Array.isArray(data?.Items) && data.Items.length > 0,
+      },
+      async (sharedSignal) => {
+        const rawData = await this.getJson<QuestionRecommendationData>(
+          "/api/v1/user/question_recommendations",
+          {
+            Query: trimmed || undefined,
+            Count: clampedCount,
+          },
+          0,
+          sharedSignal
+        );
+        return normalizeItemsUrls(rawData);
       }
-
-      const rawData = await this.getJson<QuestionRecommendationData>(
-        "/api/v1/user/question_recommendations",
-        {
-          Query: trimmed || undefined,
-          Count: clampedCount,
-        },
-        0,
-        signal
-      );
-      const data = normalizeItemsUrls(rawData);
-      if (Array.isArray(data?.Items) && data.Items.length > 0) {
-        recommendCache.set(cacheKey, data);
-        edgeCachePutValue("zhihu_rec", cacheKey, data, EDGE_SEARCH_TTL_SEC);
-      }
-      return data;
-    });
+    );
+    return value;
   }
 
   async getQuota(apiIds?: QuotaApiId[], signal?: AbortSignal): Promise<QuotaItem[]> {
@@ -414,68 +406,67 @@ export class ZhihuClient {
     messages: ZhidaMessage[],
     signal?: AbortSignal
   ): Promise<ZhidaChatResponse> {
-    const { zhidaCache } = getZhihuState();
     const cacheKey = `${model}::${messages.map((m) => `${m.role}:${m.content.trim()}`).join("|")}`;
-    const cached = zhidaCache.get(cacheKey);
-    if (cached) return cached;
 
-    return runSingleflight(`zhida:${cacheKey}`, async () => {
-      const edgeHit = await edgeCacheGetValue<ZhidaChatResponse>("zhihu_zhida", cacheKey);
-      if (edgeHit) {
-        zhidaCache.set(cacheKey, edgeHit);
-        return edgeHit;
-      }
+    const { value } = await loadWithEdgeStore<ZhidaChatResponse>(
+      {
+        namespace: NS_ZHIDA,
+        key: cacheKey,
+        freshTtlMs: ZHIDA_FRESH_TTL_MS,
+        errorStaleTtlMs: ERROR_STALE_SHADOW_MS,
+        useKv: true,
+        l1MaxEntries: 80,
+        callerSignal: signal,
+        rt: this.rt,
+        shouldCache: (data) => Boolean(data?.choices?.[0]?.message?.content?.trim()),
+      },
+      async (sharedSignal) => {
+        await waitForZhihuSlot(sharedSignal);
+        const url = new URL("/v1/chat/completions", ZHIHU_BASE_URL);
+        const resp = await this.fetchImpl(url.toString(), {
+          method: "POST",
+          headers: this.buildHeaders(),
+          body: JSON.stringify({ model, messages, stream: false }),
+          signal: buildZhihuSignal(sharedSignal, 15_000),
+          cache: "no-store",
+        });
 
-      await waitForZhihuSlot(signal);
-      const url = new URL("/v1/chat/completions", ZHIHU_BASE_URL);
-      const resp = await this.fetchImpl(url.toString(), {
-        method: "POST",
-        headers: this.buildHeaders(),
-        body: JSON.stringify({ model, messages, stream: false }),
-        signal: buildZhihuSignal(signal, 15_000),
-        cache: "no-store",
-      });
-
-      if (!resp.ok) {
-        await resp.body?.cancel().catch(() => {});
-        if (resp.status === 429) {
-          pushBackPacer(jitteredRetryBackoffMs());
+        if (!resp.ok) {
+          await resp.body?.cancel().catch(() => {});
+          if (resp.status === 429) {
+            pushBackPacer(jitteredRetryBackoffMs());
+          }
+          throw new ZhihuApiError(
+            `Zhida HTTP error ${resp.status}`,
+            resp.status,
+            resp.status,
+            resp.status === 429
+          );
         }
-        throw new ZhihuApiError(`Zhida HTTP error ${resp.status}`, resp.status, resp.status, resp.status === 429);
-      }
 
-      const data = await parseJsonSafely<ZhidaChatResponse>(resp, "zhida");
-      if (data?.choices?.[0]?.message?.content?.trim()) {
-        zhidaCache.set(cacheKey, data);
-        edgeCachePutValue("zhihu_zhida", cacheKey, data, EDGE_ZHIDA_TTL_SEC);
+        return parseJsonSafely<ZhidaChatResponse>(resp, "zhida");
       }
-      return data;
-    });
+    );
+    return value;
   }
 }
 
-export function createZhihuClient(): ZhihuClient {
-  return new ZhihuClient();
+export function createZhihuClient(rt?: RuntimeContext): ZhihuClient {
+  return new ZhihuClient({ rt });
 }
 
 export function getZhihuCacheStats() {
-  const state = getZhihuState();
   return {
-    searchEntries: state.searchCache.size,
-    hotListEntries: state.hotListCache.size,
-    answersEntries: state.answersCache.size,
-    recommendEntries: state.recommendCache.size,
-    zhidaEntries: state.zhidaCache.size,
+    searchEntries: getEdgeStoreNamespaceSize(NS_SEARCH),
+    hotListEntries: getEdgeStoreNamespaceSize(NS_HOT_LIST),
+    answersEntries: getEdgeStoreNamespaceSize(NS_ANSWERS),
+    recommendEntries: getEdgeStoreNamespaceSize(NS_RECOMMEND),
+    zhidaEntries: getEdgeStoreNamespaceSize(NS_ZHIDA),
   };
 }
 
 export function resetZhihuClientStateForTests(): void {
+  resetEdgeStoreForTest();
   const state = getZhihuState();
-  state.searchCache.clear();
-  state.hotListCache.clear();
-  state.answersCache.clear();
-  state.recommendCache.clear();
-  state.zhidaCache.clear();
-  state.inFlightRequests.clear();
   state.lastZhihuRequestAt = 0;
 }

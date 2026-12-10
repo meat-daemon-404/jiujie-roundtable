@@ -1,0 +1,20 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "jiujie-roundtable",
+  "main": "src/server/worker.ts",
+  "compatibility_date": "2026-03-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "assets": {
+    "directory": "./out",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "observability": {
+    "enabled": true
+  }
+  // Task 9: bind free-tier Workers KV namespace after `npx wrangler kv namespace create JIUJIE_KV`:
+  // "kv_namespaces": [
+  //   { "binding": "JIUJIE_KV", "id": "<real-namespace-id>" }
+  // ]
+}

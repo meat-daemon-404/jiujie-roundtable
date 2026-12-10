@@ -3,11 +3,11 @@
 export type KanshanMood = "wave" | "laptop" | "idle" | "sway" | "dribble";
 
 export const KANSHAN_MOOD_GIF: Record<KanshanMood, string> = {
-  wave: "/assets/kanshan/wave.gif",
-  laptop: "/assets/kanshan/laptop.gif",
-  idle: "/assets/kanshan/idle.gif",
-  sway: "/assets/kanshan/sway.gif",
-  dribble: "/assets/kanshan/dribble.gif",
+  wave: "/assets/kanshan/wave.webp",
+  laptop: "/assets/kanshan/laptop.webp",
+  idle: "/assets/kanshan/idle.webp",
+  sway: "/assets/kanshan/sway.webp",
+  dribble: "/assets/kanshan/dribble.webp",
 };
 
 const MOOD_META: Record<KanshanMood, { src: string; badge: string }> = {

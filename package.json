@@ -5,6 +5,9 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "build:cf": "node scripts/build-cf-static.mjs",
+    "deploy:cf:preview": "npx wrangler versions upload",
+    "deploy:cf": "npx wrangler deploy",
     "start": "next start",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
@@ -17,11 +20,11 @@
     "check:submit": "node scripts/pre-submit-check.mjs"
   },
   "dependencies": {
+    "hono": "^5.0.0",
     "lucide-react": "^1.84.0",
     "next": "16.4.6",
     "react": "19.3.0",
-    "react-dom": "19.3.0",
-    "sonner": "^2.0.8"
+    "react-dom": "19.3.0"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",

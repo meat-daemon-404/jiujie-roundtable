@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Check, Copy, LogIn, Sparkles, Trash2, UserRound, X } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/components/ToastHost";
 import { copyTextToClipboard } from "@/lib/roundtable/clipboard";
 import {
   AI_MEMORY_EXPORT_PROMPT,

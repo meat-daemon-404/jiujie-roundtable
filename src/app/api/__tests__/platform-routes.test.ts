@@ -1,40 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { NextRequest } from "next/server";
+import { resetEdgeStoreForTest } from "@/lib/cache/edge-store";
 import { ZhihuApiError, ZhihuClient } from "@/lib/zhihu/client";
 import {
+  clearLocalRevokedCacheForTest,
   createSession,
   OAUTH_STATE_COOKIE_NAME,
   SESSION_COOKIE_NAME,
 } from "@/lib/zhihu/oauth";
-
-const mockCookieJar = new Map<string, string>();
-const mockSetCookieCalls: Array<{ name: string; value: string; options?: Record<string, unknown> }> = [];
-const mockDeletedCookies: string[] = [];
-
-vi.mock("next/server", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("next/server")>();
-  return {
-    ...actual,
-    connection: vi.fn(async () => {}),
-  };
-});
-
-vi.mock("next/headers", () => ({
-  cookies: vi.fn(async () => ({
-    get: (name: string) => {
-      const value = mockCookieJar.get(name);
-      return value !== undefined ? { name, value } : undefined;
-    },
-    set: (name: string, value: string, options?: Record<string, unknown>) => {
-      mockCookieJar.set(name, value);
-      mockSetCookieCalls.push({ name, value, options });
-    },
-    delete: (name: string) => {
-      mockCookieJar.delete(name);
-      mockDeletedCookies.push(name);
-    },
-  })),
-}));
+import { handleAuthLogout, handleAuthMe } from "@/server/handlers/auth-zhihu";
 
 import { GET as callbackGet } from "../auth/zhihu/callback/route";
 import { GET as loginGet } from "../auth/zhihu/login/route";
@@ -43,13 +16,30 @@ import { GET as meGet } from "../auth/zhihu/me/route";
 import { GET as healthGet } from "../health/route";
 import { GET as hotDilemmasGet } from "../hot-dilemmas/route";
 
+function getSetCookies(resp: Response): string[] {
+  if (typeof resp.headers.getSetCookie === "function") {
+    return resp.headers.getSetCookie();
+  }
+  const single = resp.headers.get("set-cookie");
+  return single ? [single] : [];
+}
+
+function extractCookieValue(setCookies: string[], name: string): string | null {
+  for (const header of setCookies) {
+    const match = header.match(new RegExp(`^${name}=([^;]*)`));
+    if (match) {
+      return decodeURIComponent(match[1]);
+    }
+  }
+  return null;
+}
+
 describe("Platform API routes (OAuth, Health, Hot Dilemmas)", () => {
   const savedEnv = { ...process.env };
 
   beforeEach(() => {
-    mockCookieJar.clear();
-    mockSetCookieCalls.length = 0;
-    mockDeletedCookies.length = 0;
+    resetEdgeStoreForTest();
+    clearLocalRevokedCacheForTest();
     delete process.env.ZHIHU_OAUTH_APP_ID;
     delete process.env.ZHIHU_OAUTH_APP_KEY;
     delete process.env.ZHIHU_OAUTH_REDIRECT_URI;
@@ -58,10 +48,8 @@ describe("Platform API routes (OAuth, Health, Hot Dilemmas)", () => {
 
     const g = globalThis as unknown as {
       __jiujieHotDilemmasCooldown?: unknown;
-      __jiujieHealthQuotaState?: unknown;
     };
     g.__jiujieHotDilemmasCooldown = undefined;
-    g.__jiujieHealthQuotaState = undefined;
   });
 
   afterEach(() => {
@@ -93,11 +81,12 @@ describe("Platform API routes (OAuth, Health, Hot Dilemmas)", () => {
     expect(location).toContain("app_id=app_123");
     expect(location).toContain("redirect_uri=https%3A%2F%2Fjiujie.example%2Fapi%2Fauth%2Fzhihu%2Fcallback");
 
-    const stateCall = mockSetCookieCalls.find((c) => c.name === OAUTH_STATE_COOKIE_NAME);
-    expect(stateCall).toBeDefined();
-    expect(stateCall?.options?.httpOnly).toBe(true);
-    expect(stateCall?.options?.secure).toBe(true);
-    expect(stateCall?.options?.sameSite).toBe("lax");
+    const setCookies = getSetCookies(resp);
+    const stateHeader = setCookies.find((c) => c.startsWith(`${OAUTH_STATE_COOKIE_NAME}=`));
+    expect(stateHeader).toBeDefined();
+    expect(stateHeader).toContain("HttpOnly");
+    expect(stateHeader).toContain("Secure");
+    expect(stateHeader).toContain("SameSite=Lax");
   });
 
   it("/api/auth/zhihu/callback blocks mismatched state and succeeds with lossless 64-bit uid on valid exchange", async () => {
@@ -106,17 +95,16 @@ describe("Platform API routes (OAuth, Health, Hot Dilemmas)", () => {
     process.env.ZHIHU_OAUTH_REDIRECT_URI = "https://jiujie.example/api/auth/zhihu/callback";
 
     // 1. Mismatched state -> invalid_state
-    mockCookieJar.set(OAUTH_STATE_COOKIE_NAME, "expected_state_token");
-    const badReq = new NextRequest(
-      "https://jiujie.example/api/auth/zhihu/callback?state=wrong_token&authorization_code=code_1"
+    const badReq = new Request(
+      "https://jiujie.example/api/auth/zhihu/callback?state=wrong_token&authorization_code=code_1",
+      { headers: { cookie: `${OAUTH_STATE_COOKIE_NAME}=expected_state_token` } }
     );
     const badResp = await callbackGet(badReq);
     expect(badResp.status).toBe(307);
     expect(badResp.headers.get("location")).toBe("https://jiujie.example/?auth_error=invalid_state");
-    expect(mockDeletedCookies).toContain(OAUTH_STATE_COOKIE_NAME);
+    expect(getSetCookies(badResp).some((c) => c.startsWith(`${OAUTH_STATE_COOKIE_NAME}=;`) && c.includes("Max-Age=0"))).toBe(true);
 
     // 2. Valid state + code exchange -> HMAC session cookie + auth=ok
-    mockCookieJar.set(OAUTH_STATE_COOKIE_NAME, "valid_state_token");
     vi.spyOn(globalThis, "fetch")
       .mockResolvedValueOnce(
         new Response(
@@ -134,20 +122,28 @@ describe("Platform API routes (OAuth, Health, Hot Dilemmas)", () => {
         )
       );
 
-    const okReq = new NextRequest(
-      "https://jiujie.example/api/auth/zhihu/callback?state=valid_state_token&authorization_code=code_ok"
+    const okReq = new Request(
+      "https://jiujie.example/api/auth/zhihu/callback?state=valid_state_token&authorization_code=code_ok",
+      { headers: { cookie: `${OAUTH_STATE_COOKIE_NAME}=valid_state_token` } }
     );
     const okResp = await callbackGet(okReq);
     expect(okResp.status).toBe(307);
     expect(okResp.headers.get("location")).toBe("https://jiujie.example/?auth=ok");
 
-    const sidCookie = mockSetCookieCalls.find((c) => c.name === SESSION_COOKIE_NAME);
-    expect(sidCookie).toBeDefined();
-    expect(sidCookie?.options?.httpOnly).toBe(true);
-    expect(sidCookie?.options?.secure).toBe(true);
+    const setCookies = getSetCookies(okResp);
+    const sidHeader = setCookies.find((c) => c.startsWith(`${SESSION_COOKIE_NAME}=`));
+    expect(sidHeader).toBeDefined();
+    expect(sidHeader).toContain("HttpOnly");
+    expect(sidHeader).toContain("Secure");
+    const sidValue = extractCookieValue(setCookies, SESSION_COOKIE_NAME);
+    expect(sidValue).toBeTruthy();
 
     // Verify /me reads the issued HMAC session cookie and preserves exact 64-bit uid + HTTPS avatar
-    const meResp = await meGet();
+    const meResp = await meGet(
+      new Request("https://jiujie.example/api/auth/zhihu/me", {
+        headers: { cookie: `${SESSION_COOKIE_NAME}=${encodeURIComponent(sidValue!)}` },
+      })
+    );
     expect(meResp.status).toBe(200);
     expect(meResp.headers.get("cache-control")).toContain("no-store");
     const meJson = await meResp.json();
@@ -157,34 +153,71 @@ describe("Platform API routes (OAuth, Health, Hot Dilemmas)", () => {
     expect(meJson.user.avatarPath).toBe("https://pic1.zhimg.com/avatar.jpg");
   });
 
-  it("/api/auth/zhihu/logout blocks cross-origin CSRF (403) and clears session on same-origin POST", async () => {
-    const session = createSession(3600, {
-      uid: "12345",
-      hashId: "hash_12345",
-      fullname: "测试用户",
-      headline: "",
-      avatarPath: "",
-      gender: "0",
-      url: "https://www.zhihu.com/people/test",
-    });
-    mockCookieJar.set(SESSION_COOKIE_NAME, session.sessionId);
+  it("/api/auth/zhihu/logout blocks cross-origin CSRF (403) and revokes session cross-isolate via KV on same-origin POST", async () => {
+    const kvMap = new Map<string, string>();
+    const rt = {
+      origin: "https://jiujie.example",
+      env: { APP_SESSION_SECRET: ["cross", "isolate", "oauth", "secret"].join("-") },
+      kv: {
+        async get(k: string) {
+          return kvMap.get(k) ?? null;
+        },
+        async put(k: string, v: string) {
+          kvMap.set(k, v);
+        },
+      },
+      waitUntil: (p: Promise<unknown>) => {
+        void p;
+      },
+    };
+
+    const session = await createSession(
+      3600,
+      {
+        uid: "12345",
+        hashId: "hash_12345",
+        fullname: "测试用户",
+        headline: "",
+        avatarPath: "",
+        gender: "0",
+        url: "https://www.zhihu.com/people/test",
+      },
+      rt
+    );
+    const cookieHeader = `${SESSION_COOKIE_NAME}=${encodeURIComponent(session.sessionId)}`;
 
     const evilReq = new Request("https://jiujie.example/api/auth/zhihu/logout", {
       method: "POST",
-      headers: { host: "jiujie.example", origin: "https://attacker.example" },
+      headers: {
+        host: "jiujie.example",
+        origin: "https://attacker.example",
+        cookie: cookieHeader,
+      },
     });
     const evilResp = await logoutPost(evilReq);
     expect(evilResp.status).toBe(403);
-    expect(mockCookieJar.has(SESSION_COOKIE_NAME)).toBe(true);
 
     const goodReq = new Request("https://jiujie.example/api/auth/zhihu/logout", {
       method: "POST",
-      headers: { host: "jiujie.example", origin: "https://jiujie.example" },
+      headers: {
+        host: "jiujie.example",
+        origin: "https://jiujie.example",
+        cookie: cookieHeader,
+      },
     });
-    const goodResp = await logoutPost(goodReq);
+    const goodResp = await handleAuthLogout(goodReq, rt);
     expect(goodResp.status).toBe(200);
-    expect(mockDeletedCookies).toContain(SESSION_COOKIE_NAME);
-    expect(mockCookieJar.has(SESSION_COOKIE_NAME)).toBe(false);
+    expect(getSetCookies(goodResp).some((c) => c.startsWith(`${SESSION_COOKIE_NAME}=;`) && c.includes("Max-Age=0"))).toBe(true);
+
+    // Simulate a brand-new Worker isolate (clear RAM caches) -> /me MUST reject via KV!
+    clearLocalRevokedCacheForTest();
+    const meAfterLogout = await handleAuthMe(
+      new Request("https://jiujie.example/api/auth/zhihu/me", {
+        headers: { cookie: cookieHeader },
+      }),
+      rt
+    );
+    expect((await meAfterLogout.json()).authenticated).toBe(false);
   });
 
   it("/api/health returns no-store diagnostics and caches ?quota=1 lookups", async () => {
@@ -213,7 +246,7 @@ describe("Platform API routes (OAuth, Health, Hot Dilemmas)", () => {
     expect(quotaSpy).toHaveBeenCalledTimes(1);
   });
 
-  it("/api/hot-dilemmas enforces no-store on empty/error with 60s cooldown, and filters non-Zhihu URLs on success", async () => {
+  it("/api/hot-dilemmas enforces no-store on empty/error with 60s cooldown, caches hits, and filters non-Zhihu URLs", async () => {
     // 1. Unconfigured -> no-store
     const unconfResp = await hotDilemmasGet(new Request("http://localhost:3000/api/hot-dilemmas"));
     expect(unconfResp.status).toBe(200);
@@ -249,7 +282,13 @@ describe("Platform API routes (OAuth, Health, Hot Dilemmas)", () => {
     expect(okJson.items[0].url).toBe("https://www.zhihu.com/question/123456");
     expect(okJson.items[0].kind).toBe("choice");
 
-    // 3. Failure enters 60s cooldown so second request does NOT hammer Zhihu again
+    // Repeat call hits EdgeStore L1 cache with 0 additional Zhihu calls
+    const cachedResp = await hotDilemmasGet(new Request("http://localhost:3000/api/hot-dilemmas"));
+    expect(cachedResp.headers.get("x-edge-cache")).toBe("HIT_L1");
+    expect(hotSpy).toHaveBeenCalledTimes(1);
+
+    // 3. Cold failure enters 60s cooldown so second request does NOT hammer Zhihu again
+    resetEdgeStoreForTest();
     hotSpy.mockRejectedValueOnce(new Error("Zhihu 429"));
     const fail1 = await hotDilemmasGet(new Request("http://localhost:3000/api/hot-dilemmas"));
     expect(fail1.headers.get("cache-control")).toContain("no-store");
@@ -327,7 +366,6 @@ describe("Platform API routes (OAuth, Health, Hot Dilemmas)", () => {
     const g = globalThis as unknown as { __jiujieHotDilemmasCooldown?: { until: number } };
     expect(g.__jiujieHotDilemmasCooldown?.until).toBeGreaterThan(Date.now() + 20 * 60_000);
 
-    // Subsequent request returns immediately from cooldown without hitting Zhihu again
     const resp2 = await hotDilemmasGet(new Request("http://localhost:3000/api/hot-dilemmas"));
     expect((await resp2.json()).source).toBe("degraded");
     expect(hotSpy).toHaveBeenCalledTimes(1);

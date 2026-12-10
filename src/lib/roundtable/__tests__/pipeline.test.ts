@@ -72,13 +72,13 @@ describe("roundtable graceful degradation without API keys", () => {
     expect(chips.every((c) => c.length >= 4 && c.length <= 18 && !c.includes("…"))).toBe(true);
   });
 
-  it("recalculates live seat similarity without breaking immutable seatSignature", () => {
-    const sig = signRoundtableSeats(FALLBACK_PRESET.seats);
+  it("recalculates live seat similarity without breaking immutable seatSignature", async () => {
+    const sig = await signRoundtableSeats(FALLBACK_PRESET.seats, FALLBACK_PRESET.breakdown);
     const reScored = enrichSeatSimilarity(FALLBACK_PRESET.seats, FALLBACK_PRESET.breakdown, {
       followUpNote: "双非本科应届生，担心秋招和大厂转正压力",
       hasUserBackground: true,
     });
-    expect(verifyRoundtableSeatsSignature(reScored, sig)).toBe(true);
+    expect(await verifyRoundtableSeatsSignature(reScored, sig, FALLBACK_PRESET.breakdown)).toBe(true);
   });
 
   it("supports userContext in generateRoundtableTurns and generateDecisionCard without breaking citation or quantitative checks", async () => {
@@ -799,19 +799,22 @@ describe("conveneRoundtable and generateDecisionCard edge hardening", () => {
       topicKind: "public_debate" as const,
     };
 
-    vi.spyOn(LlmClient.prototype, "completeJson").mockResolvedValueOnce({
-      dilemmaTitle: "某行业变革多方复盘",
-      futureLetters: [
-        {
-          option: "行业长期重构",
-          title: "「行业长期重构」一线答主 · 核心判断提醒",
-          letter:
-            "据一线观察，目前年薪 200 万和裁员 80% 的现象已经非常普遍，大家务必重点关注后续走势。",
-          groundedSeatLabel: FALLBACK_PRESET.seats[0].label,
-          sourceIds: [FALLBACK_PRESET.seats[0].experiences[0].sourceId],
-        },
-      ],
-    });
+    vi.spyOn(LlmClient.prototype, "completeJson")
+      .mockResolvedValueOnce({
+        dilemmaTitle: "某行业变革多方复盘",
+      })
+      .mockResolvedValueOnce({
+        futureLetters: [
+          {
+            option: "行业长期重构",
+            title: "「行业长期重构」一线答主 · 核心判断提醒",
+            letter:
+              "据一线观察，目前年薪 200 万和裁员 80% 的现象已经非常普遍，大家务必重点关注后续走势。",
+            groundedSeatLabel: FALLBACK_PRESET.seats[0].label,
+            sourceIds: [FALLBACK_PRESET.seats[0].experiences[0].sourceId],
+          },
+        ],
+      });
 
     try {
       const cardRes = await generateDecisionCard({
@@ -847,20 +850,23 @@ describe("conveneRoundtable and generateDecisionCard edge hardening", () => {
     process.env.LLM_API_KEY = "test-llm-key";
     delete process.env.ZHIHU_ACCESS_SECRET;
 
-    vi.spyOn(LlmClient.prototype, "completeJson").mockResolvedValueOnce({
-      dilemmaTitle: "去重测试议题",
-      topFactors: ["现金流", "现金流", "成长空间"],
-      consensusPoints: ["留足备用金", "留足备用金"],
-      optionFits: [
-        { option: "考研", bestFor: "能接受延迟就业的人" },
-        { option: "考研", bestFor: "重复项应被丢弃" },
-        { option: "直接工作", bestFor: "想尽快积累现金流的人" },
-      ],
-      commonPitfalls: ["忽略沉没成本", "忽略沉没成本", "盲目跟风"],
-      unverifiedGaps: ["个人家庭兜底能力", "个人家庭兜底能力"],
-      nextStepActions: ["列出半年开销", "列出半年开销", "找前辈聊 15 分钟"],
-      hostNote: "把选择权握在手里。",
-    });
+    vi.spyOn(LlmClient.prototype, "completeJson")
+      .mockResolvedValueOnce({
+        dilemmaTitle: "去重测试议题",
+        topFactors: ["现金流", "现金流", "成长空间"],
+        consensusPoints: ["留足备用金", "留足备用金"],
+        optionFits: [
+          { option: "考研", bestFor: "能接受延迟就业的人" },
+          { option: "考研", bestFor: "重复项应被丢弃" },
+          { option: "直接工作", bestFor: "想尽快积累现金流的人" },
+        ],
+        commonPitfalls: ["忽略沉没成本", "忽略沉没成本", "盲目跟风"],
+        unverifiedGaps: ["个人家庭兜底能力", "个人家庭兜底能力"],
+        hostNote: "把选择权握在手里。",
+      })
+      .mockResolvedValueOnce({
+        nextStepActions: ["列出半年开销", "列出半年开销", "找前辈聊 15 分钟"],
+      });
 
     try {
       const cardRes = await generateDecisionCard({
@@ -1501,7 +1507,7 @@ describe("conveneRoundtable and generateDecisionCard edge hardening", () => {
     }
   });
 
-  it("forwards testedShocks into generateDecisionCard LLM prompt with 1150 maxTokens and caps slow optional Zhihu enrichments", async () => {
+  it("forwards testedShocks into parallel fast generateDecisionCard prompts and caps slow optional Zhihu enrichments", async () => {
     const prevLlm = process.env.LLM_API_KEY;
     const prevZhihu = process.env.ZHIHU_ACCESS_SECRET;
     process.env.LLM_API_KEY = "mock-llm";
@@ -1509,19 +1515,25 @@ describe("conveneRoundtable and generateDecisionCard edge hardening", () => {
 
     vi.useFakeTimers();
     let capturedUserPrompt = "";
-    let capturedMaxTokens: number | undefined;
-    vi.spyOn(LlmClient.prototype, "completeJson").mockImplementationOnce(async (messages, opts) => {
-      capturedUserPrompt = messages.find((m) => m.role === "user")?.content ?? "";
-      capturedMaxTokens = opts?.maxTokens;
-      return {
-        dilemmaTitle: "考研还是工作",
-        topFactors: ["现金流"],
-        optionFits: [{ option: "考研", bestFor: "能承受备考周期的人" }],
-        commonPitfalls: ["忽视备考突发变数"],
-        nextStepActions: ["先写下备考失利后的兜底方案"],
-        hostNote: "连最坏情况都推演过了，把决定权握在手里。",
-      };
-    });
+    const capturedTiers: Array<string | undefined> = [];
+    vi.spyOn(LlmClient.prototype, "completeJson")
+      .mockImplementationOnce(async (messages, opts) => {
+        capturedUserPrompt = messages.find((m) => m.role === "user")?.content ?? "";
+        capturedTiers.push(opts?.tier);
+        return {
+          dilemmaTitle: "考研还是工作",
+          topFactors: ["现金流"],
+          optionFits: [{ option: "考研", bestFor: "能承受备考周期的人" }],
+          commonPitfalls: ["忽视备考突发变数"],
+          hostNote: "连最坏情况都推演过了，把决定权握在手里。",
+        };
+      })
+      .mockImplementationOnce(async (_messages, opts) => {
+        capturedTiers.push(opts?.tier);
+        return {
+          nextStepActions: ["先写下备考失利后的兜底方案"],
+        };
+      });
     // Simulate hung optional Zhihu calls (never resolve) -> must resolve cleanly via timeout race!
     vi.spyOn(ZhihuClient.prototype, "recommendQuestions").mockReturnValueOnce(new Promise(() => {}));
     vi.spyOn(ZhihuClient.prototype, "askZhida").mockReturnValueOnce(new Promise(() => {}));
@@ -1545,7 +1557,7 @@ describe("conveneRoundtable and generateDecisionCard edge hardening", () => {
       await vi.advanceTimersByTimeAsync(4_600);
       const res = await cardPromise;
 
-      expect(capturedMaxTokens).toBe(1150);
+      expect(capturedTiers).toEqual(["fast", "fast"]);
       expect(capturedUserPrompt).toContain("试用期第 5 个月业务裁撤");
       expect(res.card.relatedQuestions).toEqual([
         {

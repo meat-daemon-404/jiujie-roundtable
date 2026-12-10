@@ -45,7 +45,12 @@ export const ACTIVE_SESSION_TTL_MS = 4 * 60 * 60 * 1000;
 
 let cachedRaw: string | null = null;
 let cachedParsed: ActiveRoundtableSession | null = null;
+let clearVersion = 0;
 const listeners = new Set<() => void>();
+
+export function getActiveSessionClearVersion(): number {
+  return clearVersion;
+}
 
 function notify() {
   for (const listener of listeners) listener();
@@ -301,9 +306,15 @@ export function getServerActiveSessionSnapshot(): null {
 
 export function saveActiveSession(
   session: ActiveRoundtableSessionInput,
-  options?: { notifySubscribers?: boolean }
-): void {
-  if (typeof window === "undefined") return;
+  options?: { notifySubscribers?: boolean; expectedClearVersion?: number }
+): boolean {
+  if (typeof window === "undefined") return false;
+  if (
+    options?.expectedClearVersion !== undefined &&
+    options.expectedClearVersion !== clearVersion
+  ) {
+    return false;
+  }
   const shouldNotify = options?.notifySubscribers ?? true;
   const normalized: ActiveRoundtableSession = {
     ...session,
@@ -315,7 +326,7 @@ export function saveActiveSession(
 
   try {
     const storage = window.sessionStorage;
-    if (!storage) return;
+    if (!storage) return false;
     const serialized = JSON.stringify(normalized);
     storage.setItem(ACTIVE_SESSION_STORAGE_KEY, serialized);
     cachedRaw = serialized;
@@ -323,6 +334,7 @@ export function saveActiveSession(
     if (shouldNotify) {
       notify();
     }
+    return true;
   } catch {
     // Clear stale session so quota or restricted storage failures never leave an outdated topic behind
     safeRemoveStorageItem();
@@ -331,10 +343,12 @@ export function saveActiveSession(
     if (shouldNotify) {
       notify();
     }
+    return false;
   }
 }
 
 export function clearActiveSession(): void {
+  clearVersion += 1;
   if (typeof window === "undefined") return;
   safeRemoveStorageItem();
   cachedRaw = null;

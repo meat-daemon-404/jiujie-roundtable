@@ -16,6 +16,8 @@
 # next.js
 /.next/
 /out/
+/.cf-worker-out/
+/.wrangler/
 
 # production
 /build

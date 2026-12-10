@@ -1,22 +1,24 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   buildZhihuAuthorizeUrl,
+  clearLocalRevokedCacheForTest,
   createSession,
   deleteSession,
   exchangeAuthorizationCode,
   fetchZhihuUserProfile,
   getSession,
+  getSessionVerifiedCrossIsolate,
   parseZhihuUserLossless,
   resolvePublicOrigin,
+  revokeSessionCrossIsolate,
 } from "../oauth";
 
-describe("Zhihu OAuth helpers", () => {
+describe("Zhihu OAuth Web Crypto helpers & cross-isolate KV revocation", () => {
   it("preserves 64-bit integer uid losslessly beyond Number.MAX_SAFE_INTEGER", () => {
     const raw =
       '{"uid": 969570047710216299, "hash_id": "0e4f7a", "fullname": "泽火革", "headline": "AI探索者", "avatar_path": "https://picx.zhimg.com/a.jpg", "url": "https://openapi.zhihu.com/users/969570047710216299"}';
     const user = parseZhihuUserLossless(raw);
     expect(user).not.toBeNull();
-    // Plain JSON.parse would corrupt ...6299 to ...6300; lossless parser keeps exact digits
     expect(user?.uid).toBe("969570047710216299");
     expect(user?.fullname).toBe("泽火革");
     expect(user?.hashId).toBe("0e4f7a");
@@ -79,8 +81,8 @@ describe("Zhihu OAuth helpers", () => {
     expect(profile.fullname).toBe("测试答主");
   });
 
-  it("creates, reads, and deletes stateless sessions cleanly without storing accessToken in memory", () => {
-    const sess = createSession(60, {
+  it("creates, reads, and deletes stateless sessions cleanly without storing accessToken in memory", async () => {
+    const sess = await createSession(60, {
       uid: "1",
       hashId: "h1",
       fullname: "泽火革",
@@ -89,9 +91,46 @@ describe("Zhihu OAuth helpers", () => {
       avatarPath: "",
       url: "",
     });
-    expect(getSession(sess.sessionId)?.user.fullname).toBe("泽火革");
-    deleteSession(sess.sessionId);
-    expect(getSession(sess.sessionId)).toBeNull();
+    expect((await getSession(sess.sessionId))?.user.fullname).toBe("泽火革");
+    await deleteSession(sess.sessionId);
+    expect(await getSession(sess.sessionId)).toBeNull();
+  });
+
+  it("revokes stateless sessions across isolates via RuntimeContext KV binding", async () => {
+    const kvMap = new Map<string, string>();
+    const rt = {
+      origin: "https://jiujie.scholarmatrix.cc.cd",
+      env: { APP_SESSION_SECRET: ["test", "isolated", "secret", "32b"].join("-") },
+      kv: {
+        async get(k: string) {
+          return kvMap.get(k) ?? null;
+        },
+        async put(k: string, v: string) {
+          kvMap.set(k, v);
+        },
+      },
+      waitUntil: (p: Promise<unknown>) => {
+        void p;
+      },
+    };
+    const sampleUser = {
+      uid: "777",
+      hashId: "h777",
+      fullname: "跨孤岛用户",
+      gender: "unknown",
+      headline: "",
+      avatarPath: "",
+      url: "",
+    };
+    const session = await createSession(3600, sampleUser, rt);
+    expect(await getSessionVerifiedCrossIsolate(session.sessionId, rt)).not.toBeNull();
+
+    await revokeSessionCrossIsolate(session.sessionId, rt);
+    expect(kvMap.size).toBe(1);
+
+    // Simulate a fresh Worker isolate by clearing local RAM caches while keeping KV intact
+    clearLocalRevokedCacheForTest();
+    expect(await getSessionVerifiedCrossIsolate(session.sessionId, rt)).toBeNull();
   });
 
   it("prefers public HTTPS origin from config.redirectUri when request.url binds to 0.0.0.0:3000", () => {
@@ -122,7 +161,6 @@ describe("Zhihu OAuth helpers", () => {
       });
       expect(resolvePublicOrigin(req, null)).toBe("https://jiujie.example.com");
 
-      // Without APP_PUBLIC_ORIGIN, ignores spoofed X-Forwarded-Host and normalizes 0.0.0.0 / [::] to localhost
       delete process.env.APP_PUBLIC_ORIGIN;
       expect(resolvePublicOrigin(req, null)).toBe("http://localhost:3000");
 
@@ -134,7 +172,6 @@ describe("Zhihu OAuth helpers", () => {
       });
       expect(resolvePublicOrigin(ipv6Req, null)).toBe("http://localhost:4000");
 
-      // Invalid APP_PUBLIC_ORIGIN is ignored safely
       process.env.APP_PUBLIC_ORIGIN = "javascript:alert(1)";
       expect(resolvePublicOrigin(req, null)).toBe("http://localhost:3000");
     } finally {
@@ -159,20 +196,17 @@ describe("Zhihu OAuth helpers", () => {
     }
   });
 
-  it("revokes valid stateless sessions without storing forged garbage cookies in revokedMap", () => {
+  it("revokes valid stateless sessions without storing forged garbage cookies in revokedMap", async () => {
     const globalAuth = globalThis as unknown as {
-      __jiujieAuthSessions?: Map<string, unknown>;
       __jiujieRevokedSessions?: Map<string, number>;
     };
     const revokedSizeBefore = globalAuth.__jiujieRevokedSessions?.size ?? 0;
 
-    // Arbitrary forged cookies must not pollute revokedMap
-    deleteSession("forged-garbage-cookie");
-    deleteSession("v1.eyJleHAiOjk5OTk5OTk5OTk5OTl9.bad-sig");
+    await deleteSession("forged-garbage-cookie");
+    await deleteSession("v1.eyJleHAiOjk5OTk5OTk5OTk5OTl9.bad-sig");
     expect(globalAuth.__jiujieRevokedSessions?.size ?? 0).toBe(revokedSizeBefore);
 
-    // Valid stateless session can be read and revoked cleanly via signature check
-    const sess = createSession(300, {
+    const sess = await createSession(300, {
       uid: "2",
       hashId: "h2",
       fullname: "无状态用户",
@@ -181,10 +215,10 @@ describe("Zhihu OAuth helpers", () => {
       avatarPath: "https://picx.zhimg.com/b.jpg",
       url: "https://www.zhihu.com/people/test",
     });
-    expect(getSession(sess.sessionId)?.user.fullname).toBe("无状态用户");
+    expect((await getSession(sess.sessionId))?.user.fullname).toBe("无状态用户");
 
-    deleteSession(sess.sessionId);
-    expect(getSession(sess.sessionId)).toBeNull();
+    await deleteSession(sess.sessionId);
+    expect(await getSession(sess.sessionId)).toBeNull();
     expect(globalAuth.__jiujieRevokedSessions?.size ?? 0).toBe(revokedSizeBefore + 1);
   });
 
@@ -228,15 +262,15 @@ describe("Zhihu OAuth helpers", () => {
     expect(profile.avatarPath).toBe("");
     expect(profile.url).toBe("");
 
-    // Stateless cookie truncates fullname (<=40) and headline (<=80)
-    const sess = createSession(120, profile);
-    const decoded = getSession(sess.sessionId);
+    const sess = await createSession(120, profile);
+    const decoded = await getSession(sess.sessionId);
     expect(decoded?.user.fullname.length).toBe(40);
     expect(decoded?.user.headline.length).toBe(80);
   });
 
-  it("uses a per-process ephemeral secret in production instead of the hardcoded dev fallback", () => {
+  it("uses a per-isolate ephemeral secret in production instead of hardcoded dev fallback or ZHIHU_ACCESS_SECRET", async () => {
     const prevNodeEnv = process.env.NODE_ENV;
+    const prevAppSession = process.env.APP_SESSION_SECRET;
     const prevSession = process.env.SESSION_SECRET;
     const prevOAuthKey = process.env.ZHIHU_OAUTH_APP_KEY;
     const prevRoundtable = process.env.ROUNDTABLE_SIGNING_SECRET;
@@ -246,13 +280,15 @@ describe("Zhihu OAuth helpers", () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
 
     try {
+      delete process.env.APP_SESSION_SECRET;
       delete process.env.SESSION_SECRET;
       delete process.env.ZHIHU_OAUTH_APP_KEY;
       delete process.env.ROUNDTABLE_SIGNING_SECRET;
-      delete process.env.ZHIHU_ACCESS_SECRET;
+      // Even when ZHIHU_ACCESS_SECRET is set, oauth must NOT reuse it!
+      process.env.ZHIHU_ACCESS_SECRET = ["should", "never", "be", "used"].join("-");
       (process.env as Record<string, string | undefined>).NODE_ENV = "production";
 
-      const s1 = createSession(60, {
+      const s1 = await createSession(60, {
         uid: "10",
         hashId: "h10",
         fullname: "生产用户",
@@ -261,7 +297,7 @@ describe("Zhihu OAuth helpers", () => {
         avatarPath: "",
         url: "",
       });
-      const s2 = createSession(60, {
+      const s2 = await createSession(60, {
         uid: "11",
         hashId: "h11",
         fullname: "生产用户2",
@@ -273,16 +309,18 @@ describe("Zhihu OAuth helpers", () => {
 
       expect(globalSecret.__jiujieEphemeralOAuthSecret).toMatch(/^[0-9a-f]{64}$/);
       expect(warnSpy).toHaveBeenCalledTimes(1);
-      expect(getSession(s1.sessionId)?.user.uid).toBe("10");
-      expect(getSession(s2.sessionId)?.user.uid).toBe("11");
+      expect((await getSession(s1.sessionId))?.user.uid).toBe("10");
+      expect((await getSession(s2.sessionId))?.user.uid).toBe("11");
     } finally {
       warnSpy.mockRestore();
       delete globalSecret.__jiujieEphemeralOAuthSecret;
       (process.env as Record<string, string | undefined>).NODE_ENV = prevNodeEnv;
+      if (prevAppSession !== undefined) process.env.APP_SESSION_SECRET = prevAppSession;
       if (prevSession !== undefined) process.env.SESSION_SECRET = prevSession;
       if (prevOAuthKey !== undefined) process.env.ZHIHU_OAUTH_APP_KEY = prevOAuthKey;
       if (prevRoundtable !== undefined) process.env.ROUNDTABLE_SIGNING_SECRET = prevRoundtable;
       if (prevZhihu !== undefined) process.env.ZHIHU_ACCESS_SECRET = prevZhihu;
+      else delete process.env.ZHIHU_ACCESS_SECRET;
     }
   });
 
@@ -335,7 +373,6 @@ describe("Zhihu OAuth helpers", () => {
     expect(withHashId?.uid).toBe("");
     expect(withHashId?.hashId).toBe("valid_hash");
 
-    // Verify response bodies are cancelled on !resp.ok in both token & user calls
     let tokenBodyCancelled = false;
     let userBodyCancelled = false;
     const errorFetch = vi

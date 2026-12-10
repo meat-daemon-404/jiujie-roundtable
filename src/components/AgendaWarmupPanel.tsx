@@ -84,7 +84,7 @@ export function AgendaWarmupPanel({
             {isWarmup && (
               // eslint-disable-next-line @next/next/no-img-element
               <img
-                src="/assets/kanshan/laptop.gif"
+                src="/assets/kanshan/laptop.webp"
                 alt="刘看山正在召集知乎过来人"
                 width={48}
                 height={48}

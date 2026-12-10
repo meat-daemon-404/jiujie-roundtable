@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { Check, Clock, ExternalLink, Link2, MessageSquarePlus, Search, ShieldCheck, X } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/components/ToastHost";
 import { buildAuthorFollowUpDraft } from "@/lib/roundtable/author-reply";
 import { copyTextToClipboard } from "@/lib/roundtable/clipboard";
 import {

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { LogIn, LogOut } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/components/ToastHost";
 import type { ZhihuUserProfile } from "@/lib/zhihu/oauth";
 
 export interface ZhihuAuthStatus {

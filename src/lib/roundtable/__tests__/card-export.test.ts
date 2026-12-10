@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildMinutesMarkdown, stackPosterBlocks, wrapCanvasText } from "../card-export";
 import {
   computeSafePosterScale,
+  isInlinePosterPreviewPreferred,
   MAX_POSTER_CANVAS_AREA,
   MAX_POSTER_CANVAS_DIM,
   POSTER_THEME,
@@ -347,5 +348,35 @@ describe("stackPosterBlocks", () => {
     const extremeHeight = 20_000;
     const dimCappedScale = computeSafePosterScale(900, extremeHeight, 2);
     expect(extremeHeight * dimCappedScale).toBeLessThanOrEqual(MAX_POSTER_CANVAS_DIM);
+  });
+
+  it("detects Zhihu Android WebView, WeChat, Lark, Xiaohongshu, and iOS browsers for inline long-press poster modal", () => {
+    expect(
+      isInlinePosterPreviewPreferred("Mozilla/5.0 (Linux; Android 14) ZhihuHybrid osee2unifiedRelease/10.5")
+    ).toBe(true);
+    expect(
+      isInlinePosterPreviewPreferred("Mozilla/5.0 (Linux; Android 14) MicroMessenger/8.0.48")
+    ).toBe(true);
+    expect(
+      isInlinePosterPreviewPreferred("Mozilla/5.0 (Linux; Android 14) Lark/7.12 BytedanceWebview")
+    ).toBe(true);
+    expect(
+      isInlinePosterPreviewPreferred("Mozilla/5.0 (Linux; Android 14) xhs/8.40")
+    ).toBe(true);
+    expect(
+      isInlinePosterPreviewPreferred(
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) CriOS/124.0 Mobile/15E148 Safari/604.1"
+      )
+    ).toBe(true);
+    expect(
+      isInlinePosterPreviewPreferred(
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1"
+      )
+    ).toBe(true);
+    expect(
+      isInlinePosterPreviewPreferred(
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36"
+      )
+    ).toBe(false);
   });
 });

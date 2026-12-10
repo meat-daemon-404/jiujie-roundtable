@@ -1,37 +1,29 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { resetEdgeCacheForTests } from "@/lib/cache/edge-cache";
+import { resetEdgeStoreForTest } from "@/lib/cache/edge-store";
 import { LlmClient } from "@/lib/llm/client";
 import { FALLBACK_PRESET } from "@/lib/roundtable/__tests__/fixtures";
 import { signRoundtableSeats } from "@/lib/roundtable/seat-token";
-import { clearServerRoundtableSessionsForTests } from "@/lib/roundtable/session-store";
-
-vi.mock("next/server", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("next/server")>();
-  return {
-    ...actual,
-    connection: vi.fn(async () => {}),
-  };
-});
 
 import { POST as analyzePost } from "../analyze/route";
 import { POST as cardPost } from "../card/route";
 import { POST as convenePost } from "../convene/route";
 import { POST as extractPost } from "../extract/route";
+import { POST as openPost } from "../open/route";
 import { POST as turnPost } from "../turn/route";
 
 describe("Roundtable API Route Handler HTTP boundaries", () => {
   beforeEach(() => {
-    clearServerRoundtableSessionsForTests();
-    resetEdgeCacheForTests();
+    resetEdgeStoreForTest();
   });
 
-  it("rejects cross-origin POST requests with HTTP 403 across all 5 roundtable routes", async () => {
+  it("rejects cross-origin POST requests with HTTP 403 across all 6 roundtable routes", async () => {
     const handlers = [
       { path: "/api/roundtable/analyze", fn: analyzePost },
       { path: "/api/roundtable/convene", fn: convenePost },
       { path: "/api/roundtable/turn", fn: turnPost },
       { path: "/api/roundtable/card", fn: cardPost },
       { path: "/api/roundtable/extract", fn: extractPost },
+      { path: "/api/roundtable/open", fn: openPost },
     ];
 
     for (const h of handlers) {
@@ -134,7 +126,7 @@ describe("Roundtable API Route Handler HTTP boundaries", () => {
     delete process.env.ZHIHU_ACCESS_SECRET;
 
     const signedSeats = FALLBACK_PRESET.seats.slice(0, 2);
-    const validSignature = signRoundtableSeats(signedSeats);
+    const validSignature = await signRoundtableSeats(signedSeats, FALLBACK_PRESET.breakdown);
     const tamperedSeats = signedSeats.map((s, idx) =>
       idx === 0 ? { ...s, label: "伪造席位名" } : s
     );
@@ -593,7 +585,7 @@ describe("Roundtable API Route Handler HTTP boundaries", () => {
     delete process.env.LLM_API_KEY;
 
     const signedSeats = FALLBACK_PRESET.seats.slice(0, 2);
-    const v2Sig = signRoundtableSeats(signedSeats, FALLBACK_PRESET.breakdown);
+    const v2Sig = await signRoundtableSeats(signedSeats, FALLBACK_PRESET.breakdown);
 
     try {
       // Valid v2 signature with matching breakdown -> 200
@@ -632,6 +624,52 @@ describe("Roundtable API Route Handler HTTP boundaries", () => {
         })
       );
       expect(spoofResp.status).toBe(403);
+    } finally {
+      if (prevLlm !== undefined) process.env.LLM_API_KEY = prevLlm;
+      else delete process.env.LLM_API_KEY;
+    }
+  });
+
+  it("streams SSE breakdown_ready -> seats_ready -> turns -> done via POST /api/roundtable/open and supports toneMode=warm_night on /turn", async () => {
+    const prevLlm = process.env.LLM_API_KEY;
+    delete process.env.LLM_API_KEY;
+    try {
+      const openReq = new Request("http://localhost:3000/api/roundtable/open", {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: "text/event-stream" },
+        body: JSON.stringify({
+          rawInput: "二战考研还是直接找工作？",
+          preferPresetId: "ky-vs-work",
+          toneMode: "warm_night",
+        }),
+      });
+      const openResp = await openPost(openReq);
+      expect(openResp.status).toBe(200);
+      expect(openResp.headers.get("content-type")).toContain("text/event-stream");
+      const text = await openResp.text();
+      const frames = text
+        .split(/\r?\n\r?\n/)
+        .map((c) => c.trim())
+        .filter((c) => c.startsWith("data: "))
+        .map((c) => JSON.parse(c.slice(6)) as { type: string });
+      expect(frames[0]?.type).toBe("breakdown_ready");
+      expect(frames[1]?.type).toBe("seats_ready");
+      expect(frames.at(-1)?.type).toBe("done");
+
+      const turnReq = new Request("http://localhost:3000/api/roundtable/turn", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          breakdown: FALLBACK_PRESET.breakdown,
+          presetId: FALLBACK_PRESET.id,
+          history: [],
+          userMessage: "今晚有点焦虑",
+          toneMode: "warm_night",
+          stream: false,
+        }),
+      });
+      const turnResp = await turnPost(turnReq);
+      expect(turnResp.status).toBe(200);
     } finally {
       if (prevLlm !== undefined) process.env.LLM_API_KEY = prevLlm;
       else delete process.env.LLM_API_KEY;

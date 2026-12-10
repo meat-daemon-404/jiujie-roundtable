@@ -9,6 +9,7 @@ import {
 } from "../history";
 import { sampleLeaningMilestones } from "../leaning";
 import type { DecisionCard, LeaningMilestone, SavedRoundtableRecord } from "../types";
+import { executeRoundtableOpenStream } from "../useRoundtableStream";
 import { FALLBACK_PRESET } from "./fixtures";
 
 function createMemoryStorage() {
@@ -224,5 +225,149 @@ describe("history persistence, undo restore, and quota failure handling", () => 
 
     const res = appendReturnCheckIn(saved!.id, 82);
     expect(res).toBeNull();
+  });
+});
+
+describe("executeRoundtableOpenStream fused SSE client", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("consumes breakdown_ready -> seats_ready -> turn_start/delta/done -> done and sends toneMode", async () => {
+    const encoder = new TextEncoder();
+    const events = [
+      {
+        type: "breakdown_ready",
+        breakdown: FALLBACK_PRESET.breakdown,
+        mode: "preset",
+        edgeCache: "PRESET",
+      },
+      {
+        type: "seats_ready",
+        seats: FALLBACK_PRESET.seats,
+        sources: FALLBACK_PRESET.seats.map((s) => s.experiences[0].source),
+        seatSignature: "v2.test_sig",
+        evidenceAudit: {
+          rawFetched: 4,
+          dedupOrFiltered: 0,
+          candidatesKept: 4,
+          firstPersonCount: 4,
+          seatSourceCount: 4,
+          totalVotes: 400,
+        },
+        mode: "preset_instant",
+        degraded: false,
+      },
+      {
+        type: "turn_start",
+        turnId: "h_open_1",
+        speakerType: "host",
+        speakerName: "刘看山（圆桌主持）",
+      },
+      { type: "turn_delta", turnId: "h_open_1", delta: "欢迎入座" },
+      {
+        type: "turn_done",
+        turn: {
+          turnId: "h_open_1",
+          speakerType: "host",
+          speakerName: "刘看山（圆桌主持）",
+          content: "欢迎入座纠结圆桌！",
+          citedSourceIds: [],
+        },
+      },
+      { type: "done", roundIndex: 0, mode: "llm" },
+    ];
+    const sseBody = events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join("");
+    const fetchMock = vi.fn(async () => {
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(encoder.encode(sseBody));
+          controller.close();
+        },
+      });
+      return new Response(stream, {
+        status: 200,
+        headers: { "Content-Type": "text/event-stream" },
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const dispatched: string[] = [];
+    const onBreakdownReady = vi.fn(() => true);
+    const onSeatsReady = vi.fn((ev) => ev.seats);
+
+    const res = await executeRoundtableOpenStream(
+      {
+        rawInput: "考研还是直接工作？",
+        toneMode: "warm_night",
+      },
+      1,
+      {
+        dispatch: (action) => dispatched.push(action.type),
+        sessionEpochRef: { current: 1 },
+        streamAbortRef: { current: null },
+        userContextRef: { current: "" },
+        voiceModeRef: { current: false },
+        voiceEnqueue: vi.fn(),
+        voiceStop: vi.fn(),
+        onBreakdownReady,
+        onSeatsReady,
+      }
+    );
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(String(init.body)).toneMode).toBe("warm_night");
+    expect(onBreakdownReady).toHaveBeenCalledTimes(1);
+    expect(onSeatsReady).toHaveBeenCalledTimes(1);
+    expect(res.fallbackRequired).toBeUndefined();
+    expect(res.aborted).toBe(false);
+    expect(res.turns).toHaveLength(1);
+    expect(res.turns[0].content).toBe("欢迎入座纠结圆桌！");
+    expect(dispatched).toContain("STREAM_TURN_START");
+    expect(dispatched).toContain("STREAM_END");
+  });
+
+  it("signals fallbackRequired on 404 or pre-stream network error without throwing", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("Not Found", { status: 404 }))
+    );
+
+    const res404 = await executeRoundtableOpenStream(
+      { rawInput: "考研还是直接工作？" },
+      1,
+      {
+        dispatch: vi.fn(),
+        sessionEpochRef: { current: 1 },
+        streamAbortRef: { current: null },
+        userContextRef: { current: "" },
+        voiceModeRef: { current: false },
+        voiceEnqueue: vi.fn(),
+        voiceStop: vi.fn(),
+      }
+    );
+    expect(res404.fallbackRequired).toBe(true);
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new TypeError("Failed to fetch");
+      })
+    );
+    const resNetErr = await executeRoundtableOpenStream(
+      { rawInput: "考研还是直接工作？" },
+      1,
+      {
+        dispatch: vi.fn(),
+        sessionEpochRef: { current: 1 },
+        streamAbortRef: { current: null },
+        userContextRef: { current: "" },
+        voiceModeRef: { current: false },
+        voiceEnqueue: vi.fn(),
+        voiceStop: vi.fn(),
+      }
+    );
+    expect(resNetErr.fallbackRequired).toBe(true);
   });
 });

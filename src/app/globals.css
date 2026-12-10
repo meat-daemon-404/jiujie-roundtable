@@ -431,25 +431,10 @@ dialog::backdrop {
   }
 }
 
-/* High-contrast warm-charcoal Sonner toast typography & primary action button */
-[data-sonner-toast] [data-title] {
-  color: #fafafa !important;
-  font-weight: 600 !important;
-}
-
-[data-sonner-toast] [data-description] {
-  color: #d4d4d8 !important;
-}
-
-[data-sonner-toast] [data-button] {
-  background: #0066ff !important;
-  color: #ffffff !important;
-  font-weight: 600 !important;
-  border-radius: 6px !important;
-}
-
-[data-sonner-toast] [data-button]:hover {
-  background: var(--zhihu-blue-hover) !important;
+/* Turn card render optimization for long transcripts */
+.turn-card-cv {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 160px;
 }
 
 /* Warm Late-Night Companion Mode ("深夜暖聊"): cozy desk-lamp paper atmosphere, 100% WCAG contrast safe */
@@ -498,7 +483,7 @@ html.warm-night main .bg-\[\#F6F6F6\] {
   header,
   footer,
   .print-hide,
-  [data-sonner-toaster] {
+  [data-toast-host] {
     display: none !important;
   }
 

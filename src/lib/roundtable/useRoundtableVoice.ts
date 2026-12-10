@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { toast } from "sonner";
+import { toast } from "@/components/ToastHost";
 
 const CITATION_STRIP = /\[(?:来源|SRC):[A-Za-z0-9_-]+\]/g;
 const EMOJI_STRIP = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu;

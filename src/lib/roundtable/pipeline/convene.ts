@@ -1,10 +1,10 @@
 import { createLlmClient } from "@/lib/llm/client";
 import { createZhihuClient, ZhihuApiError } from "@/lib/zhihu/client";
 import type { ZhihuSearchItem } from "@/lib/zhihu/types";
+import type { RuntimeContext } from "@/server/runtime";
 import { normalizeAuthorityLevel } from "../credibility";
 import { findMatchingPreset, type PresetDilemma } from "../presets";
 import { isAllowedZhihuUrl, signRoundtableSeats } from "../seat-token";
-import { saveServerRoundtableSession } from "../session-store";
 import { enrichSeatSimilarity } from "../similarity";
 import { extractZhihuQuestionId } from "../url";
 import type {
@@ -92,13 +92,18 @@ function isPresetTopicRelevant(preset: PresetDilemma, breakdown: DilemmaBreakdow
 export async function conveneRoundtable(
   breakdown: DilemmaBreakdown,
   followUpNote?: string,
-  options?: { preferPresetId?: string; signal?: AbortSignal }
+  options?: {
+    preferPresetId?: string;
+    signal?: AbortSignal;
+    rt?: RuntimeContext;
+    preFetchedSearchItems?: ZhihuSearchItem[];
+    preFetchedQueries?: string[];
+  }
 ): Promise<{
   seats: RoundtableSeat[];
   sources: SourceReference[];
   evidenceAudit: EvidenceAudit;
   seatSignature: string;
-  sessionId: string;
   degraded: boolean;
   degradedReason?: string;
   fallbackTopicMismatch?: boolean;
@@ -110,9 +115,8 @@ export async function conveneRoundtable(
     | "preset_instant"
     | "preset_fallback";
 }> {
-  const attachAuth = (targetSeats: RoundtableSeat[]) => ({
-    seatSignature: signRoundtableSeats(targetSeats, breakdown),
-    sessionId: saveServerRoundtableSession(targetSeats, breakdown),
+  const attachAuth = async (targetSeats: RoundtableSeat[]) => ({
+    seatSignature: await signRoundtableSeats(targetSeats, breakdown, undefined, options?.rt),
   });
 
   if (options?.preferPresetId) {
@@ -129,14 +133,14 @@ export async function conveneRoundtable(
         seats: enriched,
         sources,
         evidenceAudit: audit,
-        ...attachAuth(enriched),
+        ...(await attachAuth(enriched)),
         degraded: false,
         mode: "preset_instant",
       };
     }
   }
 
-  const zhihu = createZhihuClient();
+  const zhihu = createZhihuClient(options?.rt);
 
   if (!zhihu.isConfigured) {
     const fallback = findMatchingPreset(undefined, breakdown.rawInput);
@@ -151,7 +155,7 @@ export async function conveneRoundtable(
       seats: enriched,
       sources,
       evidenceAudit: audit,
-      ...attachAuth(enriched),
+      ...(await attachAuth(enriched)),
       degraded: true,
       degradedReason: "当前为离线示例模式，展示预置真实知乎原帖圆桌供体验。",
       mode: "preset_fallback",
@@ -192,10 +196,17 @@ export async function conveneRoundtable(
         : undefined;
     const directIsOneSided = Boolean(missingDirectOption);
 
-    const allItems: ZhihuSearchItem[] = [];
+    const allItems: ZhihuSearchItem[] = Array.isArray(options?.preFetchedSearchItems)
+      ? [...options.preFetchedSearchItems]
+      : [];
     let lastSearchError: unknown = null;
-    const triedQueries = new Set<string>();
-    if (directRecords.length < 8 || directIsOneSided) {
+    const triedQueries = new Set<string>(
+      Array.isArray(options?.preFetchedQueries)
+        ? options.preFetchedQueries.map((q) => q.trim()).filter(Boolean)
+        : []
+    );
+    const hasRichPreFetched = allItems.length >= 6;
+    if ((directRecords.length < 8 || directIsOneSided) && !hasRichPreFetched) {
       // 2 high-signal search queries yield ~20 real Zhihu posts — overlap network RTT while global pacer protects QPS
       const rawQueries = breakdown.searchQueries.filter((q) => typeof q === "string" && q.trim());
       const fallbackQuery = breakdown.summary.trim().slice(0, 24);
@@ -210,7 +221,9 @@ export async function conveneRoundtable(
             : fallbackQuery
               ? [fallbackQuery]
               : [];
-      const queries = baseQueries.slice(0, usedDirectQuestionUrl ? 1 : 2);
+      const queries = baseQueries
+        .filter((q) => !triedQueries.has(q.trim()))
+        .slice(0, usedDirectQuestionUrl ? 1 : allItems.length > 0 ? 1 : 2);
       queries.forEach((q) => triedQueries.add(q.trim()));
       const settled = await Promise.allSettled(
         queries.map((q) =>
@@ -406,7 +419,7 @@ export async function conveneRoundtable(
         seats: enriched,
         sources,
         evidenceAudit: audit,
-        ...attachAuth(enriched),
+        ...(await attachAuth(enriched)),
         degraded: true,
         degradedReason: "当前检索词未命中足够的知乎回答，已切换预置真实示例供体验，建议换个更具体的说法再试。",
         ...(topicMismatch ? { fallbackTopicMismatch: true } : {}),
@@ -414,7 +427,7 @@ export async function conveneRoundtable(
       };
     }
 
-    const llm = createLlmClient();
+    const llm = createLlmClient(options?.rt);
     const isDebate = breakdown.topicKind === "public_debate";
 
     if (llm.isConfigured && ranked.length >= 2) {
@@ -554,7 +567,7 @@ export async function conveneRoundtable(
             seats: enrichedSeats,
             sources: allSources,
             evidenceAudit,
-            ...attachAuth(enrichedSeats),
+            ...(await attachAuth(enrichedSeats)),
             degraded: false,
             mode: resolvedMode,
           };
@@ -592,7 +605,7 @@ export async function conveneRoundtable(
       seats,
       sources,
       evidenceAudit,
-      ...attachAuth(seats),
+      ...(await attachAuth(seats)),
       degraded: false,
       mode: resolvedMode,
     };
@@ -612,7 +625,7 @@ export async function conveneRoundtable(
       seats: enriched,
       sources,
       evidenceAudit: audit,
-      ...attachAuth(enriched),
+      ...(await attachAuth(enriched)),
       degraded: true,
       degradedReason: isRateLimit
         ? "知乎开放平台当前触发限流或额度上限（30001），已切换预置真实示例供继续体验。"

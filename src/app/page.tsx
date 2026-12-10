@@ -1,5 +1,5 @@
-import { RoundtableWorkspace } from "@/components/RoundtableWorkspace";
+import { LandingShell } from "@/components/LandingShell";
 
 export default function HomePage() {
-  return <RoundtableWorkspace />;
+  return <LandingShell />;
 }

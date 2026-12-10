@@ -1,11 +1,15 @@
 "use client";
 
 import { useEffect, useRef, type Dispatch, type MutableRefObject } from "react";
-import { toast } from "sonner";
+import { toast } from "@/components/ToastHost";
 import type { HotDilemmaItem } from "@/components/LandingView";
 import { isKnownStarterId } from "./presets-meta";
 import type { RoundtableAction, RoundtableState } from "./roundtable-reducer";
-import { saveActiveSession, type ActiveRoundtableSessionInput } from "./session";
+import {
+  getActiveSessionClearVersion,
+  saveActiveSession,
+  type ActiveRoundtableSessionInput,
+} from "./session";
 
 const HOT_DILEMMAS_CACHE_KEY = "jiujie_hot_dilemmas_swr_v1";
 const HOT_DILEMMAS_TTL_MS = 10 * 60 * 1000;
@@ -51,6 +55,7 @@ export interface RoundtableEffectsParams {
   onInterruptStreamRef?: MutableRefObject<() => void>;
   deepLinkAppliedRef: MutableRefObject<boolean>;
   openStarterRef: MutableRefObject<(starterId: string, directConvene: boolean) => void>;
+  clearVersionRef?: MutableRefObject<number>;
   isExternalModalOpen?: boolean;
 }
 
@@ -71,6 +76,7 @@ export function useRoundtableEffects({
   onInterruptStreamRef,
   deepLinkAppliedRef,
   openStarterRef,
+  clearVersionRef,
   isExternalModalOpen = false,
 }: RoundtableEffectsParams) {
   const {
@@ -105,8 +111,13 @@ export function useRoundtableEffects({
     targetSeatId,
   } = state;
 
-  // 1. Debounced active roundtable session persistence (500ms + pagehide flush, silent self-write)
-  const pendingSessionRef = useRef<ActiveRoundtableSessionInput | null>(null);
+  // 1. Pure trailing 500ms debounced active session persistence; sync flush ONLY on pagehide / visibilitychange(hidden)
+  //    Gated by monotonic clearVersionRef + session clearVersion so clearActiveSession() never ghost-resurrects.
+  const pendingSessionRef = useRef<{
+    payload: ActiveRoundtableSessionInput;
+    clearVersion: number;
+    localClearVersion: number;
+  } | null>(null);
   useEffect(() => {
     const hasAuthHandle = Boolean(selectedStarterId || serverSessionId || seatSignature);
     if (
@@ -146,27 +157,41 @@ export function useRoundtableEffects({
       clashPair,
       dismissedBiasKeys,
     };
-    pendingSessionRef.current = payload;
+    const scheduledClearVersion = getActiveSessionClearVersion();
+    const scheduledLocalClearVersion = clearVersionRef?.current ?? 0;
+    pendingSessionRef.current = {
+      payload,
+      clearVersion: scheduledClearVersion,
+      localClearVersion: scheduledLocalClearVersion,
+    };
 
-    const flushNow = () => {
+    const flushPending = () => {
       const pending = pendingSessionRef.current;
       if (!pending) return;
       pendingSessionRef.current = null;
-      saveActiveSession(pending, { notifySubscribers: false });
+      if (
+        (clearVersionRef && clearVersionRef.current !== pending.localClearVersion) ||
+        getActiveSessionClearVersion() !== pending.clearVersion
+      ) {
+        return;
+      }
+      saveActiveSession(pending.payload, {
+        notifySubscribers: false,
+        expectedClearVersion: pending.clearVersion,
+      });
     };
 
-    const timer = setTimeout(flushNow, SESSION_SAVE_DEBOUNCE_MS);
+    const timer = setTimeout(flushPending, SESSION_SAVE_DEBOUNCE_MS);
     const onVisibilityChange = () => {
-      if (document.hidden) flushNow();
+      if (document.hidden) flushPending();
     };
-    window.addEventListener("pagehide", flushNow);
+    window.addEventListener("pagehide", flushPending);
     document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
+      // NEVER call flushPending() in effect cleanup: it defeats trailing debounce and resurrects cleared sessions.
       clearTimeout(timer);
-      window.removeEventListener("pagehide", flushNow);
+      window.removeEventListener("pagehide", flushPending);
       document.removeEventListener("visibilitychange", onVisibilityChange);
-      // Flush latest pending snapshot on unmount or before stage changes away from roundtable
-      flushNow();
     };
   }, [
     stage,
@@ -195,6 +220,7 @@ export function useRoundtableEffects({
     pendingStream,
     streamingTurnId,
     loadingText,
+    clearVersionRef,
   ]);
 
   // 2. Parse OAuth callback URL flags once on mount

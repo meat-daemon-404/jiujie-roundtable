@@ -1,5 +1,6 @@
 import { createLlmClient } from "@/lib/llm/client";
 import { createZhihuClient } from "@/lib/zhihu/client";
+import type { RuntimeContext } from "@/server/runtime";
 import { findUnsupportedQuantitativeClaims } from "../citation";
 import { isAllowedZhihuUrl } from "../seat-token";
 import { extractZhihuQuestionId } from "../url";
@@ -213,6 +214,7 @@ export async function generateDecisionCard(params: {
   resonatedPoints?: ResonatedPoint[];
   testedShocks?: ShockTestSummary[];
   userContext?: string;
+  rt?: RuntimeContext;
   signal?: AbortSignal;
 }): Promise<{ card: DecisionCard; mode: "llm" | "heuristic" }> {
   const {
@@ -224,6 +226,7 @@ export async function generateDecisionCard(params: {
     resonatedPoints = [],
     testedShocks = [],
     userContext,
+    rt,
     signal,
   } = params;
   const cleanUserContext = userContext?.trim() || undefined;
@@ -264,8 +267,8 @@ export async function generateDecisionCard(params: {
         : `你的内心指针从 ${leaning.initialValue}% 移动到了 ${leaning.currentValue}%（更靠近「${leaning.currentValue < 45 ? leaning.leftOption : leaning.currentValue > 55 ? leaning.rightOption : "折中观察"}」）`
     : undefined;
 
-  const zhihu = createZhihuClient();
-  const llm = createLlmClient();
+  const zhihu = createZhihuClient(rt);
+  const llm = createLlmClient(rt);
 
   const seatedFallbackQuestions = mergeRelatedQuestionsWithSeatedSources(
     [],
@@ -539,74 +542,162 @@ export async function generateDecisionCard(params: {
   }
 
   try {
-    const [parsed, relatedQuestions, zhidaPerspective] = await Promise.all([
+    // Deduplicate long source excerpts already cited in recent roundtable transcript
+    const recentTranscriptTurns = history.slice(-10);
+    const citedInTranscript = new Set<string>(
+      recentTranscriptTurns.flatMap((t) => (Array.isArray(t.citedSourceIds) ? t.citedSourceIds : []))
+    );
+    const seenEvidenceIds = new Set<string>();
+    const compactSeatEvidence = seats.map((s) => ({
+      label: s.label,
+      stanceTag: s.stanceTag,
+      outcomeTag: s.outcomeTag,
+      sources: s.experiences
+        .filter((e) => {
+          if (seenEvidenceIds.has(e.sourceId)) return false;
+          seenEvidenceIds.add(e.sourceId);
+          return true;
+        })
+        .map((e) => ({
+          sourceId: e.sourceId,
+          author: e.source.authorName,
+          excerpt: extractCompleteSentenceExcerpt(
+            e.quote,
+            citedInTranscript.has(e.sourceId) ? 160 : 300
+          ),
+        })),
+    }));
+
+    const sharedPayload = {
+      dilemma: breakdown.summary,
+      options: breakdown.options,
+      factors: breakdown.keyFactors,
+      ...(cleanUserContext ? { userContext: cleanUserContext } : {}),
+      leaningShiftSummary,
+      resonatedPoints: resonatedPoints.map((r) => `${r.speakerName}: ${r.excerpt}`),
+      ...(cleanTestedShocks.length > 0
+        ? {
+            testedShocks: cleanTestedShocks.map((s) => ({
+              title: s.title,
+              reactions: s.reactions.map((r) => `${r.seatLabel}: ${r.badge}`),
+            })),
+          }
+        : {}),
+      seatEvidence: compactSeatEvidence,
+      transcript: recentTranscriptTurns.map((t) => `${t.speakerName}: ${t.content}`),
+    };
+    const serializedPayload = JSON.stringify(sharedPayload);
+
+    const coreSystemPrompt = isDebate
+      ? `你是刘看山，请根据圆桌讨论生成「多方观点复盘卡」前半部分 JSON（仅输出以下核心分析字段）：
+若输入包含 userContext 或 testedShocks，请自然呼应。
+字段：
+- dilemmaTitle: string（≤24字中性议题标题）
+- topFactors: string[]（3-4个最关键争论焦点）
+- consensusPoints: string[]（1-2句正反两派都承认的事实共识底线，每条≤32字）
+- coreDivergence: string（1句话拆透核心分歧本质：哪些是已发生事实，哪些取决于判断前提，≤48字）
+- optionFits: Array<{ option: string, bestFor: string }>（每派观点成立的核心前提，bestFor ≤32字）
+- commonPitfalls: string[]（3个认知误区，每条≤32字）
+- unverifiedGaps: string[]（1-2条公开讨论仍缺口的盲区，每条≤34字）
+- hostNote: string（刘看山冷静敏锐的思辨收尾，不说教、不站队，≤50字）`
+      : `你是刘看山，请根据圆桌讨论生成「个人决策卡」前半部分 JSON（仅输出以下核心分析字段）：
+若输入包含 userContext 或 testedShocks，请重点贴合用户处境与刚压测的变数。
+字段：
+- dilemmaTitle: string（≤24字标题）
+- topFactors: string[]（3-4个最关键考量因素，按重要性排序）
+- consensusPoints: string[]（1-2句各派过来人都承认的底线共识，每条≤32字）
+- coreDivergence: string（1句话拆透核心分歧本质：客观事实 vs 个人风险/价值取舍，≤48字）
+- optionFits: Array<{ option: string, bestFor: string }>（每条路适合什么人，bestFor ≤32字，点出具体约束）
+- commonPitfalls: string[]（过来人最常提到的3个坑，每条≤32字）
+- unverifiedGaps: string[]（1-2条过来人与AI都替你核实不了的个人盲区，每条≤34字）
+- hostNote: string（刘看山温暖敏锐克制的收尾，不说教、不替用户拍板，≤50字）`;
+
+    const actionSystemPrompt = isDebate
+      ? `你是刘看山，请根据圆桌讨论与 seatEvidence 生成「多方观点复盘卡」后半部分 JSON（仅输出以下 2 个字段）：
+字段：
+- futureLetters: Array<{ option: string, title: string, letter: string, groundedSeatLabel: string, sourceIds: string[] }>（恰好 2 条「一线亲历者代表性提醒」，分别对应前 2 个核心立场；70-105 字，严格忠实 seatEvidence 知乎原帖，绝不编造原帖未提及的数值，sourceIds 只能填 seatEvidence 中存在的 sourceId）
+- nextStepActions: string[]（2-3条低成本核查一手信源或延伸阅读的具体行动，每条≤32字，呼应 testedShocks 若有）`
+      : `你是刘看山，请根据圆桌讨论与 seatEvidence 生成「个人决策卡」后半部分 JSON（仅输出以下 2 个字段）：
+字段：
+- futureLetters: Array<{ option: string, title: string, letter: string, groundedSeatLabel: string, sourceIds: string[] }>（恰好 2 条「过来人时间胶囊 · 回望提醒」，分别对应前 2 个备选路径。严禁假扮“未来的用户本人”！以对应席位知乎过来人的坦诚口吻写 70-105 字，交代回到当年最想提醒后来者的 1 件事，忌模板收尾，绝不编造原帖未提及的数值，sourceIds 只能填 seatEvidence 中存在的 sourceId）
+- nextStepActions: string[]（2-3条今晚花15分钟就能立刻做的低成本验证行动，每条≤32字，呼应 userContext 与 testedShocks 若有）`;
+
+    const runSingleCallFallback = (): Promise<Partial<DecisionCard>> =>
       llm.completeJson<Partial<DecisionCard>>(
         [
           {
             role: "system",
-            content: isDebate
-              ? `你是刘看山，请根据刚刚围绕知乎热议议题的多视角圆桌讨论、用户关注视角（若有）与立场变化，生成一张清晰、克制、中立的「多方观点复盘卡」JSON（沿用决策卡字段结构）。
-若输入包含 userContext，请优先回应用户关心的视角（严禁把传闻写进原帖引用）。
-若输入包含 testedShocks（本场压力测试变数与各席抗压边界），请在 commonPitfalls、nextStepActions 或 hostNote 中自然呼应用户刚压测过的关键变数，让复盘与现场推演闭环。
-字段：
-- dilemmaTitle: string（≤24字中性议题标题）
-- topFactors: string[]（3-4个最关键争论焦点）
-- consensusPoints: string[]（1-2句正反两派都承认的事实共识底线，紧扣本场一手事实，忌空泛套话，每条≤32字）
-- coreDivergence: string（1句话拆透核心分歧本质：哪些是已发生事实，哪些取决于判断前提，≤48字）
-- optionFits: Array<{ option: string, bestFor: string }>（每派观点成立的核心前提或最关注的实证维度，bestFor ≤32字，拒绝空话）
-- futureLetters: Array<{ option: string, title: string, letter: string, groundedSeatLabel: string, sourceIds: string[] }>（恰好 2 条「一线亲历者代表性提醒」，分别对应前 2 个核心立场；70-105 字，严格忠实知乎原帖，绝不假扮“用户未来的选择”，绝不编造原帖未提及的数值，口吻克制真诚忌官腔套话，sourceIds 只能填 seatEvidence 中存在的 sourceId）
-- commonPitfalls: string[]（讨论该议题时最容易踩的 3 个认知误区，尽量锚定本场原帖暴露的盲区，每条≤32字）
-- unverifiedGaps: string[]（1-2条坦诚说明“目前公开讨论仍缺口/待时间检验的盲区”，每条≤34字）
-- nextStepActions: string[]（2-3条低成本核查一手信源或延伸阅读的具体行动，每条≤32字，不要强行要求做人生选择）
-- hostNote: string（刘看山的一句冷静敏锐的思辨收尾，点出这场争论最值得持续观察的切口，不说教、不站队，≤50字）`
-              : `你是刘看山，请根据刚刚的圆桌讨论、用户补充的个人处境（若有）和用户内心倾向变化，为用户生成一张清晰、克制、有温度的「个人决策卡」JSON。
-若输入包含 userContext，请让 optionFits、commonPitfalls、nextStepActions、hostNote 重点贴合用户补充的处境与顾虑（同时 futureLetters 仍须严格忠实对应知乎原帖，绝不编造原帖未提及的数值或细节）。
-若输入包含 testedShocks（本场压力测试变数与各席抗压边界），请在 commonPitfalls、nextStepActions 或 hostNote 中自然呼应用户刚压测过的关键变数，让复盘与现场推演闭环。
-字段：
-- dilemmaTitle: string（≤24字标题）
-- topFactors: string[]（3-4个最关键考量因素，按重要性排序）
-- consensusPoints: string[]（1-2句无论哪一派过来人都承认的底线共识，紧扣本场具体约束忌空泛鸡汤，每条≤32字）
-- coreDivergence: string（1句话拆透核心分歧本质：哪些是可查证的客观事实，哪些其实取决于个人风险/价值取舍，≤48字）
-- optionFits: Array<{ option: string, bestFor: string }>（每条备选路分别适合什么样的人，bestFor ≤32字，点出具体约束或心理特质，拒绝“适合喜欢稳定/挑战的人”式废话）
-- futureLetters: Array<{ option: string, title: string, letter: string, groundedSeatLabel: string, sourceIds: string[] }>（恰好 2 条「过来人时间胶囊 · 回望提醒」，分别对应前 2 个备选路径。硬性要求：严禁假扮“未来的用户本人”做抒情诱导！请以对应席位知乎过来人的坦诚口吻写 70-105 字，像写给后来者的真挚私信，交代“如果回到当年做决定的那一晚，结合自己的亲历代价最想提醒后来者的 1 件事”，切忌「总而言之」「祝你前程似锦」等模板收尾；绝不能编造原帖未提及的具体金额/年限/学校，sourceIds 只能填输入 seatEvidence 里真实存在的 sourceId）
-- commonPitfalls: string[]（过来人最常提到的3个坑，尽量锚定本场原帖暴露的真实代价，每条≤32字）
-- unverifiedGaps: string[]（1-2条坦诚说明“过来人经历和 AI 都替你核实不了的个人盲区”，体现克制与诚实，每条≤34字）
-- nextStepActions: string[]（2-3条今晚花15分钟就能立刻做的低成本验证行动，每条≤32字，具体可执行）
-- hostNote: string（刘看山写给用户的一句温暖、敏锐、克制的收尾，结合用户此刻的内心倾向或最戳中他的原话落笔，像懂他的老朋友轻拍肩膀，绝不说教、不喊口号、不替他做决定，≤50字）`,
+            content: `${coreSystemPrompt}\n\n并同时在同一 JSON 中补充：\n${actionSystemPrompt}`,
           },
-          {
-            role: "user",
-            content: JSON.stringify({
-              dilemma: breakdown.summary,
-              options: breakdown.options,
-              factors: breakdown.keyFactors,
-              ...(cleanUserContext ? { userContext: cleanUserContext } : {}),
-              leaningShiftSummary,
-              resonatedPoints: resonatedPoints.map((r) => `${r.speakerName}: ${r.excerpt}`),
-              ...(cleanTestedShocks.length > 0
-                ? {
-                    testedShocks: cleanTestedShocks.map((s) => ({
-                      title: s.title,
-                      reactions: s.reactions.map((r) => `${r.seatLabel}: ${r.badge}`),
-                    })),
-                  }
-                : {}),
-              seatEvidence: seats.map((s) => ({
-                label: s.label,
-                stanceTag: s.stanceTag,
-                outcomeTag: s.outcomeTag,
-                sources: s.experiences.map((e) => ({
-                  sourceId: e.sourceId,
-                  author: e.source.authorName,
-                  excerpt: extractCompleteSentenceExcerpt(e.quote, 360),
-                })),
-              })),
-              transcript: history.slice(-10).map((t) => `${t.speakerName}: ${t.content}`),
-            }),
-          },
+          { role: "user", content: serializedPayload },
         ],
         { tier: "main", temperature: 0.55, maxTokens: 1150, timeoutMs: 22_000, signal }
-      ),
+      );
+
+    // Parallel 2-half fast synthesis (~2x faster than single main-tier call) with safe fallback
+    const synthesizeCard = async (): Promise<Partial<DecisionCard>> => {
+      const [coreRes, actionRes] = await Promise.allSettled([
+        llm.completeJson<Partial<DecisionCard>>(
+          [
+            { role: "system", content: coreSystemPrompt },
+            { role: "user", content: serializedPayload },
+          ],
+          { tier: "fast", temperature: 0.5, maxTokens: 700, timeoutMs: 14_000, signal }
+        ),
+        llm.completeJson<Partial<DecisionCard>>(
+          [
+            { role: "system", content: actionSystemPrompt },
+            { role: "user", content: serializedPayload },
+          ],
+          { tier: "fast", temperature: 0.5, maxTokens: 600, timeoutMs: 14_000, signal }
+        ),
+      ]);
+
+      if (signal?.aborted) {
+        throw signal.reason instanceof Error
+          ? signal.reason
+          : new DOMException("The operation was aborted.", "AbortError");
+      }
+
+      const coreVal =
+        coreRes.status === "fulfilled" && coreRes.value && typeof coreRes.value === "object"
+          ? coreRes.value
+          : null;
+      const actionVal =
+        actionRes.status === "fulfilled" && actionRes.value && typeof actionRes.value === "object"
+          ? actionRes.value
+          : null;
+
+      if (coreVal && actionVal) {
+        return {
+          ...coreVal,
+          ...(Array.isArray(actionVal.futureLetters) && actionVal.futureLetters.length > 0
+            ? { futureLetters: actionVal.futureLetters }
+            : {}),
+          ...(Array.isArray(actionVal.nextStepActions) && actionVal.nextStepActions.length > 0
+            ? { nextStepActions: actionVal.nextStepActions }
+            : {}),
+        };
+      }
+
+      // If core half already supplied a complete object (or one half failed), fallback gracefully
+      if (coreVal && !actionVal) {
+        try {
+          const single = await runSingleCallFallback();
+          return {
+            ...coreVal,
+            ...single,
+          };
+        } catch {
+          return coreVal;
+        }
+      }
+
+      return runSingleCallFallback();
+    };
+
+    const [parsed, relatedQuestions, zhidaPerspective] = await Promise.all([
+      synthesizeCard(),
       relatedPromise,
       zhidaPromise,
     ]);

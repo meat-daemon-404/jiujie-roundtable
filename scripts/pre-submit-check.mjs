@@ -69,6 +69,7 @@ for (const doc of [
   "ARCHITECTURE.md",
   "DESIGN.md",
   "LICENSE",
+  "wrangler.jsonc",
   "docs/plan.md",
   "docs/roadmap.md",
   "docs/demo-and-pitch.md",
@@ -84,12 +85,12 @@ for (const doc of [
 // 4. Full-repo tracked-file secret scan (includes root configs, scripts, workflows; forbids tracked .env.local)
 const SECRET_PATTERNS = [
   /sk-(?:proj-|ant-|or-v1-)?[A-Za-z0-9_-]{20,}/,
-  /(?:ZHIHU_ACCESS_SECRET|LLM_API_KEY|LLM_FALLBACK_API_KEY|ZHIHU_OAUTH_APP_KEY|SESSION_SECRET|ROUNDTABLE_SIGNING_SECRET)[ \t]*[:=][ \t]*['"]?[A-Za-z0-9+/=_.-]{16,}['"]?/,
+  /(?:ZHIHU_ACCESS_SECRET|LLM_API_KEY|LLM_FALLBACK_API_KEY|ZHIHU_OAUTH_APP_KEY|APP_SESSION_SECRET|SESSION_SECRET|ROUNDTABLE_SIGNING_SECRET)[ \t]*[:=][ \t]*['"]?(?!test[-_])[A-Za-z0-9+/=_.-]{16,}['"]?/,
   /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/,
   /ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}/,
 ];
 
-const TEXT_EXT_RE = /\.(ts|tsx|js|mjs|cjs|json|md|css|txt|yml|yaml|sh|env|example)$|^Dockerfile$/i;
+const TEXT_EXT_RE = /\.(ts|tsx|js|mjs|cjs|json|jsonc|md|css|txt|yml|yaml|sh|env|example)$|^Dockerfile$/i;
 const SKIP_GENERATED_RE = /^devlog\/(?:probe|eval)-.*\.json$/i;
 
 let trackedFiles = [];

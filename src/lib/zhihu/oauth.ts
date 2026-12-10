@@ -1,5 +1,5 @@
-import crypto from "node:crypto";
-import { edgeCacheGetValue, edgeCachePutValue } from "@/lib/cache/edge-cache";
+import { getEdgeStoreValue, putEdgeStoreValue, resetEdgeStoreForTest } from "@/lib/cache/edge-store";
+import { getRuntimeEnv, type RuntimeContext } from "@/server/runtime";
 
 export interface ZhihuOAuthConfig {
   appId: string;
@@ -30,10 +30,72 @@ const USER_URL = "https://openapi.zhihu.com/user";
 export const SESSION_COOKIE_NAME = "jiujie_sid";
 export const OAUTH_STATE_COOKIE_NAME = "jiujie_oauth_state";
 
-export function getZhihuOAuthConfig(): ZhihuOAuthConfig | null {
-  const appId = process.env.ZHIHU_OAUTH_APP_ID?.trim() ?? "";
-  const appKey = process.env.ZHIHU_OAUTH_APP_KEY?.trim() ?? "";
-  const redirectUri = process.env.ZHIHU_OAUTH_REDIRECT_URI?.trim() ?? "";
+const UTF8_ENCODER = new TextEncoder();
+const UTF8_DECODER = new TextDecoder("utf-8");
+
+function bytesToHex(bytes: Uint8Array): string {
+  let out = "";
+  for (let i = 0; i < bytes.length; i += 1) {
+    out += bytes[i].toString(16).padStart(2, "0");
+  }
+  return out;
+}
+
+function bytesToBase64Url(bytes: Uint8Array): string {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 1) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+function base64UrlToBytes(input: string): Uint8Array | null {
+  try {
+    const padded = input.replace(/-/g, "+").replace(/_/g, "/");
+    const padLen = (4 - (padded.length % 4)) % 4;
+    const binary = atob(`${padded}${"=".repeat(padLen)}`);
+    const out = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      out[i] = binary.charCodeAt(i);
+    }
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+export function constantTimeStringEqual(a: string, b: string): boolean {
+  const bytesA = UTF8_ENCODER.encode(a);
+  const bytesB = UTF8_ENCODER.encode(b);
+  if (bytesA.length !== bytesB.length) return false;
+  let diff = 0;
+  for (let i = 0; i < bytesA.length; i += 1) {
+    diff |= bytesA[i] ^ bytesB[i];
+  }
+  return diff === 0;
+}
+
+async function sha256Base64Url(input: string): Promise<string> {
+  const digest = await globalThis.crypto.subtle.digest("SHA-256", UTF8_ENCODER.encode(input));
+  return bytesToBase64Url(new Uint8Array(digest));
+}
+
+async function hmacSha256Base64Url(secret: string, payload: string): Promise<string> {
+  const key = await globalThis.crypto.subtle.importKey(
+    "raw",
+    UTF8_ENCODER.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const sig = await globalThis.crypto.subtle.sign("HMAC", key, UTF8_ENCODER.encode(payload));
+  return bytesToBase64Url(new Uint8Array(sig));
+}
+
+export function getZhihuOAuthConfig(rt?: RuntimeContext): ZhihuOAuthConfig | null {
+  const appId = getRuntimeEnv("ZHIHU_OAUTH_APP_ID", rt)?.trim() ?? "";
+  const appKey = getRuntimeEnv("ZHIHU_OAUTH_APP_KEY", rt)?.trim() ?? "";
+  const redirectUri = getRuntimeEnv("ZHIHU_OAUTH_REDIRECT_URI", rt)?.trim() ?? "";
   if (!appId || !appKey || !redirectUri) return null;
   return { appId, appKey, redirectUri };
 }
@@ -49,19 +111,20 @@ function parseHttpOrigin(rawUrl: string): string | null {
       return parsed.origin;
     }
   } catch {
-    // Ignore malformed URLs and fall through to next resolution source.
+    // Ignore malformed URLs and fall through
   }
   return null;
 }
 
 /**
  * Resolves the public-facing HTTP(S) origin for OAuth redirects safely
- * (never trusting client-controlled X-Forwarded-Host / Host headers):
- * 1. Valid http(s) origin from `config.redirectUri`
- * 2. Explicit `process.env.APP_PUBLIC_ORIGIN` (if valid http/https URL)
- * 3. Fallback to `new URL(request.url).origin` (normalizing bind-all hosts `0.0.0.0` / `[::]` to `http://localhost:${port || 3000}`)
+ * (never trusting client-controlled X-Forwarded-Host / Host headers).
  */
-export function resolvePublicOrigin(request: Request, config: ZhihuOAuthConfig | null): string {
+export function resolvePublicOrigin(
+  request: Request,
+  config: ZhihuOAuthConfig | null,
+  rt?: RuntimeContext
+): string {
   const redirectUri = config?.redirectUri?.trim();
   if (redirectUri) {
     const configuredOrigin = parseHttpOrigin(redirectUri);
@@ -71,8 +134,8 @@ export function resolvePublicOrigin(request: Request, config: ZhihuOAuthConfig |
   }
 
   for (const envOrigin of [
-    process.env.APP_PUBLIC_ORIGIN?.trim(),
-    process.env.NEXT_PUBLIC_SITE_URL?.trim(),
+    getRuntimeEnv("APP_PUBLIC_ORIGIN", rt)?.trim(),
+    getRuntimeEnv("NEXT_PUBLIC_SITE_URL", rt)?.trim(),
   ]) {
     if (!envOrigin) continue;
     const parsedEnvOrigin = parseHttpOrigin(envOrigin);
@@ -103,7 +166,9 @@ export function buildZhihuAuthorizeUrl(config: ZhihuOAuthConfig, state: string):
 }
 
 export function generateRandomToken(): string {
-  return crypto.randomBytes(24).toString("base64url");
+  const bytes = new Uint8Array(24);
+  globalThis.crypto.getRandomValues(bytes);
+  return bytesToBase64Url(bytes);
 }
 
 const UPSTREAM_TIMEOUT_MS = 10_000;
@@ -154,7 +219,6 @@ export function parseZhihuUserLossless(rawJson: string): ZhihuUserProfile | null
   }
   const parsed = rawParsed as Record<string, unknown>;
 
-  // Handle wrapped `{ code: 20000, data: { ... } }` or direct `{ uid, ... }`
   const maybeCode = parsed.code;
   if (typeof maybeCode === "number" && maybeCode !== 0 && maybeCode !== 20000) {
     return null;
@@ -271,34 +335,42 @@ export async function fetchZhihuUserProfile(
 }
 
 const MAX_REVOKED = 4000;
+const KV_REVOKED_PREFIX = "revoked:";
 
 const globalForRevoked = globalThis as unknown as {
   __jiujieRevokedSessions?: Map<string, number>;
   __jiujieEphemeralOAuthSecret?: string;
 };
-const revokedMap: Map<string, number> =
-  globalForRevoked.__jiujieRevokedSessions instanceof Map
-    ? globalForRevoked.__jiujieRevokedSessions
-    : (globalForRevoked.__jiujieRevokedSessions = new Map<string, number>());
 
-function tokenFingerprint(sessionId: string): string {
-  return crypto.createHash("sha256").update(sessionId, "utf8").digest("base64url");
+function getRevokedMap(): Map<string, number> {
+  if (!(globalForRevoked.__jiujieRevokedSessions instanceof Map)) {
+    globalForRevoked.__jiujieRevokedSessions = new Map<string, number>();
+  }
+  return globalForRevoked.__jiujieRevokedSessions;
 }
 
-function getSessionSecret(): string {
+export function clearLocalRevokedCacheForTest(): void {
+  getRevokedMap().clear();
+  resetEdgeStoreForTest({ preserveKv: true });
+}
+
+function getSessionSecret(rt?: RuntimeContext): string {
+  // Never reuse ZHIHU_ACCESS_SECRET for OAuth session cookies
   const configured =
-    process.env.SESSION_SECRET?.trim() ||
-    process.env.ZHIHU_OAUTH_APP_KEY?.trim() ||
-    process.env.ROUNDTABLE_SIGNING_SECRET?.trim() ||
-    process.env.ZHIHU_ACCESS_SECRET?.trim();
+    getRuntimeEnv("APP_SESSION_SECRET", rt)?.trim() ||
+    getRuntimeEnv("SESSION_SECRET", rt)?.trim() ||
+    getRuntimeEnv("ZHIHU_OAUTH_APP_KEY", rt)?.trim() ||
+    getRuntimeEnv("ROUNDTABLE_SIGNING_SECRET", rt)?.trim();
   if (configured) {
     return configured;
   }
-  if (process.env.NODE_ENV === "production") {
+  if (getRuntimeEnv("NODE_ENV", rt) === "production") {
     if (!globalForRevoked.__jiujieEphemeralOAuthSecret) {
-      globalForRevoked.__jiujieEphemeralOAuthSecret = crypto.randomBytes(32).toString("hex");
+      const rand = new Uint8Array(32);
+      globalThis.crypto.getRandomValues(rand);
+      globalForRevoked.__jiujieEphemeralOAuthSecret = bytesToHex(rand);
       console.warn(
-        "[zhihu/oauth] No signing secret configured in production; generated an ephemeral per-process secret. Set SESSION_SECRET for persistent sessions."
+        "[zhihu/oauth] No signing secret configured in production; generated an ephemeral per-isolate secret. Set APP_SESSION_SECRET or SESSION_SECRET for persistent sessions."
       );
     }
     return globalForRevoked.__jiujieEphemeralOAuthSecret;
@@ -306,14 +378,11 @@ function getSessionSecret(): string {
   return "jiujie-oauth-local-dev-session-secret";
 }
 
-function signSessionPayload(encodedPayload: string): string {
-  return crypto
-    .createHmac("sha256", getSessionSecret())
-    .update(encodedPayload)
-    .digest("base64url");
-}
-
-function encodeStatelessSession(expiresAt: number, user: ZhihuUserProfile): string {
+async function encodeStatelessSession(
+  expiresAt: number,
+  user: ZhihuUserProfile,
+  rt?: RuntimeContext
+): Promise<string> {
   const compactUser: ZhihuUserProfile = {
     uid: user.uid,
     hashId: user.hashId,
@@ -323,27 +392,28 @@ function encodeStatelessSession(expiresAt: number, user: ZhihuUserProfile): stri
     avatarPath: sanitizeHttpsUrl(user.avatarPath),
     url: sanitizeHttpsUrl(user.url),
   };
-  const payload = Buffer.from(JSON.stringify({ exp: expiresAt, u: compactUser }), "utf8").toString(
-    "base64url"
+  const payload = bytesToBase64Url(
+    UTF8_ENCODER.encode(JSON.stringify({ exp: expiresAt, u: compactUser }))
   );
-  const sig = signSessionPayload(payload);
+  const sig = await hmacSha256Base64Url(getSessionSecret(rt), payload);
   return `v1.${payload}.${sig}`;
 }
 
-function decodeStatelessSession(
+async function decodeStatelessSession(
   token: string,
-  now: number = Date.now()
-): { expiresAt: number; user: ZhihuUserProfile } | null {
+  now: number = Date.now(),
+  rt?: RuntimeContext
+): Promise<{ expiresAt: number; user: ZhihuUserProfile } | null> {
   if (!token.startsWith("v1.")) return null;
   const parts = token.split(".");
   if (parts.length !== 3) return null;
   const [, payload, sig] = parts;
-  const expected = signSessionPayload(payload);
-  const a = Buffer.from(expected, "utf8");
-  const b = Buffer.from(sig, "utf8");
-  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  const expected = await hmacSha256Base64Url(getSessionSecret(rt), payload);
+  if (!constantTimeStringEqual(expected, sig)) return null;
   try {
-    const parsed = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as {
+    const rawBytes = base64UrlToBytes(payload);
+    if (!rawBytes) return null;
+    const parsed = JSON.parse(UTF8_DECODER.decode(rawBytes)) as {
       exp?: number;
       u?: ZhihuUserProfile;
     };
@@ -355,6 +425,7 @@ function decodeStatelessSession(
 }
 
 function pruneRevoked(now: number = Date.now()): void {
+  const revokedMap = getRevokedMap();
   for (const [key, expiresAt] of revokedMap.entries()) {
     if (expiresAt <= now) {
       revokedMap.delete(key);
@@ -368,15 +439,19 @@ function pruneRevoked(now: number = Date.now()): void {
 }
 
 /**
- * Issues a purely stateless HMAC-signed session token (`v1.<payload>.<sig>`).
+ * Issues a purely stateless Web Crypto HMAC-signed session token (`v1.<payload>.<sig>`).
  * No OAuth access_token is ever retained in server RAM or exposed in cookies.
  */
-export function createSession(expiresInSec: number, user: ZhihuUserProfile): AuthSession {
+export async function createSession(
+  expiresInSec: number,
+  user: ZhihuUserProfile,
+  rt?: RuntimeContext
+): Promise<AuthSession> {
   const now = Date.now();
   pruneRevoked(now);
   const expiresAt = now + expiresInSec * 1000;
-  const sessionId = encodeStatelessSession(expiresAt, user);
-  const decoded = decodeStatelessSession(sessionId, now);
+  const sessionId = await encodeStatelessSession(expiresAt, user, rt);
+  const decoded = await decodeStatelessSession(sessionId, now, rt);
   return {
     sessionId,
     expiresAt,
@@ -384,16 +459,20 @@ export function createSession(expiresInSec: number, user: ZhihuUserProfile): Aut
   };
 }
 
-export function getSession(sessionId: string | undefined): AuthSession | null {
+export async function getSession(
+  sessionId: string | undefined,
+  rt?: RuntimeContext
+): Promise<AuthSession | null> {
   if (!sessionId) return null;
   const now = Date.now();
-  const fp = tokenFingerprint(sessionId);
+  const fp = await sha256Base64Url(sessionId);
+  const revokedMap = getRevokedMap();
   const revokedUntil = revokedMap.get(fp);
   if (revokedUntil !== undefined) {
     if (revokedUntil > now) return null;
     revokedMap.delete(fp);
   }
-  const stateless = decodeStatelessSession(sessionId, now);
+  const stateless = await decodeStatelessSession(sessionId, now, rt);
   if (!stateless) return null;
   return {
     sessionId,
@@ -402,39 +481,74 @@ export function getSession(sessionId: string | undefined): AuthSession | null {
   };
 }
 
-export async function isSessionRevokedAtEdge(sessionId: string | undefined): Promise<boolean> {
+export async function isSessionRevokedCrossIsolate(
+  sessionId: string | undefined,
+  rt?: RuntimeContext
+): Promise<boolean> {
   if (!sessionId) return false;
   const now = Date.now();
-  const fp = tokenFingerprint(sessionId);
+  const fp = await sha256Base64Url(sessionId);
+  const revokedMap = getRevokedMap();
   const revokedUntil = revokedMap.get(fp);
   if (revokedUntil !== undefined) {
     if (revokedUntil > now) return true;
     revokedMap.delete(fp);
   }
-  const edgeRevoked = await edgeCacheGetValue<boolean>("oauth_revoked", fp);
+  if (rt?.kv) {
+    try {
+      const kvFlag = await rt.kv.get(`${KV_REVOKED_PREFIX}${fp}`, "text");
+      if (kvFlag) {
+        revokedMap.set(fp, now + 60_000);
+        return true;
+      }
+    } catch {
+      // Fall through to EdgeStore check
+    }
+  }
+  const edgeRevoked = await getEdgeStoreValue<boolean>("oauth_revoked", fp, rt, { useKv: false });
   return edgeRevoked === true;
 }
 
 export async function getSessionVerifiedCrossIsolate(
-  sessionId: string | undefined
+  sessionId: string | undefined,
+  rt?: RuntimeContext
 ): Promise<AuthSession | null> {
-  const session = getSession(sessionId);
+  const session = await getSession(sessionId, rt);
   if (!session) return null;
-  if (await isSessionRevokedAtEdge(sessionId)) {
+  if (await isSessionRevokedCrossIsolate(sessionId, rt)) {
     return null;
   }
   return session;
 }
 
-export function deleteSession(sessionId: string | undefined): void {
+export async function revokeSessionCrossIsolate(
+  sessionId: string | undefined,
+  rt?: RuntimeContext
+): Promise<void> {
   if (!sessionId) return;
   const now = Date.now();
-  const stateless = decodeStatelessSession(sessionId, now);
+  const stateless = await decodeStatelessSession(sessionId, now, rt);
   if (stateless && stateless.expiresAt > now) {
     pruneRevoked(now);
-    const fp = tokenFingerprint(sessionId);
-    revokedMap.set(fp, stateless.expiresAt);
+    const fp = await sha256Base64Url(sessionId);
+    getRevokedMap().set(fp, stateless.expiresAt);
     const remainingSec = Math.max(60, Math.ceil((stateless.expiresAt - now) / 1000));
-    edgeCachePutValue("oauth_revoked", fp, true, remainingSec);
+    const writes: Promise<unknown>[] = [];
+    if (rt?.kv) {
+      writes.push(
+        rt.kv
+          .put(`${KV_REVOKED_PREFIX}${fp}`, "1", { expirationTtl: remainingSec })
+          .catch(() => undefined)
+      );
+    }
+    writes.push(
+      putEdgeStoreValue("oauth_revoked", fp, true, remainingSec, rt, {
+        useKv: false,
+        bypassWriteGuard: true,
+      }).catch(() => undefined)
+    );
+    await Promise.allSettled(writes);
   }
 }
+
+export const deleteSession = revokeSessionCrossIsolate;

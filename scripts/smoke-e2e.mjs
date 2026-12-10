@@ -2,7 +2,7 @@
 /**
  * End-to-End Production Smoke Verification for 「纠结圆桌」
  *
- * Verifies all 9 core contracts against a live local or deployed URL
+ * Verifies all 10 core contracts against a live local or deployed URL
  * WITHOUT burning Zhihu Search quota (uses preset convene pack).
  *
  * Usage:
@@ -424,6 +424,68 @@ await runCheck("9. 品牌分享封面 / PWA 清单 / 404 边界", async () => {
   const nfRes = await fetchWithTimeout(`${BASE_URL}/nonexistent-smoke-room`);
   assert(nfRes.status === 404, `Expected custom 404, got ${nfRes.status}`);
   return `manifest=200, og-cover.png=${ogBytes}B, not-found=404`;
+});
+
+// 10. Fused single-stream SSE DAG (`POST /api/roundtable/open`)
+await runCheck("10. 融合单流开桌 SSE DAG (POST /api/roundtable/open)", async () => {
+  const openRes = await fetchWithTimeout(
+    `${BASE_URL}/api/roundtable/open`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "text/event-stream",
+      },
+      body: JSON.stringify({
+        rawInput: "双非计算机大三，纠结考研还是直接找工作，家里希望我考公，目前有一段小厂前端实习，存款不多。",
+        preferPresetId: "ky-vs-work",
+        toneMode: "warm_night",
+      }),
+    },
+    45_000
+  );
+  assert(openRes.status === 200, `Expected 200 for /api/roundtable/open, got ${openRes.status}`);
+  const contentType = openRes.headers.get("content-type") || "";
+  assert(
+    contentType.includes("text/event-stream"),
+    `Expected text/event-stream content-type, got "${contentType}"`
+  );
+  const rawSse = await openRes.text();
+  const events = rawSse
+    .split(/\r?\n\r?\n/)
+    .map((block) =>
+      block
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter((line) => line.startsWith("data:"))
+        .map((line) => line.slice(5).trim())
+        .join("\n")
+    )
+    .filter(Boolean)
+    .map((payload) => JSON.parse(payload));
+
+  const types = events.map((e) => e.type);
+  const bdIdx = types.indexOf("breakdown_ready");
+  const seatsIdx = types.indexOf("seats_ready");
+  const firstTurnDoneIdx = types.indexOf("turn_done");
+  const doneIdx = types.lastIndexOf("done");
+
+  assert(bdIdx >= 0, "Missing breakdown_ready event");
+  assert(seatsIdx > bdIdx, "seats_ready must arrive after breakdown_ready");
+  assert(firstTurnDoneIdx > seatsIdx, "Expected at least 1 turn_done after seats_ready");
+  assert(doneIdx > firstTurnDoneIdx, "Missing terminal done event after turn_done");
+
+  const seatsEvent = events[seatsIdx];
+  assert(
+    Array.isArray(seatsEvent.seats) && seatsEvent.seats.length === 4,
+    `Expected 4 seats in seats_ready, got ${seatsEvent.seats?.length}`
+  );
+  assert(
+    typeof seatsEvent.seatSignature === "string" && seatsEvent.seatSignature.startsWith("v2."),
+    "Expected v2. seatSignature in seats_ready"
+  );
+  const turnDoneCount = types.filter((t) => t === "turn_done").length;
+  return `breakdown_ready -> seats_ready (4 seats, v2 sig) -> ${turnDoneCount} turn_done -> done`;
 });
 
 const failed = results.filter((r) => !r.ok);

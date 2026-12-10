@@ -3,6 +3,7 @@ import {
   ACTIVE_SESSION_STORAGE_KEY,
   ACTIVE_SESSION_TTL_MS,
   clearActiveSession,
+  getActiveSessionClearVersion,
   getActiveSessionSnapshot,
   getServerActiveSessionSnapshot,
   saveActiveSession,
@@ -285,5 +286,21 @@ describe("active roundtable session persistence", () => {
     expect(getActiveSessionSnapshot()).toEqual(session);
 
     unsubscribe();
+  });
+
+  it("blocks stale writes after clearActiveSession via monotonic clearVersion anti-resurrection guard", () => {
+    const versionBeforeClear = getActiveSessionClearVersion();
+    const session = createSampleSession(new Date().toISOString());
+
+    clearActiveSession();
+    expect(getActiveSessionClearVersion()).toBeGreaterThan(versionBeforeClear);
+
+    const written = saveActiveSession(session, {
+      notifySubscribers: false,
+      expectedClearVersion: versionBeforeClear,
+    });
+    expect(written).toBe(false);
+    expect(getActiveSessionSnapshot()).toBeNull();
+    expect(mockStorage.getItem(ACTIVE_SESSION_STORAGE_KEY)).toBeNull();
   });
 });

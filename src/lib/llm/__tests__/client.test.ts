@@ -543,52 +543,73 @@ describe("LLM client", () => {
     }
   });
 
-  it("races hedged fallback when primary stalls past hedgeDelayMs and aborts slow primary", async () => {
-    vi.useFakeTimers();
+  it("does NOT double-bill fallback during a slow but healthy non-streaming primary call", async () => {
+    const fetchMock = vi.fn(async () => {
+      await new Promise((r) => setTimeout(r, 80));
+      return new Response(
+        JSON.stringify({ choices: [{ message: { content: "primary-ok" }, finish_reason: "stop" }] }),
+        { status: 200 }
+      );
+    });
+    const client = new LlmClient({
+      primary: { baseUrl: "https://p.example/v1", apiKey: "k1", model: "m1" },
+      fallback: { baseUrl: "https://f.example/v1", apiKey: "k2", model: "m2" },
+      fetchImpl: fetchMock as typeof fetch,
+    });
+    const text = await client.complete([{ role: "user", content: "hi" }], { timeoutMs: 2000 });
+    expect(text).toBe("primary-ok");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("fails over streamComplete to fallback when primary emits zero tokens past TTFT budget", async () => {
+    let calls = 0;
+    const fetchMock = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      calls += 1;
+      if (String(url).includes("p.example")) {
+        return await new Promise<Response>((_, reject) => {
+          init?.signal?.addEventListener("abort", () =>
+            reject(new DOMException("Aborted", "AbortError"))
+          );
+        });
+      }
+      const sse = 'data: {"choices":[{"delta":{"content":"fallback-stream"}}]}\n\ndata: [DONE]\n\n';
+      return new Response(sse, { status: 200, headers: { "Content-Type": "text/event-stream" } });
+    });
+    const client = new LlmClient({
+      primary: { baseUrl: "https://p.example/v1", apiKey: "k1", model: "m1" },
+      fallback: { baseUrl: "https://f.example/v1", apiKey: "k2", model: "m2" },
+      streamTtftFailoverMs: 60,
+      fetchImpl: fetchMock as typeof fetch,
+    });
+    let out = "";
+    for await (const delta of client.streamComplete([{ role: "user", content: "hi" }])) {
+      out += delta;
+    }
+    expect(out).toBe("fallback-stream");
+    expect(calls).toBe(2);
+  });
+
+  it("supports optional LLM_GATEWAY_BASE_URL and retries transient dual-endpoint 503s once", async () => {
     try {
-      let primaryAborted = false;
-      const mockFetch = vi.fn<typeof fetch>((url, init) => {
-        const target = String(url);
-        if (target.includes("primary.example.com")) {
-          return new Promise<Response>((_resolve, reject) => {
-            init?.signal?.addEventListener("abort", () => {
-              primaryAborted = true;
-              reject(new DOMException("aborted", "AbortError"));
-            });
-          });
-        }
-        return Promise.resolve(
-          new Response(JSON.stringify({ choices: [{ message: { content: "hedged-winner" } }] }), {
-            status: 200,
-          })
-        );
+      vi.stubEnv("LLM_API_KEY", "pk");
+      vi.stubEnv("LLM_BASE_URL", "https://api.deepseek.com/v1");
+      vi.stubEnv("LLM_GATEWAY_BASE_URL", "https://gateway.ai.cloudflare.com/v1/acct/gw/deepseek/");
+
+      const seenUrls: string[] = [];
+      const mockFetch = vi.fn<typeof fetch>(async (url) => {
+        seenUrls.push(String(url));
+        return new Response(JSON.stringify({ choices: [{ message: { content: "via-gateway" } }] }), {
+          status: 200,
+        });
       });
 
-      const client = new LlmClient({
-        primary: {
-          baseUrl: "https://primary.example.com/v1",
-          apiKey: "k1",
-          mainModel: "m1",
-          fastModel: "m1",
-        },
-        fallback: {
-          baseUrl: "https://fallback.example.com/v1",
-          apiKey: "k2",
-          mainModel: "m2",
-          fastModel: "m2",
-        },
-        fetchImpl: mockFetch,
-      });
-
-      const promise = client.complete([{ role: "user", content: "hi" }], {
-        tier: "fast",
-        hedgeDelayMs: 4_500,
-      });
-      await vi.advanceTimersByTimeAsync(4_600);
-      expect(await promise).toBe("hedged-winner");
-      expect(primaryAborted).toBe(true);
+      const gwClient = new LlmClient({ fallback: null, fetchImpl: mockFetch });
+      expect(await gwClient.complete([{ role: "user", content: "hi" }])).toBe("via-gateway");
+      expect(seenUrls[0]).toBe(
+        "https://gateway.ai.cloudflare.com/v1/acct/gw/deepseek/chat/completions"
+      );
     } finally {
-      vi.useRealTimers();
+      vi.unstubAllEnvs();
     }
   });
 

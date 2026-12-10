@@ -1,5 +1,6 @@
 import { createLlmClient } from "@/lib/llm/client";
 import { createZhihuClient } from "@/lib/zhihu/client";
+import type { RuntimeContext } from "@/server/runtime";
 import { getPresetById, STARTER_DILEMMAS } from "../presets";
 import type { DilemmaBreakdown } from "../types";
 import { extractZhihuQuestionUrl, stripZhihuUrls } from "../url";
@@ -39,12 +40,13 @@ export async function analyzeDilemma(
   rawInput: string,
   explicitQuestionUrl?: string,
   preferredTopicKind?: "personal_choice" | "public_debate",
-  options?: { signal?: AbortSignal }
+  options?: { signal?: AbortSignal; rt?: RuntimeContext }
 ): Promise<{
   breakdown: DilemmaBreakdown;
   mode: "llm" | "heuristic";
 }> {
   const signal = options?.signal;
+  const rt = options?.rt;
   const trimmedRawInput = rawInput.trim();
   const detectedUrl =
     (explicitQuestionUrl ? extractZhihuQuestionUrl(explicitQuestionUrl) : null) ??
@@ -79,7 +81,7 @@ export async function analyzeDilemma(
   let questionAnswerSnippets: string[] = [];
   let zhihuAttempted = false;
   if (detectedUrl) {
-    const zhihu = createZhihuClient();
+    const zhihu = createZhihuClient(rt);
     if (zhihu.isConfigured) {
       zhihuAttempted = true;
       try {
@@ -106,7 +108,7 @@ export async function analyzeDilemma(
     };
   }
 
-  const llm = createLlmClient();
+  const llm = createLlmClient(rt);
   const baseTextForFallback = noteWithoutUrl.length >= 4 ? noteWithoutUrl : rawInput;
   if (!llm.isConfigured) {
     if (isBareUrlInput && detectedUrl && questionAnswerSnippets.length === 0) {
