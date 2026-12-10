@@ -114,6 +114,87 @@ export interface FeaturedRoundtableCardProps {
   onOpenStarter: (starterId: string, directConvene: boolean, opts?: OpenStarterOptions) => void;
 }
 
+interface ShockSeatReaction {
+  badge: string;
+  tone: "hold" | "warn" | "pivot";
+  takeaway: string;
+}
+
+const SHOCK_PREVIEW_REACTIONS: Readonly<Record<string, ReadonlyArray<ShockSeatReaction>>> = {
+  "ky-vs-work": [
+    {
+      badge: "社招有退路",
+      tone: "hold",
+      takeaway: "没考上研不等于人生出局，靠项目和社招跳槽照样能拿到超应届 SSP 的大厂总包，别被单一身份绑死。",
+    },
+    {
+      badge: "先留备选路",
+      tone: "pivot",
+      takeaway: "再战前必须先想好最坏兜底——像原帖里说的“考不上也能上班或调剂”，绝不把所有筹码压进无退路的死磕。",
+    },
+    {
+      badge: "早入场占先",
+      tone: "hold",
+      takeaway: "直接工作的好处就在这：不等学历兑现，大四秋招先把第一份开发履历握在手里，彻底避开应届过期风险。",
+    },
+    {
+      badge: "警惕空窗期",
+      tone: "warn",
+      takeaway: "脱产连考几年没上岸最伤的正是消耗掉全部应届窗口，家人建议再好，试错成本也必须由你自己兜底。",
+    },
+  ],
+  "bigtech-vs-soe": [
+    {
+      badge: "温室难转身",
+      tone: "warn",
+      takeaway: "国企缩编或停滞时最怕的是——在没落地的专项里耗完激情后，想再跳回市场化岗位已经接不上轨。",
+    },
+    {
+      badge: "盯紧行业周期",
+      tone: "pivot",
+      takeaway: "通缩与裁撤周期里，大厂不再无条件兜底，拿高薪的同时必须把可迁移的技术壁垒和现金储备先攥紧。",
+    },
+    {
+      badge: "稳住基本盘",
+      tone: "hold",
+      takeaway: "体制内的“糖”在波动期确实能托住生活底盘，但前提是你能沉住气闷头学、不跟市场化高薪横向攀比。",
+    },
+    {
+      badge: "离职退路窄",
+      tone: "warn",
+      takeaway: "很多人离开垄断国企后悔又想回头，恰恰说明切赛道前要先核对自己的抗压底线，别冲动裸跳。",
+    },
+  ],
+  "sz-vs-hometown": [
+    {
+      badge: "提前锁退路",
+      tone: "hold",
+      takeaway: "在一线攒足原始积累后再换城市落户，心里才踏实；离开深圳能不能不后悔，取决于带走了多少底气。",
+    },
+    {
+      badge: "慎防回流折损",
+      tone: "warn",
+      takeaway: "在深圳拼 6 年回省会干 3 年又返深，最痛的正是二线岗位锐减和落差——回去前务必先拿到真实对口 Offer。",
+    },
+    {
+      badge: "降维求安稳",
+      tone: "pivot",
+      takeaway: "从一线跨境电商回到老家小县城，核心是接受收入结构重排，用更低生活成本换回确定性和生活掌控感。",
+    },
+    {
+      badge: "算清扎根成本",
+      tone: "pivot",
+      takeaway: "铁心留深买房是为了住和孩子上学，若遭遇裁员波动，月供安全垫必须提前留足，绝不能赌单边上涨。",
+    },
+  ],
+};
+
+const SHOCK_TONE_CLASS: Record<ShockSeatReaction["tone"], string> = {
+  hold: "text-[#00875A]",
+  warn: "text-[#CF1322]",
+  pivot: "text-[#D94E00]",
+};
+
 export function FeaturedRoundtableCard({
   isBusy,
   isAutoPlaying,
@@ -126,6 +207,7 @@ export function FeaturedRoundtableCard({
   const [isFeaturedHovered, setIsFeaturedHovered] = useState(false);
   const [manualKanshanPose, setManualKanshanPose] = useState<number | null>(null);
   const [isShockHovered, setIsShockHovered] = useState(false);
+  const [isShockPreview, setIsShockPreview] = useState(false);
   const [speakingPreviewKey, setSpeakingPreviewKey] = useState<string | null>(null);
   const [isPageHidden, setIsPageHidden] = useState(false);
   const stopPreviewCancelRef = useRef<(() => void) | null>(null);
@@ -186,6 +268,21 @@ export function FeaturedRoundtableCard({
   const activeSourceTitle = activeSeat.sourceTitle ?? activePreview?.title ?? "";
   const activePreviewKey = `${activeTopic.id}_${activeSeat.seatId}`;
   const isSpeakingThisPreview = speakingPreviewKey === activePreviewKey;
+  const shockReactions = SHOCK_PREVIEW_REACTIONS[activeTopic.id] ?? [];
+  const activeShockReaction = shockReactions[safeSeatIdx];
+  const sampleStats = featuredSeats.reduce(
+    (acc, s) => {
+      acc.totalVotes += s.voteUpCount ?? 0;
+      acc[s.outcomeSentiment] += 1;
+      return acc;
+    },
+    { totalVotes: 0, positive: 0, mixed: 0, regret: 0 }
+  );
+  const sentimentBreakdownParts = [
+    sampleStats.positive > 0 ? `${sampleStats.positive} 正向` : null,
+    sampleStats.mixed > 0 ? `${sampleStats.mixed} 权衡` : null,
+    sampleStats.regret > 0 ? `${sampleStats.regret} 避坑` : null,
+  ].filter(Boolean);
 
   const handleTogglePreviewSpeech = () => {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) {
@@ -223,14 +320,18 @@ export function FeaturedRoundtableCard({
       });
   };
 
-  const activeKanshanPoseIdx = isShockHovered
-    ? 4
-    : isSpeakingThisPreview
-      ? 1
-      : manualKanshanPose !== null
-        ? manualKanshanPose
-        : safeSeatIdx % 4;
+  const activeKanshanPoseIdx =
+    isShockPreview || isShockHovered
+      ? 4
+      : isSpeakingThisPreview
+        ? 1
+        : manualKanshanPose !== null
+          ? manualKanshanPose
+          : safeSeatIdx % 4;
   const activeKanshanPose = KANSHAN_3D_POSES[activeKanshanPoseIdx] ?? KANSHAN_3D_POSES[0];
+  const kanshanBadgeText = isShockPreview
+    ? "黑天鹅压测 · 4 席亮底牌"
+    : activeKanshanPose.label;
 
   const warmPresetsOnIntent = () => {
     void preloadPresets().catch(() => {});
@@ -239,6 +340,7 @@ export function FeaturedRoundtableCard({
   const handleSelectFeaturedTopic = (idx: number) => {
     stopPreviewSpeech();
     onStopAutoPlay();
+    setIsShockPreview(false);
     setActiveTopicIdx(idx);
     setActiveSeatIdx(0);
   };
@@ -249,6 +351,7 @@ export function FeaturedRoundtableCard({
       if (!seat) return null;
       const isActive = idx === safeSeatIdx;
       const votes = seat.voteUpCount ?? 0;
+      const seatShock = isShockPreview ? shockReactions[idx] : undefined;
       return (
         <button
           key={seat.seatId}
@@ -262,21 +365,33 @@ export function FeaturedRoundtableCard({
           }}
           className={`tactile-btn flex min-w-0 items-center gap-1.5 rounded-md border px-2 py-1.5 text-left transition-[border-color,background-color,box-shadow] ${
             isActive
-              ? "border-[#0066FF] bg-[#F2F7FF] shadow-[0_0_0_2px_rgba(0,102,255,0.14)]"
-              : "border-[#EBEBEB] bg-white hover:border-[#0066FF]/45 hover:bg-[#FAFBFD]"
+              ? isShockPreview
+                ? "border-[#FF6A00] bg-[#FFF8F2] shadow-[0_0_0_2px_rgba(255,106,0,0.16)]"
+                : "border-[#0066FF] bg-[#F2F7FF] shadow-[0_0_0_2px_rgba(0,102,255,0.14)]"
+              : isShockPreview
+                ? "border-[#FFE1CC] bg-[#FFFDFB] hover:border-[#FF6A00]/60"
+                : "border-[#EBEBEB] bg-white hover:border-[#0066FF]/45 hover:bg-[#FAFBFD]"
           }`}
         >
           <SeatAvatar index={idx} name={seat.label} size={22} speaking={isActive} />
           <div className="min-w-0 flex-1">
             <p
               className={`truncate text-[11.5px] leading-tight ${
-                isActive ? "font-semibold text-[#0066FF]" : "font-medium text-[#191B1F]"
+                isActive
+                  ? isShockPreview
+                    ? "font-semibold text-[#D94E00]"
+                    : "font-semibold text-[#0066FF]"
+                  : "font-medium text-[#191B1F]"
               }`}
             >
               {seat.label}
             </p>
-            <p className="mt-0.5 truncate text-[10px] tabular-nums text-[#8590A6]">
-              {votes > 0 ? `▲ ${votes} 赞` : seat.stanceTag}
+            <p
+              className={`mt-0.5 truncate text-[10px] tabular-nums ${
+                seatShock ? `font-semibold ${SHOCK_TONE_CLASS[seatShock.tone]}` : "text-[#8590A6]"
+              }`}
+            >
+              {seatShock ? `⚡ ${seatShock.badge}` : votes > 0 ? `▲ ${votes} 赞` : seat.stanceTag}
             </p>
           </div>
         </button>
@@ -328,6 +443,34 @@ export function FeaturedRoundtableCard({
             );
           })}
         </div>
+      </div>
+
+      {/* Real Zhihu Community Evidence Strip — proves real human answers, not generic LLM roleplay */}
+      <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] text-[#646A73]">
+        <span className="inline-flex items-center gap-1 font-medium text-[#0066FF]">
+          <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#0066FF]" />
+          <span>4 位真实知乎答主原帖入座</span>
+        </span>
+        {sampleStats.totalVotes > 0 && (
+          <>
+            <span aria-hidden="true" className="text-[#DCDFE6]">
+              ·
+            </span>
+            <span className="tabular-nums font-medium text-[#373A40]">
+              合计 ▲ {sampleStats.totalVotes.toLocaleString()} 赞
+            </span>
+          </>
+        )}
+        {sentimentBreakdownParts.length > 0 && (
+          <>
+            <span aria-hidden="true" className="text-[#DCDFE6]">
+              ·
+            </span>
+            <span className="tabular-nums text-[#8590A6]">
+              {sentimentBreakdownParts.join(" / ")}
+            </span>
+          </>
+        )}
       </div>
 
       <div className="mt-3 flex flex-col items-center gap-4 sm:flex-row sm:items-center">
@@ -383,8 +526,14 @@ export function FeaturedRoundtableCard({
                 height={92}
                 className="relative z-10 -mt-3 h-[92px] w-[92px] object-contain drop-shadow-[0_8px_12px_rgba(0,102,255,0.2)] transition-transform duration-200 group-hover:-translate-y-0.5"
               />
-              <span className="absolute -bottom-2 z-20 whitespace-nowrap rounded-full border border-[#DCE8FF] bg-white px-2 py-0.5 text-[10px] font-semibold leading-none text-[#0066FF] shadow-[0_1px_3px_rgba(0,102,255,0.12)]">
-                {activeKanshanPose.label}
+              <span
+                className={`absolute -bottom-2 z-20 whitespace-nowrap rounded-full border bg-white px-2 py-0.5 text-[10px] font-semibold leading-none shadow-[0_1px_3px_rgba(0,102,255,0.12)] ${
+                  isShockPreview
+                    ? "border-[#FFD8BF] text-[#D94E00]"
+                    : "border-[#DCE8FF] text-[#0066FF]"
+                }`}
+              >
+                {kanshanBadgeText}
               </span>
             </button>
           </div>
@@ -398,23 +547,45 @@ export function FeaturedRoundtableCard({
           <div className="transition-opacity duration-150">
             <div className="flex flex-wrap items-center gap-1.5 text-xs">
               <span className="font-semibold text-[#191B1F]">{activeSeat.label}</span>
-              <span
-                className={`rounded-[3px] px-1.5 py-0.5 text-[11px] font-medium ${activeSentiment.badgeClass}`}
-              >
-                {activeSentiment.label}
-              </span>
+              {isShockPreview && activeShockReaction ? (
+                <span className="rounded-[3px] bg-[#FFF2E8] px-1.5 py-0.5 text-[11px] font-semibold text-[#D94E00]">
+                  ⚡ {activeShockReaction.badge}
+                </span>
+              ) : (
+                <span
+                  className={`rounded-[3px] px-1.5 py-0.5 text-[11px] font-medium ${activeSentiment.badgeClass}`}
+                >
+                  {activeSentiment.label}
+                </span>
+              )}
               {activeVotes > 0 && (
                 <span className="ml-auto text-[11px] font-medium tabular-nums text-[#8590A6]">
                   ▲ {activeVotes} 赞同
                 </span>
               )}
             </div>
-            <p className="mt-2 line-clamp-3 text-[14px] leading-[1.68] text-[#191B1F]">
-              “{activeExcerpt}”
-            </p>
-            <p className="mt-2 truncate text-[11.5px] text-[#8590A6]">
-              源自知乎原帖：《{activeSourceTitle}》
-            </p>
+            {isShockPreview && activeShockReaction ? (
+              <div className="mt-2 space-y-1.5">
+                <p className="rounded-[4px] border border-[#FFE1CC] bg-[#FFF8F2] px-2.5 py-1.5 text-[12.5px] leading-[1.6] text-[#191B1F]">
+                  <span className="font-semibold text-[#D94E00]">
+                    假设「{activeTopic.shock.shortTitle}」：
+                  </span>
+                  {activeShockReaction.takeaway}
+                </p>
+                <p className="line-clamp-2 border-l-2 border-[#0066FF]/35 pl-2 text-[11.5px] leading-relaxed text-[#646A73]">
+                  知乎原话：“{activeExcerpt}”
+                </p>
+              </div>
+            ) : (
+              <>
+                <p className="mt-2 line-clamp-3 text-[14px] leading-[1.68] text-[#191B1F]">
+                  “{activeExcerpt}”
+                </p>
+                <p className="mt-2 truncate text-[11.5px] text-[#8590A6]">
+                  源自知乎原帖：《{activeSourceTitle}》
+                </p>
+              </>
+            )}
           </div>
 
           <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -425,14 +596,30 @@ export function FeaturedRoundtableCard({
               onFocus={warmPresetsOnIntent}
               onClick={() => {
                 stopPreviewSpeech();
-                onOpenStarter(activeTopic.id, true);
+                onOpenStarter(
+                  activeTopic.id,
+                  true,
+                  isShockPreview
+                    ? {
+                        initialShock: {
+                          id: activeTopic.shock.id,
+                          title: activeTopic.shock.title,
+                          prompt: activeTopic.shock.prompt,
+                        },
+                      }
+                    : undefined
+                );
               }}
-              className="tactile-btn inline-flex min-h-8 items-center gap-1.5 rounded-[3px] bg-[#0066FF]/[0.08] px-3 py-1 text-xs font-semibold text-[#0066FF] hover:bg-[#0066FF] hover:text-white disabled:opacity-50"
+              className={`tactile-btn inline-flex min-h-8 items-center gap-1.5 rounded-[3px] px-3 py-1 text-xs font-semibold transition-colors disabled:opacity-50 ${
+                isShockPreview
+                  ? "bg-[#0066FF] text-white hover:bg-[#005CE6]"
+                  : "bg-[#0066FF]/[0.08] text-[#0066FF] hover:bg-[#0066FF] hover:text-white"
+              }`}
             >
               <span aria-hidden="true" className="text-[10px] leading-none">
                 ▲
               </span>
-              <span>进入圆桌</span>
+              <span>{isShockPreview ? "进圆桌深测" : "进入圆桌"}</span>
             </button>
             <button
               type="button"
@@ -454,24 +641,37 @@ export function FeaturedRoundtableCard({
             <button
               type="button"
               disabled={isBusy}
-              onMouseEnter={() => setIsShockHovered(true)}
+              aria-pressed={isShockPreview}
+              onMouseEnter={() => {
+                setIsShockHovered(true);
+                warmPresetsOnIntent();
+              }}
               onMouseLeave={() => setIsShockHovered(false)}
               onClick={() => {
                 stopPreviewSpeech();
-                onOpenStarter(activeTopic.id, true, {
-                  initialShock: {
-                    id: activeTopic.shock.id,
-                    title: activeTopic.shock.title,
-                    prompt: activeTopic.shock.prompt,
-                  },
-                });
+                onStopAutoPlay();
+                setIsShockPreview((prev) => !prev);
               }}
-              className="tactile-btn inline-flex min-h-8 items-center gap-1 rounded-[3px] px-1.5 py-1 text-xs font-medium text-[#646A73] hover:bg-[#FFF6F0] hover:text-[#D94E00] disabled:opacity-50"
+              className={`tactile-btn inline-flex min-h-8 items-center gap-1 rounded-[3px] px-2 py-1 text-xs font-medium transition-colors disabled:opacity-50 ${
+                isShockPreview
+                  ? "bg-[#FF6A00] text-white hover:bg-[#E05C00]"
+                  : "text-[#646A73] hover:bg-[#FFF6F0] hover:text-[#D94E00]"
+              }`}
             >
-              <Flame className="h-3.5 w-3.5 shrink-0 text-[#FF6A00]" strokeWidth={2} aria-hidden="true" />
+              <Flame
+                className={`h-3.5 w-3.5 shrink-0 ${isShockPreview ? "text-white" : "text-[#FF6A00]"}`}
+                strokeWidth={2}
+                aria-hidden="true"
+              />
               <span>
-                砸黑天鹅
-                <span className="hidden sm:inline">：{activeTopic.shock.shortTitle}</span>
+                {isShockPreview ? (
+                  "退出压测"
+                ) : (
+                  <>
+                    0秒试砸
+                    <span className="hidden sm:inline">：{activeTopic.shock.shortTitle}</span>
+                  </>
+                )}
               </span>
             </button>
           </div>

@@ -92,6 +92,14 @@ export const MemoizedTurnCard = memo(function TurnCardItem({
       ? matchedSeatLabel!
       : turn.speakerName;
   const showHostAvatar = turn.speakerType === "host" && !isDowngradedSeat;
+  const primarySource = useMemo(() => {
+    if (turn.speakerType !== "seat" || !Array.isArray(turn.citedSourceIds)) return null;
+    for (const id of turn.citedSourceIds) {
+      const found = sourceMap.get(id);
+      if (found && found.excerpt?.trim()) return found;
+    }
+    return null;
+  }, [turn.speakerType, turn.citedSourceIds, sourceMap]);
 
   return (
     <article
@@ -185,6 +193,25 @@ export const MemoizedTurnCard = memo(function TurnCardItem({
         <p className="mt-2 border-t border-[#F0F2F7] pt-1.5 text-[11px] leading-relaxed text-[#8590A6]">
           注：本段未匹配到直接知乎原帖数据，仅作经验推演参考。
         </p>
+      )}
+
+      {primarySource && !isStreamingThis && !turn.downgradedToSpeculation && (
+        <button
+          type="button"
+          onClick={() => onOpenSource(primarySource)}
+          className="mt-2 block w-full rounded-r-[4px] border-l-2 border-[#0066FF]/45 bg-[#F8FAFC] px-2.5 py-1.5 text-left transition-colors hover:border-[#0066FF] hover:bg-[#F2F7FF]"
+        >
+          <div className="flex items-center justify-between gap-2 text-[11px]">
+            <span className="min-w-0 truncate font-medium text-[#373A40]">
+              知乎原话 · @{primarySource.authorName}
+              {primarySource.voteUpCount > 0 ? ` · ▲ ${primarySource.voteUpCount.toLocaleString()} 赞` : ""}
+            </span>
+            <span className="shrink-0 whitespace-nowrap font-medium text-[#0066FF]">核对原帖 ↗</span>
+          </div>
+          <p className="mt-0.5 line-clamp-2 text-[11.5px] leading-relaxed text-[#646A73]">
+            “{primarySource.excerpt}”
+          </p>
+        </button>
       )}
 
       {turn.speakerType !== "user" && !isStreamingThis && (
