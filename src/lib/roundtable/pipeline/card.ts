@@ -374,8 +374,12 @@ export async function generateDecisionCard(params: {
         sourceAuthor: exp?.source.authorName,
         sourceVotes: exp?.source.voteUpCount,
         letter: isDebate
-          ? `围绕「${opt}」这一派视角，真正值得持续跟踪的不是一时情绪，而是「${breakdown.keyFactors[0] ?? "一线真实体感与长期兑现度"}」能否经受时间检验。把一手信源和反方质疑摆在一起看，判断才不会轻易被热搜带偏。`
-          : `如果回到当年做决定的那一晚，最想提醒你的不是“选这条路一定会赢”，而是提前看清「${breakdown.keyFactors[0] ?? "眼前代价与长远发展"}」的真实消耗。把最坏情况的兜底线写下来，你走上「${opt}」时心里才不会一直发慌。`,
+          ? idx === 0
+            ? `站在「${opt}」一线来看，真正决定长期走向的不是热搜声量，而是「${breakdown.keyFactors[0] ?? "一线真实体感"}」能否持续兑现。${seat?.stanceTag ? `结合「${seat.stanceTag}」的亲历视角，` : ""}把关键事实摊在台面上对照看，判断才更扎实。`
+            : `从「${opt}」的另一面提醒你：越是看似一边倒的叙事，越要盯紧「${breakdown.keyFactors[1] ?? breakdown.keyFactors[0] ?? "被忽略的隐性代价"}」这个盲区。${seat?.outcomeTag ? `以「${seat.outcomeTag}」的前车之鉴对照反方论据，` : ""}别被短期情绪带着走。`
+          : idx === 0
+            ? `如果回到当年站在「${opt}」路口的那一晚，最想提醒你的不是“一定能赢”，而是先看清「${breakdown.keyFactors[0] ?? "现实成本与消耗"}」会不会拖垮你的底线。${seat?.stanceTag ? `作为「${seat.stanceTag}」的过来人，` : ""}把最坏情况的退路先写清楚，走这条路才不会边走边慌。`
+            : `走过「${opt}」再回头看，真正容易让人事后动摇的，往往不是眼前落差，而是「${breakdown.keyFactors[1] ?? breakdown.keyFactors[0] ?? "机会成本与节奏反差"}」带来的落差感。${seat?.outcomeTag ? `对照「${seat.outcomeTag}」的真实复盘，` : ""}确认自己能接住它的另一面代价，再踏实落子。`,
         groundedSeatLabel:
           seat?.label || (isDebate ? `一线立场席位 ${idx + 1}` : `过来人席位 ${idx + 1}`),
         sourceIds: seat ? seat.experiences.map((e) => e.sourceId).slice(0, 2) : [],

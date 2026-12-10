@@ -161,18 +161,68 @@ export function normalizeShockScenarios(raw: unknown): string[] | undefined {
 export function heuristicBreakdown(rawInput: string): DilemmaBreakdown {
   const trimmed = rawInput.trim();
   const topicKind = inferTopicKind(trimmed);
-  const vsParts = trimmed
-    .replace(/[？?。！!]/g, " ")
-    .split(/还是|或者|vs|VS|，|,/)
-    .map((s) => s.trim())
-    .filter((s) => s.length >= 2 && s.length <= 18);
 
-  const options =
-    vsParts.length >= 2
-      ? Array.from(new Set(vsParts.slice(0, 3)))
-      : topicKind === "public_debate"
+  const cleanOptionText = (raw: string): string =>
+    raw
+      .replace(/^(?:我|目前|现在|最近|纠结|不知道|到底|请问|想问下|关于|是|选|该选)+/, "")
+      .replace(/[？?。！!，,；;\s]+$/g, "")
+      .trim();
+
+  // Priority 1: explicit A vs B choice connectors ("还是" / "或者" / "vs")
+  let options: string[] = [];
+  if (/(?:还是|或者|\bvs\b|\bVS\b)/.test(trimmed)) {
+    const explicitParts = trimmed
+      .replace(/[？?。！!]/g, " ")
+      .split(/还是|或者|\bvs\b|\bVS\b/)
+      .map((s) => {
+        const sub = s.split(/[，,；;]/).map((p) => p.trim()).filter(Boolean);
+        return cleanOptionText(sub[sub.length - 1] ?? s);
+      })
+      .filter((s) => s.length >= 2 && s.length <= 20);
+    if (explicitParts.length >= 2) {
+      options = Array.from(new Set(explicitParts.slice(0, 3)));
+    }
+  }
+
+  // Priority 2: binary decision question ("该不该X" / "要不要X" / "值不值得X" / "适不适合X")
+  if (options.length < 2) {
+    const binaryMatch = trimmed.match(
+      /(?:该不该|要不要|值不值得|适不适合|需不需要)([^，,。；;？?！!]{2,18})/
+    );
+    if (binaryMatch && binaryMatch[1]) {
+      const action = cleanOptionText(binaryMatch[1]);
+      if (action.length >= 2) {
+        const currentAnchor = trimmed.match(
+          /(?:目前在|现在在|留在|继续在)([^，,。；;？?！!]{2,12})/
+        );
+        const keepCurrent = currentAnchor?.[1]
+          ? `留在${cleanOptionText(currentAnchor[1]).slice(0, 10)}`
+          : /辞职|跳槽|转行|降薪|离职|裸辞|去/.test(action)
+            ? "留在原岗位观望"
+            : `暂缓「${action.slice(0, 10)}」`;
+        options = [keepCurrent, action];
+      }
+    }
+  }
+
+  // Priority 3: comma-separated clauses fallback
+  if (options.length < 2) {
+    const commaParts = trimmed
+      .replace(/[？?。！!]/g, " ")
+      .split(/[，,；;]/)
+      .map((s) => cleanOptionText(s))
+      .filter((s) => s.length >= 2 && s.length <= 18);
+    if (commaParts.length >= 2) {
+      options = Array.from(new Set(commaParts.slice(0, 3)));
+    }
+  }
+
+  if (options.length < 2) {
+    options =
+      topicKind === "public_debate"
         ? ["看好其长期势能", "警惕隐性泡沫与短板"]
         : ["推进方案 A", "选择更稳妥方案 B"];
+  }
 
   const coreTopic = trimmed.slice(0, 26).replace(/[？?。！!，,]/g, " ").trim();
   const keyFactors =
@@ -189,7 +239,10 @@ export function heuristicBreakdown(rawInput: string): DilemmaBreakdown {
       stage: topicKind === "public_debate" ? "议题思辨" : "关键决策期",
       background: trimmed.slice(0, 40),
     },
-    searchQueries: [`${coreTopic} 亲历 体验`, `${options[0]} ${options[1] ?? ""} 过来人`.trim()],
+    searchQueries: [
+      `${options[1] ?? coreTopic} 过来人 真实体验`.trim().slice(0, 36),
+      `${options[0]} ${options[1] ?? ""} 过来人`.trim().slice(0, 36),
+    ],
     followUpQuestions:
       topicKind === "public_debate"
         ? ["你更想先听看好派还是质疑派的一线经历？"]

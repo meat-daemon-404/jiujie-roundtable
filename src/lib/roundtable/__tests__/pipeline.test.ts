@@ -2006,4 +2006,32 @@ describe("conveneRoundtable and generateDecisionCard edge hardening", () => {
       else delete process.env.LLM_API_KEY;
     }
   });
+
+  it("parses binary 该不该 dilemmas cleanly without treating background clauses as options, and emits distinct fallback futureLetters", async () => {
+    const prevLlm = process.env.LLM_API_KEY;
+    delete process.env.LLM_API_KEY;
+    try {
+      const analyzed = await analyzeDilemma(
+        "29岁杭州互联网前端年包36万每天加班到10点，拿到苏州国企研发中心22万朝九晚五offer，准备明年结婚要孩子，该不该降薪去苏州国企？"
+      );
+      expect(analyzed.breakdown.options).toEqual(["留在原岗位观望", "降薪去苏州国企"]);
+      expect(analyzed.breakdown.options.join(" ")).not.toContain("准备明年结婚要孩子");
+
+      const convened = await conveneRoundtable(analyzed.breakdown, undefined, {
+        preferPresetId: "ky-vs-work",
+      });
+      const cardRes = await generateDecisionCard({
+        breakdown: analyzed.breakdown,
+        seats: convened.seats,
+        history: [],
+      });
+      expect(cardRes.card.futureLetters?.length).toBe(2);
+      const [first, second] = cardRes.card.futureLetters ?? [];
+      expect(first?.letter).toBeTruthy();
+      expect(second?.letter).toBeTruthy();
+      expect(first?.letter).not.toBe(second?.letter);
+    } finally {
+      if (prevLlm !== undefined) process.env.LLM_API_KEY = prevLlm;
+    }
+  });
 });
