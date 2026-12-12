@@ -71,10 +71,8 @@ export function buildDecisionReviewIcs(
   const daysAhead = options?.daysAhead ?? 7;
   const now = options?.now ?? new Date();
 
-  const start = new Date(now.getTime());
-  start.setDate(start.getDate() + daysAhead);
-  // Schedule at 20:00 local evening time for calm reflection
-  start.setHours(20, 0, 0, 0);
+  // Construct 20:00 directly: the export hour can fall in a DST gap and roll into tomorrow.
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() + daysAhead, 20);
   const end = new Date(start.getTime() + 30 * 60 * 1000);
 
   const isDebate = card.topicKind === "public_debate";

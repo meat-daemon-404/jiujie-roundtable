@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { buildDecisionReviewIcs, foldIcsLine } from "../ics";
 import type { DecisionCard } from "../types";
 
@@ -38,6 +38,33 @@ describe("buildDecisionReviewIcs", () => {
     expect(unfolded).toContain("健康\\,精力");
     expect(unfolded).toContain("把选择权握在自己手里\\;不焦虑。");
     expect(unfolded).toContain("END:VCALENDAR\r\n");
+  });
+
+  it.each([
+    // Nuuk skips 23:00–23:59 on March 28, but 20:00 still exists that evening.
+    ["America/Nuuk", "2026-03-21T23:30:00", "20260328T220000Z", "20260328T223000Z"],
+    ["America/New_York", "2026-03-01T12:00:00", "20260309T000000Z", "20260309T003000Z"],
+    ["America/New_York", "2026-10-25T12:00:00", "20261102T010000Z", "20261102T013000Z"],
+    ["Asia/Shanghai", "2026-12-25T00:10:00", "20270101T120000Z", "20270101T123000Z"],
+  ])("keeps the 20:00 review seven local days ahead in %s (%s)", (tz, localTime, start, end) => {
+    vi.stubEnv("TZ", tz);
+    try {
+      const now = new Date(localTime);
+      const card: DecisionCard = {
+        dilemmaTitle: "复盘",
+        topFactors: [],
+        optionFits: [],
+        commonPitfalls: [],
+        hostNote: "",
+        sources: [],
+        generatedAt: now.toISOString(),
+      };
+      const ics = buildDecisionReviewIcs(card, { now });
+      expect(ics).toContain(`DTSTART:${start}\r\n`);
+      expect(ics).toContain(`DTEND:${end}\r\n`);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("foldIcsLine never splits multi-byte CJK characters or emoji", () => {
