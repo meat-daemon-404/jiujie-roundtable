@@ -251,7 +251,9 @@ export function useCardActions({
 
   const handleToggleCardAction = (indices: number[]) => {
     if (!card || !activeSavedRecordId) return;
-    updateSavedCardActionsById(activeSavedRecordId, indices);
+    if (!updateSavedCardActionsById(activeSavedRecordId, indices)) {
+      toast.error("行动进度未保存，请检查浏览器存储空间");
+    }
   };
 
   const handleRecordReturnCheckIn = (val: number) => {
@@ -273,13 +275,18 @@ export function useCardActions({
 
   const handleDeleteSavedRoundtable = (id: string) => {
     const removed = savedHistory.find((item) => item.id === id);
-    deleteSavedRoundtable(id);
+    if (!removed || !deleteSavedRoundtable(id)) {
+      toast.error("未能删除该圆桌档案，请刷新后重试");
+      return;
+    }
     toast.success("已删除该圆桌档案", {
       action: {
         label: "撤销",
         onClick: () => {
-          if (removed && restoreSavedRoundtable(removed)) {
+          if (restoreSavedRoundtable(removed)) {
             toast.success("已恢复该圆桌档案");
+          } else {
+            toast.error("未能恢复该圆桌档案，请检查档案数量和存储空间");
           }
         },
       },

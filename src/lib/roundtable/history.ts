@@ -51,7 +51,10 @@ function isQuotaExceededError(err: unknown): boolean {
   );
 }
 
-function persistHistory(records: SavedRoundtableRecord[]): boolean {
+// Only a newly archived card can evict older records. Edits and undo must
+// commit the entire list or leave the previous history untouched.
+function persistHistory(records: SavedRoundtableRecord[], allowEviction = false): boolean {
+  if (!allowEviction && records.length > MAX_ITEMS) return false;
   let candidate = records.slice(0, MAX_ITEMS);
   while (true) {
     try {
@@ -62,7 +65,7 @@ function persistHistory(records: SavedRoundtableRecord[]): boolean {
       notify();
       return true;
     } catch (err) {
-      if (isQuotaExceededError(err) && candidate.length > 1) {
+      if (allowEviction && isQuotaExceededError(err) && candidate.length > 1) {
         candidate = candidate.slice(0, candidate.length - 1);
         continue;
       }
@@ -92,9 +95,19 @@ export function subscribeRoundtableHistory(listener: () => void): () => void {
 }
 
 export function getRoundtableHistorySnapshot(): SavedRoundtableRecord[] {
-  if (typeof window === "undefined") return EMPTY_LIST;
+  return readHistory() ?? EMPTY_LIST;
+}
+
+function readHistory(): SavedRoundtableRecord[] | null {
+  if (typeof window === "undefined") return null;
+  let raw: string | null;
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    raw = window.localStorage.getItem(STORAGE_KEY);
+  } catch {
+    // A temporary read failure does not mean the user's history is empty.
+    return null;
+  }
+  try {
     if (!raw) {
       cachedRaw = null;
       cachedParsed = EMPTY_LIST;
@@ -130,7 +143,8 @@ export function saveRoundtableCard(params: {
   seatCount: number;
 }): SavedRoundtableRecord | null {
   if (typeof window === "undefined") return null;
-  const existing = getRoundtableHistorySnapshot();
+  const existing = readHistory();
+  if (!existing) return null;
   const suffix = Math.random().toString(36).slice(2, 6);
   const entry: SavedRoundtableRecord = {
     id: `rt_${Date.now()}_${suffix}`,
@@ -142,28 +156,30 @@ export function saveRoundtableCard(params: {
     card: params.card,
   };
   const next = [entry, ...existing].slice(0, MAX_ITEMS);
-  return persistHistory(next) ? entry : null;
+  return persistHistory(next, true) ? entry : null;
 }
 
-export function deleteSavedRoundtable(id: string): void {
-  if (typeof window === "undefined") return;
-  const next = getRoundtableHistorySnapshot().filter((x) => x.id !== id);
-  persistHistory(next);
+export function deleteSavedRoundtable(id: string): boolean {
+  const existing = readHistory();
+  if (!existing) return false;
+  const next = existing.filter((x) => x.id !== id);
+  return next.length < existing.length && persistHistory(next);
 }
 
 export function restoreSavedRoundtable(record: SavedRoundtableRecord): boolean {
   if (typeof window === "undefined") return false;
   if (!isValidSavedRecord(record)) return false;
-  const existing = getRoundtableHistorySnapshot().filter((x) => x.id !== record.id);
-  const next = [record, ...existing]
-    .sort((a, b) => b.savedAt.localeCompare(a.savedAt))
-    .slice(0, MAX_ITEMS);
+  const current = readHistory();
+  if (!current) return false;
+  const existing = current.filter((x) => x.id !== record.id);
+  const next = [record, ...existing].sort((a, b) => b.savedAt.localeCompare(a.savedAt));
   return persistHistory(next);
 }
 
 export function appendReturnCheckIn(id: string, newLeaningValue: number): DecisionCard | null {
   if (typeof window === "undefined") return null;
-  const existing = getRoundtableHistorySnapshot();
+  const existing = readHistory();
+  if (!existing) return null;
   const target = existing.find((rec) => rec.id === id);
   if (!target || !target.card.leaning) return null;
   const updatedCard = buildCardWithReturnCheckIn(target.card, newLeaningValue);
@@ -203,8 +219,8 @@ export function updateSavedCardActionsById(
   completedIndices: number[]
 ): boolean {
   if (typeof window === "undefined") return false;
-  const existing = getRoundtableHistorySnapshot();
-  if (!existing.some((x) => x.id === recordId)) return false;
+  const existing = readHistory();
+  if (!existing || !existing.some((x) => x.id === recordId)) return false;
   const clean = Array.from(
     new Set(completedIndices.filter((n) => Number.isInteger(n) && n >= 0))
   ).sort((a, b) => a - b);

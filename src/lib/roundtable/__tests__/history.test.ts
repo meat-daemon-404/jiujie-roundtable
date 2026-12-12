@@ -5,6 +5,7 @@ import {
   deleteSavedRoundtable,
   getRoundtableHistorySnapshot,
   isValidSavedRecord,
+  restoreSavedRoundtable,
   saveRoundtableCard,
   updateSavedCardActionsById,
 } from "../history";
@@ -92,6 +93,59 @@ describe("roundtable history persistence", () => {
 
     deleteSavedRoundtable(list[0].id);
     expect(getRoundtableHistorySnapshot()).toHaveLength(0);
+  });
+
+  it("never evicts a saved card to fit an edit, check-in, or undo", () => {
+    const params = { card: SAMPLE_CARD, options: ["去大厂", "留国企"], seatCount: 4 };
+    const first = saveRoundtableCard(params)!;
+    const second = saveRoundtableCard(params)!;
+    const before = mockStorage.getItem(HISTORY_KEY)!;
+    const write = mockStorage.setItem;
+    mockStorage.setItem = (key, value) => {
+      if (value.length > before.length) {
+        throw Object.assign(new Error("full"), { name: "QuotaExceededError" });
+      }
+      write(key, value);
+    };
+
+    expect(updateSavedCardActionsById(first.id, [1])).toBe(false);
+    expect(appendReturnCheckIn(first.id, 65)).toBeNull();
+    expect(restoreSavedRoundtable({ ...first, id: "older" })).toBe(false);
+    expect(mockStorage.getItem(HISTORY_KEY)).toBe(before);
+    expect(getRoundtableHistorySnapshot().map((r) => r.id)).toEqual([second.id, first.id]);
+
+    // Normal edits still work once there is space.
+    mockStorage.setItem = write;
+    expect(updateSavedCardActionsById(first.id, [1])).toBe(true);
+    expect(appendReturnCheckIn(first.id, 65)?.leaning?.currentValue).toBe(65);
+    expect(deleteSavedRoundtable(first.id)).toBe(true);
+    expect(restoreSavedRoundtable(first)).toBe(true);
+    expect(getRoundtableHistorySnapshot()).toHaveLength(2);
+  });
+
+  it("does not delete or overwrite history on a failed read", () => {
+    const params = { card: SAMPLE_CARD, options: [], seatCount: 4 };
+    const first = saveRoundtableCard(params)!;
+    const read = mockStorage.getItem;
+    const before = read(HISTORY_KEY);
+    mockStorage.getItem = () => { throw new Error("storage temporarily unavailable"); };
+    expect(getRoundtableHistorySnapshot()).toEqual([]);
+    expect(saveRoundtableCard(params)).toBeNull();
+    expect(deleteSavedRoundtable(first.id)).toBe(false);
+    expect(restoreSavedRoundtable(first)).toBe(false);
+    expect(read(HISTORY_KEY)).toBe(before);
+    mockStorage.getItem = read;
+    expect(getRoundtableHistorySnapshot()[0].id).toBe(first.id);
+  });
+
+  it("does not report a successful undo when the archive has filled up", () => {
+    const params = { card: SAMPLE_CARD, options: [], seatCount: 4 };
+    const first = saveRoundtableCard(params)!;
+    expect(deleteSavedRoundtable(first.id)).toBe(true);
+    for (let i = 0; i < 12; i++) saveRoundtableCard(params);
+    const before = mockStorage.getItem(HISTORY_KEY);
+    expect(restoreSavedRoundtable(first)).toBe(false);
+    expect(mockStorage.getItem(HISTORY_KEY)).toBe(before);
   });
 
   it("self-heals corrupted JSON without poisoning cache", () => {
