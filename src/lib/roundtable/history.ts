@@ -159,11 +159,20 @@ export function saveRoundtableCard(params: {
   return persistHistory(next, true) ? entry : null;
 }
 
-export function deleteSavedRoundtable(id: string): boolean {
+// A storage event from another tab may still be pending. Compare only the
+// selected entry so unrelated changes never block deletion or get rolled back.
+function sameRecord(a: SavedRoundtableRecord, b: SavedRoundtableRecord): boolean {
+  return a === b || JSON.stringify(a) === JSON.stringify(b);
+}
+
+export function deleteSavedRoundtable(target: string | SavedRoundtableRecord): boolean {
   const existing = readHistory();
   if (!existing) return false;
-  const next = existing.filter((x) => x.id !== id);
-  return next.length < existing.length && persistHistory(next);
+  const id = typeof target === "string" ? target : target.id;
+  const matches = existing.filter((item) => item.id === id);
+  if (matches.length !== 1) return false;
+  if (typeof target !== "string" && !sameRecord(matches[0], target)) return false;
+  return persistHistory(existing.filter((item) => item.id !== id));
 }
 
 export function restoreSavedRoundtable(record: SavedRoundtableRecord): boolean {
@@ -171,8 +180,10 @@ export function restoreSavedRoundtable(record: SavedRoundtableRecord): boolean {
   if (!isValidSavedRecord(record)) return false;
   const current = readHistory();
   if (!current) return false;
-  const existing = current.filter((x) => x.id !== record.id);
-  const next = [record, ...existing].sort((a, b) => b.savedAt.localeCompare(a.savedAt));
+  // Repeated undo is idempotent, but must never replace newer progress.
+  const matches = current.filter((item) => item.id === record.id);
+  if (matches.length) return matches.length === 1 && sameRecord(matches[0], record);
+  const next = [record, ...current].sort((a, b) => b.savedAt.localeCompare(a.savedAt));
   return persistHistory(next);
 }
 
