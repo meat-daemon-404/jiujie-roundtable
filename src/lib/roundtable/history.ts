@@ -214,6 +214,15 @@ export function buildCardWithReturnCheckIn(
   };
 }
 
+export function getSavedCardActionsById(
+  records: readonly SavedRoundtableRecord[],
+  recordId: string | null
+): number[] {
+  // Progress belongs to one archive entry. Titles and timestamps can repeat.
+  if (!recordId) return [];
+  return records.find((record) => record.id === recordId)?.completedActionIndices ?? [];
+}
+
 export function updateSavedCardActionsById(
   recordId: string,
   completedIndices: number[]
