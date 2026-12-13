@@ -7,6 +7,7 @@ import {
   appendReturnCheckIn,
   buildCardWithReturnCheckIn,
   deleteSavedRoundtable,
+  getSavedCardActionsById,
   restoreSavedRoundtable,
   saveRoundtableCard,
   updateSavedCardActionsById,
@@ -236,16 +237,12 @@ export function useCardActions({
     });
   };
 
-  const handleOpenSavedCard = (savedCard: DecisionCard, recordId?: string) => {
+  const handleOpenSavedCard = (savedCard: DecisionCard, recordId: string) => {
     beginNewSessionEpoch();
-    const resolvedId =
-      recordId ??
-      savedHistory.find((h) => h.card.generatedAt === savedCard.generatedAt)?.id ??
-      null;
     dispatch({
       type: "OPEN_SAVED_CARD",
       card: savedCard,
-      savedRecordId: resolvedId,
+      savedRecordId: recordId,
     });
   };
 
@@ -321,12 +318,7 @@ export function useCardActions({
   };
 
   const initialCompletedActions = card
-    ? ((activeSavedRecordId
-        ? savedHistory.find((h) => h.id === activeSavedRecordId)?.completedActionIndices
-        : undefined) ??
-      savedHistory.find((h) => h.card.generatedAt === card.generatedAt)?.completedActionIndices ??
-      savedHistory.find((h) => h.dilemmaTitle === card.dilemmaTitle)?.completedActionIndices ??
-      [])
+    ? getSavedCardActionsById(savedHistory, activeSavedRecordId)
     : [];
 
   return {
