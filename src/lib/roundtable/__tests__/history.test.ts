@@ -4,6 +4,7 @@ import {
   buildCardWithReturnCheckIn,
   deleteSavedRoundtable,
   getRoundtableHistorySnapshot,
+  getSavedCardActionsById,
   isValidSavedRecord,
   restoreSavedRoundtable,
   saveRoundtableCard,
@@ -217,6 +218,23 @@ describe("roundtable history persistence", () => {
     const afterUpdate = getRoundtableHistorySnapshot();
     expect(afterUpdate.find((x) => x.id === first!.id)?.completedActionIndices).toEqual([1]);
     expect(afterUpdate.find((x) => x.id === second!.id)?.completedActionIndices).toBeUndefined();
+  });
+
+  it("never borrows progress from another record with the same title or timestamp", () => {
+    const params = { card: SAMPLE_CARD, options: ["去大厂", "留国企"], seatCount: 4 };
+    const original = saveRoundtableCard(params)!;
+    const repeated = saveRoundtableCard(params)!;
+    expect(updateSavedCardActionsById(repeated.id, [0])).toBe(true);
+
+    const list = getRoundtableHistorySnapshot();
+    expect(getSavedCardActionsById(list, original.id)).toEqual([]);
+    expect(getSavedCardActionsById(list, null)).toEqual([]);
+    expect(getSavedCardActionsById(list, "missing")).toEqual([]);
+
+    expect(updateSavedCardActionsById(original.id, [1])).toBe(true);
+    const updated = getRoundtableHistorySnapshot();
+    expect(getSavedCardActionsById(updated, original.id)).toEqual([1]);
+    expect(getSavedCardActionsById(updated, repeated.id)).toEqual([0]);
   });
 
   it("rejects saved records with malformed required card fields in isValidSavedRecord", () => {
