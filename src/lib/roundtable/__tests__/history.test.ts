@@ -237,6 +237,52 @@ describe("roundtable history persistence", () => {
     expect(getSavedCardActionsById(updated, repeated.id)).toEqual([0]);
   });
 
+  it("applies only the requested checkbox state to the latest saved progress", () => {
+    const params = { card: SAMPLE_CARD, options: [], seatCount: 4 };
+    const other = saveRoundtableCard(params)!;
+    const saved = saveRoundtableCard(params)!;
+    const set = (index: number, checked: boolean) =>
+      updateSavedCardActionsById(saved.id, { index, checked });
+    const progress = () => getSavedCardActionsById(getRoundtableHistorySnapshot(), saved.id);
+
+    expect(set(0, true)).toBe(true);
+    // Another tab unchecked 0 and checked 2; its storage event is still queued.
+    const latest = { ...saved, completedActionIndices: [2] };
+    mockStorage.setItem(HISTORY_KEY, JSON.stringify([latest, other]));
+    expect(set(1, true)).toBe(true);
+    expect(set(1, true)).toBe(true);
+    expect(progress()).toEqual([1, 2]);
+
+    expect(set(2, false)).toBe(true);
+    expect(set(2, false)).toBe(true);
+    expect(progress()).toEqual([1]);
+    expect(getRoundtableHistorySnapshot()[1]).toEqual(other);
+  });
+
+  it("does not replay a failed checkbox edit on the next successful edit", () => {
+    const saved = saveRoundtableCard({ card: SAMPLE_CARD, options: [], seatCount: 4 })!;
+    const write = mockStorage.setItem;
+    mockStorage.setItem = () => { throw new Error("write denied"); };
+    expect(updateSavedCardActionsById(saved.id, { index: 0, checked: true })).toBe(false);
+    mockStorage.setItem = write;
+
+    expect(updateSavedCardActionsById(saved.id, { index: 1, checked: true })).toBe(true);
+    expect(getRoundtableHistorySnapshot()[0].completedActionIndices).toEqual([1]);
+  });
+
+  it("rejects checkbox edits for missing, ambiguous or out-of-range targets", () => {
+    const saved = saveRoundtableCard({ card: SAMPLE_CARD, options: [], seatCount: 4 })!;
+    const check = { index: 0, checked: true };
+    expect(updateSavedCardActionsById("missing", check)).toBe(false);
+    expect(updateSavedCardActionsById(saved.id, { ...check, index: 3 })).toBe(false);
+    expect(getRoundtableHistorySnapshot()).toEqual([saved]);
+
+    const before = JSON.stringify([saved, { ...saved, completedActionIndices: [2] }]);
+    mockStorage.setItem(HISTORY_KEY, before);
+    expect(updateSavedCardActionsById(saved.id, check)).toBe(false);
+    expect(mockStorage.getItem(HISTORY_KEY)).toBe(before);
+  });
+
   it("rejects saved records with malformed required card fields in isValidSavedRecord", () => {
     const baseRecord = {
       id: "rt_valid_2",

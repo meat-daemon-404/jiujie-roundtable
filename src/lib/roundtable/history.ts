@@ -231,19 +231,33 @@ export function getSavedCardActionsById(
 ): number[] {
   // Progress belongs to one archive entry. Titles and timestamps can repeat.
   if (!recordId) return [];
-  return records.find((record) => record.id === recordId)?.completedActionIndices ?? [];
+  const indices = records.find((record) => record.id === recordId)?.completedActionIndices;
+  return Array.isArray(indices) ? indices : [];
 }
 
 export function updateSavedCardActionsById(
   recordId: string,
-  completedIndices: number[]
+  update: number[] | { index: number; checked: boolean }
 ): boolean {
-  if (typeof window === "undefined") return false;
   const existing = readHistory();
-  if (!existing || !existing.some((x) => x.id === recordId)) return false;
-  const clean = Array.from(
-    new Set(completedIndices.filter((n) => Number.isInteger(n) && n >= 0))
-  ).sort((a, b) => a - b);
+  if (!existing) return false;
+  const matches = existing.filter((item) => item.id === recordId);
+  if (matches.length !== 1) return false;
+
+  // A storage event can still be pending. Apply a checkbox's explicit intent
+  // to the latest record rather than replacing other tabs' progress.
+  const target = matches[0];
+  const current = Array.isArray(update) ? update : target.completedActionIndices ?? [];
+  if (!Array.isArray(current)) return false;
+  const indices = new Set(current);
+  if (!Array.isArray(update)) {
+    const { index, checked } = update;
+    const count = target.card.nextStepActions?.length ?? 0;
+    if (!Number.isInteger(index) || index < 0 || index >= count) return false;
+    if (checked) indices.add(index);
+    else indices.delete(index);
+  }
+  const clean = [...indices].filter((n) => Number.isInteger(n) && n >= 0).sort((a, b) => a - b);
   const next = existing.map((x) =>
     x.id === recordId ? { ...x, completedActionIndices: clean } : x
   );

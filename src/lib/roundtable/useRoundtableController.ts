@@ -362,7 +362,7 @@ export function useRoundtableController(options?: {
     stageKeys,
     currentStepIdx,
     showLeaningNudge,
-    initialCompletedActions: cardActions.initialCompletedActions,
+    savedCompletedActions: cardActions.savedCompletedActions,
     handleAnalyze: turnEngine.handleAnalyze,
     handleOpenStarter: turnEngine.handleOpenStarter,
     handleConvene: turnEngine.handleConvene,

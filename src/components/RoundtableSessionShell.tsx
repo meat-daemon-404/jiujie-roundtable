@@ -914,7 +914,7 @@ export function RoundtableSessionShell({
                 isDrafting={ctrl.isCardDrafting}
                 shareDeepLink={ctrl.shareDeepLink}
                 zhihuUserName={ctrl.zhihuUser?.fullname || null}
-                initialCompletedActions={ctrl.initialCompletedActions}
+                savedCompletedActions={ctrl.savedCompletedActions}
                 onToggleAction={ctrl.handleToggleCardAction}
                 onRecordReturnCheckIn={ctrl.handleRecordReturnCheckIn}
                 onRestart={ctrl.handleRestart}

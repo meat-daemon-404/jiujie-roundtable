@@ -245,10 +245,10 @@ export function useCardActions({
     });
   };
 
-  const handleToggleCardAction = (indices: number[]) => {
+  const handleToggleCardAction = (index: number, checked: boolean) => {
     if (!card || !activeSavedRecordId) return;
-    if (!updateSavedCardActionsById(activeSavedRecordId, indices)) {
-      toast.error("行动进度未保存，请检查浏览器存储空间");
+    if (!updateSavedCardActionsById(activeSavedRecordId, { index, checked })) {
+      toast.error("行动进度未保存，请检查本地档案和存储空间");
     }
   };
 
@@ -298,12 +298,12 @@ export function useCardActions({
     }
   };
 
-  const initialCompletedActions = card
+  const savedCompletedActions = activeSavedRecordId
     ? getSavedCardActionsById(savedHistory, activeSavedRecordId)
-    : [];
+    : undefined;
 
   return {
-    initialCompletedActions,
+    savedCompletedActions,
     handleGenerateCard,
     handleBackToRoundtable,
     handleOpenSavedCard,

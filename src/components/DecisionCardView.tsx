@@ -125,7 +125,7 @@ export function DecisionCardView({
   card,
   turns = [],
   isDrafting = false,
-  initialCompletedActions = [],
+  savedCompletedActions,
   shareDeepLink,
   zhihuUserName = null,
   onToggleAction,
@@ -137,10 +137,10 @@ export function DecisionCardView({
   card: DecisionCard;
   turns?: RoundtableTurn[];
   isDrafting?: boolean;
-  initialCompletedActions?: number[];
+  savedCompletedActions?: number[];
   shareDeepLink?: string;
   zhihuUserName?: string | null;
-  onToggleAction?: (completedIndices: number[]) => void;
+  onToggleAction: (index: number, checked: boolean) => void;
   onRecordReturnCheckIn?: (newLeaningValue: number) => void;
   onRestart: () => void;
   onBackToRoundtable?: () => void;
@@ -149,9 +149,9 @@ export function DecisionCardView({
   const [copied, setCopied] = useState(false);
   const [posterPreviewUrl, setPosterPreviewUrl] = useState<string | null>(null);
   const [detailTab, setDetailTab] = useState<"insights" | "sources">("insights");
-  const [checkedActions, setCheckedActions] = useState<Record<number, boolean>>(() =>
-    Object.fromEntries(initialCompletedActions.map((i) => [i, true]))
-  );
+  // Archived cards follow the live history snapshot. Shared and unsaved cards stay local.
+  const [localCompletedActions, setLocalCompletedActions] = useState<number[]>([]);
+  const completedIndices = savedCompletedActions ?? localCompletedActions;
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const insightsTabRef = useRef<HTMLButtonElement | null>(null);
   const sourcesTabRef = useRef<HTMLButtonElement | null>(null);
@@ -231,10 +231,15 @@ export function DecisionCardView({
     (nextTab === "insights" ? insightsTabRef : sourcesTabRef).current?.focus();
   };
 
-  const completedIndices = Object.entries(checkedActions)
-    .filter(([, v]) => Boolean(v))
-    .map(([k]) => Number(k))
-    .sort((a, b) => a - b);
+  const handleActionChange = (index: number, checked: boolean) => {
+    if (savedCompletedActions !== undefined) {
+      onToggleAction(index, checked);
+      return;
+    }
+    setLocalCompletedActions((current) =>
+      checked ? [...current, index] : current.filter((i) => i !== index)
+    );
+  };
 
   const formattedDate = formatCardDate(card.generatedAt);
   const trimmedUserName = zhihuUserName?.trim() || "";
@@ -646,21 +651,14 @@ export function DecisionCardView({
               </div>
               <ul className="mt-2.5 space-y-2">
                 {card.nextStepActions.map((act, idx) => {
-                  const done = Boolean(checkedActions[idx]);
+                  const done = completedIndices.includes(idx);
                   return (
                     <li key={`${act}_${idx}`}>
                       <label className="flex min-h-9 cursor-pointer items-start gap-2.5 rounded-md border border-[#F0F2F7] bg-[#F6F7F9] px-3 py-2 text-xs leading-relaxed text-[#373A40] transition-colors hover:border-[#0066FF]/35 hover:bg-white">
                         <input
                           type="checkbox"
                           checked={done}
-                          onChange={() => {
-                            const next = { ...checkedActions, [idx]: !checkedActions[idx] };
-                            setCheckedActions(next);
-                            const completed = Object.entries(next)
-                              .filter(([, v]) => Boolean(v))
-                              .map(([k]) => Number(k));
-                            onToggleAction?.(completed);
-                          }}
+                          onChange={(event) => handleActionChange(idx, event.currentTarget.checked)}
                           className="mt-0.5 rounded border-[#DCDFE6] text-[#0066FF]"
                         />
                         <span className={done ? "text-[#8590A6] line-through" : ""}>{act}</span>
