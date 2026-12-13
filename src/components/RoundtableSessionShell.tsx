@@ -31,12 +31,11 @@ import {
   type OpenStarterOptions,
 } from "@/lib/roundtable/useRoundtableController";
 import {
-  clearUserProfile,
   formatUserProfileSummary,
   getServerUserProfileSnapshot,
   getUserProfileSnapshot,
-  saveUserProfile,
   subscribeUserProfile,
+  syncZhihuHeadline,
 } from "@/lib/roundtable/user-profile";
 import type { ZhihuUserProfile } from "@/lib/zhihu/oauth";
 import { LandingView, type CategoryFilter, type HotDilemmaItem } from "./LandingView";
@@ -175,15 +174,11 @@ export function RoundtableSessionShell({
       return;
     }
     zhihuHeadlineSyncedRef.current = headline;
-    const current = getUserProfileSnapshot();
-    if (!formatUserProfileSummary(current)) {
-      saveUserProfile({
-        stageTag: "",
-        budgetTag: "",
-        priorityTag: "",
-        customBio: headline.slice(0, 240),
-      });
+    const result = syncZhihuHeadline(headline);
+    if (result === "saved") {
       toast.success("已自动同步你的知乎个人简介到基本情况");
+    } else if (result === "failed") {
+      toast.error("未能同步知乎简介，请检查浏览器的本地存储设置");
     }
   }, [ctrl.zhihuUser?.headline]);
 
@@ -948,21 +943,11 @@ export function RoundtableSessionShell({
             initialProfile={userProfile}
             zhihuHeadline={ctrl.zhihuUser?.headline || null}
             isZhihuLoggedIn={Boolean(ctrl.zhihuUser)}
-            onSave={(next) => {
-              const saved = saveUserProfile(next);
-              const summary = formatUserProfileSummary(saved);
-              if (ctrl.stage === "roundtable" && summary) {
+            onSaved={(summary) => {
+              // Clearing the profile must not discard a separately edited note for this table.
+              if (ctrl.stage === "roundtable" && (summary || ctrl.userContext === userProfileSummary)) {
                 ctrl.applyUserContext(summary);
               }
-              toast.success(
-                summary
-                  ? "已记住你的基本情况，开桌时将自动带入"
-                  : "已清空个人档案"
-              );
-            }}
-            onClear={() => {
-              clearUserProfile();
-              toast("已清空本地个人档案");
             }}
             onClose={() => setShowProfileModal(false)}
           />

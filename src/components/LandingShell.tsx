@@ -22,12 +22,11 @@ import {
 } from "@/lib/roundtable/session";
 import { extractZhihuQuestionUrl } from "@/lib/roundtable/url";
 import {
-  clearUserProfile,
   formatUserProfileSummary,
   getServerUserProfileSnapshot,
   getUserProfileSnapshot,
-  saveUserProfile,
   subscribeUserProfile,
+  syncZhihuHeadline,
 } from "@/lib/roundtable/user-profile";
 import type { ZhihuUserProfile } from "@/lib/zhihu/oauth";
 import {
@@ -194,15 +193,11 @@ export function LandingShell() {
     const headline = zhihuUser?.headline?.trim();
     if (!headline || zhihuHeadlineSyncedRef.current === headline) return;
     zhihuHeadlineSyncedRef.current = headline;
-    const current = getUserProfileSnapshot();
-    if (!formatUserProfileSummary(current)) {
-      saveUserProfile({
-        stageTag: "",
-        budgetTag: "",
-        priorityTag: "",
-        customBio: headline.slice(0, 240),
-      });
+    const result = syncZhihuHeadline(headline);
+    if (result === "saved") {
       toast.success("已自动同步你的知乎个人简介到基本情况");
+    } else if (result === "failed") {
+      toast.error("未能同步知乎简介，请检查浏览器的本地存储设置");
     }
   }, [zhihuUser?.headline]);
 
@@ -542,19 +537,6 @@ export function LandingShell() {
             initialProfile={userProfile}
             zhihuHeadline={zhihuUser?.headline || null}
             isZhihuLoggedIn={Boolean(zhihuUser)}
-            onSave={(next) => {
-              const saved = saveUserProfile(next);
-              const summary = formatUserProfileSummary(saved);
-              toast.success(
-                summary
-                  ? "已记住你的基本情况，开桌时将自动带入"
-                  : "已清空个人档案"
-              );
-            }}
-            onClear={() => {
-              clearUserProfile();
-              toast("已清空本地个人档案");
-            }}
             onClose={() => setShowProfileModal(false)}
           />
         )}

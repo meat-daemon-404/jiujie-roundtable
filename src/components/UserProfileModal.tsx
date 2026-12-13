@@ -6,9 +6,12 @@ import { toast } from "@/components/ToastHost";
 import { copyTextToClipboard } from "@/lib/roundtable/clipboard";
 import {
   AI_MEMORY_EXPORT_PROMPT,
+  clearUserProfile,
+  formatUserProfileSummary,
   PROFILE_BUDGET_OPTIONS,
   PROFILE_PRIORITY_OPTIONS,
   PROFILE_STAGE_OPTIONS,
+  saveUserProfile,
   type UserBasicProfile,
 } from "@/lib/roundtable/user-profile";
 
@@ -17,8 +20,7 @@ interface UserProfileModalProps {
   initialProfile: UserBasicProfile;
   zhihuHeadline?: string | null;
   isZhihuLoggedIn?: boolean;
-  onSave: (profile: Omit<UserBasicProfile, "updatedAt">) => void;
-  onClear: () => void;
+  onSaved?: (summary: string) => void;
   onClose: () => void;
 }
 
@@ -27,8 +29,7 @@ export function UserProfileModal({
   initialProfile,
   zhihuHeadline = null,
   isZhihuLoggedIn = false,
-  onSave,
-  onClear,
+  onSaved,
   onClose,
 }: UserProfileModalProps) {
   const [stageTag, setStageTag] = useState(initialProfile.stageTag);
@@ -83,14 +84,29 @@ export function UserProfileModal({
     toast.success("已带入你的知乎个人简介");
   };
 
+  const handleClear = () => {
+    if (!clearUserProfile()) {
+      toast.error("未能清空个人档案，请检查浏览器的本地存储设置后重试");
+      return;
+    }
+    onSaved?.("");
+    toast("已清空本地个人档案");
+    onClose();
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    onSave({
-      stageTag,
-      budgetTag,
-      priorityTag,
-      customBio: customBio.trim(),
-    });
+    if (!hasAnyValue) {
+      handleClear();
+      return;
+    }
+    const saved = saveUserProfile({ stageTag, budgetTag, priorityTag, customBio });
+    if (!saved) {
+      toast.error("未能保存个人档案，请检查浏览器的本地存储空间和权限后重试");
+      return;
+    }
+    onSaved?.(formatUserProfileSummary(saved));
+    toast.success("已记住你的基本情况，开桌时将自动带入");
     onClose();
   };
 
@@ -270,14 +286,7 @@ export function UserProfileModal({
           {hasAnyValue ? (
             <button
               type="button"
-              onClick={() => {
-                setStageTag("");
-                setBudgetTag("");
-                setPriorityTag("");
-                setCustomBio("");
-                onClear();
-                onClose();
-              }}
+              onClick={handleClear}
               className="tactile-btn inline-flex min-h-8 items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium text-[#646A73] hover:bg-rose-50 hover:text-rose-700"
             >
               <Trash2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />
