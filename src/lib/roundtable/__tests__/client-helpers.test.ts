@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { toast } from "@/components/ToastHost";
+import { deleteWithUndo } from "../archive-actions";
 import { buildShareDeepLink } from "../clipboard";
 import {
   appendReturnCheckIn,
@@ -174,6 +176,7 @@ describe("history persistence, undo restore, and quota failure handling", () => 
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
     if (originalWindow !== undefined) {
       globalThis.window = originalWindow;
@@ -208,6 +211,41 @@ describe("history persistence, undo restore, and quota failure handling", () => 
 
     // Rejects malformed records cleanly
     expect(restoreSavedRoundtable({ id: "" } as SavedRoundtableRecord)).toBe(false);
+  });
+
+  it("never offers undo after a failed delete and reports rejected undo writes", () => {
+    const saved = saveRoundtableCard({ card: makeCard(), options: [], seatCount: 4 })!;
+    const success = vi.spyOn(toast, "success").mockReturnValue(0);
+    const error = vi.spyOn(toast, "error").mockReturnValue(0);
+    const failWrite = () => { throw new DOMException("Denied", "SecurityError"); };
+    const write = vi.spyOn(window.localStorage, "setItem").mockImplementationOnce(failWrite);
+
+    deleteWithUndo([saved], saved.id);
+    expect(error).toHaveBeenCalledWith(expect.stringContaining("未能删除"));
+    expect(success).not.toHaveBeenCalled();
+    expect(getRoundtableHistorySnapshot()).toEqual([saved]);
+
+    deleteWithUndo([saved], saved.id);
+    expect(getRoundtableHistorySnapshot()).toEqual([]);
+    const undo = success.mock.calls[0][1]?.action;
+    expect(undo?.label).toBe("撤销");
+    write.mockImplementationOnce(failWrite);
+    undo!.onClick();
+    expect(error).toHaveBeenLastCalledWith(expect.stringContaining("未能恢复"));
+    expect(success).toHaveBeenCalledTimes(1);
+    expect(getRoundtableHistorySnapshot()).toEqual([]);
+  });
+
+  it("rejects stale delete and undo without overwriting changes to the same entry", () => {
+    const saved = saveRoundtableCard({ card: makeCard(), options: [], seatCount: 4 })!;
+    expect(appendReturnCheckIn(saved.id, 85)).not.toBeNull();
+    const latest = getRoundtableHistorySnapshot();
+    const write = vi.spyOn(window.localStorage, "setItem");
+
+    expect(deleteSavedRoundtable(saved)).toBe(false);
+    expect(restoreSavedRoundtable(saved)).toBe(false);
+    expect(write).not.toHaveBeenCalled();
+    expect(getRoundtableHistorySnapshot()).toEqual(latest);
   });
 
   it("returns null from appendReturnCheckIn when localStorage persistence fails", () => {

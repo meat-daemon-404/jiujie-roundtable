@@ -3,12 +3,11 @@
 import type { MutableRefObject } from "react";
 import { toast } from "@/components/ToastHost";
 import { buildListeningMirror } from "./bias-mirror";
+import { deleteWithUndo } from "./archive-actions";
 import {
   appendReturnCheckIn,
   buildCardWithReturnCheckIn,
-  deleteSavedRoundtable,
   getSavedCardActionsById,
-  restoreSavedRoundtable,
   saveRoundtableCard,
   updateSavedCardActionsById,
 } from "./history";
@@ -270,25 +269,7 @@ export function useCardActions({
     }
   };
 
-  const handleDeleteSavedRoundtable = (id: string) => {
-    const removed = savedHistory.find((item) => item.id === id);
-    if (!removed || !deleteSavedRoundtable(id)) {
-      toast.error("未能删除该圆桌档案，请刷新后重试");
-      return;
-    }
-    toast.success("已删除该圆桌档案", {
-      action: {
-        label: "撤销",
-        onClick: () => {
-          if (restoreSavedRoundtable(removed)) {
-            toast.success("已恢复该圆桌档案");
-          } else {
-            toast.error("未能恢复该圆桌档案，请检查档案数量和存储空间");
-          }
-        },
-      },
-    });
-  };
+  const handleDeleteSavedRoundtable = (id: string) => deleteWithUndo(savedHistory, id);
 
   const handleCheckInSavedCard = (id: string, value: number) => {
     const updated = appendReturnCheckIn(id, value);

@@ -5,12 +5,11 @@ import dynamic from "next/dynamic";
 import { Moon, Sun, UserCheck, UserRound, X } from "lucide-react";
 import { toast } from "@/components/ToastHost";
 import { MESSAGES } from "@/lib/i18n/messages";
+import { deleteWithUndo } from "@/lib/roundtable/archive-actions";
 import {
   appendReturnCheckIn,
-  deleteSavedRoundtable,
   getRoundtableHistorySnapshot,
   getServerHistorySnapshot,
-  restoreSavedRoundtable,
   subscribeRoundtableHistory,
 } from "@/lib/roundtable/history";
 import { preloadPresets, STARTER_DILEMMAS } from "@/lib/roundtable/presets-meta";
@@ -309,20 +308,7 @@ export function LandingShell() {
     enterSession({ kind: "starter", starterId: pick.id, directConvene: true });
   };
 
-  const handleDeleteSavedCard = (id: string) => {
-    const removed = savedHistory.find((item) => item.id === id);
-    deleteSavedRoundtable(id);
-    toast.success("已删除该圆桌档案", {
-      action: {
-        label: "撤销",
-        onClick: () => {
-          if (removed && restoreSavedRoundtable(removed)) {
-            toast.success("已恢复该圆桌档案");
-          }
-        },
-      },
-    });
-  };
+  const handleDeleteSavedCard = (id: string) => deleteWithUndo(savedHistory, id);
 
   const handleCheckInSavedCard = (id: string, value: number) => {
     const updated = appendReturnCheckIn(id, value);
