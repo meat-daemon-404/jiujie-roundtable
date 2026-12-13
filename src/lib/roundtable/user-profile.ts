@@ -126,39 +126,44 @@ export function subscribeUserProfile(listener: () => void): () => void {
   };
 }
 
-export function saveUserProfile(input: Omit<UserBasicProfile, "updatedAt">): UserBasicProfile {
+// A failed write must not change the snapshot or tell subscribers to use the draft.
+export function saveUserProfile(
+  input: Omit<UserBasicProfile, "updatedAt">
+): UserBasicProfile | null {
+  if (typeof window === "undefined") return null;
   const normalized = normalizeProfile({
     ...input,
     updatedAt: new Date().toISOString(),
   });
-  if (typeof window === "undefined") return normalized;
+  const serialized = formatUserProfileSummary(normalized) ? JSON.stringify(normalized) : null;
   try {
-    if (!formatUserProfileSummary(normalized)) {
-      window.localStorage.removeItem(USER_PROFILE_STORAGE_KEY);
-      cachedRaw = null;
-      cachedParsed = EMPTY_USER_PROFILE;
+    const storage = window.localStorage;
+    if (serialized === null) {
+      storage.removeItem(USER_PROFILE_STORAGE_KEY);
     } else {
-      const serialized = JSON.stringify(normalized);
-      window.localStorage.setItem(USER_PROFILE_STORAGE_KEY, serialized);
-      cachedRaw = serialized;
-      cachedParsed = normalized;
+      storage.setItem(USER_PROFILE_STORAGE_KEY, serialized);
     }
+    if (storage.getItem(USER_PROFILE_STORAGE_KEY) !== serialized) return null;
   } catch {
-    // Ignore storage quota / privacy mode errors gracefully
+    return null;
   }
+  cachedRaw = serialized;
+  cachedParsed = normalized;
   notify();
   return normalized;
 }
 
-export function clearUserProfile(): void {
-  if (typeof window !== "undefined") {
-    try {
-      window.localStorage.removeItem(USER_PROFILE_STORAGE_KEY);
-    } catch {
-      // Ignore storage errors
-    }
+export function clearUserProfile(): boolean {
+  return saveUserProfile(EMPTY_USER_PROFILE) !== null;
+}
+
+export function syncZhihuHeadline(headline: string): "saved" | "skipped" | "failed" {
+  if (!headline.trim()) return "skipped";
+  try {
+    // An unreadable profile is not evidence that the user has no profile.
+    if (window.localStorage.getItem(USER_PROFILE_STORAGE_KEY) !== null) return "skipped";
+  } catch {
+    return "failed";
   }
-  cachedRaw = null;
-  cachedParsed = EMPTY_USER_PROFILE;
-  notify();
+  return saveUserProfile({ ...EMPTY_USER_PROFILE, customBio: headline }) ? "saved" : "failed";
 }
