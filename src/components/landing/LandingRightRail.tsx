@@ -106,6 +106,7 @@ export function LandingRightRail({
               <div className="mt-2.5 flex items-center justify-between gap-2 text-xs">
                 <span className="text-[11px] text-[#00875A]">开桌自动带入 · 无需重复介绍</span>
                 <button
+                  key="profile-trigger"
                   type="button"
                   onClick={onOpenUserProfile}
                   className="font-medium text-[#0066FF] hover:underline"
@@ -123,6 +124,7 @@ export function LandingRightRail({
               </p>
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <button
+                  key="profile-trigger"
                   type="button"
                   onClick={onOpenUserProfile}
                   className="tactile-btn inline-flex min-h-8 flex-1 items-center justify-center rounded-[3px] border border-[#0066FF] bg-white px-2.5 py-1 text-xs font-medium text-[#0066FF] hover:bg-[#0066FF]/[0.06]"

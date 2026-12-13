@@ -38,6 +38,7 @@ export function UserProfileModal({
   const [customBio, setCustomBio] = useState(initialProfile.customBio);
   const [promptCopied, setPromptCopied] = useState(false);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
     return () => {
@@ -47,8 +48,28 @@ export function UserProfileModal({
 
   useEffect(() => {
     if (!open) return;
+    const trigger = document.activeElement;
+    formRef.current?.querySelector("button")?.focus();
+    return () => {
+      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus();
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape" && !e.isComposing && e.keyCode !== 229) onClose();
+      const form = formRef.current;
+      if (e.key !== "Tab" || !form) return;
+      const controls = form.querySelectorAll<HTMLElement>("button:enabled, a[href], textarea:enabled");
+      const first = controls[0];
+      const last = controls[controls.length - 1];
+      if (!first || !last) return;
+      const active = document.activeElement;
+      if (!form.contains(active) || active === (e.shiftKey ? first : last)) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
@@ -121,8 +142,9 @@ export function UserProfileModal({
       }}
     >
       <form
+        ref={formRef}
         onSubmit={handleSubmit}
-        className="stage-fade-in w-full max-w-[540px] overflow-hidden rounded-xl border border-[#EBEBEB] bg-white shadow-[0_18px_48px_rgba(18,18,18,0.18)]"
+        className="stage-fade-in max-h-full w-full max-w-[540px] overflow-y-auto overscroll-contain rounded-xl border border-[#EBEBEB] bg-white shadow-[0_18px_48px_rgba(18,18,18,0.18)]"
       >
         <div className="flex items-start justify-between gap-3 border-b border-[#F0F2F7] px-5 py-4">
           <div className="flex items-start gap-2.5">
